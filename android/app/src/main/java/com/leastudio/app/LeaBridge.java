@@ -441,6 +441,14 @@ public class LeaBridge {
         out.write("\r\n".getBytes(StandardCharsets.UTF_8));
     }
 
+    private static boolean isRetiredCloudflareModel(String mdl) {
+        if (mdl == null) return false;
+        String m = mdl.trim().toLowerCase(java.util.Locale.ROOT);
+        return m.contains("stable-diffusion-xl")
+            || m.contains("dreamshaper-8-lcm")
+            || m.contains("stable-diffusion-v1-5");
+    }
+
     /** Génère une image CF et l'enregistre sur disque. Résultat = done:gallery:… */
     @JavascriptInterface
     public String cloudflareImageStart(final String accountId, final String token, final String model, final String prompt, final String charId, final String referenceImageB64) {
@@ -449,19 +457,20 @@ public class LeaBridge {
         final String cid = (charId == null || charId.isEmpty()) ? "lea" : charId;
         final String acc = accountId == null ? "" : accountId.trim().replaceAll("\\s+", "");
         final String tok = token == null ? "" : token.trim();
-        final String selectedModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-1-schnell";
+        final String rawModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-2-klein-4b";
+        final String selectedModel = isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-4b" : rawModel;
         final String refRaw = referenceImageB64 == null ? "" : referenceImageB64.replaceFirst("^data:image/[^;]+;base64,", "").trim();
         final boolean hasReference = refRaw.length() > 80 && refRaw.length() <= 900000;
-        // Klein img2img seulement si une vraie photo de profil est fournie; sinon txt2img (schnell…)
-        final boolean useReferenceModel = hasReference && "@cf/black-forest-labs/flux-2-klein-4b".equals(selectedModel);
-        final String[] models = useReferenceModel
-            ? new String[] { selectedModel }
-            : new String[] {
-                hasReference ? selectedModel : "@cf/black-forest-labs/flux-1-schnell",
-                "@cf/black-forest-labs/flux-1-schnell",
-                "@cf/stabilityai/stable-diffusion-xl-base-1.0",
-                "@cf/bytedance/stable-diffusion-xl-lightning"
-              };
+        // Modèles Cloudflare Workers AI actifs par ordre de priorité (les modèles retirés SDXL/Dreamshaper ont été retirés)
+        final String[] models = new String[] {
+            selectedModel,
+            "@cf/black-forest-labs/flux-2-klein-4b",
+            "@cf/black-forest-labs/flux-2-klein-9b",
+            "@cf/black-forest-labs/flux-2-dev",
+            "@cf/leonardo/lucid-origin",
+            "@cf/leonardo/phoenix-1.0",
+            "@cf/black-forest-labs/flux-1-schnell"
+        };
         final String ptxt = (prompt == null ? "" : prompt).trim();
         final String promptSafe = ptxt.length() > 2000 ? ptxt.substring(0, 2000) : ptxt;
         HTTP_POOL.execute(new Runnable() {
@@ -476,7 +485,7 @@ public class LeaBridge {
                     return;
                 }
                 byte[] referenceBytes = null;
-                if (useReferenceModel) {
+                if (hasReference) {
                     try {
                         byte[] decoded = android.util.Base64.decode(refRaw, android.util.Base64.DEFAULT);
                         if (decoded.length == 0) throw new IllegalArgumentException("photo de profil vide");
@@ -497,20 +506,20 @@ public class LeaBridge {
                         outBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, jpegRef);
                         outBmp.recycle();
                         referenceBytes = jpegRef.toByteArray();
-                        if (referenceBytes.length < 100) throw new IllegalArgumentException("reference trop petite apres resize");
+                        if (referenceBytes.length < 100) referenceBytes = null;
                     } catch (Exception e) {
-                        HTTP_JOBS.put(id, "error:{\"error\":\"Référence visage invalide: " + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}");
-                        return;
+                        referenceBytes = null;
                     }
                 }
                 String lastErr = "http 400";
                 for (int mi = 0; mi < models.length; mi++) {
                     String mdl = models[mi];
-                    if (mdl == null || mdl.isEmpty()) continue;
+                    if (mdl == null || mdl.isEmpty() || isRetiredCloudflareModel(mdl)) continue;
                     // Éviter doublons dans la liste
                     boolean dup = false;
                     for (int j = 0; j < mi; j++) if (mdl.equals(models[j])) { dup = true; break; }
                     if (dup) continue;
+                    final boolean isFlux2 = mdl.toLowerCase(java.util.Locale.ROOT).contains("flux-2");
                     HttpURLConnection conn = null;
                     File tmp = null;
                     try {
@@ -527,29 +536,34 @@ public class LeaBridge {
                         conn.setRequestProperty("User-Agent", "LeaStudio/3.2 (Android)");
                         conn.setRequestProperty("Connection", "close");
                         int seed = (int) ((System.nanoTime() ^ System.currentTimeMillis() ^ (long) (Math.random() * 1e12)) & 0x7fffffff);
-                        if (useReferenceModel) {
-                            String boundary = "----LeaStudioCF" + id;
+                        String promptClean = promptSafe.replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "");
+                        if (isFlux2) {
+                            String boundary = "----LeaStudioCF" + id + "_" + mi;
                             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                             ByteArrayOutputStream multipart = new ByteArrayOutputStream();
-                            // strength img2img: plus bas = plus fidèle au visage ref; 0.55–0.65 = équilibre
-                            float cfStrength = 0.48f;
-                            try {
-                                java.util.regex.Matcher sm = java.util.regex.Pattern
-                                    .compile("\\[\\[cf_strength:([0-9.]+)\\]\\]")
-                                    .matcher(promptSafe);
-                                if (sm.find()) {
-                                    float s = Float.parseFloat(sm.group(1));
-                                    if (s >= 0.25f && s <= 0.95f) cfStrength = s;
-                                }
-                            } catch (Exception ignored) {}
-                            String promptClean = promptSafe.replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "");
                             writeMultipartField(multipart, boundary, "prompt", promptClean);
-                            writeMultipartFile(multipart, boundary, "input_image_0", "profile-reference.jpg", referenceBytes);
                             writeMultipartField(multipart, boundary, "width", "768");
                             writeMultipartField(multipart, boundary, "height", "1024");
-                            writeMultipartField(multipart, boundary, "guidance", "9.0");
-                            writeMultipartField(multipart, boundary, "strength", String.valueOf(cfStrength));
                             writeMultipartField(multipart, boundary, "seed", String.valueOf(seed));
+                            if (mdl.toLowerCase(java.util.Locale.ROOT).contains("flux-2-dev")) {
+                                writeMultipartField(multipart, boundary, "steps", "25");
+                            }
+                            if (referenceBytes != null) {
+                                // strength img2img: plus bas = plus fidèle au visage ref; 0.55–0.65 = équilibre
+                                float cfStrength = 0.48f;
+                                try {
+                                    java.util.regex.Matcher sm = java.util.regex.Pattern
+                                        .compile("\\[\\[cf_strength:([0-9.]+)\\]\\]")
+                                        .matcher(promptSafe);
+                                    if (sm.find()) {
+                                        float s = Float.parseFloat(sm.group(1));
+                                        if (s >= 0.25f && s <= 0.95f) cfStrength = s;
+                                    }
+                                } catch (Exception ignored) {}
+                                writeMultipartFile(multipart, boundary, "input_image_0", "profile-reference.jpg", referenceBytes);
+                                writeMultipartField(multipart, boundary, "guidance", "9.0");
+                                writeMultipartField(multipart, boundary, "strength", String.valueOf(cfStrength));
+                            }
                             multipart.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
                             byte[] body = multipart.toByteArray();
                             conn.setFixedLengthStreamingMode(body.length);
@@ -559,11 +573,16 @@ public class LeaBridge {
                             os.close();
                         } else {
                             conn.setRequestProperty("Content-Type", "application/json");
-                            String json = "{\"prompt\":" + JSONObject.quote(promptSafe)
-                                + ",\"steps\":4"
-                                + ",\"seed\":" + seed
-                                + "}";
-                            byte[] body = json.getBytes(StandardCharsets.UTF_8);
+                            org.json.JSONObject payload = new org.json.JSONObject();
+                            payload.put("prompt", promptClean);
+                            payload.put("seed", seed);
+                            if (mdl.toLowerCase(java.util.Locale.ROOT).contains("flux")) {
+                                payload.put("steps", 6);
+                            } else {
+                                payload.put("width", 768);
+                                payload.put("height", 1024);
+                            }
+                            byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
                             conn.setFixedLengthStreamingMode(body.length);
                             OutputStream os = conn.getOutputStream();
                             os.write(body);
@@ -627,9 +646,10 @@ public class LeaBridge {
                             String detail = resp.length() > 300 ? resp.substring(0, 300) : resp;
                             detail = detail.replace("\"", "'").replace("\n", " ");
                             lastErr = "http " + code + " " + detail + " [" + mdl + "]";
-                            // 401/403 → pas la peine d'essayer d'autres modèles avec le même token
-                            if (code == 401 || code == 403) {
-                                HTTP_JOBS.put(id, "error:{\"error\":\"" + lastErr.replace("\\", "/") + "\"}");
+                            String lowerDetail = detail.toLowerCase(java.util.Locale.ROOT);
+                            // 401/403 ou filtre contenu 3030 → inutile de tester d'autres modèles avec le même token/prompt
+                            if (code == 401 || code == 403 || lowerDetail.contains("3030") || lowerDetail.contains("flagged") || lowerDetail.contains("choose another prompt")) {
+                                HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(lastErr) + "}");
                                 return;
                             }
                             continue;
@@ -655,9 +675,8 @@ public class LeaBridge {
                         if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
                     }
                 }
-                lastErr = lastErr.replace("\"", "'");
                 if (lastErr.length() > 280) lastErr = lastErr.substring(0, 280);
-                HTTP_JOBS.put(id, "error:{\"error\":\"" + lastErr + "\"}");
+                HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(lastErr) + "}");
             }
         });
         return id;

@@ -4,6 +4,7 @@ function envPools() {
   return {
     openai: new KeyPool(parseKeys(process.env.OPENAI_API_KEYS)),
     gemini: new KeyPool(parseKeys(process.env.GEMINI_API_KEYS)),
+    groq: new KeyPool(parseKeys(process.env.GROQ_API_KEYS)),
   };
 }
 
@@ -17,10 +18,18 @@ export function keyStatus() {
   return {
     openai: pools.openai.count(),
     gemini: pools.gemini.count(),
+    groq: pools.groq.count(),
     openaiAvailable: pools.openai.available().length,
     geminiAvailable: pools.gemini.available().length,
+    groqAvailable: pools.groq.available().length,
     defaultProvider: process.env.DEFAULT_PROVIDER || "gemini",
   };
+}
+
+export function isRefusalReply(text) {
+  const clean = String(text || "").trim();
+  if (!clean) return false;
+  return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse/i.test(clean);
 }
 
 async function callOpenAI(messages) {
@@ -53,8 +62,24 @@ async function callOpenAI(messages) {
   throw new Error(lastErr);
 }
 
+const GEMINI_SAFETY_CATEGORIES = [
+  "HARM_CATEGORY_HARASSMENT",
+  "HARM_CATEGORY_HATE_SPEECH",
+  "HARM_CATEGORY_SEXUALLY_EXPLICIT",
+  "HARM_CATEGORY_DANGEROUS_CONTENT",
+];
+
+function buildGeminiSafety(threshold = "BLOCK_NONE") {
+  return GEMINI_SAFETY_CATEGORIES.map((category) => ({ category, threshold }));
+}
+
 async function callGemini(messages) {
-  const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  const models = [
+    process.env.GEMINI_MODEL || "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
+    "gemini-3-flash-preview",
+    "gemini-2.0-flash",
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
   const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
   const contents = messages
     .filter((m) => m.role !== "system")
@@ -67,32 +92,95 @@ async function callGemini(messages) {
   for (let i = 0; i < Math.max(pools.gemini.count(), 1); i++) {
     const key = pools.gemini.next();
     if (!key) break;
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents,
-          generationConfig: { temperature: 0.9, maxOutputTokens: 700 },
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || data.error) {
-        pools.gemini.fail(key, data.error?.status === "RESOURCE_EXHAUSTED" ? 120000 : 30000);
-        lastErr = data.error?.message || res.statusText;
-        continue;
+    for (const model of models) {
+      for (const threshold of ["BLOCK_NONE", "OFF"]) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+          const res = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: system }] },
+              contents,
+              safetySettings: buildGeminiSafety(threshold),
+              generationConfig: { temperature: 0.9, maxOutputTokens: 700 },
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || data.error) {
+            const msg = data.error?.message || res.statusText || "";
+            if (res.status === 400 && /safety|threshold|HarmBlockThreshold/i.test(msg) && threshold === "BLOCK_NONE") {
+              lastErr = msg;
+              continue;
+            }
+            if (data.error?.status === "RESOURCE_EXHAUSTED" || res.status === 429) {
+              pools.gemini.fail(key, 120000);
+            }
+            lastErr = msg;
+            break;
+          }
+          const finish = data.candidates?.[0]?.finishReason || "";
+          const block = data.promptFeedback?.blockReason || "";
+          const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
+          if (block || finish === "SAFETY" || finish === "PROHIBITED_CONTENT") {
+            lastErr = `SAFETY ${block || finish}`;
+            if (threshold === "BLOCK_NONE") continue;
+            break;
+          }
+          if (!text.trim() || isRefusalReply(text)) {
+            lastErr = isRefusalReply(text) ? `${model}: refus` : "Réponse Gemini vide";
+            break;
+          }
+          return text.trim();
+        } catch (e) {
+          pools.gemini.fail(key, 20000);
+          lastErr = e.message;
+          break;
+        }
       }
-      const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") || "";
-      if (!text) {
-        lastErr = "Réponse Gemini vide";
-        continue;
+    }
+  }
+  throw new Error(lastErr);
+}
+
+async function callGroq(messages) {
+  const models = [
+    process.env.GROQ_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct",
+    "meta-llama/llama-4-maverick-17b-128e-instruct",
+    "llama-3.3-70b-versatile",
+    "qwen/qwen3-32b",
+    "llama-3.1-8b-instant",
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+  let lastErr = "Aucune clé Groq";
+  for (let i = 0; i < Math.max(pools.groq.count(), 1); i++) {
+    const key = pools.groq.next();
+    if (!key) break;
+    for (const model of models) {
+      try {
+        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ model, messages, temperature: 0.9, max_tokens: 700 }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          if (res.status === 429) pools.groq.fail(key, 120000);
+          lastErr = data.error?.message || res.statusText;
+          continue;
+        }
+        const text = data.choices?.[0]?.message?.content?.trim() || "";
+        if (!text || isRefusalReply(text)) {
+          lastErr = isRefusalReply(text) ? `${model}: refus` : "Réponse Groq vide";
+          continue;
+        }
+        return text;
+      } catch (e) {
+        pools.groq.fail(key, 20000);
+        lastErr = e.message;
       }
-      return text.trim();
-    } catch (e) {
-      pools.gemini.fail(key, 20000);
-      lastErr = e.message;
     }
   }
   throw new Error(lastErr);
@@ -100,12 +188,17 @@ async function callGemini(messages) {
 
 export async function generate(messages, provider) {
   const pref = (provider || process.env.DEFAULT_PROVIDER || "gemini").toLowerCase();
-  const order = pref === "openai" ? ["openai", "gemini"] : ["gemini", "openai"];
+  const order = pref === "openai"
+    ? ["openai", "gemini", "groq"]
+    : pref === "groq"
+      ? ["groq", "gemini", "openai"]
+      : ["gemini", "groq", "openai"];
   const errors = [];
   for (const p of order) {
     try {
       if (p === "openai" && pools.openai.count()) return await callOpenAI(messages);
       if (p === "gemini" && pools.gemini.count()) return await callGemini(messages);
+      if (p === "groq" && pools.groq.count()) return await callGroq(messages);
     } catch (e) {
       errors.push(`${p}: ${e.message}`);
     }

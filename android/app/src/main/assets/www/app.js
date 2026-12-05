@@ -148,6 +148,25 @@ function renderTagChip(tag) {
   return `<span class="tag tag--${presentation.kind}" title="${presentation.label}"><span aria-hidden="true">${presentation.icon}</span><span>#${escapeHtml(text)}</span></span>`;
 }
 
+function resolveCfModel(st) {
+  const raw = String((st && st.cfModel) || "").trim();
+  if (!raw || /stable-diffusion-xl|dreamshaper-8-lcm|stable-diffusion-v1-5/i.test(raw)) {
+    return "@cf/black-forest-labs/flux-2-klein-4b";
+  }
+  return raw;
+}
+function shortCfModelLabel(m) {
+  return String(m || "").replace(/^@cf\/[^/]+\//, "") || "FLUX.2 Klein";
+}
+const DEFAULT_CF_IMAGE_MODELS = [
+  "@cf/black-forest-labs/flux-2-klein-4b",
+  "@cf/black-forest-labs/flux-2-klein-9b",
+  "@cf/black-forest-labs/flux-2-dev",
+  "@cf/leonardo/lucid-origin",
+  "@cf/leonardo/phoenix-1.0",
+  "@cf/black-forest-labs/flux-1-schnell",
+];
+
 function loadSettings() {
   let s = {};
   try {
@@ -841,7 +860,7 @@ function renderProfile() {
       <p class="hint">La photo de profil sert de référence pour le visage. Mode Horde SFW (tenues modestes — évite CorruptPrompt) pour éviter la censure worker. Visage ancré sur la photo de profil. Horde peut attendre en file.</p>
       <label class="hint" for="gen-provider">Moteur</label>
       <select class="edit-input" id="gen-provider" style="margin:4px 0 10px">
-        <option value="cloudflare" ${resolveHordeApiKey() ? "" : "selected"}>Cloudflare · FLUX.2 Klein</option>
+        <option value="cloudflare" ${resolveHordeApiKey() ? "" : "selected"}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
         <option value="horde" ${resolveHordeApiKey() ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
       </select>
       <input class="edit-input" id="gen-extra" placeholder="Optionnel : pose / tenue / ambiance (ex. regard espiègle, robe satinée…)" style="margin-bottom:10px" />
@@ -1489,7 +1508,16 @@ function renderSettings() {
       <div class="settings-block">
         <label>Tokens API (un par ligne, ou accountId|token)</label>
         <textarea class="edit-area" id="set-cf-keys" placeholder="token…\nou\naccountId|token">${s.cfKeys || s.cfToken || ""}</textarea>
-        <p class="hint">Workers AI · FLUX.2 Klein 4B avec la photo de profil comme référence. Une seule requête par génération, sans bascule vers un modèle text-only.</p>
+      </div>
+      <div class="settings-block">
+        <label for="set-cf-model">Modèle image Cloudflare (modifiable)</label>
+        <input class="edit-input" id="set-cf-model" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(resolveCfModel(s))}" placeholder="@cf/black-forest-labs/flux-2-klein-4b" />
+        <div class="cf-models-toolbar">
+          <button type="button" class="btn btn-secondary" id="btn-cf-models">🔄 Récupérer les modèles disponibles</button>
+          <span id="cf-models-status" class="hint"></span>
+        </div>
+        <div id="cf-models-picker" class="cf-models-picker"></div>
+        <p class="hint">Actifs : <code>flux-2-klein-4b</code>, <code>flux-2-klein-9b</code>, <code>flux-2-dev</code> (compatibles photo de profil) ou <code>lucid-origin</code>, <code>phoenix-1.0</code>, <code>flux-1-schnell</code>. Les anciens SDXL / DreamShaper ont été retirés par Cloudflare (410).</p>
       </div>
     </div>
     <div class="section">
@@ -1575,12 +1603,18 @@ function renderSettings() {
       const prevKey = resolveHordeApiKey();
       const typedHorde = ($("set-horde-key") && $("set-horde-key").value.trim()) || "";
       const hordeApiKey = typedHorde || prevKey || s.hordeApiKey || "";
+      const typedCfModel = ($("set-cf-model") && $("set-cf-model").value.trim()) || "";
+      const cfModel = resolveCfModel({ cfModel: typedCfModel });
+      if ($("set-cf-model") && typedCfModel && typedCfModel !== cfModel) {
+        $("set-cf-model").value = cfModel;
+      }
       const next = Object.assign({}, s, {
         geminiKeys: ($("set-gemini") && $("set-gemini").value.trim()) || "",
         openaiKeys: ($("set-openai") && $("set-openai").value.trim()) || "",
         groqKeys: ($("set-groq") && $("set-groq").value.trim()) || "",
         cfAccount: ($("set-cf-account") && $("set-cf-account").value.trim()) || "",
         cfKeys: ($("set-cf-keys") && $("set-cf-keys").value.trim()) || "",
+        cfModel: cfModel,
         hordeApiKey: hordeApiKey,
         userName: ($("set-username") && $("set-username").value.trim()) || "",
         userBio: ($("set-bio") && $("set-bio").value.trim()) || "",
@@ -1617,11 +1651,76 @@ function renderSettings() {
   // placeholder to replace start of old handler
   // save handlers bound via doSaveSettings
   // Sauvegarde auto des clés quand on quitte un champ
-  ["set-gemini", "set-openai", "set-groq", "set-cf-account", "set-cf-keys", "set-horde-key", "set-username", "set-bio", "set-model"].forEach((id) => {
+  ["set-gemini", "set-openai", "set-groq", "set-cf-account", "set-cf-keys", "set-cf-model", "set-horde-key", "set-username", "set-bio", "set-model"].forEach((id) => {
     const el = $(id);
     if (!el) return;
-    el.addEventListener("change", () => { doSaveSettings(); });
+    el.addEventListener("change", () => {
+      doSaveSettings();
+      if (id === "set-cf-model") renderCfModelsPicker();
+    });
   });
+
+  function loadCachedCfModels() {
+    try {
+      const arr = JSON.parse(localStorage.getItem("lea.cfModelsCache") || "[]");
+      if (Array.isArray(arr) && arr.length) return arr;
+    } catch (_) {}
+    return DEFAULT_CF_IMAGE_MODELS.slice();
+  }
+  function renderCfModelsPicker(models) {
+    const box = $("cf-models-picker");
+    if (!box) return;
+    const rawList = Array.isArray(models) && models.length ? models : loadCachedCfModels();
+    const current = resolveCfModel({ cfModel: ($("set-cf-model") && $("set-cf-model").value) || s.cfModel });
+    const list = rawList.includes(current) ? rawList : [current].concat(rawList);
+    box.innerHTML = list.map((m) => {
+      const active = m === current ? " is-active" : "";
+      return `<button type="button" class="cf-model-chip${active}" data-cf-model="${escapeHtml(m)}" title="${escapeHtml(m)}">${escapeHtml(shortCfModelLabel(m))}</button>`;
+    }).join("");
+    box.querySelectorAll("button[data-cf-model]").forEach((chip) => {
+      chip.onclick = () => {
+        const picked = chip.getAttribute("data-cf-model") || "";
+        if ($("set-cf-model")) $("set-cf-model").value = picked;
+        doSaveSettings();
+        renderCfModelsPicker(list);
+      };
+    });
+  }
+  renderCfModelsPicker();
+
+  const btnCfModels = $("btn-cf-models");
+  if (btnCfModels) {
+    btnCfModels.onclick = async () => {
+      const stEl = $("cf-models-status");
+      btnCfModels.disabled = true;
+      if (stEl) stEl.innerHTML = '<span class="status-pill busy">⏳ Récupération…</span>';
+      try {
+        const res = await api("/api/cloudflare/models", {
+          method: "POST",
+          body: JSON.stringify({
+            settings: {
+              cfAccount: ($("set-cf-account") && $("set-cf-account").value.trim()) || "",
+              cfKeys: ($("set-cf-keys") && $("set-cf-keys").value.trim()) || "",
+            },
+          }),
+        });
+        const list = Array.isArray(res && res.models) ? res.models : [];
+        if (!list.length) throw new Error("Aucun modèle actif trouvé");
+        try { localStorage.setItem("lea.cfModelsCache", JSON.stringify(list)); } catch (_) {}
+        const currentInput = $("set-cf-model") ? $("set-cf-model").value.trim() : "";
+        if ($("set-cf-model") && (!currentInput || !list.includes(currentInput))) {
+          $("set-cf-model").value = list[0];
+          doSaveSettings();
+        }
+        renderCfModelsPicker(list);
+        if (stEl) stEl.innerHTML = `<span class="status-pill ok">✓ ${list.length} modèles dispos</span>`;
+      } catch (e) {
+        if (stEl) stEl.innerHTML = `<span class="status-pill bad">✗ ${escapeHtml(String(e.message || e).slice(0, 140))}</span>`;
+      } finally {
+        btnCfModels.disabled = false;
+      }
+    };
+  }
 
   $("save-memory").onclick = () => {
     saveRoleplayMemory({

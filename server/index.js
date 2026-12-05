@@ -87,7 +87,7 @@ function buildSystem(char, chat, settings) {
     "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
     "Quand un autre personnage intervient, commence son tour sur une nouvelle ligne [Nom]:; applique les mêmes marqueurs à ses actions et pensées, et laisse son dialogue sans marqueur. Si tu reprends le point de vue du personnage incarné, commence un nouveau tour [Nom du personnage]:. N'écris pas les étiquettes Action:, Pensée: ou Dialogue:.",
     Number(char.age) >= 18
-      ? "Écris 2–5 phrases. Intimité éventuelle facultative et réciproque; pas d'amour forcé."
+      ? "Contexte : fiction romantique et sensuelle entre adultes fictifs consentants (18+). Écris 2–5 phrases naturelles et immersives; intimité éventuelle réciproque."
       : "Âge adulte non confirmé : roleplay strictement non sexuel, ne sexualise pas le personnage. Respecte ses limites et ne force aucun attachement.",
   ]
     .filter(Boolean)
@@ -162,12 +162,96 @@ app.post("/api/chat/:id", async (req, res) => {
   }
 });
 
+const DEFAULT_CF_IMAGE_MODELS = [
+  "@cf/black-forest-labs/flux-2-klein-4b",
+  "@cf/black-forest-labs/flux-2-klein-9b",
+  "@cf/black-forest-labs/flux-2-dev",
+  "@cf/leonardo/lucid-origin",
+  "@cf/leonardo/phoenix-1.0",
+  "@cf/black-forest-labs/flux-1-schnell",
+];
+
+function parseCfCreds(st) {
+  const defaultAccount = String(st?.cfAccount || process.env.CF_ACCOUNT_ID || "").trim();
+  const lines = String(st?.cfKeys || st?.cfToken || process.env.CF_API_TOKEN || "")
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    if (line.includes("|")) {
+      const [a, t] = line.split("|").map((s) => s.trim());
+      if (a && t) out.push({ account: a, token: t });
+    } else if (defaultAccount) {
+      out.push({ account: defaultAccount, token: line });
+    }
+  }
+  return out;
+}
+
+function parseCfModelsPayload(data) {
+  if (!data || !Array.isArray(data.result)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of data.result) {
+    const name = String(item?.name || "").trim();
+    if (!name || seen.has(name) || /stable-diffusion-xl|dreamshaper-8-lcm|stable-diffusion-v1-5/i.test(name)) continue;
+    const props = Array.isArray(item?.properties) ? item.properties : [];
+    const deprecated = props.some((p) => String(p?.property_id || "") === "deprecated" && String(p?.value || "").toLowerCase() === "true");
+    if (deprecated) continue;
+    const tName = String(item?.task?.name || "");
+    const tId = String(item?.task?.id || "");
+    const isGen = /^text-to-image$/i.test(tName) || /^image generation$/i.test(tName) || /text-to-image/i.test(tId);
+    if ((tName || tId) && !isGen) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  const rank = new Map(DEFAULT_CF_IMAGE_MODELS.map((m, idx) => [m, idx]));
+  return out.sort((a, b) => {
+    const ra = rank.has(a) ? rank.get(a) : 999;
+    const rb = rank.has(b) ? rank.get(b) : 999;
+    return ra !== rb ? ra - rb : a.localeCompare(b);
+  });
+}
+
+app.all("/api/cloudflare/models", async (req, res) => {
+  try {
+    const merged = { ...loadSettings(), ...(req.body?.settings || {}) };
+    const creds = parseCfCreds(merged);
+    if (!creds.length) {
+      return res.status(400).json({ error: "Renseigne Account ID + Token Cloudflare dans Réglages." });
+    }
+    let lastErr = "Impossible de récupérer les modèles Cloudflare.";
+    for (const cred of creds) {
+      for (const qs of ["task=Text-to-Image&per_page=100", "per_page=100"]) {
+        const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(cred.account)}/ai/models/search?${qs}`, {
+          headers: { Accept: "application/json", Authorization: `Bearer ${cred.token}` },
+          signal: AbortSignal.timeout(20000),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok || (data && data.success === false)) {
+          lastErr = data?.errors?.[0]?.message || `HTTP ${response.status}`;
+          continue;
+        }
+        const models = parseCfModelsPayload(data);
+        if (models.length) {
+          return res.json({ ok: true, models, defaultModel: DEFAULT_CF_IMAGE_MODELS[0] });
+        }
+      }
+    }
+    return res.status(502).json({ error: lastErr });
+  } catch (e) {
+    return res.status(500).json({ error: String(e.message || e) });
+  }
+});
+
 app.get("/api/settings", (_req, res) => res.json(loadSettings()));
 app.post("/api/settings", (req, res) => {
   const next = saveSettings(req.body || {});
-  if (req.body?.geminiKeys || req.body?.openaiKeys) {
+  if (req.body?.geminiKeys || req.body?.openaiKeys || req.body?.groqKeys) {
     if (req.body.geminiKeys) process.env.GEMINI_API_KEYS = req.body.geminiKeys;
     if (req.body.openaiKeys) process.env.OPENAI_API_KEYS = req.body.openaiKeys;
+    if (req.body.groqKeys) process.env.GROQ_API_KEYS = req.body.groqKeys;
     reloadPools();
   }
   res.json(next);

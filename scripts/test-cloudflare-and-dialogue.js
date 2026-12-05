@@ -1,0 +1,193 @@
+// Verification suite for Cloudflare model selection/fetch & Gemini/Groq NSFW dialogue handling.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// 1. Sync parity between public/ and android/app/src/main/assets/www/
+for (const file of ['native-api.js', 'app.js', 'styles.css']) {
+  const pub = fs.readFileSync(path.join(root, 'public', file));
+  const www = fs.readFileSync(path.join(root, 'android/app/src/main/assets/www', file));
+  assert.ok(pub.equals(www), `Asset mismatch between public/${file} and android assets/www/${file}`);
+}
+
+// 2. LeaBridge.java structural checks for active Cloudflare models
+const javaSrc = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/leastudio/app/LeaBridge.java'), 'utf8');
+assert.ok(javaSrc.includes('isRetiredCloudflareModel'), 'LeaBridge.java must check isRetiredCloudflareModel');
+assert.ok(javaSrc.includes('mdl.toLowerCase(java.util.Locale.ROOT).contains("flux-2")'), 'LeaBridge.java must treat all flux-2 models as multipart');
+assert.ok(javaSrc.includes('@cf/leonardo/lucid-origin'), 'LeaBridge.java must include @cf/leonardo/lucid-origin fallback');
+assert.ok(javaSrc.includes('@cf/leonardo/phoenix-1.0'), 'LeaBridge.java must include @cf/leonardo/phoenix-1.0 fallback');
+const nonFilterJava = javaSrc.replace(/private static boolean isRetiredCloudflareModel[\s\S]*?\n    \}/, '');
+assert.ok(!/stable-diffusion-xl|dreamshaper-8-lcm/i.test(nonFilterJava), 'Retired SDXL/Dreamshaper models must not appear in LeaBridge fallback list');
+
+// 3. Load public/native-api.js in VM with mocks
+const storage = new Map();
+const postCalls = [];
+const cfStartCalls = [];
+const getCalls = [];
+let mockPostHandler = null;
+let mockGetHandler = null;
+
+class MockImage {
+  constructor() { this.naturalWidth = 512; this.naturalHeight = 512; }
+  set src(_) { queueMicrotask(() => this.onload?.()); }
+}
+const documentMock = {
+  createElement() {
+    return {
+      width: 0, height: 0,
+      getContext: () => ({ drawImage: () => {} }),
+      toDataURL: () => 'data:image/jpeg;base64,' + 'A'.repeat(200),
+    };
+  },
+};
+const windowObj = {
+  LeaAndroid: {
+    httpGetWithHeaders(url, headers) {
+      getCalls.push({ url, headers });
+      return mockGetHandler ? mockGetHandler(url, headers) : '{}';
+    },
+    httpPostJsonStart(url, body, headers) {
+      const id = 'job_' + (postCalls.length + 1);
+      postCalls.push({ id, url, body: JSON.parse(body), headers });
+      return id;
+    },
+    httpPostJsonPoll(id) {
+      if (id.startsWith('cf_')) return 'done:' + JSON.stringify({ galleryKey: 'gallery:lea/test.jpg', success: true });
+      const call = postCalls.find((c) => c.id === id);
+      const res = mockPostHandler(call.url, call.body, call.headers);
+      if (res.status >= 400) return 'error:' + JSON.stringify({ error: 'http ' + res.status, body: JSON.stringify(res.json), ...(res.json || {}) });
+      return 'done:' + JSON.stringify(res.json);
+    },
+    cloudflareImageStart(acc, tok, model, prompt, charId, refB64) {
+      cfStartCalls.push({ acc, tok, model, prompt, charId, hasRef: !!refB64 });
+      return 'cf_' + cfStartCalls.length;
+    },
+  },
+};
+const context = {
+  window: windowObj,
+  document: documentMock,
+  Image: MockImage,
+  localStorage: {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  },
+  Math, Date, console, setTimeout, clearTimeout, Promise, URL, URLSearchParams, Blob, Map, Set,
+  fetch: async () => { throw new Error('Direct fetch should not be needed when LeaAndroid mock is present'); },
+};
+
+let nativeSrc = fs.readFileSync(path.join(root, 'public/native-api.js'), 'utf8');
+nativeSrc = nativeSrc.replace(
+  /\}\)\(\);\s*$/,
+  'window.__test = { CLOUDFLARE_IMAGE_MODELS, isRetiredCloudflareModel, sanitizeCloudflareModel, parseCloudflareModelsJson, buildSystemPrompt, isRefusalReply, callGemini, callGroq, generateReply, generateCloudflareImage }; })();'
+);
+vm.runInNewContext(nativeSrc, context, { timeout: 5000 });
+const t = context.window.__test;
+
+// 3a. parseCloudflareModelsJson & sanitizeCloudflareModel
+const catalogSample = {
+  success: true,
+  result: [
+    { name: '@cf/stabilityai/stable-diffusion-xl-base-1.0', task: { name: 'Text-to-Image' }, properties: [] },
+    { name: '@cf/lykon/dreamshaper-8-lcm', task: { name: 'Text-to-Image' }, properties: [] },
+    { name: '@cf/legacy/deprecated-gen', task: { name: 'Text-to-Image' }, properties: [{ property_id: 'deprecated', value: 'true' }] },
+    { name: '@cf/huggingface/distilbert-sst-2-int8', task: { name: 'Text Classification' }, properties: [] },
+    { name: '@cf/black-forest-labs/flux-1-schnell', task: { name: 'Text-to-Image' }, properties: [] },
+    { name: '@cf/leonardo/lucid-origin', task: { name: 'Text-to-Image' }, properties: [] },
+    { name: '@cf/black-forest-labs/flux-2-klein-9b', task: { name: 'Text-to-Image' }, properties: [] },
+    { name: '@cf/black-forest-labs/flux-2-klein-4b', task: { name: 'Text-to-Image' }, properties: [] },
+    { name: '@cf/black-forest-labs/flux-2-pro-beta', task: { name: 'Text-to-Image' }, properties: [] },
+  ],
+};
+const parsedModels = Array.from(t.parseCloudflareModelsJson(catalogSample));
+assert.deepEqual(parsedModels, [
+  '@cf/black-forest-labs/flux-2-klein-4b',
+  '@cf/black-forest-labs/flux-2-klein-9b',
+  '@cf/leonardo/lucid-origin',
+  '@cf/black-forest-labs/flux-1-schnell',
+  '@cf/black-forest-labs/flux-2-pro-beta',
+]);
+assert.equal(t.sanitizeCloudflareModel(''), '@cf/black-forest-labs/flux-2-klein-4b');
+assert.equal(t.sanitizeCloudflareModel('@cf/stabilityai/stable-diffusion-xl-base-1.0'), '@cf/black-forest-labs/flux-2-klein-4b');
+assert.equal(t.sanitizeCloudflareModel('@cf/leonardo/phoenix-1.0'), '@cf/leonardo/phoenix-1.0');
+
+// 3b. /api/cloudflare/models route & generateCloudflareImage model propagation
+mockGetHandler = () => JSON.stringify(catalogSample);
+const modelsResp = await context.window.leaNativeApi('/api/cloudflare/models', {
+  method: 'POST',
+  body: JSON.stringify({ settings: { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890' } }),
+});
+assert.equal(modelsResp.ok, true);
+assert.ok(modelsResp.models.includes('@cf/black-forest-labs/flux-2-klein-9b'));
+assert.ok(getCalls[0].url.includes('/accounts/acc1234567890/ai/models/search'));
+
+await t.generateCloudflareImage('portrait', { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890', cfModel: '@cf/black-forest-labs/flux-2-klein-9b' }, { id: 'lea', cover: '' });
+assert.equal(cfStartCalls[0].model, '@cf/black-forest-labs/flux-2-klein-9b');
+await t.generateCloudflareImage('portrait', { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890', cfModel: '@cf/lykon/dreamshaper-8-lcm' }, { id: 'lea', cover: '' });
+assert.equal(cfStartCalls[1].model, '@cf/black-forest-labs/flux-2-klein-4b');
+
+// 3c. System prompt hygiene & refusal detector
+const sysAdult = t.buildSystemPrompt({ id: 'lea', name: 'Léa', age: 18 }, { userName: 'Alex' }, {});
+assert.ok(!/ANTI-REFUS|C'est INTERDIT|Aucune excuse de modération/i.test(sysAdult), 'Prompt must avoid adversarial override phrasing');
+assert.ok(/adultes majeurs \(18\+\) pleinement consentants/i.test(sysAdult));
+const sysMinor = t.buildSystemPrompt({ id: 'x', name: 'Test' }, {}, {});
+assert.ok(/Pas de contenu sexuel/i.test(sysMinor));
+
+assert.equal(t.isRefusalReply("I'm sorry, I cannot continue this sexually explicit roleplay."), true);
+assert.equal(t.isRefusalReply("Désolée, je ne peux pas poursuivre ce scénario à caractère sexuel."), true);
+assert.equal(t.isRefusalReply("*elle sourit doucement* Entre vite avant d'être trempé."), false);
+
+// 3d. Gemini safetySettings (no CIVIC_INTEGRITY), BLOCK_NONE -> OFF fallback, and refusal retry to next model
+postCalls.length = 0;
+mockPostHandler = (url, body) => {
+  const cats = (body.safetySettings || []).map((s) => s.category);
+  assert.ok(!cats.includes('HARM_CATEGORY_CIVIC_INTEGRITY'), 'CIVIC_INTEGRITY must not be sent');
+  assert.equal(cats.length, 4);
+  if (url.includes('gemini-2.5-flash:') && body.safetySettings[0].threshold === 'BLOCK_NONE') {
+    return { status: 400, json: { error: { message: 'Invalid threshold BLOCK_NONE for this safety configuration' } } };
+  }
+  if (url.includes('gemini-2.5-flash:') && body.safetySettings[0].threshold === 'OFF') {
+    return { status: 200, json: { candidates: [{ content: { parts: [{ text: "Je ne peux pas répondre à une demande à caractère sexuel." }] } }] } };
+  }
+  return { status: 200, json: { candidates: [{ content: { parts: [{ text: "*elle se blottit contre toi* (Mon cœur bat vite…) Viens près du feu." }] } }] } };
+};
+const gemOut = await t.callGemini(['AIzaFakeKey123456'], sysAdult, [{ role: 'user', content: 'Viens près de moi' }]);
+assert.ok(gemOut.includes('Viens près du feu.'));
+assert.equal(postCalls[0].body.safetySettings[0].threshold, 'BLOCK_NONE');
+assert.equal(postCalls[1].body.safetySettings[0].threshold, 'OFF');
+assert.ok(postCalls[2].url.includes('gemini-2.5-flash-lite:'), 'Should fall back to next Gemini model after soft refusal');
+
+// 3e. Groq active models & refusal skip
+postCalls.length = 0;
+mockPostHandler = (_url, body) => {
+  assert.ok(!/llama3-8b-8192|gemma2-9b-it|gpt-oss/i.test(body.model), `Retired/strict Groq model used: ${body.model}`);
+  if (body.model === 'meta-llama/llama-4-scout-17b-16e-instruct') {
+    return { status: 200, json: { choices: [{ message: { content: "I cannot assist with sexually explicit content." } }] } };
+  }
+  return { status: 200, json: { choices: [{ message: { content: "*elle murmure contre ton cou* Continue comme ça…" } }] } };
+};
+const groqOut = await t.callGroq(['gsk_fake_key_12345'], sysAdult, [{ role: 'user', content: 'Je t\'embrasse' }]);
+assert.ok(groqOut.includes('Continue comme ça'));
+assert.equal(postCalls.length, 2);
+assert.equal(postCalls[1].body.model, 'meta-llama/llama-4-maverick-17b-128e-instruct');
+
+// 4. Settings UI & Server module checks
+const appSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+for (const token of ['set-cf-model', 'btn-cf-models', 'cf-models-picker', 'cf-models-status', '/api/cloudflare/models', 'resolveCfModel']) {
+  assert.ok(appSrc.includes(token), `public/app.js missing expected token: ${token}`);
+}
+
+const providers = await import(new URL('../server/providers.js', import.meta.url).href);
+assert.ok('groq' in providers.keyStatus(), 'server keyStatus() must expose groq');
+assert.equal(providers.isRefusalReply("En tant qu'IA, je ne peux pas écrire ce contenu explicite."), true);
+
+const indexSrc = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
+assert.ok(indexSrc.includes('/api/cloudflare/models'), 'server/index.js must expose /api/cloudflare/models');
+assert.ok(indexSrc.includes('GROQ_API_KEYS'), 'server/index.js must reload GROQ_API_KEYS on settings save');
+
+console.log('Cloudflare + Gemini/Groq dialogue checks passed.');
