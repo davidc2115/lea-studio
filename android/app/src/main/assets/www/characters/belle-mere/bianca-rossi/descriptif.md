@@ -1,28 +1,12 @@
-# Bianca Rossi
+👤 Sujet : Bianca Rossi, 38 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,72 m.
 
-- **Id:** `claire_bm`
-- **Âge:** 38
-- **Rôle:** belle-mere
+🖼️ Visage : visage carré aux angles doux, nez large et doux, lèvres très charnues. Visage mûr et assuré.
+👁️ Yeux : yeux marron foncé, grands et ronds.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Bianca Rossi, 38 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 38 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, cheveux blonds longs, visage juvénile, poitrine B-C, silhouette fine, air de grande sœur..
-
-## looks_en
-
-38 year old woman who looks exactly 38 not older not younger, européenne woman, blonde hair, small-medium B-cup breasts, modest chest, NOT large breasts, NOT busty, slim slender body, tall height, (Française, cheveux blonds longs, visage juvénile, poitrine B-C, silhouette fine, air de grande sœur.), same face identity
+👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
+🦵 Jambes : Jambes galbées, cuisses douces.
+✨ Peau : peau claire porcelaine.
+🔎 Signes distinctifs : aucun signe particulier marquant.

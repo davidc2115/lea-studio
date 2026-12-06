@@ -1,28 +1,12 @@
-# Sofia Esposito
+👤 Sujet : Sofia Esposito, 36 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,64 m.
 
-- **Id:** `elise_bm`
-- **Âge:** 36
-- **Rôle:** belle-mere
+🖼️ Visage : visage rond, nez court et arrondi, lèvres très charnues. Visage mûr et assuré.
+👁️ Yeux : yeux marron foncé, profonds.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Sofia Esposito, 36 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 36 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux châtains..
-
-👗 Silhouette : douce, seins moyens.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, châtain, visage doux, poitrine C, silhouette jeune maman encore sexy..
-
-## looks_en
-
-36 year old woman who looks exactly 36 not older not younger, européenne woman, chestnut brown hair, medium natural C-cup breasts, (Française, châtain, visage doux, poitrine C, silhouette jeune maman encore sexy.), same face identity
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+🦵 Jambes : Jambes droites aux courbes naturelles.
+✨ Peau : peau claire porcelaine.
+🔎 Signes distinctifs : aucun signe particulier marquant.

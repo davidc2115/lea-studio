@@ -1,28 +1,12 @@
-# Françoise Greco-morel
+👤 Sujet : Françoise Greco-morel, 22 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,68 m.
 
-- **Id:** `noemie_bs`
-- **Âge:** 22
-- **Rôle:** secretaire
+🖼️ Visage : visage carré aux angles doux, nez droit et fin, lèvres bien dessinées.
+👁️ Yeux : yeux marron foncé, légèrement tombants.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Françoise Greco-morel, 22 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux bruns..
-
-👗 Silhouette : petite, seins moyens.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, petite, cheveux brun court, poitrine B, air de fille d'à côté..
-
-## looks_en
-
-22 year old woman who looks exactly 22 not older not younger, européenne woman, brown hair, small-medium B-cup breasts, modest chest, NOT large breasts, NOT busty, petite short stature, (Française, petite, cheveux brun court, poitrine B, air de fille d'à côté.), same face identity
+👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
+🦵 Jambes : Jambes droites aux courbes naturelles.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

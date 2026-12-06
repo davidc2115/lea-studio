@@ -1,28 +1,12 @@
-# Andrée Marino
+👤 Sujet : Andrée Marino, 21 ans, origine sud-asiatique. Femme adulte — morphologie musclée, 1,76 m.
 
-- **Id:** `meera`
-- **Âge:** 21
-- **Rôle:** babysitter
+🖼️ Visage : visage en diamant, pommettes hautes, nez court et arrondi, lèvres fines.
+👁️ Yeux : yeux ambre, grands et ronds.
+💇 Cheveux : cheveux noirs de jais, carré plongeant, légèrement ondulés.
 
-## Descriptif physique
-
-👤 Sujet : Andrée Marino, 21 ans, type sud-asiatique. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 21 ans, traits harmonieux, expression naturelle
-👁️ Yeux : yeux très foncés.
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : tresses..
-
-👗 Silhouette : jeune, seins moyens.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : sud-asiatique.
-📝 Résumé : Indienne, longue tresse, yeux noirs, poitrine C, silhouette jeune..
-
-## looks_en
-
-21 year old woman who looks exactly 21 not older not younger, sud-asiatique woman, braids, dark brown-black eyes, medium natural C-cup breasts, (Indienne, longue tresse, yeux noirs, poitrine C, silhouette jeune.), same face identity
+👗 Silhouette : Corps de crossfiteuse, musculature nette et visible, veines légères sur les avant-bras.
+💕 Poitrine : 95B — petite poitrine ferme et haute.
+🍑 Hanches & fesses : Fesses rondes et dures, hanches puissantes.
+🦵 Jambes : Jambes puissantes, mollets saillants.
+✨ Peau : peau caramel.
+🔎 Signes distinctifs : sourcils épais et très marqués.

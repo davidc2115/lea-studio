@@ -1,28 +1,12 @@
-# Sylvie Nguyen
+👤 Sujet : Sylvie Nguyen, 28 ans, origine européenne. Femme adulte — morphologie ronde, 1,70 m.
 
-- **Id:** `amelie_bs`
-- **Âge:** 28
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage en cœur, nez droit et fin, lèvres fines.
+👁️ Yeux : yeux marron foncé, grands et ronds.
+💇 Cheveux : cheveux roux, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Sylvie Nguyen, 28 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 28 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux naturels.
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : E — poitrine bonnet E, volume important.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Amélie Rousseau, 28 ans. Origine / type : européenne. Silhouette : ronde, très gros seins. Morphologie ronde / plus-size, formes douces. Résumé : Française, joues rondes, silhouette plus-size, très grosse poitrine, douceur...
-
-## looks_en
-
-28 year old woman who looks exactly 28 not older not younger, européenne woman, very large heavy breasts, full bust, plus-size soft curvy body, (Française, joues rondes, silhouette plus-size, très grosse poitrine, douceur.), same face identity
+👗 Silhouette : Silhouette ronde et douce, ventre arrondi, bras moelleux, joues pleines.
+💕 Poitrine : 105E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Hanches larges, fesses rondes et moelleuses.
+🦵 Jambes : Cuisses épaisses et douces, genoux ronds.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

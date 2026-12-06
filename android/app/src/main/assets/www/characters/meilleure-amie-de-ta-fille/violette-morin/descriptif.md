@@ -1,28 +1,12 @@
-# Violette Morin
+👤 Sujet : Violette Morin, 22 ans, origine est-asiatique. Femme adulte — morphologie athlétique, 1,71 m.
 
-- **Id:** `hana`
-- **Âge:** 22
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage carré aux angles doux, nez court et arrondi, bouche large au sourire franc.
+👁️ Yeux : yeux presque noirs, en amande.
+💇 Cheveux : cheveux noirs, carré court au menton, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Violette Morin, 22 ans, type est-asiatique. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux noirs, coupe au carré..
-
-👗 Silhouette : petite, très petits seins.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : peau claire..
-Origine / teint : est-asiatique.
-📝 Résumé : Japonaise, petite, cheveux noirs au carré, peau claire, poitrine A très petite, hanches étroites..
-
-## looks_en
-
-19 year old woman who looks exactly 19 not older not younger, est-asiatique woman, fair light skin, black hair, short bob haircut, small A-cup nearly flat chest, minimal bust, NOT large breasts, NOT busty, petite short stature, (Japonaise, petite, cheveux noirs au carré, peau claire, poitrine A très petite, hanches étroites.), same face identity
+👗 Silhouette : Corps de sportive, sec et tonique, muscles fins visibles quand elle bouge.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches sportives, fesses fermes, rondes et musclées.
+🦵 Jambes : Jambes musclées et galbées de sportive.
+✨ Peau : peau claire dorée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

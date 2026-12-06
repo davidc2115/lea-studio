@@ -1,28 +1,12 @@
-# Flavie Conti
+👤 Sujet : Flavie Conti, 25 ans, origine européenne. Femme adulte — morphologie très ronde, 1,66 m.
 
-- **Id:** `julia_bs`
-- **Âge:** 25
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, bouche large au sourire franc.
+👁️ Yeux : yeux marron foncé, légèrement tombants.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Flavie Conti, 25 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 25 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux châtains..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Italienne, châtain volumineux, poitrine D, taille fine, sourire large..
-
-## looks_en
-
-25 year old woman who looks exactly 25 not older not younger, européenne woman, chestnut brown hair, large full D-cup breasts, generous bust, full cleavage possible, hourglass waist, slim slender body, (Italienne, châtain volumineux, poitrine D, taille fine, sourire large.), same face identity
+👗 Silhouette : Silhouette très ronde, ventre large et doux, bras épais, chair abondante.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Bassin très large, fessier très volumineux.
+🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

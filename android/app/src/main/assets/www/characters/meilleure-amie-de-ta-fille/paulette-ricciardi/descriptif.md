@@ -1,28 +1,12 @@
-# Paulette Ricciardi
+👤 Sujet : Paulette Ricciardi, 29 ans, origine européenne. Femme adulte — morphologie pulpeuse, 1,72 m.
 
-- **Id:** `elise_bs`
-- **Âge:** 29
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage carré aux angles doux, petit nez retroussé, lèvres bien dessinées.
+👁️ Yeux : yeux verts, profonds.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Paulette Ricciardi, 29 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 29 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux châtains..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : E — poitrine bonnet E, volume important.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, châtain attaché, cernes, poitrine E lourde, chemise de bureau ouverte..
-
-## looks_en
-
-29 year old woman who looks exactly 29 not older not younger, européenne woman, chestnut brown hair, very large heavy E-cup breasts, full cleavage possible, (Française, châtain attaché, cernes, poitrine E lourde, chemise de bureau ouverte.), same face identity
+👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
+💕 Poitrine : 90E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Hanches pleines, fessier rond et volumineux.
+🦵 Jambes : Jambes pleines aux cuisses généreuses.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

@@ -1,28 +1,12 @@
-# Yuna Sanchez
+👤 Sujet : Yuna Sanchez, 50 ans, origine européenne. Femme adulte — morphologie très ronde, 1,55 m.
 
-- **Id:** `eileen`
-- **Âge:** 50
-- **Rôle:** belle-mere
+🖼️ Visage : visage en cœur, nez court et arrondi, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux gris, en amande étirée.
+💇 Cheveux : cheveux argentés, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Yuna Sanchez, 50 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 50 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux roux / auburn..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Irlandaise, cheveux roux grisonnants, taches de rousseur, poitrine généreuse D, hanches, sourire narquois..
-
-## looks_en
-
-50 year old woman who looks exactly 50 not older not younger, européenne woman, red auburn hair, visible freckles on face, large full D-cup breasts, generous bust, full cleavage possible, voluptuous curvy figure, (Irlandaise, cheveux roux grisonnants, taches de rousseur, poitrine généreuse D, hanches, sourire narquois.), same face identity
+👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches très larges, fesses énormes et moelleuses.
+🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

@@ -936,7 +936,19 @@ public class LeaBridge {
                     params.put("n", 1);
                     params.put("clip_skip", 1);
                     JSONObject payload = new JSONObject();
-                    payload.put("prompt", promptWork + ", full length head to feet, shoes visible, real photo, natural skin texture, sharp focus ### painting, digital painting, illustration, artstation, anime, cartoon, 3d render, cgi, drawing, airbrushed, extreme obese, pregnant, pregnancy belly, baby bump, headshot, bust crop, blurry");
+                    // Négatifs fournis par le JS après « ### » (fiche physique) : fusionnés avec la base.
+                    String positivePart = promptWork;
+                    String extraNegative = "";
+                    int negIdx = promptWork.indexOf("###");
+                    if (negIdx >= 0) {
+                        positivePart = promptWork.substring(0, negIdx).trim();
+                        extraNegative = promptWork.substring(negIdx + 3).replace("###", " ").trim();
+                    }
+                    String baseNegative = "painting, digital painting, illustration, artstation, anime, cartoon, 3d render, cgi, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, blurry";
+                    // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
+                    if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
+                    payload.put("prompt", positivePart + ", full length head to feet, shoes visible, real photo, natural skin texture, sharp focus ### "
+                        + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
                     payload.put("params", params);
                     final String sourceB64;
                     if (hasRef) {

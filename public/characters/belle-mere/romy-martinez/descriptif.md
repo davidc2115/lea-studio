@@ -1,28 +1,12 @@
-# Romy Martinez
+👤 Sujet : Romy Martinez, 52 ans, origine européenne. Femme adulte — morphologie pulpeuse, 1,72 m.
 
-- **Id:** `monique`
-- **Âge:** 52
-- **Rôle:** belle-mere
+🖼️ Visage : visage rond, nez droit et fin, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux marron foncé, grands et ronds.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Romy Martinez, 52 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 52 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : E — poitrine bonnet E, volume important.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : peau claire..
-Origine / teint : européenne.
-📝 Résumé : Française, cheveux blonds décolorés courts, peau claire, formes généreuses, poitrine E lourde, ventre légèrement arrondi..
-
-## looks_en
-
-52 year old woman who looks exactly 52 not older not younger, européenne woman, fair light skin, blonde hair, very large heavy E-cup breasts, full cleavage possible, voluptuous curvy figure, (Française, cheveux blonds décolorés courts, peau claire, formes généreuses, poitrine E lourde, ventre légèrement arrondi.), same face identity
+👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
+💕 Poitrine : 95E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Fesses très rebondies, hanches larges et douces.
+🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
+✨ Peau : peau laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

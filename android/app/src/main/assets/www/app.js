@@ -487,6 +487,7 @@ function findBundledCharacterForPrompt(id) {
         prompt_horde: bundled.prompt_horde || c.prompt_horde || "",
         cover: bundled.cover || c.cover || "",
         gallery: Array.isArray(bundled.gallery) && bundled.gallery.length ? bundled.gallery : c.gallery,
+        physique: bundled.physique || c.physique || null,
       }) : c;
       const coverPath = String(source.cover || "").trim();
       const galleryPaths = Array.isArray(source.gallery) ? source.gallery.slice(0, 12) : [];
@@ -508,6 +509,7 @@ function findBundledCharacterForPrompt(id) {
         prompt_horde: source.prompt_horde || "",
         estimatedAge: source.estimatedAge || null,
         system_extra: source.system_extra,
+        physique: source.physique || null,
         cover: coverPath,
         gallery: galleryPaths,
       };
@@ -1800,18 +1802,31 @@ function mergeAllCasts() {
     const ov = JSON.parse(localStorage.getItem("lea.cast.overrides") || "{}");
     // Mise à jour unique : les copies locales (créées à chaque image générée / modif)
     // gardaient l'ancien scénario générique et masquaient le nouveau pack.
-    const SCENARIO_PACK = "scenarios-uniques-v1";
-    if (ov && typeof ov === "object" && localStorage.getItem("lea.scenarioPack") !== SCENARIO_PACK) {
-      for (const id of Object.keys(ov)) {
-        if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
-        delete ov[id].scenario;
-        delete ov[id].greeting;
-        delete ov[id].title;
+    // Chaque pack retire une fois les champs qu'il a renouvelés (images et autres modifs conservées).
+    const PACK_MIGRATIONS = [
+      ["scenarios-uniques-v1", ["scenario", "greeting", "title"]],
+      ["physique-v1", ["appearance", "body", "looks_en", "Poitrine", "poitrine", "tags", "physique", "prompt_horde", "prompt_cloudflare"]],
+    ];
+    if (ov && typeof ov === "object") {
+      let done = [];
+      try { done = JSON.parse(localStorage.getItem("lea.packsApplied") || "[]") || []; } catch (_) { done = []; }
+      if (localStorage.getItem("lea.scenarioPack") === "scenarios-uniques-v1" && done.indexOf("scenarios-uniques-v1") < 0) done.push("scenarios-uniques-v1");
+      let changed = false;
+      for (const [pack, keys] of PACK_MIGRATIONS) {
+        if (done.indexOf(pack) >= 0) continue;
+        for (const id of Object.keys(ov)) {
+          if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
+          for (const k of keys) delete ov[id][k];
+        }
+        done.push(pack);
+        changed = true;
       }
-      try {
-        localStorage.setItem("lea.cast.overrides", JSON.stringify(ov));
-        localStorage.setItem("lea.scenarioPack", SCENARIO_PACK);
-      } catch (_) {}
+      if (changed) {
+        try {
+          localStorage.setItem("lea.cast.overrides", JSON.stringify(ov));
+          localStorage.setItem("lea.packsApplied", JSON.stringify(done));
+        } catch (_) {}
+      }
     }
     if (ov && typeof ov === "object") {
       for (const id of Object.keys(ov)) {

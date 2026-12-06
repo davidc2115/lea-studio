@@ -1,28 +1,12 @@
-# Greta Bianchi
+👤 Sujet : Greta Bianchi, 58 ans, origine européenne. Femme adulte — morphologie pulpeuse, 1,66 m.
 
-- **Id:** `marie_bm`
-- **Âge:** 58
-- **Rôle:** belle-mere
+🖼️ Visage : visage en diamant, pommettes hautes, nez court et arrondi, lèvres fines. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux gris, grands et ronds.
+💇 Cheveux : cheveux argentés, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Greta Bianchi, 58 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 58 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux naturels.
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Marie-Claude Petit, 58 ans. Origine / type : européenne. Porte des lunettes. Silhouette : matronne, gros seins. Résumé : Française, cheveux gris courts, lunettes, formes rondes, poitrine lourde, silhouette matronne...
-
-## looks_en
-
-58 year old woman who looks exactly 58 not older not younger, européenne woman, wearing glasses, large full breasts, (Française, cheveux gris courts, lunettes, formes rondes, poitrine lourde, silhouette matronne.), same face identity
+👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches pleines, fessier rond et volumineux.
+🦵 Jambes : Jambes pleines aux cuisses généreuses.
+✨ Peau : peau laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

@@ -1,28 +1,12 @@
-# Rania Khelifi
+👤 Sujet : Rania Khelifi, 19 ans, origine nord-africaine. Femme adulte — morphologie silhouette naturelle, 1,55 m.
 
-- **Id:** `rania`
-- **Âge:** 19
-- **Rôle:** autre
+🖼️ Visage : visage en diamant, pommettes hautes, nez légèrement aquilin, lèvres pulpeuses.
+👁️ Yeux : yeux noisette, en amande étirée.
+💇 Cheveux : cheveux noirs aux reflets bleutés, carré court au menton, lissés.
 
-## Descriptif physique
-
-👤 Sujet : Rania Khelifi, 19 ans, type nord-africaine. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage ovale harmonieux, traits doux et front lisse.
-👁️ Yeux : Grands yeux en amande, iris marron, regard expressif; cils longs et définis.
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : Cheveux noirs de jais, lisses et soyeux, longueur aux épaules..
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : C — poitrine bonnet C, volume moyen.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : Peau olive méditerranéenne, uniforme et lumineuse..
-Origine / teint : nord-africaine.
-📝 Résumé : nord-africaine, Cheveux noirs de jais, lisses et soyeux, longueur aux épaules., Peau olive méditerranéenne, uniforme et lumineuse., silhouette mince et élancée , C.
-
-## looks_en
-
-19 year old nord-africaine woman looks exactly 19, 19 year old woman who looks exactly 19 not older not younger, nord-africaine woman, olive mediterranean skin, black hair, straight hair, medium natural C-cup breasts, (Tunisienne, peau olive, cheveux noirs lisses, sourcils nets, poitrine C, allure de mannequin.), same face identity
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
+💕 Poitrine : 85D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
+🦵 Jambes : Jambes droites aux courbes naturelles.
+✨ Peau : peau ébène profond, satinée.
+🔎 Signes distinctifs : ongles longs toujours vernis rouge.

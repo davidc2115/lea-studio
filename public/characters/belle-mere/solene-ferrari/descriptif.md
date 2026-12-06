@@ -1,28 +1,12 @@
-# Solène Ferrari
+👤 Sujet : Solène Ferrari, 50 ans, origine slave. Femme adulte — morphologie pulpeuse, 1,62 m.
 
-- **Id:** `marta`
-- **Âge:** 50
-- **Rôle:** belle-mere
+🖼️ Visage : visage rond, nez large et doux, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux gris, légèrement tombants.
+💇 Cheveux : cheveux argentés, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Solène Ferrari, 50 ans, type slave. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 50 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : E — poitrine bonnet E, volume important.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : slave.
-📝 Résumé : Polonaise, cheveux blonds grisonnants, formes robustes, poitrine E, bras solides, visage franc..
-
-## looks_en
-
-50 year old woman who looks exactly 50 not older not younger, slave woman, blonde hair, very large heavy E-cup breasts, full cleavage possible, (Polonaise, cheveux blonds grisonnants, formes robustes, poitrine E, bras solides, visage franc.), same face identity
+👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
+💕 Poitrine : 95E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Fesses très rebondies, hanches larges et douces.
+🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
+✨ Peau : peau très claire, presque laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

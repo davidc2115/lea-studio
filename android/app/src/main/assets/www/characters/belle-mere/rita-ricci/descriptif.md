@@ -1,28 +1,12 @@
-# Rita Ricci
+👤 Sujet : Rita Ricci, 47 ans, origine latino. Femme adulte — morphologie pulpeuse, 1,58 m.
 
-- **Id:** `carmen`
-- **Âge:** 47
-- **Rôle:** belle-mere
+🖼️ Visage : visage ovale, nez large et doux, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux presque noirs, en amande.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Rita Ricci, 47 ans, type latino. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 47 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux noirs..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : latino.
-📝 Résumé : Mexicaine, cheveux noirs longs, courbes marquées, poitrine D, fessier rond, maquillage..
-
-## looks_en
-
-47 year old woman who looks exactly 47 not older not younger, latino woman, black hair, large full D-cup breasts, generous bust, full cleavage possible, (Mexicaine, cheveux noirs longs, courbes marquées, poitrine D, fessier rond, maquillage.), same face identity
+👗 Silhouette : Corps voluptueux, chair ferme et généreuse, formes très féminines.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Fesses très rebondies, hanches larges et douces.
+🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
+✨ Peau : peau olive chaude.
+🔎 Signes distinctifs : aucun signe particulier marquant.

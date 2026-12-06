@@ -1,28 +1,12 @@
-# Olga Ricci
+👤 Sujet : Olga Ricci, 44 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,72 m.
 
-- **Id:** `aisha_bm`
-- **Âge:** 44
-- **Rôle:** belle-mere
+🖼️ Visage : visage rond, nez droit et fin, lèvres bien dessinées. Visage mûr et assuré.
+👁️ Yeux : yeux marron foncé, en amande.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Olga Ricci, 44 ans, type africaine. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 44 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux naturels.
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : peau ébène foncée..
-Origine / teint : africaine.
-📝 Résumé : Aïsha Diallo, 44 ans. Origine / type : africaine. Peau : peau ébène foncée. Silhouette : généreuse, gros seins. Résumé : Sénégalaise, peau foncée, foulard coloré, poitrine généreuse, hanches larges, sourire éclatant...
-
-## looks_en
-
-44 year old woman who looks exactly 44 not older not younger, africaine woman, dark ebony skin tone, large full breasts, wide hips, (Sénégalaise, peau foncée, foulard coloré, poitrine généreuse, hanches larges, sourire éclatant.), same face identity
+👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Fesses très rebondies, hanches larges et douces.
+🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
+✨ Peau : peau caramel foncé, lumineuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

@@ -1,28 +1,12 @@
-# Luna Marchand
+👤 Sujet : Luna Marchand, 22 ans, origine européenne. Femme adulte — morphologie pulpeuse, 1,67 m.
 
-- **Id:** `sasha`
-- **Âge:** 22
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage ovale, nez court et arrondi, lèvres pulpeuses.
+👁️ Yeux : yeux marron foncé, en amande.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Luna Marchand, 22 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux naturels.
-
-👗 Silhouette : androgyne, petits seins.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : peau claire..
-Origine / teint : européenne.
-📝 Résumé : Sasha Moreau, 19 ans. Origine / type : européenne. Peau : peau claire. Poitrine : très petite, presque plate (bonnet A). Silhouette : androgyne, petits seins. Résumé : Française, coupe courte messie, peau claire, poitrine petite A bandée ou non, hanches étroites...
-
-## looks_en
-
-19 year old woman who looks exactly 19 not older not younger, européenne woman, fair light skin, small A-cup nearly flat chest, minimal bust, NOT large breasts, NOT busty, petite short stature, (Française, coupe courte messie, peau claire, poitrine petite A bandée ou non, hanches étroites.), same face identity
+👗 Silhouette : Corps voluptueux, chair ferme et généreuse, formes très féminines.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches pleines, fessier rond et volumineux.
+🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
+✨ Peau : peau claire porcelaine.
+🔎 Signes distinctifs : aucun signe particulier marquant.
