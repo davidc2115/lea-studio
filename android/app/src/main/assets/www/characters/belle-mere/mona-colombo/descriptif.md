@@ -1,28 +1,12 @@
-# Mona Colombo
+👤 Sujet : Mona Colombo, 37 ans, origine slave. Femme adulte — morphologie silhouette naturelle, 1,57 m.
 
-- **Id:** `lena_bm`
-- **Âge:** 37
-- **Rôle:** belle-mere
+🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres bien dessinées. Visage mûr et assuré.
+👁️ Yeux : yeux bleus, en amande.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Mona Colombo, 37 ans, type slave. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 37 ans, traits harmonieux, expression naturelle
-👁️ Yeux : yeux bleus.
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : jeune, seins moyens.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : slave.
-📝 Résumé : Polonaise, blonde, yeux bleus, silhouette jeune, poitrine C, air d'aînée trop proche..
-
-## looks_en
-
-37 year old woman who looks exactly 37 not older not younger, slave woman, blonde hair, blue eyes, medium natural C-cup breasts, (Polonaise, blonde, yeux bleus, silhouette jeune, poitrine C, air d'aînée trop proche.), same face identity
+👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
+🦵 Jambes : Jambes droites aux courbes naturelles.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

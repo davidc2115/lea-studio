@@ -1,28 +1,12 @@
-# Sidonie Perrin
+👤 Sujet : Sidonie Perrin, 21 ans, origine européenne. Femme adulte — morphologie très ronde, 1,56 m.
 
-- **Id:** `amelie`
-- **Âge:** 21
-- **Rôle:** tante
+🖼️ Visage : visage en diamant, pommettes hautes, nez large et doux, lèvres pulpeuses.
+👁️ Yeux : yeux marron foncé, profonds.
+💇 Cheveux : cheveux bruns, longs dans le dos, ondulés.
 
-## Descriptif physique
-
-👤 Sujet : Sidonie Perrin, 21 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 21 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux châtains, ondulés..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : E — poitrine bonnet E, volume important.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : peau claire..
-Origine / teint : européenne.
-📝 Résumé : Française, peau claire, joues rondes, cheveux châtains ondulés, silhouette ronde, poitrine très généreuse E, ventre doux..
-
-## looks_en
-
-21 year old woman who looks exactly 21 not older not younger, européenne woman, fair light skin, chestnut brown hair, wavy hair, very large heavy E-cup breasts, full cleavage possible, plus-size soft curvy body, (Française, peau claire, joues rondes, cheveux châtains ondulés, silhouette ronde, poitrine très généreuse E, ventre doux.), same face identity
+👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
+💕 Poitrine : 120E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Hanches très larges, fesses énormes et moelleuses.
+🦵 Jambes : Cuisses très épaisses, mollets ronds.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

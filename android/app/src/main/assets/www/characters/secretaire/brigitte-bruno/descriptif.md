@@ -1,28 +1,12 @@
-# Brigitte Bruno
+👤 Sujet : Brigitte Bruno, 25 ans, origine européenne. Femme adulte — morphologie très ronde, 1,54 m.
 
-- **Id:** `nora`
-- **Âge:** 25
-- **Rôle:** secretaire
+🖼️ Visage : visage rond, nez court et arrondi, lèvres bien dessinées.
+👁️ Yeux : yeux marron, en amande étirée.
+💇 Cheveux : cheveux blond cendré, longs dans le dos, souvent relevés en chignon flou.
 
-## Descriptif physique
-
-👤 Sujet : Brigitte Bruno, 25 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 25 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Suédoise, blonde, grande, seins moyens, silhouette longiligne..
-
-## looks_en
-
-25 year old woman who looks exactly 25 not older not younger, européenne woman, blonde hair, medium C-cup breasts, tall height, (Suédoise, blonde, grande, seins moyens, silhouette longiligne.), same face identity
+👗 Silhouette : Femme plantureuse et très ronde, volumes importants du buste aux cuisses.
+💕 Poitrine : 110J — poitrine gigantesque, extrêmement lourde.
+🍑 Hanches & fesses : Bassin très large, fessier très volumineux.
+🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : piercing discret à la narine.

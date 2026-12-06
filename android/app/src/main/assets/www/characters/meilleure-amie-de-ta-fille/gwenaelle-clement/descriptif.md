@@ -1,28 +1,12 @@
-# Gwenaëlle Clement
+👤 Sujet : Gwenaëlle Clement, 22 ans, origine nord-africaine. Femme adulte — morphologie silhouette naturelle, 1,70 m.
 
-- **Id:** `ines`
-- **Âge:** 22
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage ovale, nez droit et fin, lèvres pulpeuses.
+👁️ Yeux : yeux noisette, en amande étirée.
+💇 Cheveux : cheveux noirs, longs dans le dos, ondulés.
 
-## Descriptif physique
-
-👤 Sujet : Gwenaëlle Clement, 22 ans, type nord-africaine. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : yeux noisette.
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux noirs, ondulés..
-
-👗 Silhouette : hanches, seins moyens.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : peau caramel / dorée..
-Origine / teint : nord-africaine.
-📝 Résumé : Algérienne, peau mate dorée, longs cheveux noirs ondulés, yeux noisette, hanches marquées, poitrine moyenne C..
-
-## looks_en
-
-19 year old woman who looks exactly 19 not older not younger, nord-africaine woman, golden caramel tan skin, black hair, wavy hair, hazel eyes, medium C-cup breasts, (Algérienne, peau mate dorée, longs cheveux noirs ondulés, yeux noisette, hanches marquées, poitrine moyenne C.), same face identity
+👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+🦵 Jambes : Jambes galbées, cuisses douces.
+✨ Peau : peau chocolat, éclat chaud.
+🔎 Signes distinctifs : aucun signe particulier marquant.

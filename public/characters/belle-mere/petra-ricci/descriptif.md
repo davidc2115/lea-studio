@@ -1,28 +1,12 @@
-# Petra Ricci
+👤 Sujet : Petra Ricci, 51 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,61 m.
 
-- **Id:** `hannah`
-- **Âge:** 51
-- **Rôle:** belle-mere
+🖼️ Visage : visage en cœur, nez droit et fin, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux marron foncé, en amande étirée.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Petra Ricci, 51 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 51 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : ferme, seins moyens.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches proportionnées, fesses naturelles.
-🦵 Jambes : Jambes proportionnées.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Allemande, cheveux blonds courts, posture droite, seins moyens, silhouette ferme pour son âge..
-
-## looks_en
-
-51 year old woman who looks exactly 51 not older not younger, européenne woman, blonde hair, medium C-cup breasts, (Allemande, cheveux blonds courts, posture droite, seins moyens, silhouette ferme pour son âge.), same face identity
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
+💕 Poitrine : 90H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+🦵 Jambes : Jambes galbées, cuisses douces.
+✨ Peau : peau laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

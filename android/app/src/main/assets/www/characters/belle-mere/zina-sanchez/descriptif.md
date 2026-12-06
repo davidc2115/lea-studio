@@ -1,28 +1,12 @@
-# Zina Sanchez
+👤 Sujet : Zina Sanchez, 43 ans, origine moyen-orient. Femme adulte — morphologie très ronde, 1,64 m.
 
-- **Id:** `amira`
-- **Âge:** 43
-- **Rôle:** belle-mere
+🖼️ Visage : visage rond, petit nez retroussé, lèvres pulpeuses. Visage mûr et assuré.
+👁️ Yeux : yeux marron foncé, légèrement tombants.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Zina Sanchez, 43 ans, type moyen-orient. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 43 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux noirs, lisses..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : moyen-orient.
-📝 Résumé : Libanaise, cheveux noirs lisses, maquillage impeccable, silhouette sablier, poitrine 95D, allure glamour..
-
-## looks_en
-
-43 year old woman who looks exactly 43 not older not younger, moyen-orient woman, black hair, straight hair, large full D-cup breasts, generous bust, bra size 95D, full cleavage possible, hourglass waist, (Libanaise, cheveux noirs lisses, maquillage impeccable, silhouette sablier, poitrine 95D, allure glamour.), same face identity
+👗 Silhouette : Silhouette très ronde, ventre large et doux, bras épais, chair abondante.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Bassin très large, fessier très volumineux.
+🦵 Jambes : Cuisses très épaisses, mollets ronds.
+✨ Peau : peau claire légèrement mate.
+🔎 Signes distinctifs : aucun signe particulier marquant.

@@ -1,28 +1,12 @@
-# Chantal Gallo
+👤 Sujet : Chantal Gallo, 22 ans, origine européenne. Femme adulte — morphologie très ronde, 1,56 m.
 
-- **Id:** `zoe_bs`
-- **Âge:** 22
-- **Rôle:** babysitter
+🖼️ Visage : visage allongé, petit nez retroussé, lèvres très charnues.
+👁️ Yeux : yeux marron foncé, en amande étirée.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Chantal Gallo, 22 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux noirs..
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, cheveux noirs teints, liner, mince, poitrine B, attitude punk soft..
-
-## looks_en
-
-18 year old woman who looks exactly 18 not older not younger, européenne woman, black hair, small-medium B-cup breasts, modest chest, NOT large breasts, NOT busty, slim slender body, (Française, cheveux noirs teints, liner, mince, poitrine B, attitude punk soft.), same face identity
+👗 Silhouette : Silhouette très ronde, ventre large et doux, bras épais, chair abondante.
+💕 Poitrine : 105H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches très larges, fesses énormes et moelleuses.
+🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

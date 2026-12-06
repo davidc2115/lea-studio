@@ -1,28 +1,12 @@
-# Inès Esposito
+👤 Sujet : Inès Esposito, 54 ans, origine européenne. Femme adulte — morphologie athlétique, 1,64 m.
 
-- **Id:** `beatrice`
-- **Âge:** 54
-- **Rôle:** belle-mere
+🖼️ Visage : visage allongé, nez droit et fin, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux marron foncé, grands et ronds.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Inès Esposito, 54 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 54 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux naturels.
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Béatrice Lambert, 54 ans. Origine / type : européenne. Porte des lunettes. Poitrine : petite à moyenne (bonnet B). Silhouette : fine, petits seins. Silhouette mince et fine. Résumé : Française, cheveux gris élégants, lunettes, silhouette fine, poitrine B, allure executive...
-
-## looks_en
-
-54 year old woman who looks exactly 54 not older not younger, européenne woman, wearing glasses, small-medium B-cup breasts, modest chest, NOT large breasts, NOT busty, slim slender body, (Française, cheveux gris élégants, lunettes, silhouette fine, poitrine B, allure executive.), same face identity
+👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Fessier rebondi et tonique de coureuse.
+🦵 Jambes : Cuisses fermes, mollets dessinés, jambes puissantes sans lourdeur.
+✨ Peau : peau laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

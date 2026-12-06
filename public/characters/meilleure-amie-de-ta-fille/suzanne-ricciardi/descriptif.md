@@ -1,28 +1,12 @@
-# Suzanne Ricciardi
+👤 Sujet : Suzanne Ricciardi, 25 ans, origine européenne. Femme adulte — morphologie athlétique, 1,67 m.
 
-- **Id:** `marine_bs`
-- **Âge:** 25
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage rond, nez court et arrondi, bouche large au sourire franc.
+👁️ Yeux : yeux marron foncé, en amande.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Suzanne Ricciardi, 25 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 25 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : silhouette athlétique et tonique : épaules dessinées, ventre ferme, jambes musclées.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches sportives, fesses fermes.
-🦵 Jambes : Jambes musclées et toniques.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, blonde mouillée, corps de nageuse, poitrine B, épaules..
-
-## looks_en
-
-25 year old woman who looks exactly 25 not older not younger, européenne woman, blonde hair, small-medium B-cup breasts, modest chest, NOT large breasts, NOT busty, athletic fit body, (Française, blonde mouillée, corps de nageuse, poitrine B, épaules.), same face identity
+👗 Silhouette : Corps de sportive, sec et tonique, muscles fins visibles quand elle bouge.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches sportives, fesses fermes, rondes et musclées.
+🦵 Jambes : Cuisses fermes, mollets dessinés, jambes puissantes sans lourdeur.
+✨ Peau : peau claire porcelaine.
+🔎 Signes distinctifs : aucun signe particulier marquant.

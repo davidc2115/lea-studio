@@ -1,28 +1,12 @@
-# Vera Perez
+👤 Sujet : Vera Perez, 55 ans, origine européenne. Femme adulte — morphologie mince, 1,74 m.
 
-- **Id:** `brigitte`
-- **Âge:** 55
-- **Rôle:** belle-mere
+🖼️ Visage : visage allongé, nez droit et fin, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux bleus, en amande.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Vera Perez, 55 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 55 ans, traits harmonieux, expression naturelle
-👁️ Yeux : yeux bleus.
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blonds..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Allemande, cheveux blonds grisants longs, yeux bleus, formes molles généreuses, poitrine D lourde, hanches larges..
-
-## looks_en
-
-55 year old woman who looks exactly 55 not older not younger, européenne woman, blonde hair, blue eyes, large full D-cup breasts, generous bust, full cleavage possible, wide hips, (Allemande, cheveux blonds grisants longs, yeux bleus, formes molles généreuses, poitrine D lourde, hanches larges.), same face identity
+👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.
+🦵 Jambes : Jambes minces, mollets fins, chevilles délicates.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

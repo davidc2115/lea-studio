@@ -1,28 +1,12 @@
-# Erika Bianchi
+👤 Sujet : Erika Bianchi, 44 ans, origine maghrébine. Femme adulte — morphologie athlétique, 1,67 m.
 
-- **Id:** `fatima`
-- **Âge:** 44
-- **Rôle:** belle-mere
+🖼️ Visage : visage ovale, nez droit et fin, lèvres pulpeuses. Visage mûr et assuré.
+👁️ Yeux : yeux marron foncé, profonds.
+💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Erika Bianchi, 44 ans, type maghrébine. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 44 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux noirs..
-
-👗 Silhouette : formes généreuses / plus-size : ventre doucement arrondi possible, hanches larges, cuisses généreuses, bras doux — PAS mince longiligne.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches marquées, fesses pleines.
-🦵 Jambes : Jambes pleines, proportionnées aux formes généreuses.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : maghrébine.
-📝 Résumé : Marocaine, foulard parfois retiré, cheveux noirs, yeux foncés, formes douces, poitrine D, hanches..
-
-## looks_en
-
-44 year old woman who looks exactly 44 not older not younger, maghrébine woman, black hair, large full D-cup breasts, generous bust, full cleavage possible, (Marocaine, foulard parfois retiré, cheveux noirs, yeux foncés, formes douces, poitrine D, hanches.), same face identity
+👗 Silhouette : Athlétique et nerveuse, dos musclé, bras galbés, posture droite.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Fessier rebondi et tonique de coureuse.
+🦵 Jambes : Cuisses fermes, mollets dessinés, jambes puissantes sans lourdeur.
+✨ Peau : peau olive dorée.
+🔎 Signes distinctifs : aucun signe particulier marquant.

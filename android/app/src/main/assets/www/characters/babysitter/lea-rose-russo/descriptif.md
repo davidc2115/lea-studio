@@ -1,28 +1,12 @@
-# Léa-rose Russo
+👤 Sujet : Léa-rose Russo, 22 ans, origine européenne. Femme adulte — morphologie mince, 1,71 m.
 
-- **Id:** `lea_bs`
-- **Âge:** 22
-- **Rôle:** babysitter
+🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, lèvres fines.
+👁️ Yeux : yeux marron foncé, en amande.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Léa-rose Russo, 22 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux châtains / bruns.
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : 95D — poitrine bonnet D, volume marqué, généreuse.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Léa Martin, 19 ans. Origine / type : européenne. Poitrine : très petite, presque plate (bonnet A). Silhouette : mince, petits seins. Silhouette mince et fine. Résumé : Française, brune, plus jeune version de ta femme, poitrine A-B, silhouette adolescente adulte...
-
-## looks_en
-
-19 year old woman who looks exactly 19 not older not younger, européenne woman, small A-cup nearly flat chest, minimal bust, NOT large breasts, NOT busty, slim slender body, (Française, brune, plus jeune version de ta femme, poitrine A-B, silhouette adolescente adulte.), same face identity
+👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
+💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes fines et galbées.
+✨ Peau : peau laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.

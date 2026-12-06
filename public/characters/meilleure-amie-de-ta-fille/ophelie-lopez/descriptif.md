@@ -1,28 +1,12 @@
-# Ophélie Lopez
+👤 Sujet : Ophélie Lopez, 22 ans, origine métisse. Femme adulte — morphologie silhouette naturelle, 1,72 m.
 
-- **Id:** `maya`
-- **Âge:** 22
-- **Rôle:** meilleure-amie-de-ta-fille
+🖼️ Visage : visage carré aux angles doux, petit nez retroussé, bouche large au sourire franc.
+👁️ Yeux : yeux marron foncé, en amande.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Ophélie Lopez, 22 ans, type métisse. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 22 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux naturels.
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : peau caramel / dorée..
-Origine / teint : métisse.
-📝 Résumé : Maya Benchimol, 19 ans. Origine / type : métisse. Peau : peau caramel / dorée. Poitrine : moyenne (bonnet C). Silhouette : courbes, seins moyens. Silhouette mince et fine. Résumé : Métisse brésiliano-française, peau caramel, boucles, poitrine C, taille fine, hanches...
-
-## looks_en
-
-19 year old woman who looks exactly 19 not older not younger, métisse woman, golden caramel tan skin, medium natural C-cup breasts, slim slender body, (Métisse brésiliano-française, peau caramel, boucles, poitrine C, taille fine, hanches.), same face identity
+👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
+🦵 Jambes : Jambes galbées, cuisses douces.
+✨ Peau : peau caramel clair.
+🔎 Signes distinctifs : aucun signe particulier marquant.

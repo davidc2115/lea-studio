@@ -1,28 +1,12 @@
-# Awa Ferrari
+👤 Sujet : Awa Ferrari, 24 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,72 m.
 
-- **Id:** `emma_bs`
-- **Âge:** 24
-- **Rôle:** voisine
+🖼️ Visage : visage en diamant, pommettes hautes, petit nez retroussé, lèvres fines.
+👁️ Yeux : yeux marron foncé, en amande étirée.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-## Descriptif physique
-
-👤 Sujet : Awa Ferrari, 24 ans, type européenne. Allure adulte cohérente avec cet âge.
-
-🖼️ Visage : Visage adulte cohérent avec 24 ans, traits harmonieux, expression naturelle
-👁️ Yeux : regard expressif, cils définis
-眉毛 Sourcils : Sourcils naturels, bien dessinés, assortis aux cheveux.
-👃 Nez : Nez proportionné, harmonieux.
-👄 Bouche : Lèvres naturelles, contour net.
-💇 Cheveux : cheveux blond miel..
-
-👗 Silhouette : silhouette mince et élancée : taille fine, lignes longilignes.
-💕 Poitrine : H — poitrine bonnet H, volume extrême.
-🍑 Hanches & fesses : Hanches fines à modérées, fesses discrètes.
-🦵 Jambes : Jambes longues et fines.
-✨ Peau : teint naturel cohérent avec l’origine.
-Origine / teint : européenne.
-📝 Résumé : Française, blonde miel, ressemble un peu à ta femme, poitrine B, silhouette fine, sourire espiègle..
-
-## looks_en
-
-24 year old woman who looks exactly 24 not older not younger, européenne woman, honey blonde hair, small-medium B-cup breasts, modest chest, NOT large breasts, NOT busty, slim slender body, (Française, blonde miel, ressemble un peu à ta femme, poitrine B, silhouette fine, sourire espiègle.), same face identity
+👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+💕 Poitrine : 85H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+🦵 Jambes : Jambes droites aux courbes naturelles.
+✨ Peau : peau laiteuse.
+🔎 Signes distinctifs : aucun signe particulier marquant.
