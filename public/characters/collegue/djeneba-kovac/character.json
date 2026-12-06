@@ -25,7 +25,7 @@
     "living room",
     "sofa"
   ],
-  "looks_en": "(adult woman, 24 years old:1.4), European woman, lightly tanned fair skin, (average natural female body:1.25), medium build, soft natural curves, natural proportions, (medium C-cup breasts:1.2), short, (honey blonde short pixie-cut hair, curly:1.3), (blue almond-shaped eyes:1.2), long face, slightly aquiline nose, very full lips, black rectangular glasses, photorealistic adult woman, full body visible",
+  "looks_en": "(adult woman, 24 years old:1.4), European woman, lightly tanned fair skin, (average natural female body:1.25), medium build, soft natural curves, natural proportions, (medium C-cup breasts:1.2), (honey blonde short pixie-cut hair, curly:1.3), (blue almond-shaped eyes:1.2), long face, slightly aquiline nose, very full lips, black rectangular glasses, photorealistic adult woman, full body visible",
   "Poitrine": "90C",
   "folder": "djeneba-kovac",
   "physique": {
@@ -41,7 +41,7 @@
     "signes": [
       "grosses lunettes noires rectangulaires"
     ],
-    "prompt_en": "European woman, lightly tanned fair skin, (average natural female body:1.25), medium build, soft natural curves, natural proportions, (medium C-cup breasts:1.15), short, (honey blonde short pixie-cut hair, curly:1.3), (blue eyes:1.15), long face, black rectangular glasses",
+    "prompt_en": "European woman, lightly tanned fair skin, (average natural female body:1.25), medium build, soft natural curves, natural proportions, (medium C-cup breasts:1.15), (honey blonde short pixie-cut hair, curly:1.3), (blue eyes:1.15), long face, black rectangular glasses",
     "negative_en": "skinny, obese, bodybuilder, extreme proportions",
     "photo": false
   }

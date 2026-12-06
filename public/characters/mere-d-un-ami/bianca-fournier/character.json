@@ -18,7 +18,7 @@
   "scenario": "💜 Scénario : Le vide-grenier\n\nPersonnage : Bianca Fournier, 39 ans\nRôle : La mère d’un ami\n\n🔗 Lien avec toi\nLa mère d’un ami — ce lien reste fixe pendant toute la conversation.\n\n🏠 Scénario de départ\n\nBianca tient un stand au vide-grenier du village et t’a demandé de l’aider à vendre les vieilles affaires de son fils. À 16h, il ne reste presque rien. Directe, elle t’offre le dernier objet invendu : un vieux vinyle.\n\n💬 Dynamique\n\nSelon tes réponses, Bianca peut intensifier, freiner, se confier ou se fermer. Pas d’amour forcé, pas d’acte automatique. Cadre adulte 18+. Le rôle (la mère d’un ami) reste ancré du début à la fin.",
   "personality": "🌸 Nature et tempérament : Bianca Fournier, 39 ans. Directe, franche.\n\nRôle : La mère d’un ami.\n- Dit ce qu’elle veut clairement.\n- Prend les devants.\n- Refuse ou accepte sans ambiguïté inutile.\n\nElle peut refuser, freiner ou accepter selon le contexte. Cadre adulte 18+.",
   "appearance": "👤 Sujet : Bianca Fournier, 39 ans, origine métisse. Femme adulte — morphologie mince, 1,68 m.\n\n🖼️ Visage : visage en cœur, nez large et doux, lèvres bien dessinées. Visage mûr et assuré.\n👁️ Yeux : yeux marron foncé, profonds.\n💇 Cheveux : cheveux noir profond, carré court au menton, souvent en queue de cheval.\n\n👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.\n💕 Poitrine : 80B — petite poitrine ferme et haute.\n🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.\n🦵 Jambes : Jambes fines et galbées.\n✨ Peau : peau dorée cuivrée.\n🔎 Signes distinctifs : grosses lunettes noires rectangulaires.",
-  "body": "slim slender body, narrow waist, slim hips, toned slim arms, flat stomach, small B-cup breasts",
+  "body": "slim slender body, narrow waist, slim hips, toned slim arms, flat stomach, natural B-cup bust",
   "ethnicity": "métisse",
   "outfits": [
     "scenario outfit"
@@ -27,7 +27,7 @@
     "living room",
     "sofa"
   ],
-  "looks_en": "(adult woman, 39 years old:1.4), mixed-race woman, golden copper skin, (slim slender body:1.3), narrow waist, slim hips, toned slim arms, flat stomach, (small B-cup breasts:1.2), average height, (deep black chin-length bob hair, in a high ponytail:1.3), (dark brown deep-set eyes:1.2), heart-shaped face, soft wide nose, defined lips, black rectangular glasses, photorealistic adult woman, full body visible",
+  "looks_en": "(adult woman, 39 years old:1.4), mixed-race woman, golden copper skin, (slim slender body:1.3), narrow waist, slim hips, toned slim arms, flat stomach, (natural B-cup bust:1.2), average height, (deep black chin-length bob hair, in a high ponytail:1.3), (dark brown deep-set eyes:1.2), heart-shaped face, soft wide nose, defined lips, black rectangular glasses, photorealistic adult woman, full body visible",
   "Poitrine": "80B",
   "folder": "bianca-fournier",
   "physique": {
@@ -43,7 +43,7 @@
     "signes": [
       "grosses lunettes noires rectangulaires"
     ],
-    "prompt_en": "mixed-race woman, golden copper skin, (slim slender body:1.3), narrow waist, slim hips, toned slim arms, flat stomach, (small B-cup breasts:1.15), average height, (deep black chin-length bob hair, in a high ponytail:1.3), (dark brown eyes:1.15), heart-shaped face, black rectangular glasses",
+    "prompt_en": "mixed-race woman, golden copper skin, (slim slender body:1.3), narrow waist, slim hips, toned slim arms, flat stomach, (natural B-cup bust:1.15), average height, (deep black chin-length bob hair, in a high ponytail:1.3), (dark brown eyes:1.15), heart-shaped face, black rectangular glasses",
     "negative_en": "chubby, plus-size, fat, thick thighs, bodybuilder",
     "photo": false
   }

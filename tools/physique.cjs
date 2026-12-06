@@ -162,7 +162,7 @@ const MORPHS = {
   },
   compacte: {
     label: "compacte", tag: "compacte", cups: ["C", "D", "D", "E"], band: [90, 95], h: [150, 160],
-    en: "(short sturdy compact woman:1.3), solid frame, broad hips, strong legs, short stature, adult proportions",
+    en: "(sturdy compact stocky woman:1.3), solid frame, broad hips, strong legs, adult proportions",
     neg: "tall, skinny, model, frail",
     sil: ["Silhouette compacte et solide, petite taille mais carrure affirmée.",
       "Petite et costaude, épaules solides, ossature robuste.",
@@ -186,7 +186,7 @@ const CUP_DESC = {
   J: "poitrine gigantesque, extrêmement lourde",
 };
 const CUP_EN = {
-  A: "very small A-cup breasts", B: "small B-cup breasts", C: "medium C-cup breasts", D: "full D-cup breasts",
+  A: "modest natural A-cup bust", B: "natural B-cup bust", C: "medium C-cup breasts", D: "full D-cup breasts",
   E: "large E-cup breasts", F: "very large F-cup breasts", G: "huge G-cup breasts", H: "huge heavy H-cup breasts",
   I: "massive heavy I-cup breasts", J: "massive heavy J-cup breasts",
 };
@@ -391,7 +391,7 @@ function build(c, assigned, used) {
     p.eyeShape = origin === "asie_est" ? pick(r, [EYE_SHAPES[0], EYE_SHAPES[3], ["légèrement bridés", "monolid"]]) : pick(r, EYE_SHAPES);
     p.sil = pick(r, M.sil); p.hips = pick(r, M.hips); p.legs = pick(r, M.legs);
     const sig = [p.morph, p.height, p.cup, p.hairShade[0], p.length[0], p.texture[0], p.eyes[0], p.face[0], p.marks.map((m) => m[0]).join("+")].join("|");
-    const visual = [p.morph, p.hairShade[0], p.length[0], p.texture[0], p.eyes[0], p.face[0], p.marks.map((m) => m[0]).join("+")].join("|");
+    const visual = visualKey(p.morph, p.hairShade[0] + ", " + p.length[0] + ", " + p.texture[0], p.eyes[0], p.face[0], p.marks.map((m) => m[0]));
     if (used.has(visual) && attempt < 199) continue;
     used.add(visual);
     p.signature = sig;
@@ -399,8 +399,11 @@ function build(c, assigned, used) {
   }
 }
 
+function visualKey(morph, hair, eyes, face, marks) {
+  return [morph, hair, eyes, face, (marks || []).join("+")].join("|");
+}
 function heightFr(cm) { return (cm / 100).toFixed(2).replace(".", ",") + " m"; }
-function heightEn(cm) { return cm >= 175 ? "tall" : cm <= 158 ? "short" : "average height"; }
+function heightEn(cm) { return cm >= 175 ? "tall" : cm <= 158 ? "" : "average height"; }
 
 function render(c, p) {
   const M = MORPHS[p.morph];
@@ -455,7 +458,66 @@ function retag(c, out, p) {
 }
 
 // ---------- Main ----------
+function readCatalog(fp) {
+  const t = fs.readFileSync(fp, "utf8");
+  const m = t.match(/^(window\.\w+\s*=\s*)([\s\S]*?);?\s*$/);
+  return { head: m[1], arr: JSON.parse(m[2]) };
+}
+/** Ajoute une fiche physique aux persos d'un catalogue supplémentaire sans toucher aux autres. */
+function addMode(file, dirs) {
+  const base = dirs[0];
+  const used = new Set();
+  const morphCount = {};
+  MORPH_KEYS.forEach((k) => { morphCount[k] = 0; });
+  for (const f of FILES) {
+    for (const c of readCatalog(path.join(base, f)).arr) {
+      const ph = c.physique;
+      if (!ph) continue;
+      used.add(visualKey(ph.morph, ph.cheveux, String(ph.yeux || "").split(",")[0], ph.visage, ph.signes));
+      morphCount[ph.morph] = (morphCount[ph.morph] || 0) + 1;
+    }
+  }
+  const todo = readCatalog(path.join(base, file)).arr.filter((c) => !PROTECTED.has(String(c.id)));
+  const order = MORPH_KEYS.slice().sort((a, b) => morphCount[a] - morphCount[b]);
+  const result = new Map();
+  todo.forEach((c, i) => {
+    if (c.physique) {
+      const ph = c.physique;
+      used.add(visualKey(ph.morph, ph.cheveux, String(ph.yeux || "").split(",")[0], ph.visage, ph.signes));
+    }
+  });
+  todo.forEach((c, i) => {
+    if (c.physique) return;
+    const p = build(c, order[i % order.length], used);
+    const out = render(c, p);
+    out.tags = retag(c, out, p);
+    result.set(String(c.id), out);
+  });
+  for (const dir of dirs) {
+    const fp = path.join(dir, file);
+    const cat = readCatalog(fp);
+    for (const c of cat.arr) { const o = result.get(String(c.id)); if (o) apply(c, o); }
+    fs.writeFileSync(fp, cat.head + JSON.stringify(cat.arr, null, 2) + ";\n");
+    const croot = path.join(dir, "characters");
+    for (const role of fs.readdirSync(croot)) {
+      const rd = path.join(croot, role);
+      if (!fs.statSync(rd).isDirectory()) continue;
+      for (const ch of fs.readdirSync(rd)) {
+        const cj = path.join(rd, ch, "character.json");
+        if (!fs.existsSync(cj)) continue;
+        const c = JSON.parse(fs.readFileSync(cj, "utf8"));
+        const o = result.get(String(c.id));
+        if (!o) continue;
+        apply(c, o);
+        fs.writeFileSync(cj, JSON.stringify(c, null, 2) + "\n");
+      }
+    }
+    console.log(dir + ": " + result.size + " fiches ajoutées dans " + file);
+  }
+}
+
 function main() {
+  if (process.argv[2] === "--add") return addMode(process.argv[3], process.argv.slice(4));
   const dirs = process.argv.slice(2);
   if (!dirs.length) { console.error("usage: node tools/physique.cjs <www> [...]"); process.exit(1); }
   // Collecte des personnages (première occurrence par id, comme l'app)

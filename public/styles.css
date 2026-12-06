@@ -1040,3 +1040,11 @@ button:disabled { opacity: .6; cursor: wait; }
 }
 .prof-actionbar .btn-primary { flex: 1; }
 .prof-edit-btn { flex: none; width: 52px; }
+
+.prof-avatar {
+  height: 300px; max-height: 40vh; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  padding-top: 56px; gap: 10px;
+  background: linear-gradient(150deg, hsl(var(--hue) 55% 38%), hsl(calc(var(--hue) + 50) 60% 18%));
+}
+.prof-avatar-initials { font-size: 3.4rem; font-weight: 800; color: rgba(255,255,255,.9); letter-spacing: .04em; }
+.prof-avatar-hint { font-size: .75rem; color: rgba(255,255,255,.7); }
