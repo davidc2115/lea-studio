@@ -1048,3 +1048,40 @@ button:disabled { opacity: .6; cursor: wait; }
 }
 .prof-avatar-initials { font-size: 3.4rem; font-weight: 800; color: rgba(255,255,255,.9); letter-spacing: .04em; }
 .prof-avatar-hint { font-size: .75rem; color: rgba(255,255,255,.7); }
+
+/* ===================== Favoris, Reprendre, chat v2 ===================== */
+.dsc-fav {
+  position: absolute; z-index: 3; top: 6px; right: 6px; width: 32px; height: 32px; border-radius: 50%;
+  border: 0; cursor: pointer; font-size: 1.05rem; background: rgba(18,8,31,.6); color: #fff; backdrop-filter: blur(6px);
+}
+.dsc-fav.is-on { color: #fcd34d; }
+.dsc-role { max-width: calc(100% - 52px); }
+.dsc-resume { margin: 10px 0 4px; }
+.dsc-resume-row { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; padding: 6px 0 2px; }
+.dsc-resume-row::-webkit-scrollbar { display: none; }
+.dsc-resume-item { flex: none; background: none; border: 0; color: var(--text); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; }
+.dsc-resume-av {
+  position: relative; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; display: grid; place-items: center;
+  font-weight: 800; background: linear-gradient(150deg, hsl(var(--hue) 55% 40%), hsl(calc(var(--hue) + 50) 60% 22%));
+  box-shadow: 0 0 0 2px var(--pink);
+}
+.dsc-resume-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.dsc-resume-name { font-size: .72rem; max-width: 62px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-new-btn { font-size: .8rem; padding: 7px 10px; white-space: nowrap; }
+.chat-update {
+  margin: 6px 0; padding: 8px 12px; border-radius: 12px; font-size: .82rem;
+  background: rgba(255,107,203,.14); border: 1px solid rgba(255,107,203,.35);
+}
+.chat-update button { margin-left: 6px; background: var(--pink); color: #fff; border: 0; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.chat-regen-row { display: flex; justify-content: flex-start; margin: 2px 0 8px; }
+.chat-regen { background: rgba(255,255,255,.06); color: var(--muted); border: 1px solid rgba(167,139,250,.25); border-radius: 999px; padding: 5px 12px; font-size: .78rem; cursor: pointer; }
+.chat-suggest { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 4px 0; }
+.chat-suggest::-webkit-scrollbar { display: none; }
+.chat-suggest-chip { flex: none; background: rgba(167,139,250,.14); color: var(--text); border: 1px solid rgba(167,139,250,.3); border-radius: 999px; padding: 6px 12px; font-size: .8rem; cursor: pointer; white-space: nowrap; }
+
+.gen-chips { margin-bottom: 4px; }
+.gen-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.gen-row .hint { margin: 0; }
+
+.batch-progress { height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin: 8px 0 6px; }
+.batch-bar { height: 100%; background: linear-gradient(90deg, var(--pink), var(--violet)); transition: width .3s; }
