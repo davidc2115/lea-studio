@@ -1798,6 +1798,21 @@ function mergeAllCasts() {
   // Overrides locaux (modifs utilisateur) — ne pas écraser scénario/accueil packagés par d'anciennes versions génériques
   try {
     const ov = JSON.parse(localStorage.getItem("lea.cast.overrides") || "{}");
+    // Mise à jour unique : les copies locales (créées à chaque image générée / modif)
+    // gardaient l'ancien scénario générique et masquaient le nouveau pack.
+    const SCENARIO_PACK = "scenarios-uniques-v1";
+    if (ov && typeof ov === "object" && localStorage.getItem("lea.scenarioPack") !== SCENARIO_PACK) {
+      for (const id of Object.keys(ov)) {
+        if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
+        delete ov[id].scenario;
+        delete ov[id].greeting;
+        delete ov[id].title;
+      }
+      try {
+        localStorage.setItem("lea.cast.overrides", JSON.stringify(ov));
+        localStorage.setItem("lea.scenarioPack", SCENARIO_PACK);
+      } catch (_) {}
+    }
     if (ov && typeof ov === "object") {
       for (const id of Object.keys(ov)) {
         if (!byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
