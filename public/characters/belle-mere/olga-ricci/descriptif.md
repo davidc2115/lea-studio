@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, nez droit et fin, lèvres bien dessinées. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

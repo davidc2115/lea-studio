@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage carré aux angles doux, nez court et arrondi, lèvres bien dessinées.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, bouclés.
+💇 Cheveux : cheveux bruns, longs dans le dos, bouclés.
 
 👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
 💕 Poitrine : 90H — poitrine énorme et lourde.

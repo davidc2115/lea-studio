@@ -293,12 +293,23 @@ function morphFromExisting(c) {
   if (/généreuse/.test(tags)) return "genereuse";
   return "equilibree";
 }
+function lineOf(c, label) {
+  const m = String(c.appearance || "").match(new RegExp(label + "\\s*:\\s*([^\\n]+)", "i"));
+  return m ? m[1].toLowerCase() : "";
+}
 function hairFromExisting(c) {
-  const a = String(c.appearance || "").toLowerCase() + " " + (c.tags || []).join(" ").toLowerCase() + " " + String(c.looks_en || "").toLowerCase();
+  const tags = (c.tags || []).map((t) => String(t).toLowerCase());
+  if (tags.includes("cheveux argentés")) return "gris";
+  if (tags.includes("blonde")) return "blond";
+  if (tags.includes("rousse") || tags.includes("rousse/noire")) return "roux";
+  if (tags.includes("châtaine")) return "chatain";
+  if (tags.includes("brune") || tags.includes("brune/noire")) return "brun";
+  if (tags.includes("cheveux noirs") || tags.includes("cheveux noirs/noire") || tags.includes("noire")) return "noir";
+  const a = lineOf(c, "Cheveux") + " " + (String(c.looks_en || "").toLowerCase().match(/[a-z -]*hair/) || [""])[0];
   if (/argent|gris|silver/.test(a)) return "gris";
   if (/blond/.test(a)) return "blond";
-  if (/roux|rousse|red hair|cuivr|auburn|ginger/.test(a)) return "roux";
-  if (/noir|black hair|jet/.test(a)) return "noir";
+  if (/roux|rousse|red|cuivr|auburn|ginger/.test(a)) return "roux";
+  if (/noir|black|jet/.test(a)) return "noir";
   if (/châtain|chatain|chestnut/.test(a)) return "chatain";
   return "brun";
 }
@@ -309,7 +320,7 @@ function cupFromExisting(c) {
   return null;
 }
 function eyeFromExisting(c) {
-  const a = String(c.appearance || "").toLowerCase();
+  const a = lineOf(c, "Yeux") || String(c.appearance || "").toLowerCase();
   if (/vert-noisette|hazel/.test(a)) return ["vert-noisette", "hazel-green"];
   if (/bleu/.test(a)) return ["bleus", "blue"];
   if (/vert/.test(a)) return ["verts", "green"];
@@ -320,14 +331,14 @@ function eyeFromExisting(c) {
   return ["marron foncé", "dark brown"];
 }
 function lengthFromExisting(c) {
-  const a = String(c.appearance || "").toLowerCase();
+  const a = lineOf(c, "Cheveux");
   if (/reins|très longs/.test(a)) return LENGTHS[5];
   if (/carré/.test(a)) return LENGTHS[1];
   if (/épaules|moyenne/.test(a)) return LENGTHS[3];
   return LENGTHS[4];
 }
 function textureFromExisting(c) {
-  const a = String(c.appearance || "").toLowerCase();
+  const a = lineOf(c, "Cheveux");
   if (/tresse|braid/.test(a)) return ["en tresses", "braids"];
   if (/afro|crépu/.test(a)) return ["crépus en afro", "natural afro"];
   if (/boucl/.test(a)) return ["bouclés", "curly"];

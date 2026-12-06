@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage ovale, nez court et arrondi, lèvres pulpeuses.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Corps voluptueux, chair ferme et généreuse, formes très féminines.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

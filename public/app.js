@@ -333,6 +333,9 @@ function mergeChar(base) {
 }
 
 function showView(name) {
+  const mainEl = document.querySelector("main");
+  if (mainEl && state.view === "discover" && name !== "discover") state.discoverScroll = mainEl.scrollTop;
+  const prevView = state.view;
   state.view = name;
   ["discover", "profile", "chat", "settings", "import"].forEach((v) => {
     const el = $("view-" + v);
@@ -350,6 +353,9 @@ function showView(name) {
       const root = $("view-profile");
       if (root) root.innerHTML = `<div class="startup-state startup-state--error" role="alert"><strong>Cette fiche ne peut pas être affichée.</strong><span>${escapeHtml(String(error && error.message || error).slice(0, 180))}</span></div>`;
     }
+  }
+  if (mainEl && prevView !== name) {
+    mainEl.scrollTop = name === "discover" ? (state.discoverScroll || 0) : 0;
   }
   if (name === "chat") renderChat();
   if (name === "settings") renderSettings();
@@ -487,6 +493,7 @@ function findBundledCharacterForPrompt(id) {
         prompt_horde: bundled.prompt_horde || c.prompt_horde || "",
         cover: bundled.cover || c.cover || "",
         gallery: Array.isArray(bundled.gallery) && bundled.gallery.length ? bundled.gallery : c.gallery,
+        physique: bundled.physique || c.physique || null,
       }) : c;
       const coverPath = String(source.cover || "").trim();
       const galleryPaths = Array.isArray(source.gallery) ? source.gallery.slice(0, 12) : [];
@@ -508,6 +515,7 @@ function findBundledCharacterForPrompt(id) {
         prompt_horde: source.prompt_horde || "",
         estimatedAge: source.estimatedAge || null,
         system_extra: source.system_extra,
+        physique: source.physique || null,
         cover: coverPath,
         gallery: galleryPaths,
       };
@@ -630,6 +638,104 @@ function formatMessageHtml(text, options) {
       return groups.map((group) => renderTurn(group.name, group.bodies.join("\n"))).join("");
     }
 
+    // ---------- Découvrir : recherche, filtres rapides, chargement progressif ----------
+    const DISCOVER_PAGE = 30;
+    const DISCOVER_ROLES = [
+      ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
+      ["belle-mere", "Femme de ton père", /femme de ton p[eè]re|belle-m[eè]re/],
+      ["belle-fille", "Belle-fille", /belle-fille/],
+      ["belle-soeur", "Belle-sœur", /belle-s[oœ]eur/],
+      ["tante", "Tante", /\btante\b/],
+      ["voisine", "Voisine", /voisine/],
+      ["collegue", "Collègue", /coll[eè]gue/],
+      ["secretaire", "Secrétaire", /secr[eé]taire/],
+      ["babysitter", "Babysitter", /babysitter/],
+      ["mere-ami", "Mère d’un ami", /m[eè]re d.un ami|mere d.ami/],
+      ["amie", "Amie", /^ton amie$/],
+    ];
+    const DISCOVER_MORPHS = ["très mince", "mince", "élancée", "athlétique", "musclée", "silhouette naturelle", "sablier",
+      "pulpeuse", "en poire", "généreuse", "ronde", "très ronde", "compacte"];
+    const DISCOVER_HAIR = [["blonde", "Blonde"], ["brune", "Brune"], ["châtaine", "Châtaine"], ["rousse", "Rousse"],
+      ["cheveux noirs", "Cheveux noirs"], ["cheveux argentés", "Argentés"]];
+    const DISCOVER_TRAITS = [["timide", "Timide"], ["directe", "Directe"], ["flirt", "Flirteuse"], ["taquine", "Taquine"], ["chaleureuse", "Chaleureuse"]];
+    const DISCOVER_SYNONYMS = {
+      roux: ["rousse", "roux"], rousse: ["rousse", "roux"], blond: ["blonde", "blond"], brun: ["brune", "brun"],
+      noir: ["noir", "noire"], maigre: ["tres mince"], fine: ["mince", "tres mince"], sportive: ["athletique", "musclee"],
+      grosse: ["ronde", "tres ronde"], forte: ["ronde", "genereuse", "tres ronde"], grande: ["elancee"], petite: ["compacte"],
+      plantureuse: ["tres ronde", "genereuse"], formes: ["pulpeuse", "sablier", "genereuse"], muscle: ["musclee", "athletique"],
+      flirteuse: ["flirt"], belle: ["belle"], secretaire: ["secretaire"], collegue: ["collegue"], marâtre: ["femme de ton pere"],
+    };
+    function normText(v) {
+      return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’']/g, " ");
+    }
+    function discoverRole(c) {
+      const r = normText(((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1]) || String(c.title || "").split("·")[0]);
+      const t = normText((Array.isArray(c.tags) ? c.tags : []).join(" "));
+      for (const [key, label, re] of DISCOVER_ROLES) {
+        if (re.test(r)) return { key, label };
+      }
+      for (const [key, label, re] of DISCOVER_ROLES) {
+        if (re.test(t)) return { key, label };
+      }
+      return { key: "autre", label: c.sourceScenario != null ? "Importé" : "Autre" };
+    }
+    function discoverMorph(c) {
+      if (c.physique && c.physique.morphologie) return String(c.physique.morphologie);
+      const t = (Array.isArray(c.tags) ? c.tags : []).map(String);
+      return DISCOVER_MORPHS.find((m) => t.indexOf(m) >= 0) || "";
+    }
+    function discoverHair(c) {
+      const t = (Array.isArray(c.tags) ? c.tags : []).map(String);
+      const h = DISCOVER_HAIR.find(([k]) => t.indexOf(k) >= 0);
+      return h ? h[1] : "";
+    }
+    function discoverTitle(c) {
+      const t = String(c.title || "");
+      const parts = t.split("·").map((x) => x.trim()).filter(Boolean);
+      return parts.length >= 2 ? parts[1] : t;
+    }
+    function discoverIndex(c) {
+      const role = discoverRole(c);
+      const ph = c.physique || {};
+      return {
+        name: normText(c.name),
+        title: normText(c.title),
+        role: normText(role.label),
+        tags: normText((Array.isArray(c.tags) ? c.tags : []).join(" ")),
+        rest: normText([c.age ? c.age + " ans" : "", c.ethnicity, ph.morphologie, ph.cheveux, ph.yeux, ph.peau,
+          (ph.signes || []).join(" "), String(c.personality || "").slice(0, 160)].join(" ")),
+        story: normText(String(c.scenario || "").split("🏠")[1] || "").slice(0, 400),
+      };
+    }
+    function scoreDiscover(ix, tokens) {
+      let score = 0;
+      for (const tok of tokens) {
+        const alts = [tok].concat(DISCOVER_SYNONYMS[tok] || []);
+        let best = 0;
+        for (const a of alts) {
+          if (ix.name.startsWith(a) || ix.name.indexOf(" " + a) >= 0) best = Math.max(best, 60);
+          else if (ix.name.indexOf(a) >= 0) best = Math.max(best, 40);
+          if (ix.role.indexOf(a) >= 0) best = Math.max(best, 25);
+          if (ix.tags.indexOf(a) >= 0) best = Math.max(best, 20);
+          if (ix.title.indexOf(a) >= 0) best = Math.max(best, 15);
+          if (ix.rest.indexOf(a) >= 0) best = Math.max(best, 10);
+          if (ix.story.indexOf(a) >= 0) best = Math.max(best, 4);
+        }
+        if (!best) return -1;
+        score += best;
+      }
+      return score;
+    }
+    function avatarHue(id) {
+      let h = 0;
+      const s = String(id || "");
+      for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+      return h;
+    }
+    function initials(name) {
+      return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+    }
+
     function renderDiscover() {
   const c = state.character;
   const root = $("view-discover");
@@ -646,7 +752,6 @@ function formatMessageHtml(text, options) {
     ...(Array.isArray(state.castCharacters) ? state.castCharacters : []),
     ...(Array.isArray(state.importedCharacters) ? state.importedCharacters : []),
   ].filter(Boolean);
-  // Toujours afficher le perso actif en premier si absent
   if (c && !candidates.some((x) => String(x.id) === String(c.id))) candidates.unshift(c);
   const seen = new Set();
   const characters = candidates.filter((item) => {
@@ -655,59 +760,153 @@ function formatMessageHtml(text, options) {
     seen.add(id);
     return true;
   });
+  const meta = new Map();
+  characters.forEach((item, order) => {
+    meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item) });
+  });
+  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, sort: "pertinence", open: false }, state.discover || {});
+  const roleCounts = {};
+  meta.forEach((m) => { roleCounts[m.role.key] = (roleCounts[m.role.key] || 0) + 1; });
+  const chip = (group, value, label, active) =>
+    `<button type="button" class="dsc-chip${active ? " is-on" : ""}" data-group="${group}" data-value="${escapeHtml(value)}">${escapeHtml(label)}</button>`;
+
   root.innerHTML = `
-    <div class="discover-search-wrap">
-      <input type="search" id="discover-search" class="discover-search" placeholder="🔍 Nom ou tag (brune, secrétaire, métisse…)" autocomplete="off" />
-      <div class="discover-search-meta" id="discover-search-meta">${characters.length} personnage(s)</div>
+    <div class="dsc-sticky">
+      <div class="dsc-search">
+        <span class="dsc-search-icon" aria-hidden="true">🔍</span>
+        <input type="search" id="discover-search" placeholder="Nom, rôle, physique, caractère…" autocomplete="off" value="${escapeHtml(f.q)}" />
+        <button type="button" class="dsc-clear${f.q ? "" : " hidden"}" id="dsc-clear" aria-label="Effacer">✕</button>
+      </div>
     </div>
-    <div class="discover-grid" id="discover-grid">
-      ${characters.map((item) => {
-        const cover = item.cover || (Array.isArray(item.gallery) && item.gallery[0]) || "";
-        const src = resolveImgSrc(cover);
-        const tags = (Array.isArray(item.tags) ? item.tags : []).slice(0, 8).map(renderTagChip).join("");
-        const scenario = String(item.scenario || "").replace(/\s+/g, " ").trim();
-        const summary = scenario.length > 150 ? scenario.slice(0, 147).trimEnd() + "…" : (scenario || "Scénario non renseigné.");
-        const id = escapeHtml(item.id);
-        const canDelete = String(item.id) !== "lea" && (state.importedCharacters || []).some((x) => String(x.id) === String(item.id));
-        return `<article class="discover-card${item.id === c.id ? " is-active" : ""}">
-          ${src
-            ? `<img class="discover-image" src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.classList.add('cover-broken');this.removeAttribute('src');" />`
-            : '<div class="discover-image discover-placeholder" role="img" aria-label="Image de personnage indisponible">🖼️</div>'}
-          <div class="discover-name">${escapeHtml(item.name || "Sans nom")}</div>
-          <div class="discover-overlay">
-            <div class="discover-tags">${tags}</div>
-            <p class="discover-scenario">${escapeHtml(summary)}</p>
-            <div class="discover-actions">
-              <button type="button" class="discover-action discover-chat" data-character-id="${id}">💬 Discuter</button>
-              <button type="button" class="discover-action discover-profile" data-character-id="${id}">Profil</button>
-              ${canDelete ? `<button type="button" class="discover-action discover-delete" data-character-id="${id}" title="Supprimer">🗑️</button>` : ""}
-            </div>
-          </div>
-        </article>`;
-      }).join("")}
+    <div class="dsc-head">
+      <div class="dsc-chips dsc-roles">
+        ${chip("role", "", "Tous", !f.role)}
+        ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
+        ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
+      </div>
+      <div class="dsc-bar">
+        <button type="button" class="dsc-toggle${f.open ? " is-open" : ""}" id="dsc-toggle">⚙️ Filtres<span id="dsc-count"></span></button>
+        <select id="dsc-sort" class="dsc-sort" aria-label="Trier">
+          <option value="pertinence"${f.sort === "pertinence" ? " selected" : ""}>Pertinence</option>
+          <option value="nom"${f.sort === "nom" ? " selected" : ""}>Nom A→Z</option>
+          <option value="age-asc"${f.sort === "age-asc" ? " selected" : ""}>Âge ↑</option>
+          <option value="age-desc"${f.sort === "age-desc" ? " selected" : ""}>Âge ↓</option>
+        </select>
+      </div>
+      <div class="dsc-filters${f.open ? "" : " hidden"}" id="dsc-filters">
+        <div class="dsc-label">Morphologie</div>
+        <div class="dsc-chips dsc-wrap">${DISCOVER_MORPHS.map((m) => chip("morph", m, m, f.morph === m)).join("")}</div>
+        <div class="dsc-label">Cheveux</div>
+        <div class="dsc-chips dsc-wrap">${DISCOVER_HAIR.map(([k, l]) => chip("hair", l, l, f.hair === l)).join("")}</div>
+        <div class="dsc-label">Caractère</div>
+        <div class="dsc-chips dsc-wrap">${DISCOVER_TRAITS.map(([k, l]) => chip("trait", k, l, f.trait === k)).join("")}
+          ${chip("photo", "1", "📷 Avec photo", f.photo)}</div>
+      </div>
+      <div class="dsc-meta"><span id="discover-search-meta"></span><button type="button" class="dsc-reset hidden" id="dsc-reset">Réinitialiser</button></div>
     </div>
+    <div class="dsc-grid" id="discover-grid"></div>
+    <div class="dsc-empty hidden" id="dsc-empty">Aucun personnage ne correspond.<br/><button type="button" class="btn btn-secondary" id="dsc-empty-reset">Effacer les filtres</button></div>
+    <div class="dsc-sentinel" id="dsc-sentinel"></div>
   `;
-  root.querySelectorAll(".discover-chat").forEach((button) => {
-    button.onclick = () => {
-      const selected = characters.find((item) => String(item.id) === button.dataset.characterId);
-      if (!selected) return;
-      if (selected.id !== state.character.id) activateCharacter(selected);
-      state.chatListMode = false;
-      showView("chat");
-    };
-  });
-  root.querySelectorAll(".discover-profile").forEach((button) => {
-    button.onclick = () => {
-      const selected = characters.find((item) => String(item.id) === button.dataset.characterId);
-      if (!selected) return;
-      if (selected.id !== state.character.id) activateCharacter(selected);
-      showView("profile");
-    };
-  });
-  root.querySelectorAll(".discover-delete").forEach((button) => {
-    button.onclick = (e) => {
+
+  const grid = $("discover-grid");
+  const metaEl = $("discover-search-meta");
+  let results = [];
+  let shown = 0;
+
+  function cardHtml(item) {
+    const m = meta.get(String(item.id));
+    const cover = item.cover || (Array.isArray(item.gallery) && item.gallery[0]) || "";
+    const src = resolveImgSrc(cover);
+    const id = escapeHtml(item.id);
+    const canDelete = String(item.id) !== "lea" && (state.importedCharacters || []).some((x) => String(x.id) === String(item.id));
+    const sub = [m.morph, m.hair].filter(Boolean).join(" · ");
+    return `<article class="dsc-card${String(item.id) === String(c.id) ? " is-active" : ""}" data-character-id="${id}" tabindex="0">
+      <div class="dsc-media" style="--hue:${avatarHue(item.id)}">
+        ${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}
+        <span class="dsc-initials" aria-hidden="true">${escapeHtml(initials(item.name))}</span>
+        <span class="dsc-role">${escapeHtml(m.role.label)}</span>
+        <button type="button" class="dsc-chat" data-character-id="${id}" aria-label="Discuter avec ${escapeHtml(item.name || "")}">💬</button>
+        ${canDelete ? `<button type="button" class="dsc-del" data-character-id="${id}" aria-label="Supprimer">🗑️</button>` : ""}
+      </div>
+      <div class="dsc-info">
+        <div class="dsc-name">${escapeHtml(item.name || "Sans nom")}${item.age ? `<span class="dsc-age">${escapeHtml(item.age)}</span>` : ""}</div>
+        <div class="dsc-title">${escapeHtml(discoverTitle(item))}</div>
+        ${sub ? `<div class="dsc-sub">${escapeHtml(sub)}</div>` : ""}
+      </div>
+    </article>`;
+  }
+
+  function compute() {
+    const tokens = normText(f.q).split(/[\s,]+/).filter((t) => t.length > 0);
+    const out = [];
+    for (const item of characters) {
+      const m = meta.get(String(item.id));
+      if (f.role && m.role.key !== f.role) continue;
+      if (f.morph && m.morph !== f.morph) continue;
+      if (f.hair && m.hair !== f.hair) continue;
+      if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
+      if (f.photo && !(item.cover || (Array.isArray(item.gallery) && item.gallery.length))) continue;
+      const score = tokens.length ? scoreDiscover(m.ix, tokens) : 0;
+      if (score < 0) continue;
+      out.push({ item, score, order: m.order });
+    }
+    const byName = (a, b) => String(a.item.name || "").localeCompare(String(b.item.name || ""), "fr");
+    if (f.sort === "nom") out.sort(byName);
+    else if (f.sort === "age-asc") out.sort((a, b) => (Number(a.item.age) || 0) - (Number(b.item.age) || 0) || byName(a, b));
+    else if (f.sort === "age-desc") out.sort((a, b) => (Number(b.item.age) || 0) - (Number(a.item.age) || 0) || byName(a, b));
+    else if (tokens.length) out.sort((a, b) => b.score - a.score || a.order - b.order);
+    return out.map((r) => r.item);
+  }
+
+  function renderMore() {
+    if (shown >= results.length) return;
+    const next = results.slice(shown, shown + DISCOVER_PAGE);
+    grid.insertAdjacentHTML("beforeend", next.map(cardHtml).join(""));
+    shown += next.length;
+    state.discoverShown = shown;
+  }
+
+  function refresh(keepPosition) {
+    results = compute();
+    const target = keepPosition ? (state.discoverShown || 0) : 0;
+    if (!keepPosition) state.discoverScroll = 0;
+    shown = 0;
+    grid.innerHTML = "";
+    renderMore();
+    while (shown < target && shown < results.length) renderMore();
+    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
+    const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
+    if (metaEl) metaEl.textContent = results.length + (results.length > 1 ? " personnages" : " personnage") + (f.q || active ? " trouvé" + (results.length > 1 ? "s" : "") : "");
+    const countEl = $("dsc-count");
+    if (countEl) countEl.textContent = nFilters ? " (" + nFilters + ")" : "";
+    const reset = $("dsc-reset");
+    if (reset) reset.classList.toggle("hidden", !(f.q || active));
+    const empty = $("dsc-empty");
+    if (empty) empty.classList.toggle("hidden", results.length > 0);
+    const clear = $("dsc-clear");
+    if (clear) clear.classList.toggle("hidden", !f.q);
+  }
+
+  function resetFilters() {
+    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false });
+    renderDiscover();
+  }
+
+  function openCharacter(id, view) {
+    const selected = characters.find((item) => String(item.id) === String(id));
+    if (!selected) return;
+    if (String(selected.id) !== String(state.character.id)) activateCharacter(selected);
+    if (view === "chat") state.chatListMode = false;
+    state.profileTab = "histoire";
+    showView(view);
+  }
+
+  grid.onclick = (e) => {
+    const del = e.target.closest(".dsc-del");
+    if (del) {
       e.stopPropagation();
-      const id = String(button.dataset.characterId || "");
+      const id = String(del.dataset.characterId || "");
       if (!id || id === "lea") return;
       const selected = characters.find((item) => String(item.id) === id);
       const label = selected && selected.name ? selected.name : id;
@@ -721,34 +920,56 @@ function formatMessageHtml(text, options) {
         localStorage.setItem("lea.activeCharacterId", "lea");
       }
       renderDiscover();
+      return;
+    }
+    const chat = e.target.closest(".dsc-chat");
+    if (chat) { e.stopPropagation(); openCharacter(chat.dataset.characterId, "chat"); return; }
+    const card = e.target.closest(".dsc-card");
+    if (card) openCharacter(card.dataset.characterId, "profile");
+  };
+
+  root.querySelectorAll(".dsc-chip").forEach((b) => {
+    b.onclick = () => {
+      const g = b.dataset.group;
+      const v = b.dataset.value;
+      if (g === "photo") f.photo = !f.photo;
+      else f[g] = (f[g] === v && g !== "role") ? "" : v;
+      root.querySelectorAll('.dsc-chip[data-group="' + g + '"]').forEach((x) => {
+        x.classList.toggle("is-on", g === "photo" ? f.photo : (x.dataset.value === f[g]));
+      });
+      refresh();
     };
   });
-
-
   const searchInput = $("discover-search");
-  const grid = $("discover-grid");
-  const meta = $("discover-search-meta");
-  function applyDiscoverFilter() {
-    const q = String(searchInput && searchInput.value || "").trim().toLowerCase();
-    const tokens = q.split(/\s+/).filter(Boolean);
-    let visible = 0;
-    if (!grid) return;
-    grid.querySelectorAll(".discover-card").forEach((card) => {
-      const name = String(card.querySelector(".discover-name") && card.querySelector(".discover-name").textContent || "").toLowerCase();
-      const tags = String(card.querySelector(".discover-tags") && card.querySelector(".discover-tags").textContent || "").toLowerCase();
-      const scenario = String(card.querySelector(".discover-scenario") && card.querySelector(".discover-scenario").textContent || "").toLowerCase();
-      const hay = name + " " + tags + " " + scenario;
-      const ok = !tokens.length || tokens.every((t) => hay.indexOf(t) >= 0);
-      card.style.display = ok ? "" : "none";
-      if (ok) visible++;
-    });
-    if (meta) meta.textContent = (tokens.length ? visible + " résultat(s)" : characters.length + " personnage(s)");
-  }
+  let timer = null;
   if (searchInput) {
-    searchInput.oninput = applyDiscoverFilter;
-    searchInput.onsearch = applyDiscoverFilter;
+    searchInput.oninput = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { f.q = searchInput.value; refresh(); }, 120);
+    };
+    searchInput.onkeydown = (e) => { if (e.key === "Enter") searchInput.blur(); };
   }
+  if ($("dsc-clear")) $("dsc-clear").onclick = () => { f.q = ""; if (searchInput) { searchInput.value = ""; searchInput.focus(); } refresh(); };
+  if ($("dsc-reset")) $("dsc-reset").onclick = resetFilters;
+  if ($("dsc-empty-reset")) $("dsc-empty-reset").onclick = resetFilters;
+  if ($("dsc-sort")) $("dsc-sort").onchange = (e) => { f.sort = e.target.value; refresh(); };
+  if ($("dsc-toggle")) $("dsc-toggle").onclick = () => {
+    f.open = !f.open;
+    $("dsc-filters").classList.toggle("hidden", !f.open);
+    $("dsc-toggle").classList.toggle("is-open", f.open);
+  };
 
+  refresh(true);
+  const sentinel = $("dsc-sentinel");
+  if (state.discoverObserver) { try { state.discoverObserver.disconnect(); } catch (_) {} }
+  if (sentinel && "IntersectionObserver" in window) {
+    state.discoverObserver = new IntersectionObserver((entries) => {
+      if (entries.some((en) => en.isIntersecting)) renderMore();
+    }, { root: document.querySelector("main"), rootMargin: "600px 0px" });
+    state.discoverObserver.observe(sentinel);
+  } else {
+    while (shown < results.length) renderMore();
+  }
 }
 
 
@@ -783,14 +1004,43 @@ function renderProfile() {
     }</div>`;
   };
 
+  const tab = state.profileTab || "histoire";
+  const P = (name, html) => edit ? html : `<div class="prof-panel${tab === name ? " is-active" : ""}" data-panel="${name}">${html}</div>`;
+  const ph = c.physique || null;
+  const roleLabel = ((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1] || "").trim();
+  const firstName = String(c.name || "").split(/\s+/)[0] || "elle";
+  const summaryChips = ph ? [
+    ["🧍", ph.morphologie], ["📏", ph.taille_cm ? (ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m" : ""],
+    ["💕", ph.poitrine ? "Bonnet " + ph.bonnet : ""], ["💇", String(ph.cheveux || "").split(",")[0]],
+    ["👁️", String(ph.yeux || "").split(",")[0]],
+  ].filter((x) => x[1]).map((x) => `<span class="prof-chip"><span aria-hidden="true">${x[0]}</span>${escapeHtml(x[1])}</span>`).join("") : "";
+  const physiqueCard = ph ? `
+    <div class="section prof-physique">
+      <h2>🧬 Fiche physique</h2>
+      <dl class="prof-dl">
+        <div><dt>Morphologie</dt><dd>${escapeHtml(ph.morphologie || "")}</dd></div>
+        <div><dt>Taille</dt><dd>${ph.taille_cm ? escapeHtml((ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m") : "—"}</dd></div>
+        <div><dt>Poitrine</dt><dd>${escapeHtml(ph.poitrine || "")}</dd></div>
+        <div><dt>Cheveux</dt><dd>${escapeHtml(ph.cheveux || "")}</dd></div>
+        <div><dt>Yeux</dt><dd>${escapeHtml(ph.yeux || "")}</dd></div>
+        <div><dt>Peau</dt><dd>${escapeHtml(ph.peau || "")}</dd></div>
+        <div><dt>Visage</dt><dd>${escapeHtml(ph.visage || "")}</dd></div>
+        ${(ph.signes || []).length ? `<div><dt>Signes</dt><dd>${escapeHtml(ph.signes.join(" · "))}</dd></div>` : ""}
+      </dl>
+    </div>` : "";
+  const TABS = [["histoire", "Histoire"], ["physique", "Physique"], ["caractere", "Caractère"], ["galerie", "Galerie (" + gallery.length + ")"], ["images", "Créer"]];
+
   root.innerHTML = `
-    <div class="hero-card" style="margin-bottom:12px">
+    <div class="hero-card prof-hero" style="margin-bottom:12px">
       ${coverSrc ? `<img class="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(c.name)}" style="max-height:36vh" onerror="this.classList.add('cover-broken');this.removeAttribute('src');this.alt='Image indisponible';" />` : '<div class="cover cover-placeholder" role="img" aria-label="Aucune image de profil" style="max-height:36vh"><span>🖼️</span><span>Image de profil indisponible</span></div>'}
       <div class="hero-gradient">
         <h1>💜 ${escapeHtml(c.name)}</h1>
-        <div class="meta">${escapeHtml(c.age == null ? "Âge non renseigné" : c.age + " ans")}${c.estimatedAge ? ` · Estimation visuelle : ${escapeHtml(c.estimatedAge)} ans (indicative)` : ""} · ${escapeHtml(c.title || "")}</div>
+        <div class="meta">${escapeHtml(c.age == null ? "Âge non renseigné" : c.age + " ans")}${roleLabel ? " · " + escapeHtml(roleLabel) : ""}${c.estimatedAge ? ` · Estimation visuelle : ${escapeHtml(c.estimatedAge)} ans (indicative)` : ""}</div>
+        ${c.title ? `<div class="prof-title">${escapeHtml(c.title)}</div>` : ""}
       </div>
     </div>
+    ${!edit && summaryChips ? `<div class="prof-chips">${summaryChips}</div>` : ""}
+    ${!edit ? `<div class="prof-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" class="prof-tab${tab === k ? " is-active" : ""}" data-tab="${k}">${escapeHtml(l)}</button>`).join("")}</div>` : ""}
     ${edit ? `
       <div class="section">
         <h2>✏️ Identité</h2>
@@ -806,17 +1056,14 @@ function renderProfile() {
         <input class="edit-input" data-field="cover" value="${escapeHtml(c.cover || "")}" />
       </div>
     ` : ""}
-    ${field("greeting", "Message d'accueil", "💌", true)}
-    ${field("scenario", "Scénario", "🌧️", true)}
-    ${field("personality", "Tempérament & caractère", "🎭", true)}
-    ${field("appearance", "Descriptif physique", "✨", true)}
-    ${(c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : ""}
-    ${(c.Poitrine || c.bustEstimate) ? `
+    ${P("histoire", field("greeting", "Message d'accueil", "💌", true) + field("scenario", "Scénario", "📖", true))}
+    ${edit ? field("personality", "Tempérament & caractère", "🎭", true) : ""}
+    ${P("physique", (edit ? "" : physiqueCard) + field("appearance", "Descriptif physique", "✨", true) + ((c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : "") + ((!ph && (c.Poitrine || c.bustEstimate)) ? `
       <div class="section">
         <h2>📏 Taille de poitrine</h2>
         <div class="body-text">${c.Poitrine ? `Valeur de la fiche : ${escapeHtml(c.Poitrine)}` : `Estimation visuelle indicative : ${escapeHtml(c.bustEstimate)}`}</div>
-      </div>` : ""}
-    ${c.sourceScenario != null ? `
+      </div>` : ""))}
+    ${P("caractere", (edit ? "" : field("personality", "Tempérament & caractère", "🎭", true)) + (c.sourceScenario != null ? `
       <div class="section">
         <h2>📥 Fiche source conservée</h2>
         <p class="hint">Origine : <a href="${escapeHtml(c.sourceUrl || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.source || "Import")}</a></p>
@@ -829,8 +1076,8 @@ function renderProfile() {
           <pre>Ouvre cette section pour charger l’aperçu.</pre>
         </details>
       </div>
-    ` : ""}
-    <div class="section">
+    ` : ""))}
+    ${P("galerie", `<div class="section">
       <h2>🖼️ Galerie (${gallery.length})</h2>
       <p class="hint">★ = photo de profil · 🗑️ = supprimer</p>
       <div class="gallery-grid">
@@ -853,10 +1100,10 @@ function renderProfile() {
       </div>
       ${edit ? `<label class="hint" style="margin-top:10px">Galerie (une URL / chemin par ligne)</label>
         <textarea class="edit-area" data-field="gallery">${gallery.join("\n")}</textarea>` : ""}
-    </div>
-    ${!edit ? `
+    </div>`)}
+    ${!edit ? P("images", `
     <div class="section">
-      <h2>🖼️ Générer une image</h2>
+      <h2>✨ Générer une image</h2>
       <p class="hint">La photo de profil sert de référence pour le visage. Mode Horde SFW (tenues modestes — évite CorruptPrompt) pour éviter la censure worker. Visage ancré sur la photo de profil. Horde peut attendre en file.</p>
       <label class="hint" for="gen-provider">Moteur</label>
       <select class="edit-input" id="gen-provider" style="margin:4px 0 10px">
@@ -871,7 +1118,7 @@ function renderProfile() {
       <div id="gen-status" class="hint" style="margin-top:10px"></div>
       <div id="gen-preview" style="margin-top:12px"></div>
     </div>
-    ` : ""}
+    `) : ""}
     ${edit ? `
       <div class="edit-actions">
         <button type="button" class="btn btn-primary" id="save-char">💾 Enregistrer</button>
@@ -879,12 +1126,22 @@ function renderProfile() {
         ${c.id === "lea" ? '<button type="button" class="btn btn-secondary" id="reset-char">♻️ Défaut</button>' : ""}
       </div>
     ` : `
-      <div class="btn-row">
-        <button type="button" class="btn btn-primary" id="prof-chat">💬 Discuter</button>
-        <button type="button" class="btn btn-secondary" id="prof-edit">✏️ Modifier</button>
+      <div class="prof-spacer"></div>
+      <div class="prof-actionbar">
+        <button type="button" class="btn btn-primary" id="prof-chat">💬 Discuter avec ${escapeHtml(firstName)}</button>
+        <button type="button" class="btn btn-secondary prof-edit-btn" id="prof-edit" aria-label="Modifier">✏️</button>
       </div>
     `}
   `;
+
+  root.querySelectorAll(".prof-tab").forEach((b) => {
+    b.onclick = () => {
+      state.profileTab = b.dataset.tab;
+      root.querySelectorAll(".prof-tab").forEach((x) => x.classList.toggle("is-active", x === b));
+      root.querySelectorAll(".prof-panel").forEach((p) => p.classList.toggle("is-active", p.dataset.panel === state.profileTab));
+      b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
+    };
+  });
 
   const sourceDetails = root.querySelector(".source-card-details");
   if (sourceDetails) {
@@ -1800,18 +2057,31 @@ function mergeAllCasts() {
     const ov = JSON.parse(localStorage.getItem("lea.cast.overrides") || "{}");
     // Mise à jour unique : les copies locales (créées à chaque image générée / modif)
     // gardaient l'ancien scénario générique et masquaient le nouveau pack.
-    const SCENARIO_PACK = "scenarios-uniques-v1";
-    if (ov && typeof ov === "object" && localStorage.getItem("lea.scenarioPack") !== SCENARIO_PACK) {
-      for (const id of Object.keys(ov)) {
-        if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
-        delete ov[id].scenario;
-        delete ov[id].greeting;
-        delete ov[id].title;
+    // Chaque pack retire une fois les champs qu'il a renouvelés (images et autres modifs conservées).
+    const PACK_MIGRATIONS = [
+      ["scenarios-uniques-v1", ["scenario", "greeting", "title"]],
+      ["physique-v1", ["appearance", "body", "looks_en", "Poitrine", "poitrine", "tags", "physique", "prompt_horde", "prompt_cloudflare"]],
+    ];
+    if (ov && typeof ov === "object") {
+      let done = [];
+      try { done = JSON.parse(localStorage.getItem("lea.packsApplied") || "[]") || []; } catch (_) { done = []; }
+      if (localStorage.getItem("lea.scenarioPack") === "scenarios-uniques-v1" && done.indexOf("scenarios-uniques-v1") < 0) done.push("scenarios-uniques-v1");
+      let changed = false;
+      for (const [pack, keys] of PACK_MIGRATIONS) {
+        if (done.indexOf(pack) >= 0) continue;
+        for (const id of Object.keys(ov)) {
+          if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
+          for (const k of keys) delete ov[id][k];
+        }
+        done.push(pack);
+        changed = true;
       }
-      try {
-        localStorage.setItem("lea.cast.overrides", JSON.stringify(ov));
-        localStorage.setItem("lea.scenarioPack", SCENARIO_PACK);
-      } catch (_) {}
+      if (changed) {
+        try {
+          localStorage.setItem("lea.cast.overrides", JSON.stringify(ov));
+          localStorage.setItem("lea.packsApplied", JSON.stringify(done));
+        } catch (_) {}
+      }
     }
     if (ov && typeof ov === "object") {
       for (const id of Object.keys(ov)) {

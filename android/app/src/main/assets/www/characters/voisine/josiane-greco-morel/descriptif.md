@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en cœur, nez légèrement aquilin, lèvres bien dessinées.
 👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux noirs, longs dans le dos, en tresses.
+💇 Cheveux : cheveux bruns, longs dans le dos, en tresses.
 
 👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 90E — forte poitrine, lourde et généreuse.

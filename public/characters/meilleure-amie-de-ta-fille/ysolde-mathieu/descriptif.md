@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en diamant, pommettes hautes, petit nez retroussé, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux blonds, mi-longs aux épaules, lisses.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
 💕 Poitrine : 90H — poitrine énorme et lourde.

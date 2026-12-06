@@ -1,7 +1,7 @@
 👤 Sujet : Marion Conti, 21 ans, origine asiatique. Femme adulte — morphologie mince, 1,65 m.
 
 🖼️ Visage : visage rond, nez court et arrondi, lèvres fines.
-👁️ Yeux : yeux presque noirs, en amande étirée.
+👁️ Yeux : yeux marron foncé, en amande étirée.
 💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
 👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.

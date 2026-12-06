@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en cœur, nez court et arrondi, lèvres fines.
 👁️ Yeux : yeux marron foncé, légèrement tombants.
-💇 Cheveux : cheveux noirs, longs dans le dos, bouclés.
+💇 Cheveux : cheveux bruns, longs dans le dos, bouclés.
 
 👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 85H — poitrine énorme et lourde.

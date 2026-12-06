@@ -318,6 +318,16 @@
   /** Morphologie dominante (chubby, mince, athlétique, sablier…) pour CF + Horde */
   function describeBodyMorphology(char) {
         const c = char || {};
+        // Fiche physique structurée (tools/physique.cjs) : source de vérité si présente.
+        if (c.physique && c.physique.prompt_en) {
+          const ph = c.physique;
+          const morphEn = String(ph.prompt_en || "").split(/,\s*\(?(?:very small|small|medium|full|large|very large|huge|massive)\b/i)[0];
+          return {
+            lead: morphEn.replace(/[()]|:\d(?:\.\d+)?/g, "") + ",",
+            lock: "Body type: " + String(ph.morphologie || "") + " — keep exactly this morphology, height and bust (" + String(ph.poitrine || "") + ").",
+            neg: String(ph.negative_en || ""),
+          };
+        }
         // Structured image-prompt fields are the morphology source of truth. Do not let
         // incidental words in face/leg descriptions or category tags override them.
         const classify = (value) => {
@@ -670,6 +680,9 @@
     }
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
+    if (c.physique && c.physique.prompt_en) {
+      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef });
+    }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
     let out = "";
     if (hasRef) {
@@ -686,6 +699,35 @@
     out += "NOT painting NOT anime NOT hyper breasts NOT headshot";
     if (extraBit) out += ", " + sanitizeForHordePrompt(extraBit).slice(0, 60);
     return out.replace(/\s+/g, " ").trim().slice(0, 700);
+  }
+
+  /**
+   * Prompt AI Horde à partir de la fiche physique : l'identité (origine, morphologie
+   * pondérée, poitrine, taille, cheveux, yeux, visage, signes distinctifs) passe en
+   * tête, puis tenue / pose / lieu. Les négatifs propres à la morphologie et
+   * l'ancrage adulte sont envoyés après « ### » (fusionnés côté Android).
+   */
+  function buildHordePromptFromPhysique(c, o) {
+    const ph = c.physique || {};
+    const ageRaw = parseInt(c.age, 10);
+    const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
+    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
+    const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim();
+    let pos = "";
+    if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
+    pos += "(" + ageWords + ", " + age + " years old:1.3), mature adult facial features, " + identity + ", ";
+    pos += "full body head to feet, shoes visible, wide shot, ";
+    pos += "wearing " + o.outfit + ", " + o.pose + ", at " + o.scene + ", ";
+    pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
+    if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
+    pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
+    const neg = [
+      String(ph.negative_en || ""),
+      // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
+      "baby face, doll face",
+      "wrong body type, different hairstyle, different hair color",
+    ].filter(Boolean).join(", ");
+    return pos + " ### " + neg;
   }
 
   /** Prompt Cloudflare encore plus soft après un rejet « flagged » */

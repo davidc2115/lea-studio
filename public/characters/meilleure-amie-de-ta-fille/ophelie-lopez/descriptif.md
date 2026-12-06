@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage carré aux angles doux, petit nez retroussé, bouche large au sourire franc.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, mi-longs aux épaules, bouclés.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
 💕 Poitrine : 85H — poitrine énorme et lourde.

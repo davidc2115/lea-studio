@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez court et arrondi, lèvres fines.
 👁️ Yeux : yeux ambre, grands et ronds.
-💇 Cheveux : cheveux noirs de jais, carré plongeant, légèrement ondulés.
+💇 Cheveux : cheveux brun chocolat, carré plongeant, légèrement ondulés.
 
 👗 Silhouette : Corps de crossfiteuse, musculature nette et visible, veines légères sur les avant-bras.
 💕 Poitrine : 95B — petite poitrine ferme et haute.

@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez large et doux, lèvres pulpeuses.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, ondulés.
+💇 Cheveux : cheveux bruns, longs dans le dos, ondulés.
 
 👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
 💕 Poitrine : 120E — forte poitrine, lourde et généreuse.

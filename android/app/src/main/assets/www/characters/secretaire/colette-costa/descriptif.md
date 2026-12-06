@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage ovale, nez court et arrondi, lèvres pulpeuses.
 👁️ Yeux : yeux ambre, en amande.
-💇 Cheveux : cheveux blond vénitien, carré plongeant, lissés.
+💇 Cheveux : cheveux châtain foncé, carré plongeant, lissés.
 
 👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
 💕 Poitrine : 90E — forte poitrine, lourde et généreuse.

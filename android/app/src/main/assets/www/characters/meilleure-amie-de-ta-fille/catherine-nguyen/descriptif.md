@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, nez large et doux, lèvres bien dessinées.
 👁️ Yeux : yeux bleus, légèrement tombants.
-💇 Cheveux : cheveux noir profond, carré plongeant, souvent relevés en chignon flou.
+💇 Cheveux : cheveux châtain foncé, carré plongeant, souvent relevés en chignon flou.
 
 👗 Silhouette : Silhouette généreuse, buste très imposant, ventre légèrement moelleux.
 💕 Poitrine : 90F — très forte poitrine, volume imposant.

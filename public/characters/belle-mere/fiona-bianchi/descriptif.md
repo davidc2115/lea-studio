@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en cœur, petit nez retroussé, lèvres bien dessinées. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, en tresses.
+💇 Cheveux : cheveux bruns, longs dans le dos, en tresses.
 
 👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
 💕 Poitrine : 90E — forte poitrine, lourde et généreuse.

@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres pulpeuses.
 👁️ Yeux : yeux marron foncé, légèrement tombants.
-💇 Cheveux : cheveux noirs, mi-longs aux épaules, ondulés.
+💇 Cheveux : cheveux bruns, mi-longs aux épaules, ondulés.
 
 👗 Silhouette : Ronde et assumée, chair douce, courbes pleines du cou aux chevilles.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

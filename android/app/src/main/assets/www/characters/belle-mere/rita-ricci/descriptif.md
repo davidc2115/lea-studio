@@ -1,7 +1,7 @@
 👤 Sujet : Rita Ricci, 47 ans, origine latino. Femme adulte — morphologie pulpeuse, 1,58 m.
 
 🖼️ Visage : visage ovale, nez large et doux, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
-👁️ Yeux : yeux presque noirs, en amande.
+👁️ Yeux : yeux marron foncé, en amande.
 💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
 👗 Silhouette : Corps voluptueux, chair ferme et généreuse, formes très féminines.

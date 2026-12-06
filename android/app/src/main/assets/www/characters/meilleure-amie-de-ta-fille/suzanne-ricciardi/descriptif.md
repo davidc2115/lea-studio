@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, nez court et arrondi, bouche large au sourire franc.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux blonds, mi-longs aux épaules, lisses.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
 👗 Silhouette : Corps de sportive, sec et tonique, muscles fins visibles quand elle bouge.
 💕 Poitrine : 85H — poitrine énorme et lourde.

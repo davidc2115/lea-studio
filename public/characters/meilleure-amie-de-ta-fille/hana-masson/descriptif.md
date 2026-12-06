@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, petit nez retroussé, lèvres pulpeuses.
 👁️ Yeux : yeux marron chaud, en amande étirée.
-💇 Cheveux : cheveux noir profond, longs dans le dos, légèrement ondulés.
+💇 Cheveux : cheveux châtain foncé, longs dans le dos, légèrement ondulés.
 
 👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
 💕 Poitrine : 85C — poitrine moyenne, ronde et naturelle.

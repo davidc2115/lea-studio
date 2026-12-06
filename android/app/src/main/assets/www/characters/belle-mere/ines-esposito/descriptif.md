@@ -1,8 +1,8 @@
 👤 Sujet : Inès Esposito, 54 ans, origine européenne. Femme adulte — morphologie athlétique, 1,64 m.
 
 🖼️ Visage : visage allongé, nez droit et fin, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
-👁️ Yeux : yeux gris, grands et ronds.
-💇 Cheveux : cheveux argentés, mi-longs aux épaules, lisses.
+👁️ Yeux : yeux marron foncé, grands et ronds.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
 💕 Poitrine : 85H — poitrine énorme et lourde.

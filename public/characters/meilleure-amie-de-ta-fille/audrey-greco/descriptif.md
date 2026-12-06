@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage ovale, petit nez retroussé, lèvres bien dessinées.
 👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux noirs, mi-longs aux épaules, souvent en chignon.
+💇 Cheveux : cheveux bruns, longs dans le dos, souvent en chignon.
 
 👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
 💕 Poitrine : 85H — poitrine énorme et lourde.

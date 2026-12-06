@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en cœur, nez légèrement aquilin, lèvres fines.
 👁️ Yeux : yeux marron clair, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, ondulés.
+💇 Cheveux : cheveux bruns, longs dans le dos, ondulés.
 
 👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
 💕 Poitrine : 85E — forte poitrine, lourde et généreuse.

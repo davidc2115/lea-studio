@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage allongé, nez droit et fin, lèvres bien dessinées.
 👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
 💕 Poitrine : 105E — forte poitrine, lourde et généreuse.

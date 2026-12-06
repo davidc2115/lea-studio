@@ -1,12 +1,12 @@
-👤 Sujet : Dana Rossi, 49 ans, origine européenne. Femme adulte — morphologie mince, 1,69 m.
+👤 Sujet : Dana Rossi, 49 ans, origine européenne. Femme adulte — morphologie mince, 1,73 m.
 
-🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
-👁️ Yeux : yeux bleus, en amande.
+🖼️ Visage : visage ovale, nez court et arrondi, lèvres fines. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux bleus, légèrement tombants.
 💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
-👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
-🦵 Jambes : Jambes minces, mollets fins, chevilles délicates.
-✨ Peau : peau claire rosée.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
+💕 Poitrine : 80H — poitrine énorme et lourde.
+🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.
+🦵 Jambes : Jambes fines et galbées.
+✨ Peau : peau laiteuse.
 🔎 Signes distinctifs : aucun signe particulier marquant.

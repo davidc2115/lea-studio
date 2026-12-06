@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage ovale, nez court et arrondi, lèvres fines. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, grands et ronds.
-💇 Cheveux : cheveux noirs, longs dans le dos, souvent en chignon.
+💇 Cheveux : cheveux bruns, longs dans le dos, souvent en chignon.
 
 👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
 💕 Poitrine : 80H — poitrine énorme et lourde.

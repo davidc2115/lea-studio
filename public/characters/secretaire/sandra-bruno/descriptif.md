@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 85H — poitrine énorme et lourde.

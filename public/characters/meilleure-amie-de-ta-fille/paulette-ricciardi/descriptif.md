@@ -1,8 +1,8 @@
 👤 Sujet : Paulette Ricciardi, 29 ans, origine européenne. Femme adulte — morphologie pulpeuse, 1,72 m.
 
 🖼️ Visage : visage carré aux angles doux, petit nez retroussé, lèvres bien dessinées.
-👁️ Yeux : yeux verts, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+👁️ Yeux : yeux marron foncé, profonds.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
 💕 Poitrine : 90E — forte poitrine, lourde et généreuse.

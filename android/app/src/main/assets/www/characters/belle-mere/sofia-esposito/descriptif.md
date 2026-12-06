@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, nez court et arrondi, lèvres très charnues. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 85H — poitrine énorme et lourde.

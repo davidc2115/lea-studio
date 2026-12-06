@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage allongé, nez court et arrondi, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette généreuse, buste très imposant, ventre légèrement moelleux.
 💕 Poitrine : 100F — très forte poitrine, volume imposant.

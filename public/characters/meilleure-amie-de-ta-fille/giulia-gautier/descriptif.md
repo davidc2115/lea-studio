@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en cœur, nez large et doux, lèvres bien dessinées.
 👁️ Yeux : yeux marron foncé, grands et ronds.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 90H — poitrine énorme et lourde.

@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, nez droit et fin, lèvres pulpeuses.
 👁️ Yeux : yeux marron foncé, grands et ronds.
-💇 Cheveux : cheveux noir profond, mi-longs aux épaules, bouclés serrés.
+💇 Cheveux : cheveux châtain foncé, mi-longs aux épaules, bouclés serrés.
 
 👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
 💕 Poitrine : 95E — forte poitrine, lourde et généreuse.

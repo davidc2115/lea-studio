@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage carré aux angles doux, nez court et arrondi, lèvres bien dessinées.
 👁️ Yeux : yeux gris, légèrement tombants.
-💇 Cheveux : cheveux argentés, longs dans le dos, lisses.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
 👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
 💕 Poitrine : 90H — poitrine énorme et lourde.

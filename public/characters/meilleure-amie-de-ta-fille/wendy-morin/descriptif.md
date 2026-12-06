@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en cœur, nez légèrement aquilin, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage carré aux angles doux, nez court et arrondi, lèvres très charnues. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, légèrement tombants.
-💇 Cheveux : cheveux noirs, mi-longs aux épaules, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

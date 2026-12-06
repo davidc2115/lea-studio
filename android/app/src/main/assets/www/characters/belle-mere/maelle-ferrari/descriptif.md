@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage ovale, nez droit et fin, lèvres très charnues. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, mi-longs aux épaules, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 85H — poitrine énorme et lourde.

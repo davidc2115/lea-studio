@@ -1,8 +1,8 @@
 👤 Sujet : Gwenaëlle Clement, 22 ans, origine nord-africaine. Femme adulte — morphologie silhouette naturelle, 1,70 m.
 
 🖼️ Visage : visage ovale, nez droit et fin, lèvres pulpeuses.
-👁️ Yeux : yeux presque noirs, en amande étirée.
-💇 Cheveux : cheveux noirs, mi-longs aux épaules, ondulés.
+👁️ Yeux : yeux noisette, en amande étirée.
+💇 Cheveux : cheveux noirs, longs dans le dos, ondulés.
 
 👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
 💕 Poitrine : 85H — poitrine énorme et lourde.

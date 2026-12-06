@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage rond, nez court et arrondi, bouche large au sourire franc.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux roux, longs dans le dos, souvent en chignon.
+💇 Cheveux : cheveux bruns, longs dans le dos, souvent en chignon.
 
 👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

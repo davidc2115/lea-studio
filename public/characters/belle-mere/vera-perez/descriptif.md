@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage allongé, nez droit et fin, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux bleus, en amande.
-💇 Cheveux : cheveux argentés, longs dans le dos, lisses.
+💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
 
 👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.

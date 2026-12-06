@@ -2,7 +2,7 @@
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, lèvres fines.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
 👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
 💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
