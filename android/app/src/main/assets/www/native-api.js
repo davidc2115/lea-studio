@@ -204,6 +204,71 @@
     return dataUrl.slice(comma + 1);
   }
 
+  /**
+   * Référence img2img « plein pied » pour AI Horde : toile verticale 512×768 avec le
+   * visage de la photo de profil en petit en haut et un fond neutre dessous.
+   * L'img2img garde la place et les traits du visage mais doit inventer un corps
+   * entier, au lieu de recopier le gros plan d'un recadrage carré (portraits).
+   */
+  async function profileLayoutReferenceB64(char) {
+    const faceB64 = await profileReferenceImageB64(char, "image/jpeg", true, true);
+    if (!faceB64) return null;
+    const face = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Visage de référence illisible."));
+      el.src = "data:image/jpeg;base64," + faceB64;
+    });
+    const W = 512, H = 768, S = 168;
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Impossible de préparer la référence plein pied.");
+    // Couleur moyenne du visage pour un fond cohérent (lumière / teint)
+    const probe = document.createElement("canvas");
+    probe.width = 8; probe.height = 8;
+    const pctx = probe.getContext("2d");
+    pctx.drawImage(face, 0, 0, 8, 8);
+    const px = pctx.getImageData(0, 0, 8, 8).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
+    const n = px.length / 4;
+    r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "rgb(" + Math.round(r * 0.75) + "," + Math.round(g * 0.75) + "," + Math.round(b * 0.75) + ")");
+    grad.addColorStop(1, "rgb(" + Math.round(r * 0.35) + "," + Math.round(g * 0.35) + "," + Math.round(b * 0.35) + ")");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    // Silhouette debout très floue : donne au modèle un cadrage en pied
+    ctx.save();
+    ctx.filter = "blur(18px)";
+    ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.55)";
+    // Largeur selon la morphologie de la fiche (ne pas affiner une silhouette ronde)
+    const WIDTH = { tres_mince: 0.8, mince: 0.9, elancee: 0.85, athletique: 1, musclee: 1.1, equilibree: 1.05, sablier: 1.1,
+      pulpeuse: 1.2, poire: 1.2, genereuse: 1.2, ronde: 1.35, tres_ronde: 1.55, compacte: 1.25 };
+    const k = WIDTH[(char && char.physique && char.physique.morph) || ""] || 1;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, 330, 92 * k, 130, 0, 0, Math.PI * 2);
+    ctx.ellipse(W / 2, 560, 70 * k, 200, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Visage en haut, bords fondus
+    const fx = (W - S) / 2, fy = 26;
+    const tmp = document.createElement("canvas");
+    tmp.width = S; tmp.height = S;
+    const tctx = tmp.getContext("2d");
+    tctx.drawImage(face, 0, 0, S, S);
+    tctx.globalCompositeOperation = "destination-in";
+    const mask = tctx.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S * 0.5);
+    mask.addColorStop(0, "rgba(0,0,0,1)");
+    mask.addColorStop(1, "rgba(0,0,0,0)");
+    tctx.fillStyle = mask;
+    tctx.fillRect(0, 0, S, S);
+    ctx.drawImage(tmp, fx, fy);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+    return dataUrl.slice(dataUrl.indexOf(",") + 1);
+  }
+
   async function profileReferenceJpegB64(char, faceOnly, strictFaceOnly) {
     return profileReferenceImageB64(char, "image/jpeg", !!faceOnly, !!strictFaceOnly);
   }
@@ -518,6 +583,8 @@
   /** Retire tenue/pose figées d'un prompt perso pour laisser la rotation outfit/pose. */
   /** Denoise Horde: 0.48≈clone ref; 0.68=nouvelle tenue/pose, visage via crop ref. */
   const HORDE_COMMON_DENOISE = 0.58;
+  // Référence plein pied : le corps est à inventer, il faut plus de liberté qu'avec un recadrage.
+  const HORDE_LAYOUT_DENOISE = 0.74;
 
   function pickPromptVariant(values, historyKey, historySize) {
     const list = Array.isArray(values) ? values.filter(Boolean) : [];
@@ -574,26 +641,27 @@
       "wet-look black mini dress, high heels",
       "coral off-shoulder mini dress deep neckline"
     ] : [
-      "black deep plunge bodycon mini dress and black stilettos, fully clothed",
-      "red wrap midi dress black heels, fully clothed",
-      "emerald satin slip dress thin straps, fully clothed",
-      "burgundy off-shoulder fitted dress, fully clothed",
-      "floral fitted midi dress deep V neckline, fully clothed",
-      "navy pencil skirt and white blouse, fully clothed",
-      "champagne silk slip dress, fully clothed",
-      "black long evening gown backless, fully clothed",
-      "pink satin wrap mini dress, fully clothed",
-      "royal blue bodycon midi dress, fully clothed",
-      "olive square-neck mini dress, fully clothed",
-      "cream knit sweater dress, fully clothed",
-      "teal blouse and black pencil skirt, fully clothed",
-      "white linen sundress thin straps, fully clothed",
-      "black lace midi dress, fully clothed",
-      "forest green velvet midi dress, fully clothed",
-      "yellow summer dress and sandals, fully clothed",
-      "grey blazer dress above knee, fully clothed",
-      "purple satin cocktail dress, fully clothed",
-      "striped shirt dress belted, fully clothed"
+      // Sexy / provocant mais jamais explicite (pas de nudité) : les négatifs l'interdisent aussi.
+      "tight red bodycon mini dress, plunging neckline, black stilettos",
+      "black lace lingerie set with sheer black robe, high heels",
+      "white silk slip nightie with thin straps, bare legs",
+      "leather mini skirt, tight black crop top, thigh-high boots",
+      "emerald satin cocktail dress with high thigh slit, strappy heels",
+      "string bikini with sheer sarong, sunglasses on head",
+      "unbuttoned oversized white shirt over lace bralette, bare legs",
+      "black corset top with high-waisted leather trousers",
+      "pink satin babydoll nightie, fluffy slippers",
+      "denim micro shorts, knotted plaid shirt showing midriff, cowboy boots",
+      "backless black evening gown with deep slit",
+      "sheer black blouse over black bra, pencil skirt, heels",
+      "red lace bra and matching panties under an open silk kimono",
+      "tight ribbed knit mini dress, off-shoulder, ankle boots",
+      "one-piece swimsuit with high-cut legs and deep neckline",
+      "silk camisole and matching tiny shorts pyjama set",
+      "fishnet tights, black mini skirt, cropped leather jacket",
+      "wet-look latex-style mini dress, platform heels",
+      "sporty sports bra and tight yoga leggings, sneakers",
+      "lace-trimmed satin chemise, thigh-high stockings, heels"
     ];
     const poses = [
       "standing full body hand on hip looking at camera, feet visible",
@@ -716,7 +784,7 @@
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
     pos += "(" + ageWords + ", " + age + " years old:1.3), mature adult facial features, " + identity + ", ";
-    pos += "full body head to feet, shoes visible, wide shot, ";
+    pos += "(full body shot:1.3), head to feet, standing room in frame, wide angle, ";
     pos += "wearing " + o.outfit + ", " + o.pose + ", at " + o.scene + ", ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
@@ -725,6 +793,8 @@
       String(ph.negative_en || ""),
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "baby face, doll face",
+      "nude, naked, nipples, topless, genitals, explicit sex",
+      "close-up, portrait crop, headshot, cropped legs",
       "wrong body type, different hairstyle, different hair color",
     ].filter(Boolean).join(", ");
     return pos + " ### " + neg;
@@ -1338,7 +1408,9 @@
     const opts = options || {};
     let referenceB64 = null;
     try {
-      referenceB64 = await profileReferenceJpegB64(character, !!opts.faceOnlyRef, !!opts.strictFaceOnly);
+      referenceB64 = opts.layoutRef
+        ? await profileLayoutReferenceB64(character)
+        : await profileReferenceJpegB64(character, !!opts.faceOnlyRef, !!opts.strictFaceOnly);
     } catch (refErr) {
       referenceB64 = null;
       if (opts.requireRef) throw new Error("Photo de profil requise pour garder le visage: " + String(refErr.message || refErr).slice(0, 100));
@@ -2587,16 +2659,14 @@
         try {
           // Denoise: 0.48 = copie quasi identique de la ref; 0.58 = nouvelle tenue/pose, visage ancré par le prompt.
           const charId = String(char && char.id || "");
-          const denoise = HORDE_COMMON_DENOISE;
+          // Référence plein pied (visage en petit en haut d'une toile verticale) : fini les gros plans.
+          const denoise = HORDE_LAYOUT_DENOISE;
           const promptWithDenoise = "[[denoise:" + denoise + "]] " + String(prompt || "");
           const hasCover = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery[0])));
           const dataUrl = await generateHordeImage(promptWithDenoise, char, st, {
             denoise: hasCover ? denoise : 1.0,
             requireRef: false,
-            // Crop visage: la source n'embarque ni tenue ni pose → variété réelle
-            // Denoise 0.58 + face crop: visage prioritaire, corps/tenue inventés, cadrage full body via prompt
-            faceOnlyRef: true,
-            strictFaceOnly: true,
+            layoutRef: true,
           });
           return {
             ok: true,

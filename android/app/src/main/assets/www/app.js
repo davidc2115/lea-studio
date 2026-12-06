@@ -464,6 +464,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_CUPS,
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
+        window.LEA_CAST_CHAMBRE,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -764,7 +765,7 @@ function formatMessageHtml(text, options) {
   characters.forEach((item, order) => {
     meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item) });
   });
-  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, sort: "pertinence", open: false }, state.discover || {});
+  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, sort: "pertinence", open: false }, state.discover || {});
   const roleCounts = {};
   meta.forEach((m) => { roleCounts[m.role.key] = (roleCounts[m.role.key] || 0) + 1; });
   const chip = (group, value, label, active) =>
@@ -781,6 +782,7 @@ function formatMessageHtml(text, options) {
     <div class="dsc-head">
       <div class="dsc-chips dsc-roles">
         ${chip("role", "", "Tous", !f.role)}
+        ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
         ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
       </div>
@@ -847,6 +849,7 @@ function formatMessageHtml(text, options) {
       if (f.hair && m.hair !== f.hair) continue;
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
       if (f.photo && !(item.cover || (Array.isArray(item.gallery) && item.gallery.length))) continue;
+      if (f.chambre && m.ix.tags.indexOf("erreur de chambre") < 0) continue;
       const score = tokens.length ? scoreDiscover(m.ix, tokens) : 0;
       if (score < 0) continue;
       out.push({ item, score, order: m.order });
@@ -875,7 +878,7 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : ""].filter(Boolean).length;
     const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
     if (metaEl) metaEl.textContent = results.length + (results.length > 1 ? " personnages" : " personnage") + (f.q || active ? " trouvé" + (results.length > 1 ? "s" : "") : "");
     const countEl = $("dsc-count");
@@ -889,7 +892,7 @@ function formatMessageHtml(text, options) {
   }
 
   function resetFilters() {
-    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false });
+    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false });
     renderDiscover();
   }
 
@@ -932,10 +935,10 @@ function formatMessageHtml(text, options) {
     b.onclick = () => {
       const g = b.dataset.group;
       const v = b.dataset.value;
-      if (g === "photo") f.photo = !f.photo;
+      if (g === "photo" || g === "chambre") f[g] = !f[g];
       else f[g] = (f[g] === v && g !== "role") ? "" : v;
       root.querySelectorAll('.dsc-chip[data-group="' + g + '"]').forEach((x) => {
-        x.classList.toggle("is-on", g === "photo" ? f.photo : (x.dataset.value === f[g]));
+        x.classList.toggle("is-on", (g === "photo" || g === "chambre") ? f[g] : (x.dataset.value === f[g]));
       });
       refresh();
     };
@@ -1032,7 +1035,7 @@ function renderProfile() {
 
   root.innerHTML = `
     <div class="hero-card prof-hero" style="margin-bottom:12px">
-      ${coverSrc ? `<img class="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(c.name)}" style="max-height:36vh" onerror="this.classList.add('cover-broken');this.removeAttribute('src');this.alt='Image indisponible';" />` : '<div class="cover cover-placeholder" role="img" aria-label="Aucune image de profil" style="max-height:36vh"><span>🖼️</span><span>Image de profil indisponible</span></div>'}
+      ${coverSrc ? `<img class="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(c.name)}" style="max-height:36vh" onerror="this.classList.add('cover-broken');this.removeAttribute('src');this.alt='Image indisponible';" />` : `<div class="cover prof-avatar" role="img" aria-label="Pas encore de photo" style="--hue:${avatarHue(c.id)}"><span class="prof-avatar-initials">${escapeHtml(initials(c.name))}</span><span class="prof-avatar-hint">Pas encore de photo · onglet « Créer »</span></div>`}
       <div class="hero-gradient">
         <h1>💜 ${escapeHtml(c.name)}</h1>
         <div class="meta">${escapeHtml(c.age == null ? "Âge non renseigné" : c.age + " ans")}${roleLabel ? " · " + escapeHtml(roleLabel) : ""}${c.estimatedAge ? ` · Estimation visuelle : ${escapeHtml(c.estimatedAge)} ans (indicative)` : ""}</div>
@@ -1104,7 +1107,7 @@ function renderProfile() {
     ${!edit ? P("images", `
     <div class="section">
       <h2>✨ Générer une image</h2>
-      <p class="hint">La photo de profil sert de référence pour le visage. Mode Horde SFW (tenues modestes — évite CorruptPrompt) pour éviter la censure worker. Visage ancré sur la photo de profil. Horde peut attendre en file.</p>
+      <p class="hint">Image réaliste en pied, tenue différente à chaque fois (sexy, jamais explicite). Le visage est repris de la photo de profil et le corps suit la fiche physique. AI Horde peut attendre en file.</p>
       <label class="hint" for="gen-provider">Moteur</label>
       <select class="edit-input" id="gen-provider" style="margin:4px 0 10px">
         <option value="cloudflare" ${resolveHordeApiKey() ? "" : "selected"}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
@@ -2034,6 +2037,7 @@ function mergeAllCasts() {
     window.LEA_CAST_CUPS,
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
+    window.LEA_CAST_CHAMBRE,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -2192,7 +2196,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);
