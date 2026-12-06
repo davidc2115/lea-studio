@@ -1193,6 +1193,7 @@ function renderProfile() {
           .concat(Array.isArray(c.places) && c.places.length ? [["perso", "📍 Ses lieux"]] : [])
           .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPlace || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
       </div>
+      <label class="hint gen-check"><input type="checkbox" id="gen-facefix"${state.genFaceFix === false ? "" : " checked"} /> Visage fidèle à la photo de profil (AI Horde, 2 passes : plus lent)</label>
       <div class="gen-row">
         <label class="hint" for="gen-count">Images</label>
         <select class="dsc-sort" id="gen-count">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(state.genCount || 1) === n ? " selected" : ""}>${n}</option>`).join("")}</select>
@@ -1240,6 +1241,7 @@ function renderProfile() {
     });
   });
   if ($("gen-count")) $("gen-count").onchange = (e) => { state.genCount = Number(e.target.value) || 1; };
+  if ($("gen-facefix")) $("gen-facefix").onchange = (e) => { state.genFaceFix = !!e.target.checked; };
 
   const sourceDetails = root.querySelector(".source-card-details");
   if (sourceDetails) {
@@ -1873,6 +1875,7 @@ async function generateProfileImage() {
           extra,
           outfit: outfitChoice,
           place: placeChoice,
+          faceFix: state.genFaceFix !== false,
         }),
       });
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
@@ -1884,7 +1887,7 @@ async function generateProfileImage() {
       done++;
       const via = res.fallbackFrom === "horde"
         ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
-        : (res.engine === "horde" ? " via Horde" : "");
+        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
         try { renderProfile(); } catch (_) {}
