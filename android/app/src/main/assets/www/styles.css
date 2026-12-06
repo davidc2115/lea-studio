@@ -1085,3 +1085,5 @@ button:disabled { opacity: .6; cursor: wait; }
 
 .batch-progress { height: 8px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin: 8px 0 6px; }
 .batch-bar { height: 100%; background: linear-gradient(90deg, var(--pink), var(--violet)); transition: width .3s; }
+
+.gen-check { display: flex; align-items: center; gap: 8px; margin-top: 10px; }

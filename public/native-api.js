@@ -181,7 +181,16 @@
     canvas.height = faceOnly ? maxSide : Math.max(64, Math.round(image.naturalHeight * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Impossible de préparer la photo de profil.");
-    if (faceOnly) {
+    let detected = null;
+    if (faceOnly) { try { detected = await detectFaceBox(image); } catch (_) { detected = null; } }
+    if (faceOnly && detected) {
+      // Visage localisé : cadre carré centré, avec cheveux et menton
+      const side = Math.min(image.naturalWidth, image.naturalHeight, Math.max(detected.width, detected.height) * 1.6);
+      const cx = detected.x + detected.width / 2, cy = detected.y + detected.height / 2;
+      const sx = Math.max(0, Math.min(image.naturalWidth - side, cx - side / 2));
+      const sy = Math.max(0, Math.min(image.naturalHeight - side, cy - side / 2));
+      context.drawImage(image, sx, sy, side, side, 0, 0, canvas.width, canvas.height);
+    } else if (faceOnly) {
       // Include the complete face, hairline, chin, and a little neck; keep the torso/outfit out of conditioning.
     const aspectRatio = image.naturalHeight / image.naturalWidth;
     // A 28% portrait crop cut off the lower face on tall references. Use a larger face crop
@@ -204,13 +213,107 @@
     return dataUrl.slice(comma + 1);
   }
 
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Image illisible."));
+      el.src = src;
+    });
+  }
+  async function characterCoverDataUrl(char) {
+    const c = char || {};
+    const src = String(c.cover || (Array.isArray(c.gallery) && c.gallery[0]) || "").trim();
+    if (!src) return null;
+    if (src.indexOf("gallery:") === 0) {
+      if (!window.LeaAndroid || typeof window.LeaAndroid.loadGalleryImage !== "function") return null;
+      const d = String(window.LeaAndroid.loadGalleryImage(src) || "");
+      return d.length > 32 ? d : null;
+    }
+    return src;
+  }
+  /** Boîte du visage (coordonnées de l'image) via le détecteur Android local, ou null. */
+  async function detectFaceBox(img) {
+    if (!window.LeaAndroid || typeof window.LeaAndroid.detectProfileFace !== "function") return null;
+    // Le détecteur réduit au-delà de 1024 px : on lui envoie une copie ≤ 1024 px puis on remet à l'échelle.
+    const scale = Math.min(1024 / img.naturalWidth, 1024 / img.naturalHeight, 1.4);
+    const cv = document.createElement("canvas");
+    cv.width = Math.round(img.naturalWidth * scale);
+    cv.height = Math.round(img.naturalHeight * scale);
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+    let res = null;
+    try { res = JSON.parse(String(window.LeaAndroid.detectProfileFace(cv.toDataURL("image/jpeg", 0.92)) || "{}")); }
+    catch (_) { return null; }
+    if (!res || !res.ok || !res.face) return null;
+    const f = res.face;
+    return { x: f.x / scale, y: f.y / scale, width: f.width / scale, height: f.height / scale };
+  }
+
+  /**
+   * Seconde passe « visage fidèle » : colle le visage de la photo de profil sur le visage
+   * de l'image générée (bords fondus), à relancer ensuite en img2img léger pour harmoniser.
+   */
+  async function composeFaceOnto(generatedDataUrl, char) {
+    const coverSrc = await characterCoverDataUrl(char);
+    if (!coverSrc) return null;
+    const [gen, ref] = await Promise.all([loadImageEl(generatedDataUrl), loadImageEl(coverSrc)]);
+    const [gBox, rBox] = await Promise.all([detectFaceBox(gen), detectFaceBox(ref)]);
+    if (!gBox || !rBox) return null;
+    const W = gen.naturalWidth, H = gen.naturalHeight;
+    const out = document.createElement("canvas");
+    out.width = W; out.height = H;
+    const ctx = out.getContext("2d");
+    ctx.drawImage(gen, 0, 0, W, H);
+    // Région visage un peu élargie des deux côtés, même cadrage relatif
+    const grow = (b, k, iw, ih) => {
+      const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const w = b.width * k, h = b.height * k;
+      const x = Math.max(0, cx - w / 2), y = Math.max(0, cy - h / 2);
+      return { x, y, width: Math.min(w, iw - x), height: Math.min(h, ih - y) };
+    };
+    const g = grow(gBox, 1.15, W, H);
+    // Même proportions que la zone cible (pas de visage étiré)
+    const rW = rBox.width * 1.15, rH = rW * (g.height / g.width);
+    const rcx = rBox.x + rBox.width / 2, rcy = rBox.y + rBox.height / 2;
+    // Pas de recadrage au bord : un décalage désalignerait le visage collé (le navigateur gère les débordements).
+    const r = { x: rcx - rW / 2, y: rcy - rH / 2, width: rW, height: rH };
+    const patch = document.createElement("canvas");
+    patch.width = Math.max(8, Math.round(g.width));
+    patch.height = Math.max(8, Math.round(g.height));
+    const pctx = patch.getContext("2d");
+    pctx.drawImage(ref, r.x, r.y, r.width, r.height, 0, 0, patch.width, patch.height);
+    pctx.globalCompositeOperation = "destination-in";
+    const m = pctx.createRadialGradient(patch.width / 2, patch.height * 0.52, Math.min(patch.width, patch.height) * 0.24,
+      patch.width / 2, patch.height * 0.52, Math.min(patch.width, patch.height) * 0.44);
+    m.addColorStop(0, "rgba(0,0,0,1)");
+    m.addColorStop(1, "rgba(0,0,0,0)");
+    pctx.fillStyle = m;
+    pctx.fillRect(0, 0, patch.width, patch.height);
+    ctx.drawImage(patch, g.x, g.y);
+    const d = out.toDataURL("image/jpeg", 0.92);
+    return d.slice(d.indexOf(",") + 1);
+  }
+
+  /** Couleur dominante d'une tenue (mots-clés du prompt), pour teinter la silhouette de départ. */
+  function outfitColorFromPrompt(prompt) {
+    const m = String(prompt || "").match(/wearing ([^,]+(?:,[^,]+)?)/i);
+    const t = (m ? m[1] : "").toLowerCase();
+    const colors = [["red", [170, 30, 40]], ["burgundy", [110, 20, 40]], ["black", [25, 22, 28]], ["white", [225, 222, 215]],
+      ["ivory", [230, 222, 205]], ["pink", [225, 120, 160]], ["emerald", [20, 120, 80]], ["green", [40, 120, 70]],
+      ["blue", [40, 70, 160]], ["navy", [25, 35, 80]], ["silver", [180, 180, 190]], ["gold", [190, 150, 60]],
+      ["denim", [70, 100, 150]], ["leather", [30, 28, 30]], ["purple", [110, 50, 140]], ["lavender", [170, 150, 210]],
+      ["champagne", [220, 200, 160]], ["coral", [240, 120, 100]], ["yellow", [230, 200, 60]], ["grey", [130, 130, 135]]];
+    for (const [w, rgb] of colors) if (t.indexOf(w) >= 0) return rgb;
+    return null;
+  }
+
   /**
    * Référence img2img « plein pied » pour AI Horde : toile verticale 512×768 avec le
    * visage de la photo de profil en petit en haut et un fond neutre dessous.
    * L'img2img garde la place et les traits du visage mais doit inventer un corps
    * entier, au lieu de recopier le gros plan d'un recadrage carré (portraits).
    */
-  async function profileLayoutReferenceB64(char) {
+  async function profileLayoutReferenceB64(char, outfitRgb) {
     const faceB64 = await profileReferenceImageB64(char, "image/jpeg", true, true);
     if (!faceB64) return null;
     const face = await new Promise((resolve, reject) => {
@@ -234,15 +337,17 @@
     for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
     const n = px.length / 4;
     r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+    // Fond neutre (pas la couleur de peau : sinon tenues brunes/chair à chaque fois)
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "rgb(" + Math.round(r * 0.75) + "," + Math.round(g * 0.75) + "," + Math.round(b * 0.75) + ")");
-    grad.addColorStop(1, "rgb(" + Math.round(r * 0.35) + "," + Math.round(g * 0.35) + "," + Math.round(b * 0.35) + ")");
+    grad.addColorStop(0, "rgb(150,146,142)");
+    grad.addColorStop(1, "rgb(78,74,72)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
     // Silhouette debout très floue : donne au modèle un cadrage en pied
     ctx.save();
     ctx.filter = "blur(18px)";
-    ctx.fillStyle = "rgba(" + r + "," + g + "," + b + ",0.55)";
+    const body = outfitRgb || [120, 118, 124];
+    ctx.fillStyle = "rgba(" + body[0] + "," + body[1] + "," + body[2] + ",0.7)";
     // Largeur selon la morphologie de la fiche (ne pas affiner une silhouette ronde)
     const WIDTH = { tres_mince: 0.8, mince: 0.9, elancee: 0.85, athletique: 1, musclee: 1.1, equilibree: 1.05, sablier: 1.1,
       pulpeuse: 1.2, poire: 1.2, genereuse: 1.2, ronde: 1.35, tres_ronde: 1.55, compacte: 1.25 };
@@ -584,7 +689,9 @@
   /** Denoise Horde: 0.48≈clone ref; 0.68=nouvelle tenue/pose, visage via crop ref. */
   const HORDE_COMMON_DENOISE = 0.58;
   // Référence plein pied : le corps est à inventer, il faut plus de liberté qu'avec un recadrage.
-  const HORDE_LAYOUT_DENOISE = 0.74;
+  const HORDE_LAYOUT_DENOISE = 0.78;
+  // Seconde passe : fondre le visage collé sans le redessiner.
+  const HORDE_FACE_BLEND_DENOISE = 0.32;
 
   function pickPromptVariant(values, historyKey, historySize) {
     const list = Array.isArray(values) ? values.filter(Boolean) : [];
@@ -1438,8 +1545,10 @@
     const opts = options || {};
     let referenceB64 = null;
     try {
-      referenceB64 = opts.layoutRef
-        ? await profileLayoutReferenceB64(character)
+      referenceB64 = opts.sourceB64
+        ? opts.sourceB64
+        : opts.layoutRef
+        ? await profileLayoutReferenceB64(character, opts.outfitRgb || null)
         : await profileReferenceJpegB64(character, !!opts.faceOnlyRef, !!opts.strictFaceOnly);
     } catch (refErr) {
       referenceB64 = null;
@@ -2693,11 +2802,35 @@
           const denoise = HORDE_LAYOUT_DENOISE;
           const promptWithDenoise = "[[denoise:" + denoise + "]] " + String(prompt || "");
           const hasCover = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery[0])));
-          const dataUrl = await generateHordeImage(promptWithDenoise, char, st, {
+          let dataUrl = await generateHordeImage(promptWithDenoise, char, st, {
             denoise: hasCover ? denoise : 1.0,
             requireRef: false,
             layoutRef: true,
+            outfitRgb: outfitColorFromPrompt(prompt),
           });
+          // Seconde passe « visage fidèle » (si photo de profil et visages détectés)
+          let faceFixed = false;
+          if (hasCover && body.faceFix !== false) {
+            try {
+              const firstUrl = String(dataUrl).indexOf("gallery:") === 0 && window.LeaAndroid.loadGalleryImage
+                ? String(window.LeaAndroid.loadGalleryImage(dataUrl) || "") : String(dataUrl);
+              const composite = firstUrl ? await composeFaceOnto(firstUrl, char) : null;
+              if (composite) {
+                const second = await generateHordeImage("[[denoise:" + HORDE_FACE_BLEND_DENOISE + "]] " + String(prompt || ""), char, st, {
+                  denoise: HORDE_FACE_BLEND_DENOISE,
+                  requireRef: false,
+                  sourceB64: composite,
+                });
+                if (second) {
+                  if (String(dataUrl).indexOf("gallery:") === 0 && window.LeaAndroid.deleteGalleryImage) {
+                    try { window.LeaAndroid.deleteGalleryImage(dataUrl); } catch (_) {}
+                  }
+                  dataUrl = second;
+                  faceFixed = true;
+                }
+              }
+            } catch (_) { /* on garde la première passe */ }
+          }
           return {
             ok: true,
             image: dataUrl,
@@ -2705,6 +2838,7 @@
             engine: "horde",
             mode: "profile",
             denoise: denoise,
+            faceFixed: faceFixed,
           };
         } catch (hordeErr) {
           const he = String(hordeErr.message || hordeErr);
