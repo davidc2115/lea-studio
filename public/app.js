@@ -1804,11 +1804,17 @@ function mergeAllCasts() {
         const base = byId.get(id);
         const o = ov[id];
         const oSc = String(o.scenario || "");
-        const staleScenario =
+        // Copie locale d'un ancien scénario générique (remplacé par un scénario unique) : on reprend le pack.
+        const oHeader = (oSc.match(/💜 Scénario : ([^\n]*)/) || [])[1] || "";
+        const legacyScenario =
+          id !== "lea" && !!oHeader && oHeader !== String(base.title || "") &&
+          Array.isArray(window.LEA_LEGACY_SCENARIO_TITLES) &&
+          window.LEA_LEGACY_SCENARIO_TITLES.indexOf(oHeader) >= 0;
+        const staleScenario = legacyScenario ||
           /orage,\s*dispute|débarque\s*\(|soirée qui dérape|au choix|\(orage/i.test(oSc) ||
           (oSc.length > 0 && oSc.length < 120 && !oSc.includes("💜") && !oSc.includes("🏠"));
         const oGr = String(o.greeting || "");
-        const staleGreeting =
+        const staleGreeting = legacyScenario ||
           /je passais|venais voir si t.?étais seul|Je passais\. Enfin non/i.test(oGr);
         const merged = Object.assign({}, base, o, { id: id });
         // Toujours préférer le pack APK pour titre / scénario / accueil / personnalité si override obsolète ou générique
