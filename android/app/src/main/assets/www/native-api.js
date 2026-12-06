@@ -610,7 +610,28 @@
   }
 
 
-  function buildPhysicalImagePrompt(char, extra, engine) {
+  // Choix « Créer » : catégories de tenue et de lieu (jamais explicites).
+  const OUTFIT_CHOICES = {
+    lingerie: ["black lace lingerie set with sheer robe", "red lace bra and matching panties under open silk kimono", "white lace bralette and high-waisted panties", "burgundy satin lingerie set with garter stockings"],
+    soiree: ["tight red bodycon mini dress, plunging neckline, stilettos", "backless black evening gown with deep slit", "emerald satin cocktail dress with thigh slit", "sequined silver mini dress, strappy heels"],
+    plage: ["string bikini with sheer sarong", "high-cut one-piece swimsuit with deep neckline", "triangle bikini, wet hair, sun-kissed skin", "crochet bikini with denim shorts unbuttoned"],
+    bureau: ["fitted pencil skirt, sheer blouse, heels", "tight blazer dress above the knee, stilettos", "unbuttoned white shirt, black pencil skirt, stockings", "high-waisted trousers and silk camisole"],
+    decontracte: ["denim micro shorts and knotted crop top", "tight ribbed knit mini dress, ankle boots", "oversized hoodie and bare legs", "ripped jeans and off-shoulder top"],
+    nuit: ["pink satin babydoll nightie", "silk camisole and tiny shorts pyjama set", "white silk slip nightie with thin straps", "oversized boyfriend shirt as nightdress"],
+    sport: ["sports bra and tight yoga leggings", "cropped tank top and running shorts", "fitted gym bodysuit and sneakers", "tennis skirt and fitted polo"],
+  };
+  const PLACE_CHOICES = {
+    chambre: ["cozy bedroom with soft lamp light", "hotel bedroom at night", "bedroom with morning sunlight"],
+    salon: ["modern living room sofa", "apartment living room at dusk", "fireplace living room"],
+    plage: ["sunny sandy beach", "infinity pool terrace", "Mediterranean beach at sunset"],
+    hotel: ["luxury hotel suite", "grand hotel staircase", "hotel corridor with soft lights"],
+    bureau: ["modern office after hours", "glass meeting room at night", "executive office with city view"],
+    exterieur: ["city street at night with neon lights", "garden terrace in summer", "rooftop bar at sunset"],
+    cuisine: ["bright modern kitchen", "rustic kitchen with morning light"],
+  };
+
+  function buildPhysicalImagePrompt(char, extra, engine, choice) {
+    const ch = choice || {};
     const c = char || LEA;
     const forCloudflare = String(engine || "").toLowerCase().indexOf("horde") < 0;
     const rawSheetPrompt = forCloudflare
@@ -688,9 +709,18 @@
       "elegant kitchen interior"
     ];
     const variantKey = "lea.profileImage." + (forCloudflare ? "cloudflare" : "horde") + "." + String(c.id || "unknown");
-    const outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
+    // Tenue : choix utilisateur, sinon parfois une tenue propre à la fiche, sinon la liste générale
+    const ownOutfits = Array.isArray(c.outfits) ? c.outfits.filter(Boolean).map(String) : [];
+    let outfit;
+    if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
+    else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
+    else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
     const pose = pickPromptVariant(poses, variantKey + ".pose", 4);
-    const scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
+    const ownPlaces = Array.isArray(c.places) ? c.places.filter(Boolean).map(String) : [];
+    let scene;
+    if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
+    else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
+    else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
     const extraBit = String(extra || "").trim().slice(0, forCloudflare ? 120 : 80);
 
     if (!sheetPrompt && forCloudflare) {
@@ -2653,7 +2683,7 @@
       const isHorde = path === "/api/image/horde";
       let prompt = body.prompt;
       if (!prompt) {
-        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare");
+        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place });
       }
       if (isHorde) {
         try {
@@ -2683,7 +2713,7 @@
           const queueFail = /429|TooManyPrompts|Too many anonymous|file saturée|anonyme satur/i.test(he);
           if (queueFail && !hasKey) {
             try {
-              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare");
+              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place });
               const dataUrl = await generateCloudflareImage(cfPrompt, st, char, { faceOnlyRef: true, strength: 0.48 });
               return {
                 ok: true,

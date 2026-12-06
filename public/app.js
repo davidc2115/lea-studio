@@ -362,11 +362,26 @@ function showView(name) {
   if (name === "import" && window.LeaImporter) window.LeaImporter.render($("view-import"));
 }
 
+// Champs calculés par l'app (jamais à stocker) et champs toujours propres à l'utilisateur.
+const OVERRIDE_COMPUTED = { adultConfirmed: 1, canonicalCupSize: 1 };
+const OVERRIDE_ALWAYS = { gallery: 1, cover: 1, deletedGallery: 1 };
+/** Ne garde que ce qui diffère du catalogue : les mises à jour des fiches restent visibles. */
+function overrideDiff(next, base) {
+  if (!base) return next;
+  const out = { id: String(next.id) };
+  for (const k of Object.keys(next)) {
+    if (k === "id" || OVERRIDE_COMPUTED[k]) continue;
+    if (OVERRIDE_ALWAYS[k]) { out[k] = next[k]; continue; }
+    if (JSON.stringify(next[k]) !== JSON.stringify(base[k])) out[k] = next[k];
+  }
+  return out;
+}
+
 function saveCastOverride(next) {
   if (!next || !next.id || String(next.id) === "lea") return;
   try {
     const ov = JSON.parse(localStorage.getItem("lea.cast.overrides") || "{}");
-    ov[String(next.id)] = next;
+    ov[String(next.id)] = overrideDiff(next, findBundledCharacterForPrompt(next.id));
     localStorage.setItem("lea.cast.overrides", JSON.stringify(ov));
   } catch (_) {}
   const idx = (state.castCharacters || []).findIndex((c) => String(c.id) === String(next.id));
@@ -517,6 +532,8 @@ function findBundledCharacterForPrompt(id) {
         estimatedAge: source.estimatedAge || null,
         system_extra: source.system_extra,
         physique: source.physique || null,
+        outfits: Array.isArray(source.outfits) ? source.outfits : [],
+        places: Array.isArray(source.places) ? source.places : [],
         cover: coverPath,
         gallery: galleryPaths,
       };
@@ -737,6 +754,18 @@ function formatMessageHtml(text, options) {
       return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
     }
 
+    function loadFavorites() {
+      try { const a = JSON.parse(localStorage.getItem("lea.favorites") || "[]"); return Array.isArray(a) ? a.map(String) : []; }
+      catch (_) { return []; }
+    }
+    function toggleFavorite(id) {
+      const favs = loadFavorites();
+      const i = favs.indexOf(String(id));
+      if (i >= 0) favs.splice(i, 1); else favs.unshift(String(id));
+      try { localStorage.setItem("lea.favorites", JSON.stringify(favs)); } catch (_) {}
+      return i < 0;
+    }
+
     function renderDiscover() {
   const c = state.character;
   const root = $("view-discover");
@@ -765,7 +794,10 @@ function formatMessageHtml(text, options) {
   characters.forEach((item, order) => {
     meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item) });
   });
-  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, sort: "pertinence", open: false }, state.discover || {});
+  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
+  const favorites = loadFavorites();
+  let recent = [];
+  try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
   const roleCounts = {};
   meta.forEach((m) => { roleCounts[m.role.key] = (roleCounts[m.role.key] || 0) + 1; });
   const chip = (group, value, label, active) =>
@@ -779,9 +811,21 @@ function formatMessageHtml(text, options) {
         <button type="button" class="dsc-clear${f.q ? "" : " hidden"}" id="dsc-clear" aria-label="Effacer">✕</button>
       </div>
     </div>
+    <div class="dsc-resume${recent.length ? "" : " hidden"}" id="dsc-resume">
+      <div class="dsc-label">Reprendre</div>
+      <div class="dsc-resume-row">${recent.map((e) => {
+        const ch = e.character || {};
+        const src = resolveImgSrc(ch.cover || (Array.isArray(ch.gallery) && ch.gallery[0]) || "");
+        return `<button type="button" class="dsc-resume-item" data-character-id="${escapeHtml(e.id)}">
+          <span class="dsc-resume-av" style="--hue:${avatarHue(e.id)}">${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" onerror="this.remove()" />` : ""}<span>${escapeHtml(initials(ch.name || e.id))}</span></span>
+          <span class="dsc-resume-name">${escapeHtml(String(ch.name || e.id).split(/\s+/)[0])}</span>
+        </button>`;
+      }).join("")}</div>
+    </div>
     <div class="dsc-head">
       <div class="dsc-chips dsc-roles">
         ${chip("role", "", "Tous", !f.role)}
+        ${chip("fav", "1", "⭐ Favoris", f.fav)}
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
         ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
@@ -829,6 +873,7 @@ function formatMessageHtml(text, options) {
         <span class="dsc-initials" aria-hidden="true">${escapeHtml(initials(item.name))}</span>
         <span class="dsc-role">${escapeHtml(m.role.label)}</span>
         <button type="button" class="dsc-chat" data-character-id="${id}" aria-label="Discuter avec ${escapeHtml(item.name || "")}">💬</button>
+        <button type="button" class="dsc-fav${favorites.indexOf(String(item.id)) >= 0 ? " is-on" : ""}" data-character-id="${id}" aria-label="Favori">${favorites.indexOf(String(item.id)) >= 0 ? "★" : "☆"}</button>
         ${canDelete ? `<button type="button" class="dsc-del" data-character-id="${id}" aria-label="Supprimer">🗑️</button>` : ""}
       </div>
       <div class="dsc-info">
@@ -850,6 +895,7 @@ function formatMessageHtml(text, options) {
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
       if (f.photo && !(item.cover || (Array.isArray(item.gallery) && item.gallery.length))) continue;
       if (f.chambre && m.ix.tags.indexOf("erreur de chambre") < 0) continue;
+      if (f.fav && favorites.indexOf(String(item.id)) < 0) continue;
       const score = tokens.length ? scoreDiscover(m.ix, tokens) : 0;
       if (score < 0) continue;
       out.push({ item, score, order: m.order });
@@ -878,7 +924,9 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
+    const resume = $("dsc-resume");
+    if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
     const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
     if (metaEl) metaEl.textContent = results.length + (results.length > 1 ? " personnages" : " personnage") + (f.q || active ? " trouvé" + (results.length > 1 ? "s" : "") : "");
     const countEl = $("dsc-count");
@@ -892,7 +940,7 @@ function formatMessageHtml(text, options) {
   }
 
   function resetFilters() {
-    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false });
+    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
     renderDiscover();
   }
 
@@ -925,6 +973,16 @@ function formatMessageHtml(text, options) {
       renderDiscover();
       return;
     }
+    const fav = e.target.closest(".dsc-fav");
+    if (fav) {
+      e.stopPropagation();
+      const on = toggleFavorite(fav.dataset.characterId);
+      fav.classList.toggle("is-on", on);
+      fav.textContent = on ? "★" : "☆";
+      favorites.splice(0, favorites.length, ...loadFavorites());
+      if (f.fav && !on) refresh(true);
+      return;
+    }
     const chat = e.target.closest(".dsc-chat");
     if (chat) { e.stopPropagation(); openCharacter(chat.dataset.characterId, "chat"); return; }
     const card = e.target.closest(".dsc-card");
@@ -935,10 +993,10 @@ function formatMessageHtml(text, options) {
     b.onclick = () => {
       const g = b.dataset.group;
       const v = b.dataset.value;
-      if (g === "photo" || g === "chambre") f[g] = !f[g];
+      if (g === "photo" || g === "chambre" || g === "fav") f[g] = !f[g];
       else f[g] = (f[g] === v && g !== "role") ? "" : v;
       root.querySelectorAll('.dsc-chip[data-group="' + g + '"]').forEach((x) => {
-        x.classList.toggle("is-on", (g === "photo" || g === "chambre") ? f[g] : (x.dataset.value === f[g]));
+        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "fav") ? f[g] : (x.dataset.value === f[g]));
       });
       refresh();
     };
@@ -955,6 +1013,16 @@ function formatMessageHtml(text, options) {
   if ($("dsc-clear")) $("dsc-clear").onclick = () => { f.q = ""; if (searchInput) { searchInput.value = ""; searchInput.focus(); } refresh(); };
   if ($("dsc-reset")) $("dsc-reset").onclick = resetFilters;
   if ($("dsc-empty-reset")) $("dsc-empty-reset").onclick = resetFilters;
+  root.querySelectorAll(".dsc-resume-item").forEach((b) => {
+    b.onclick = () => {
+      const id = b.dataset.characterId;
+      const selected = resolveCharacterForChat(id);
+      if (!selected) return;
+      if (String(selected.id) !== String(state.character.id)) activateCharacter(selected);
+      state.chatListMode = false;
+      showView("chat");
+    };
+  });
   if ($("dsc-sort")) $("dsc-sort").onchange = (e) => { f.sort = e.target.value; refresh(); };
   if ($("dsc-toggle")) $("dsc-toggle").onclick = () => {
     f.open = !f.open;
@@ -1113,7 +1181,23 @@ function renderProfile() {
         <option value="cloudflare" ${resolveHordeApiKey() ? "" : "selected"}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
         <option value="horde" ${resolveHordeApiKey() ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
       </select>
-      <input class="edit-input" id="gen-extra" placeholder="Optionnel : pose / tenue / ambiance (ex. regard espiègle, robe satinée…)" style="margin-bottom:10px" />
+      <div class="dsc-label">Tenue</div>
+      <div class="dsc-chips dsc-wrap gen-chips" data-gen="outfit">
+        ${[["", "🎲 Au hasard"], ["lingerie", "Lingerie"], ["soiree", "Soirée"], ["plage", "Maillot"], ["bureau", "Bureau"], ["decontracte", "Décontractée"], ["nuit", "Nuisette"], ["sport", "Sport"]]
+          .concat(Array.isArray(c.outfits) && c.outfits.length ? [["perso", "👗 Les siennes"]] : [])
+          .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genOutfit || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+      </div>
+      <div class="dsc-label">Lieu</div>
+      <div class="dsc-chips dsc-wrap gen-chips" data-gen="place">
+        ${[["", "🎲 Au hasard"], ["chambre", "Chambre"], ["salon", "Salon"], ["plage", "Plage"], ["hotel", "Hôtel"], ["bureau", "Bureau"], ["exterieur", "Dehors"], ["cuisine", "Cuisine"]]
+          .concat(Array.isArray(c.places) && c.places.length ? [["perso", "📍 Ses lieux"]] : [])
+          .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPlace || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+      </div>
+      <div class="gen-row">
+        <label class="hint" for="gen-count">Images</label>
+        <select class="dsc-sort" id="gen-count">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(state.genCount || 1) === n ? " selected" : ""}>${n}</option>`).join("")}</select>
+      </div>
+      <input class="edit-input" id="gen-extra" placeholder="Optionnel : détail en plus (ex. regard espiègle, cheveux attachés…)" style="margin:10px 0" />
       ${knownMinor
         ? `<p class="hint bad">La génération est désactivée : l’âge renseigné est inférieur à 18 ans.</p>`
         : `${adultCharacter ? "" : `<label class="hint" style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><input id="gen-adult-confirm" type="checkbox" /> Je confirme que ce personnage est majeur.</label>`}
@@ -1145,6 +1229,17 @@ function renderProfile() {
       b.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
     };
   });
+
+  root.querySelectorAll(".gen-chips").forEach((group) => {
+    group.querySelectorAll(".dsc-chip").forEach((b) => {
+      b.onclick = () => {
+        const key = group.dataset.gen === "outfit" ? "genOutfit" : "genPlace";
+        state[key] = b.dataset.value;
+        group.querySelectorAll(".dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+      };
+    });
+  });
+  if ($("gen-count")) $("gen-count").onchange = (e) => { state.genCount = Number(e.target.value) || 1; };
 
   const sourceDetails = root.querySelector(".source-card-details");
   if (sourceDetails) {
@@ -1251,6 +1346,12 @@ async function ensureChatStarted() {
       localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
     }
   } catch (_) {}
+  // Conversation pas encore commencée (accueil seul) : reprendre l'accueil actuel de la fiche.
+  const msgs0 = state.chat && state.chat.messages;
+  if (Array.isArray(msgs0) && msgs0.length === 1 && msgs0[0].role === "assistant" && c.greeting &&
+      msgs0[0].content !== c.greeting) {
+    state.chat.messages = [];
+  }
   if (!state.chat.messages || !state.chat.messages.length) {
     // Inject greeting as first message
     const greet = c.greeting || "Salut…";
@@ -1401,11 +1502,13 @@ function renderChat() {
            <strong>${escapeHtml(c.name)}</strong>
            <small>${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
         </div>
-        <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation">🔄</button>
+        <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation" aria-label="Nouvelle conversation">↺</button>
         <button type="button" class="icon-btn" id="chat-delete" title="Supprimer la conversation">🗑️</button>
       </div>
+      <div class="chat-update hidden" id="chat-update">📖 ${escapeHtml(String(c.name || "").split(/\s+/)[0])} a un nouveau scénario. <button type="button" id="chat-update-btn">↺ Recommencer</button></div>
       <div class="chat-msgs" id="chat-msgs"></div>
       <div class="typing hidden" id="chat-typing"></div>
+      <div class="chat-suggest" id="chat-suggest"></div>
       <div class="chat-bg-panel" id="chat-bg-panel">
         <div class="chat-bg-sliders">
           <label>Transparence bulles <input type="range" id="chat-bubble-opacity" min="25" max="100" value="88" /></label>
@@ -1435,6 +1538,9 @@ function renderChat() {
   ensureChatStarted().then(() => {
     paintMessages();
     renderChatHistory();
+    const first = (state.chat.messages || [])[0];
+    const outdated = first && first.role === "assistant" && c.greeting && first.content !== c.greeting && state.chat.messages.length > 1;
+    if ($("chat-update")) $("chat-update").classList.toggle("hidden", !outdated);
     applyChatAppearance();
     const t = $("chat-typing");
     if (t && !state.sending) {
@@ -1481,17 +1587,20 @@ function renderChat() {
   };
   $("chat-open-profile") && ($("chat-open-profile").onclick = openProfile);
   $("chat-open-profile-info") && ($("chat-open-profile-info").onclick = openProfile);
-  $("chat-reset") && ($("chat-reset").onclick = async () => {
-       if (!confirm("Recommencer la conversation avec " + c.name + " ?")) return;
+  const resetChat = async () => {
+       if (!confirm("Recommencer la conversation avec " + c.name + " ? L’ancienne sera effacée.")) return;
     state.chat = { messages: [] };
        localStorage.removeItem("lea.chat." + c.id);
     try {
          await api(activeChatPath(), { method: "DELETE" });
     } catch (_) {}
     await ensureChatStarted();
+    if ($("chat-update")) $("chat-update").classList.add("hidden");
     paintMessages();
     renderChatHistory();
-  });
+  };
+  $("chat-reset") && ($("chat-reset").onclick = resetChat);
+  $("chat-update-btn") && ($("chat-update-btn").onclick = resetChat);
   $("chat-delete") && ($("chat-delete").onclick = async () => {
     if (!confirm("Supprimer définitivement la conversation avec " + c.name + " ?")) return;
     state.chat = { messages: [] };
@@ -1519,18 +1628,69 @@ function paintMessages() {
       return img + text;
     })
     .join("");
+  const last = msgs[msgs.length - 1];
+  if (last && last.role === "assistant" && msgs.length > 1 && !state.sending) {
+    box.insertAdjacentHTML("beforeend", '<div class="chat-regen-row"><button type="button" class="chat-regen" id="chat-regen">↻ Autre réponse</button></div>');
+    const rb = $("chat-regen");
+    if (rb) rb.onclick = () => sendMessage({ regenerate: true });
+  }
   box.scrollTop = box.scrollHeight;
+  renderSuggestions();
 }
 
-async function sendMessage() {
+// Réponses suggérées : un tap remplit le champ (modifiable avant envoi).
+const CHAT_SUGGESTIONS = {
+  start: ["*Je souris* Qu’est-ce qui t’amène ?", "Entre, ne reste pas là.", "*Je la regarde, amusé* Tu es sûre de toi ?",
+    "Assieds-toi, je t’écoute.", "*Je hausse un sourcil* Vraiment ?", "Tu veux boire quelque chose ?"],
+  flow: ["*Je me rapproche doucement*", "Dis-m’en plus.", "(Je ne m’attendais pas à ça…)", "*Je ris* Tu es impossible.",
+    "Et maintenant, on fait quoi ?", "*Je pose ma main sur la sienne*", "Tu veux rester encore un peu ?", "*Je recule d’un pas* Attends…",
+    "Pourquoi tu me regardes comme ça ?", "*Je baisse la voix* Personne ne le saura."],
+};
+function renderSuggestions() {
+  const box = $("chat-suggest");
+  if (!box) return;
+  const msgs = (state.chat && state.chat.messages) || [];
+  if (state.sending || !msgs.length || msgs[msgs.length - 1].role !== "assistant") { box.innerHTML = ""; return; }
+  const pool = msgs.length <= 1 ? CHAT_SUGGESTIONS.start : CHAT_SUGGESTIONS.flow;
+  const seed = msgs.length * 7 + String((state.character && state.character.id) || "").length;
+  const picks = [];
+  for (let i = 0; picks.length < 3 && i < pool.length * 2; i++) {
+    const p = pool[(seed + i * 7) % pool.length];
+    if (picks.indexOf(p) < 0) picks.push(p);
+  }
+  box.innerHTML = picks.map((p) => `<button type="button" class="chat-suggest-chip">${escapeHtml(p)}</button>`).join("");
+  box.querySelectorAll(".chat-suggest-chip").forEach((b) => {
+    b.onclick = () => {
+      const input = $("chat-input");
+      if (!input) return;
+      input.value = b.textContent;
+      input.focus();
+      input.style.height = "auto";
+      input.style.height = Math.min(120, input.scrollHeight) + "px";
+    };
+  });
+}
+
+async function sendMessage(opts) {
   if (state.sending) return;
+  const regenerate = !!(opts && opts.regenerate);
   const input = $("chat-input");
-  const text = (input && input.value || "").trim();
-  if (!text) return;
-  input.value = "";
-  input.style.height = "auto";
+  let text = "";
   state.chat.messages = state.chat.messages || [];
-  state.chat.messages.push({ role: "user", content: text, ts: Date.now() });
+  if (regenerate) {
+    // Retirer la dernière réponse et redemander à partir du dernier message utilisateur
+    const msgs = state.chat.messages;
+    while (msgs.length && msgs[msgs.length - 1].role === "assistant" && msgs.length > 1) msgs.pop();
+    const lastUser = msgs[msgs.length - 1];
+    if (!lastUser || lastUser.role !== "user") { paintMessages(); return; }
+    text = lastUser.content;
+  } else {
+    text = (input && input.value || "").trim();
+    if (!text) return;
+    input.value = "";
+    input.style.height = "auto";
+    state.chat.messages.push({ role: "user", content: text, ts: Date.now() });
+  }
   try { localStorage.setItem("lea.chat." + state.character.id, JSON.stringify(state.chat)); } catch (_) {}
   try { localStorage.removeItem("lea.chatDraft." + state.character.id); } catch (_) {}
   paintMessages();
@@ -1696,16 +1856,23 @@ async function generateProfileImage() {
   await new Promise((r) => setTimeout(r, 30));
   // Job détaché : survit au changement d'onglet
   const jobChar = Object.assign({}, c);
+  const total = Math.max(1, Math.min(4, Number(state.genCount) || 1));
+  const outfitChoice = state.genOutfit || "";
+  const placeChoice = state.genPlace || "";
+  const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
   (async () => {
+   let done = 0, failed = 0, lastError = "";
+   for (let n = 0; n < total; n++) {
+    if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…", "");
     try {
       const res = await api(provider === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
         method: "POST",
         body: JSON.stringify({
-          character: Object.assign(promptCharacterPayload(jobChar, provider), {
-            adultConfirmed: confirmedAdult || $("gen-adult-confirm")?.checked === true,
-          }),
+          character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
           settings: st,
           extra,
+          outfit: outfitChoice,
+          place: placeChoice,
         }),
       });
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
@@ -1713,23 +1880,100 @@ async function generateProfileImage() {
       const targetId = String(jobChar.id || "lea");
       const stored = persistGeneratedImage(targetId, dataUrl);
       const next = persistImageToCharacter(targetId, stored, jobChar);
-      state.genRunning = false;
+      jobChar.gallery = next.gallery; jobChar.cover = next.cover;
+      done++;
       const via = res.fallbackFrom === "horde"
         ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
         : (res.engine === "horde" ? " via Horde" : "");
-      setGenBanner("✓ Image ajoutée au profil de " + String(next.name || "la personne choisie") + via, "ok");
+      setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
         try { renderProfile(); } catch (_) {}
       }
     } catch (e) {
-      state.genRunning = false;
-      setGenBanner("✗ " + String(e.message || e).slice(0, 160), "bad");
-      const status = $("gen-status");
-      if (status) status.innerHTML = '<span class="status-pill bad">✗ ' + String(e.message || e).slice(0, 280) + "</span>";
+      failed++;
+      lastError = String(e.message || e);
     }
+   }
+    state.genRunning = false;
+    if (failed) {
+      setGenBanner((done ? "✓ " + done + " ok, " : "") + "✗ " + failed + " échec(s) : " + lastError.slice(0, 140), done ? "" : "bad");
+      const status = $("gen-status");
+      if (status) status.innerHTML = '<span class="status-pill bad">✗ ' + escapeHtml(lastError.slice(0, 280)) + "</span>";
+    }
+    if (state.view === "profile") { try { renderProfile(); } catch (_) {} }
     const b = $("btn-gen-img");
     if (b) { b.disabled = false; b.textContent = "✨ Générer (physique fidèle)"; }
   })();
+}
+
+// ---------- Photos de profil en série ----------
+function missingPhotoCharacters() {
+  return (state.castCharacters || []).filter((c) => c && String(c.id) !== "lea" &&
+    Number(c.age) >= 18 && !c.cover && !(Array.isArray(c.gallery) && c.gallery.length));
+}
+function batchSectionHtml() {
+  const b = state.batch || {};
+  const missing = missingPhotoCharacters().length;
+  const hasKey = !!resolveHordeApiKey();
+  return `
+    <h2>📸 Photos de profil manquantes</h2>
+    <p class="hint">${missing} personnage(s) sans photo. Une image en pied par personnage, fidèle à sa fiche physique, devient sa photo de profil. ${hasKey ? "" : "Sans clé AI Horde, la file est très lente : ajoute ta clé plus bas."} Tu peux changer d’onglet pendant la génération.</p>
+    ${b.running ? `
+      <div class="batch-progress"><div class="batch-bar" style="width:${b.total ? Math.round((b.done + b.failed) / b.total * 100) : 0}%"></div></div>
+      <p class="hint">${b.done + b.failed}/${b.total} — ✓ ${b.done} · ✗ ${b.failed}${b.current ? " · en cours : " + escapeHtml(b.current) : ""}</p>
+      <button type="button" class="btn btn-secondary" id="batch-stop">⏹ Arrêter après l’image en cours</button>
+    ` : `
+      <div class="gen-row">
+        <select class="dsc-sort" id="batch-engine"><option value="horde"${hasKey ? " selected" : ""}>AI Horde</option><option value="cloudflare"${hasKey ? "" : " selected"}>Cloudflare</option></select>
+        <select class="dsc-sort" id="batch-count">${[5, 10, 25, 50].map((n) => `<option value="${n}">${n} personnages</option>`).join("")}<option value="0">Tous (${missing})</option></select>
+      </div>
+      <button type="button" class="btn btn-primary" id="batch-start" style="margin-top:10px"${missing ? "" : " disabled"}>📸 Générer les photos manquantes</button>
+      ${b.total ? `<p class="hint">Dernière série : ✓ ${b.done} · ✗ ${b.failed}${b.lastError ? " — " + escapeHtml(b.lastError.slice(0, 120)) : ""}</p>` : ""}
+    `}`;
+}
+function refreshBatchUi() {
+  const el = $("batch-section");
+  if (!el) return;
+  el.innerHTML = batchSectionHtml();
+  if ($("batch-start")) $("batch-start").onclick = () => {
+    const engine = $("batch-engine") ? $("batch-engine").value : "horde";
+    const count = Number($("batch-count") ? $("batch-count").value : 10);
+    runPhotoBatch(engine, count);
+  };
+  if ($("batch-stop")) $("batch-stop").onclick = () => { if (state.batch) state.batch.stop = true; $("batch-stop").disabled = true; };
+}
+async function runPhotoBatch(engine, count) {
+  if (state.batch && state.batch.running) return;
+  let list = missingPhotoCharacters();
+  if (count > 0) list = list.slice(0, count);
+  const st = Object.assign({}, loadSettings() || {});
+  const key = resolveHordeApiKey();
+  if (key) st.hordeApiKey = key;
+  state.batch = { running: true, stop: false, total: list.length, done: 0, failed: 0, current: "", lastError: "" };
+  refreshBatchUi();
+  for (const c of list) {
+    if (state.batch.stop) break;
+    state.batch.current = c.name || c.id;
+    refreshBatchUi();
+    try {
+      const res = await api(engine === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
+        method: "POST",
+        body: JSON.stringify({ character: Object.assign(promptCharacterPayload(c, engine), { adultConfirmed: true }), settings: st, extra: "", outfit: "", place: "" }),
+      });
+      if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
+      const stored = persistGeneratedImage(String(c.id), res.image);
+      persistImageToCharacter(String(c.id), stored, c);
+      state.batch.done++;
+    } catch (e) {
+      state.batch.failed++;
+      state.batch.lastError = String(e.message || e);
+    }
+    refreshBatchUi();
+  }
+  state.batch.running = false;
+  state.batch.current = "";
+  refreshBatchUi();
+  if (state.view === "discover") renderDiscover();
 }
 
 function renderSettings() {
@@ -1743,6 +1987,7 @@ function renderSettings() {
       <button type="button" class="btn btn-primary" id="save-settings-top">💾 Enregistrer clés & réglages</button>
       <div id="set-status-top" class="hint"></div>
     </div>
+    <div class="section" id="batch-section">${batchSectionHtml()}</div>
     <div class="section">
       <h2>🔑 Clés API (dialogue)</h2>
       <div class="settings-block">
@@ -1858,6 +2103,8 @@ function renderSettings() {
       <div id="memory-status"></div>
     </div>
   `;
+  refreshBatchUi();
+
   function doSaveSettings() {
     try {
       const prevKey = resolveHordeApiKey();
@@ -2078,6 +2325,15 @@ function mergeAllCasts() {
           for (const k of keys) delete ov[id][k];
         }
         done.push(pack);
+        changed = true;
+      }
+      // Conversion unique des anciennes copies complètes en simples différences.
+      if (done.indexOf("diff-v1") < 0) {
+        for (const id of Object.keys(ov)) {
+          if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
+          ov[id] = overrideDiff(Object.assign({ id }, ov[id]), byId.get(id));
+        }
+        done.push("diff-v1");
         changed = true;
       }
       if (changed) {
