@@ -449,6 +449,26 @@ public class LeaBridge {
             || m.contains("stable-diffusion-v1-5");
     }
 
+    private static String parseCloudflareErrorMessage(String resp) {
+        if (resp == null || resp.isEmpty()) return "reponse vide";
+        try {
+            org.json.JSONObject obj = new org.json.JSONObject(resp);
+            if (obj.has("errors") && obj.get("errors") instanceof org.json.JSONArray) {
+                org.json.JSONArray errs = obj.getJSONArray("errors");
+                if (errs.length() > 0 && errs.get(0) instanceof org.json.JSONObject) {
+                    org.json.JSONObject e0 = errs.getJSONObject(0);
+                    String code = e0.has("code") ? String.valueOf(e0.get("code")) : "";
+                    String msg = e0.optString("message", "");
+                    if (!msg.isEmpty()) return (code.isEmpty() ? "" : code + " ") + msg;
+                }
+            }
+            String err = obj.optString("error", "");
+            if (!err.isEmpty()) return err;
+        } catch (Exception ignored) {}
+        String clean = resp.replace("\"", "'").replace('\n', ' ').replace('\r', ' ').trim();
+        return clean.length() > 160 ? clean.substring(0, 160) : clean;
+    }
+
     /** Génère une image CF et l'enregistre sur disque. Résultat = done:gallery:… */
     @JavascriptInterface
     public String cloudflareImageStart(final String accountId, final String token, final String model, final String prompt, final String charId, final String referenceImageB64) {
@@ -495,8 +515,8 @@ public class LeaBridge {
                         int sh = srcBmp.getHeight();
                         int maxSide = Math.max(sw, sh);
                         android.graphics.Bitmap outBmp = srcBmp;
-                        if (maxSide > 512) {
-                            float sc = 512f / (float) maxSide;
+                        if (maxSide > 480) {
+                            float sc = 480f / (float) maxSide;
                             int nw = Math.max(1, Math.round(sw * sc));
                             int nh = Math.max(1, Math.round(sh * sc));
                             outBmp = android.graphics.Bitmap.createScaledBitmap(srcBmp, nw, nh, true);
@@ -512,6 +532,7 @@ public class LeaBridge {
                     }
                 }
                 String lastErr = "http 400";
+                StringBuilder errSummary = new StringBuilder();
                 for (int mi = 0; mi < models.length; mi++) {
                     String mdl = models[mi];
                     if (mdl == null || mdl.isEmpty() || isRetiredCloudflareModel(mdl)) continue;
@@ -519,12 +540,16 @@ public class LeaBridge {
                     boolean dup = false;
                     for (int j = 0; j < mi; j++) if (mdl.equals(models[j])) { dup = true; break; }
                     if (dup) continue;
-                    final boolean isFlux2 = mdl.toLowerCase(java.util.Locale.ROOT).contains("flux-2");
+                    final String lowerMdl = mdl.toLowerCase(java.util.Locale.ROOT);
+                    final boolean isFlux2 = lowerMdl.contains("flux-2");
+                    final boolean isFlux2Dev = lowerMdl.contains("flux-2-dev");
+                    final boolean isFlux1 = lowerMdl.contains("flux-1") || (lowerMdl.contains("flux") && !isFlux2);
+                    final boolean isPhoenix = lowerMdl.contains("phoenix");
+                    final boolean isLucid = lowerMdl.contains("lucid-origin");
                     HttpURLConnection conn = null;
                     File tmp = null;
                     try {
-                        // @ doit être %40 dans le path, les / restent
-                        String mdlPath = mdl.replace("@", "%40");
+                        String mdlPath = mdl.trim().replace(" ", "%20");
                         String urlStr = "https://api.cloudflare.com/client/v4/accounts/" + acc + "/ai/run/" + mdlPath;
                         URL u = new URL(urlStr);
                         conn = (HttpURLConnection) u.openConnection();
@@ -536,33 +561,24 @@ public class LeaBridge {
                         conn.setRequestProperty("User-Agent", "LeaStudio/3.2 (Android)");
                         conn.setRequestProperty("Connection", "close");
                         int seed = (int) ((System.nanoTime() ^ System.currentTimeMillis() ^ (long) (Math.random() * 1e12)) & 0x7fffffff);
-                        String promptClean = promptSafe.replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "");
+                        String promptClean = promptSafe.replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "").trim();
                         if (isFlux2) {
+                            String flux2Prompt = promptClean.length() > 1600 ? promptClean.substring(0, 1600) : promptClean;
                             String boundary = "----LeaStudioCF" + id + "_" + mi;
                             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                             ByteArrayOutputStream multipart = new ByteArrayOutputStream();
-                            writeMultipartField(multipart, boundary, "prompt", promptClean);
+                            writeMultipartField(multipart, boundary, "prompt", flux2Prompt);
                             writeMultipartField(multipart, boundary, "width", "768");
                             writeMultipartField(multipart, boundary, "height", "1024");
-                            writeMultipartField(multipart, boundary, "seed", String.valueOf(seed));
-                            if (mdl.toLowerCase(java.util.Locale.ROOT).contains("flux-2-dev")) {
+                            if (isFlux2Dev) {
+                                // flux-2-dev accepte steps, guidance et seed ; flux-2-klein-* les rejette en 400
                                 writeMultipartField(multipart, boundary, "steps", "25");
+                                writeMultipartField(multipart, boundary, "guidance", "4.5");
+                                writeMultipartField(multipart, boundary, "seed", String.valueOf(seed));
                             }
                             if (referenceBytes != null) {
-                                // strength img2img: plus bas = plus fidèle au visage ref; 0.55–0.65 = équilibre
-                                float cfStrength = 0.48f;
-                                try {
-                                    java.util.regex.Matcher sm = java.util.regex.Pattern
-                                        .compile("\\[\\[cf_strength:([0-9.]+)\\]\\]")
-                                        .matcher(promptSafe);
-                                    if (sm.find()) {
-                                        float s = Float.parseFloat(sm.group(1));
-                                        if (s >= 0.25f && s <= 0.95f) cfStrength = s;
-                                    }
-                                } catch (Exception ignored) {}
+                                // Schema FLUX.2 : input_image_0 (< 512px) sans champ non supporte (pas de strength)
                                 writeMultipartFile(multipart, boundary, "input_image_0", "profile-reference.jpg", referenceBytes);
-                                writeMultipartField(multipart, boundary, "guidance", "9.0");
-                                writeMultipartField(multipart, boundary, "strength", String.valueOf(cfStrength));
                             }
                             multipart.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
                             byte[] body = multipart.toByteArray();
@@ -572,15 +588,25 @@ public class LeaBridge {
                             os.flush();
                             os.close();
                         } else {
+                            String jsonPrompt = promptClean.length() > 1200 ? promptClean.substring(0, 1200) : promptClean;
                             conn.setRequestProperty("Content-Type", "application/json");
                             org.json.JSONObject payload = new org.json.JSONObject();
-                            payload.put("prompt", promptClean);
-                            payload.put("seed", seed);
-                            if (mdl.toLowerCase(java.util.Locale.ROOT).contains("flux")) {
+                            payload.put("prompt", jsonPrompt);
+                            if (isFlux1) {
+                                // flux-1-schnell rejette seed / width / height (HTTP 400 Additional properties)
                                 payload.put("steps", 6);
-                            } else {
+                            } else if (isPhoenix) {
                                 payload.put("width", 768);
                                 payload.put("height", 1024);
+                                payload.put("num_steps", 25);
+                                payload.put("guidance", 4);
+                                payload.put("seed", seed);
+                            } else if (isLucid) {
+                                payload.put("width", 768);
+                                payload.put("height", 1024);
+                                payload.put("num_steps", 25);
+                                payload.put("guidance", 4.5);
+                                payload.put("seed", seed);
                             }
                             byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
                             conn.setFixedLengthStreamingMode(body.length);
@@ -642,11 +668,14 @@ public class LeaBridge {
                         }
                         String resp = new String(bytes, 0, Math.max(0, read), StandardCharsets.UTF_8);
                         if (code >= 400) {
-                            // Extraire message Cloudflare
-                            String detail = resp.length() > 300 ? resp.substring(0, 300) : resp;
-                            detail = detail.replace("\"", "'").replace("\n", " ");
-                            lastErr = "http " + code + " " + detail + " [" + mdl + "]";
-                            String lowerDetail = detail.toLowerCase(java.util.Locale.ROOT);
+                            String shortMdl = mdl.replaceFirst("^@cf/[^/]+/", "");
+                            String cfDetail = parseCloudflareErrorMessage(resp);
+                            lastErr = shortMdl + " HTTP " + code + ": " + cfDetail;
+                            if (errSummary.length() < 420) {
+                                if (errSummary.length() > 0) errSummary.append(" | ");
+                                errSummary.append(lastErr);
+                            }
+                            String lowerDetail = cfDetail.toLowerCase(java.util.Locale.ROOT);
                             // 401/403 ou filtre contenu 3030 → inutile de tester d'autres modèles avec le même token/prompt
                             if (code == 401 || code == 403 || lowerDetail.contains("3030") || lowerDetail.contains("flagged") || lowerDetail.contains("choose another prompt")) {
                                 HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(lastErr) + "}");
@@ -675,8 +704,9 @@ public class LeaBridge {
                         if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
                     }
                 }
-                if (lastErr.length() > 280) lastErr = lastErr.substring(0, 280);
-                HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(lastErr) + "}");
+                String finalErr = errSummary.length() > 0 ? errSummary.toString() : lastErr;
+                if (finalErr.length() > 440) finalErr = finalErr.substring(0, 440);
+                HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(finalErr) + "}");
             }
         });
         return id;

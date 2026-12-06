@@ -8,16 +8,25 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // 1. Sync parity between public/ and android/app/src/main/assets/www/
-for (const file of ['native-api.js', 'app.js', 'styles.css']) {
+const syncedFiles = [
+  'native-api.js', 'app.js', 'styles.css',
+  ...fs.readdirSync(path.join(root, 'public')).filter((f) => /^characters.*\.js$/.test(f)).sort(),
+];
+for (const file of syncedFiles) {
   const pub = fs.readFileSync(path.join(root, 'public', file));
   const www = fs.readFileSync(path.join(root, 'android/app/src/main/assets/www', file));
   assert.ok(pub.equals(www), `Asset mismatch between public/${file} and android assets/www/${file}`);
 }
 
-// 2. LeaBridge.java structural checks for active Cloudflare models
+// 2. LeaBridge.java structural checks for active Cloudflare models & strict REST schemas
 const javaSrc = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/leastudio/app/LeaBridge.java'), 'utf8');
 assert.ok(javaSrc.includes('isRetiredCloudflareModel'), 'LeaBridge.java must check isRetiredCloudflareModel');
-assert.ok(javaSrc.includes('mdl.toLowerCase(java.util.Locale.ROOT).contains("flux-2")'), 'LeaBridge.java must treat all flux-2 models as multipart');
+assert.ok(javaSrc.includes('lowerMdl.contains("flux-2")'), 'LeaBridge.java must treat all flux-2 models as multipart');
+assert.ok(javaSrc.includes('parseCloudflareErrorMessage'), 'LeaBridge.java must extract Cloudflare error details');
+assert.ok(javaSrc.includes('maxSide > 480'), 'LeaBridge.java must resize input_image_0 strictly below 512px');
+assert.ok(!javaSrc.includes('writeMultipartField(multipart, boundary, "strength"'), 'LeaBridge.java must not send unsupported strength field to flux-2');
+assert.ok(javaSrc.includes('if (isFlux1) {\r\n                                // flux-1-schnell') || javaSrc.includes('if (isFlux1) {\n                                // flux-1-schnell'), 'LeaBridge.java must handle flux-1-schnell without seed');
+assert.ok(javaSrc.includes('payload.put("num_steps", 25)'), 'LeaBridge.java must pass num_steps for Leonardo models');
 assert.ok(javaSrc.includes('@cf/leonardo/lucid-origin'), 'LeaBridge.java must include @cf/leonardo/lucid-origin fallback');
 assert.ok(javaSrc.includes('@cf/leonardo/phoenix-1.0'), 'LeaBridge.java must include @cf/leonardo/phoenix-1.0 fallback');
 const nonFilterJava = javaSrc.replace(/private static boolean isRetiredCloudflareModel[\s\S]*?\n    \}/, '');
@@ -190,4 +199,35 @@ const indexSrc = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
 assert.ok(indexSrc.includes('/api/cloudflare/models'), 'server/index.js must expose /api/cloudflare/models');
 assert.ok(indexSrc.includes('GROQ_API_KEYS'), 'server/index.js must reload GROQ_API_KEYS on settings save');
 
-console.log('Cloudflare + Gemini/Groq dialogue checks passed.');
+// 5. Character catalog scenario uniqueness & role-fidelity checks
+const charFiles = fs.readdirSync(path.join(root, 'public')).filter((f) => /^characters.*\.js$/.test(f)).sort();
+const seenTitles = new Set();
+const seenScenarios = new Set();
+const seenGreetings = new Set();
+const rolesSeen = new Set();
+let totalChars = 0;
+for (const f of charFiles) {
+  const raw = fs.readFileSync(path.join(root, 'public', f), 'utf8');
+  const arr = JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1));
+  for (const c of arr) {
+    totalChars++;
+    assert.ok(Number(c.age) >= 18, `${c.id}: adult age >= 18 required`);
+    assert.ok(!seenTitles.has(c.title), `${c.id}: duplicate title "${c.title}"`);
+    assert.ok(!seenScenarios.has(c.scenario), `${c.id}: duplicate scenario`);
+    assert.ok(!seenGreetings.has(c.greeting), `${c.id}: duplicate greeting`);
+    seenTitles.add(c.title);
+    seenScenarios.add(c.scenario);
+    seenGreetings.add(c.greeting);
+    const first = c.name.split(/\s+/)[0];
+    if (c.system_extra && /Tu es UNIQUEMENT/i.test(c.system_extra)) {
+      assert.ok(c.system_extra.includes(first), `${c.id}: system_extra name mismatch "${c.system_extra}"`);
+    }
+    const rm = String(c.scenario || '').match(/Rôle\s*:\s*([^\n]+)/);
+    if (rm) rolesSeen.add(rm[1].trim());
+  }
+}
+assert.ok(rolesSeen.has('Femme de ton père'), 'Femme de ton père role must be explicitly represented');
+assert.ok(rolesSeen.has('Ta secrétaire'), 'Ta secrétaire role must be represented');
+assert.ok(rolesSeen.has('Ta belle-fille'), 'Ta belle-fille role must be represented');
+
+console.log(`Cloudflare + Gemini/Groq dialogue + ${totalChars} unique role scenarios checks passed.`);

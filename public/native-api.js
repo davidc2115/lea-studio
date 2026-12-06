@@ -1523,13 +1523,14 @@
     }
     if (referenceB64) {
       const canonicalCup = profileImageBustRaw(character).slice(0, 20);
-      const str = (options && options.strength != null) ? Number(options.strength) : 0.48;
-      prompt = "[[cf_strength:" + (isFinite(str) ? str : 0.48) + "]] " +
-        "FACE IDENTITY LOCK from input_image_0: same woman same face eyes nose lips hair age skin — CRITICAL match reference face. " +
-        "Do NOT copy clothing pose or background from input_image_0. " +
-        "NEW sexy fitted outfit, NEW pose, NEW rich interior. " +
-        "BUST SIZE " + (canonicalCup || "F-cup") + " very full heavy cleavage, larger than average, never small. " +
-        String(prompt || "");
+      const rawPrompt = String(prompt || "");
+      const hasLock = /FACE(?: IDENTITY)? LOCK|input_image_0 IDENTITY/i.test(rawPrompt);
+      if (!hasLock) {
+        prompt = "FACE IDENTITY LOCK from input_image_0: same adult woman face eyes nose lips hair skin as reference. " +
+          "Do NOT copy clothing pose or background from input_image_0. " +
+          (canonicalCup ? ("Profile bust size " + canonicalCup + ". ") : "") +
+          rawPrompt;
+      }
     } else {
       // Sans référence: le prompt physique complet doit porter l'identité
       prompt = "Photorealistic full-body photo matching the character description exactly. " +
@@ -1800,7 +1801,7 @@
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
-      "Scénario de départ (canon, permanent): " + String(c.scenario || "").slice(0, 360),
+      "Scénario de départ (canon, permanent): " + String(c.scenario || "").slice(0, 560),
       "Personnalité: " + String(c.personality || "").slice(0, 240),
       "Apparence: " + String(c.appearance || "").slice(0, 280),
       c.system_extra || "",
