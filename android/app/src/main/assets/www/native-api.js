@@ -693,7 +693,7 @@
   // Seconde passe : fondre le visage collé sans le redessiner.
   const HORDE_FACE_BLEND_DENOISE = 0.32;
   // Gros plan visage : assez pour fondre le visage collé, assez peu pour garder l'identité
-  const HORDE_FACE_DETAIL_DENOISE = 0.38;
+  const HORDE_FACE_DETAIL_DENOISE = 0.45;
 
   function pickPromptVariant(values, historyKey, historySize) {
     const list = Array.isArray(values) ? values.filter(Boolean) : [];
