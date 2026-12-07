@@ -937,7 +937,9 @@ public class LeaBridge {
 
     // ---------- Génération en arrière-plan (file série + service au premier plan) ----------
 
-    private static final ExecutorService GEN_QUEUE = Executors.newSingleThreadExecutor();
+    // Deux images en parallèle avec une clé AI Horde ; une seule en anonyme (sinon refus « too many prompts »)
+    private static final ExecutorService GEN_QUEUE = Executors.newFixedThreadPool(2);
+    private static final java.util.concurrent.Semaphore GEN_ANON = new java.util.concurrent.Semaphore(1, true);
     private static final java.util.Set<String> GEN_QUEUED = ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> GEN_CANCELLED = ConcurrentHashMap.newKeySet();
     private static final Object INBOX_LOCK = new Object();
@@ -989,9 +991,11 @@ public class LeaBridge {
         GenService.begin(ctx, label);
         GEN_QUEUE.execute(new Runnable() {
             @Override public void run() {
-                GEN_QUEUED.remove(id);
                 String key = null;
+                boolean anonHeld = false;
                 try {
+                    if (!registered) { GEN_ANON.acquireUninterruptibly(); anonHeld = true; }
+                    GEN_QUEUED.remove(id);
                     if (GEN_CANCELLED.remove(id)) throw new java.io.IOException("Retirée de la file.");
                     GenService.current(ctx, label);
                     HordeProgress prog = (queue, wait) -> {
@@ -1056,6 +1060,7 @@ public class LeaBridge {
                     if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
                     else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
                 } finally {
+                    if (anonHeld) GEN_ANON.release();
                     GenService.end(ctx);
                 }
             }
@@ -1176,6 +1181,36 @@ public class LeaBridge {
         String v = PENDING_OPEN;
         PENDING_OPEN = "";
         return v == null ? "" : v;
+    }
+
+    /** L'appli est-elle exemptée de l'optimisation de batterie (génération fiable écran verrouillé) ? */
+    @JavascriptInterface
+    public boolean batteryUnrestricted() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 23) return true;
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        } catch (Throwable e) { return true; }
+    }
+
+    /** Ouvre la demande Android « Ne pas optimiser la batterie » pour Léa Studio. */
+    @JavascriptInterface
+    public boolean requestBatteryUnrestricted() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 23) return true;
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + ctx.getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        } catch (Throwable e) {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                return true;
+            } catch (Throwable e2) { return false; }
+        }
     }
 
     @JavascriptInterface
@@ -1714,7 +1749,8 @@ public class LeaBridge {
             else if (!hasRef) denoise = 1.0;
             // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
             double cfg = hasRef ? 6.5 : 7.0;
-            int steps = registered ? 35 : 28;
+            // dpmpp_2m karras converge vers 25 pas : plus rapide et moins cher en kudos, même qualité
+            int steps = faceMode ? 24 : (registered ? 28 : 25);
             params.put("cfg_scale", cfg);
             params.put("steps", steps);
             params.put("sampler_name", "k_dpmpp_2m");
@@ -1771,130 +1807,182 @@ public class LeaBridge {
             if (pinned != null) charModel.put(pinned);
             payload.put("models", charModel.length() > 0 ? charModel : photoModels);
 
-            String acceptedRaw = null;
-            JSONObject accepted = null;
-            Exception lastSubmit = null;
-            for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
-                try {
-                    if (attemptSubmit == 1) {
-                        params.put("steps", registered ? 26 : 22);
-                        // Même proportions que la toile de départ (2:3), sinon la silhouette est écrasée
-                        params.put("width", faceMode ? 448 : 512);
-                        params.put("height", faceMode ? 448 : 768);
-                        params.put("denoising_strength", Math.min(denoise, 0.80));
-                        params.put("sampler_name", "k_dpmpp_2m");
-                        payload.put("params", params);
-                        payload.put("shared", false);
-                        Thread.sleep(3000);
-                    } else if (attemptSubmit == 2) {
-                        payload.put("models", photoModels);
-                        params.put("steps", registered ? 24 : 20);
-                        params.put("width", faceMode ? 384 : 384);
-                        params.put("height", faceMode ? 384 : 576);
-                        payload.put("params", params);
-                        Thread.sleep(4000);
-                    } else if (attemptSubmit == 3) {
-                        // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
-                        params.put("steps", registered ? 22 : 18);
-                        params.put("width", faceMode ? 384 : 384);
-                        params.put("height", faceMode ? 384 : 576);
-                        payload.put("params", params);
-                        Thread.sleep(5000);
-                    }
-                    // Réinjecter la ref à chaque essai (au cas où)
-                    if (sourceB64 != null && sourceB64.length() >= 100) {
-                        payload.put("source_image", sourceB64);
-                        payload.put("source_processing", "img2img");
-                    }
-                    acceptedRaw = hordeRequest("POST", "/api/v2/generate/async", payload.toString(), hordeKey);
-                    accepted = new JSONObject(acceptedRaw);
-                    if (accepted.has("id") && accepted.optString("id", "").length() > 0) break;
-                    String hm = accepted.optString("message", "refus");
-                    lastSubmit = new java.io.IOException("AI Horde: " + hm);
-                    String hml = hm.toLowerCase();
-                    if (hml.contains("abuse") || hml.contains("timeout") || hml.contains("ip address")) {
-                        throw new java.io.IOException(
-                            "Horde IP en pause (trop de requêtes). Attends sans relancer, ou passe sur Cloudflare. " + hm
-                        );
-                    }
-                    if (hml.contains("anonymous") && !registered) {
-                        throw new java.io.IOException("AI Horde saturé sans clé. Ajoute une clé gratuite (aihorde.net) dans Réglages.");
-                    }
-                } catch (HordeHttpException he) {
-                    lastSubmit = he;
-                    String msg = String.valueOf(he.getMessage()).toLowerCase();
-                    // Ban IP / abuse : ne pas réessayer (aggrave le timeout)
-                    if (msg.contains("abuse") || msg.contains("timeout") || msg.contains("ip address")) {
-                        String em = String.valueOf(he.getMessage());
-                        try {
-                            int jb = em.indexOf("{");
-                            if (jb >= 0) {
-                                org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
-                                String mj = ej.optString("message", "");
-                                if (mj.length() > 0) em = mj;
-                            }
-                        } catch (Exception ignoredParse) {}
-                        // Extraire secondes si présentes
-                        String waitHint = "quelques minutes";
-                        java.util.regex.Matcher wm = java.util.regex.Pattern
-                            .compile("(\\d+)\\s*more\\s*seconds", java.util.regex.Pattern.CASE_INSENSITIVE)
-                            .matcher(em);
-                        if (wm.find()) {
-                            int sec = Integer.parseInt(wm.group(1));
-                            waitHint = (sec / 60 + 1) + " min";
+            // Itinéraires : d'abord le modèle attitré (cohérence), puis tous les modèles photo si sa file
+            // est bloquée ou impossible. Le gros plan visage passe directement par tous les modèles (plus rapide).
+            java.util.List<JSONArray> routes = new java.util.ArrayList<>();
+            if (!faceMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
+            routes.add(photoModels);
+            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : 25) * 60 * 1000L;
+            String requestId = null;
+            boolean done = false;
+            for (int route = 0; route < routes.size() && !done; route++) {
+                final boolean lastRoute = route == routes.size() - 1;
+                payload.put("models", routes.get(route));
+                String acceptedRaw = null;
+                JSONObject accepted = null;
+                Exception lastSubmit = null;
+                for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
+                    try {
+                        if (attemptSubmit == 1) {
+                            params.put("steps", registered ? 26 : 22);
+                            // Même proportions que la toile de départ (2:3), sinon la silhouette est écrasée
+                            params.put("width", faceMode ? 448 : 512);
+                            params.put("height", faceMode ? 448 : 768);
+                            params.put("denoising_strength", Math.min(denoise, 0.80));
+                            params.put("sampler_name", "k_dpmpp_2m");
+                            payload.put("params", params);
+                            payload.put("shared", false);
+                            Thread.sleep(3000);
+                        } else if (attemptSubmit == 2) {
+                            payload.put("models", photoModels);
+                            params.put("steps", registered ? 24 : 20);
+                            params.put("width", faceMode ? 384 : 384);
+                            params.put("height", faceMode ? 384 : 576);
+                            payload.put("params", params);
+                            Thread.sleep(4000);
+                        } else if (attemptSubmit == 3) {
+                            // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
+                            params.put("steps", registered ? 22 : 18);
+                            params.put("width", faceMode ? 384 : 384);
+                            params.put("height", faceMode ? 384 : 576);
+                            payload.put("params", params);
+                            Thread.sleep(5000);
                         }
+                        // Réinjecter la ref à chaque essai (au cas où)
+                        if (sourceB64 != null && sourceB64.length() >= 100) {
+                            payload.put("source_image", sourceB64);
+                            payload.put("source_processing", "img2img");
+                        }
+                        acceptedRaw = hordeRequest("POST", "/api/v2/generate/async", payload.toString(), hordeKey);
+                        accepted = new JSONObject(acceptedRaw);
+                        if (accepted.has("id") && accepted.optString("id", "").length() > 0) break;
+                        String hm = accepted.optString("message", "refus");
+                        lastSubmit = new java.io.IOException("AI Horde: " + hm);
+                        String hml = hm.toLowerCase();
+                        if (hml.contains("abuse") || hml.contains("timeout") || hml.contains("ip address")) {
+                            throw new java.io.IOException(
+                                "Horde IP en pause (trop de requêtes). Attends sans relancer, ou passe sur Cloudflare. " + hm
+                            );
+                        }
+                        if (hml.contains("anonymous") && !registered) {
+                            throw new java.io.IOException("AI Horde saturé sans clé. Ajoute une clé gratuite (aihorde.net) dans Réglages.");
+                        }
+                    } catch (HordeHttpException he) {
+                        lastSubmit = he;
+                        String msg = String.valueOf(he.getMessage()).toLowerCase();
+                        // Ban IP / abuse : ne pas réessayer (aggrave le timeout)
+                        if (msg.contains("abuse") || msg.contains("timeout") || msg.contains("ip address")) {
+                            String em = String.valueOf(he.getMessage());
+                            try {
+                                int jb = em.indexOf("{");
+                                if (jb >= 0) {
+                                    org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
+                                    String mj = ej.optString("message", "");
+                                    if (mj.length() > 0) em = mj;
+                                }
+                            } catch (Exception ignoredParse) {}
+                            // Extraire secondes si présentes
+                            String waitHint = "quelques minutes";
+                            java.util.regex.Matcher wm = java.util.regex.Pattern
+                                .compile("(\\d+)\\s*more\\s*seconds", java.util.regex.Pattern.CASE_INSENSITIVE)
+                                .matcher(em);
+                            if (wm.find()) {
+                                int sec = Integer.parseInt(wm.group(1));
+                                waitHint = (sec / 60 + 1) + " min";
+                            }
+                            throw new java.io.IOException(
+                                "Horde a mis ton IP en pause (~" + waitHint + ") après trop de tentatives. " +
+                                "Attends sans relancer, ou utilise Cloudflare en attendant. " +
+                                em.substring(0, Math.min(120, em.length()))
+                            );
+                        }
+                        boolean heavy = he.statusCode == 403 || he.statusCode == 429
+                            || msg.contains("heavy demand") || msg.contains("1024")
+                            || msg.contains("kudos") || msg.contains("too many");
+                        if (!heavy && he.statusCode != 429) throw he;
+                        continue;
+                    } catch (java.io.IOException netSubmit) {
+                        // Réseau indisponible au moment d'envoyer (écran verrouillé, Wi-Fi qui se reconnecte) : on patiente
+                        String nm = String.valueOf(netSubmit.getMessage());
+                        if (nm.startsWith("Horde") || nm.startsWith("AI Horde")) throw netSubmit;
+                        lastSubmit = netSubmit;
+                        Thread.sleep(15000);
+                        continue;
+                    }
+                }
+                if (accepted == null || !accepted.has("id") || accepted.optString("id", "").isEmpty()) {
+                    String em = lastSubmit != null ? String.valueOf(lastSubmit.getMessage()) : "échec submit";
+                    // Extraire message JSON si présent
+                    try {
+                        int jb = em.indexOf('{');
+                        if (jb >= 0) {
+                            org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
+                            String mj = ej.optString("message", "");
+                            if (mj.length() > 0) em = mj;
+                        }
+                    } catch (Exception ignoredMsg) {}
+                    String low = em.toLowerCase();
+                    if (low.contains("heavy") || low.contains("demand") || low.contains("403")) {
                         throw new java.io.IOException(
-                            "Horde a mis ton IP en pause (~" + waitHint + ") après trop de tentatives. " +
-                            "Attends sans relancer, ou utilise Cloudflare en attendant. " +
-                            em.substring(0, Math.min(120, em.length()))
+                            "Horde refuse la requête (charge serveur / image trop lourde). Réessaie dans 1–2 min. Si ça continue: Réglages → vérifie ta clé Horde. " + em.substring(0, Math.min(100, em.length()))
                         );
                     }
-                    boolean heavy = he.statusCode == 403 || he.statusCode == 429
-                        || msg.contains("heavy demand") || msg.contains("1024")
-                        || msg.contains("kudos") || msg.contains("too many");
-                    if (!heavy && he.statusCode != 429) throw he;
+                    if (low.contains("kudos") || low.contains("anonymous")) {
+                        throw new java.io.IOException(
+                            "Horde: kudos insuffisants ou mode anonyme limité. Ajoute/vérifie ta clé gratuite sur aihorde.net dans Réglages. " + em.substring(0, Math.min(80, em.length()))
+                        );
+                    }
+                    throw new java.io.IOException("AI Horde: " + em.substring(0, Math.min(160, em.length())));
+                }
+                requestId = accepted.optString("id", "");
+                if (requestId.isEmpty()) throw new java.io.IOException("AI Horde n’a pas retourné d’identifiant: " + acceptedRaw.substring(0, Math.min(200, acceptedRaw.length())));
+                long routeStart = System.currentTimeMillis();
+                long lastProgress = routeStart;
+                int bestQueue = Integer.MAX_VALUE;
+                int netFailures = 0;
+                boolean reroute = false;
+                while (System.currentTimeMillis() < overallDeadline) {
+                    Thread.sleep(8000);
+                    JSONObject check;
+                    try {
+                        check = new JSONObject(hordeRequest("GET", "/api/v2/generate/check/" + requestId, null, hordeKey));
+                        netFailures = 0;
+                    } catch (Exception netErr) {
+                        // Réseau coupé un moment (écran verrouillé, changement Wi-Fi/4G) : on attend au lieu d'échouer
+                        if (++netFailures >= 30) throw new java.io.IOException("Connexion perdue avec AI Horde pendant plus de 4 min.");
+                        continue;
+                    }
+                    if (check.optBoolean("faulted", false)) {
+                        if (!lastRoute) { reroute = true; break; }
+                        throw new java.io.IOException("Le worker AI Horde a échoué.");
+                    }
+                    if (!check.optBoolean("is_possible", true)) {
+                        if (!lastRoute) { reroute = true; break; }
+                        throw new java.io.IOException("Aucun worker AI Horde ne peut faire cette image pour l’instant. Réessaie plus tard.");
+                    }
+                    if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
+                    int wait = check.optInt("wait_time", 0);
+                    int queue = check.optInt("queue_position", 0);
+                    boolean processing = check.optInt("processing", 0) > 0;
+                    if (progress != null) progress.update(queue, wait);
+                    long now = System.currentTimeMillis();
+                    if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
+                    // Modèle attitré bloqué (pas d'avancée depuis 3 min, ou attente annoncée > 8 min) : autre itinéraire
+                    boolean stuck = !processing && (now - lastProgress > 3 * 60 * 1000L || (wait > 480 && now - routeStart > 60 * 1000L));
+                    if (stuck && !lastRoute) { reroute = true; break; }
+                }
+                if (reroute) {
+                    try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
                     continue;
                 }
+                if (!done) break;
             }
-            if (accepted == null || !accepted.has("id") || accepted.optString("id", "").isEmpty()) {
-                String em = lastSubmit != null ? String.valueOf(lastSubmit.getMessage()) : "échec submit";
-                // Extraire message JSON si présent
-                try {
-                    int jb = em.indexOf('{');
-                    if (jb >= 0) {
-                        org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
-                        String mj = ej.optString("message", "");
-                        if (mj.length() > 0) em = mj;
-                    }
-                } catch (Exception ignoredMsg) {}
-                String low = em.toLowerCase();
-                if (low.contains("heavy") || low.contains("demand") || low.contains("403")) {
-                    throw new java.io.IOException(
-                        "Horde refuse la requête (charge serveur / image trop lourde). Réessaie dans 1–2 min. Si ça continue: Réglages → vérifie ta clé Horde. " + em.substring(0, Math.min(100, em.length()))
-                    );
-                }
-                if (low.contains("kudos") || low.contains("anonymous")) {
-                    throw new java.io.IOException(
-                        "Horde: kudos insuffisants ou mode anonyme limité. Ajoute/vérifie ta clé gratuite sur aihorde.net dans Réglages. " + em.substring(0, Math.min(80, em.length()))
-                    );
-                }
-                throw new java.io.IOException("AI Horde: " + em.substring(0, Math.min(160, em.length())));
+            if (!done) {
+                if (requestId != null) { try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {} }
+                throw new java.io.IOException(registered
+                    ? "AI Horde est saturé en ce moment (délai dépassé). Réessaie un peu plus tard."
+                    : "File AI Horde anonyme saturée (délai dépassé). Une clé AI Horde gratuite (aihorde.net) rend la file bien plus rapide.");
             }
-            String requestId = accepted.optString("id", "");
-            if (requestId.isEmpty()) throw new java.io.IOException("AI Horde n’a pas retourné d’identifiant: " + acceptedRaw.substring(0, Math.min(200, acceptedRaw.length())));
-            long deadline = System.currentTimeMillis() + 12 * 60 * 1000;
-            boolean done = false;
-            while (System.currentTimeMillis() < deadline) {
-                Thread.sleep(10000);
-                JSONObject check = new JSONObject(hordeRequest("GET", "/api/v2/generate/check/" + requestId, null, hordeKey));
-                if (check.optBoolean("faulted", false)) throw new java.io.IOException("Le worker AI Horde a échoué.");
-                if (!check.optBoolean("is_possible", true)) throw new java.io.IOException("Aucun worker AI Horde disponible (is_possible=false). Réessaie ou Cloudflare.");
-                if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
-                int wait = check.optInt("wait_time", 0);
-                int queue = check.optInt("queue_position", 0);
-                if (progress != null) progress.update(queue, wait);
-            }
-            if (!done) throw new java.io.IOException("Délai AI Horde dépassé (12 min); la file est saturée.");
             JSONObject status = new JSONObject(hordeRequest("GET", "/api/v2/generate/status/" + requestId, null, hordeKey));
             JSONArray generations = status.optJSONArray("generations");
             if (generations == null || generations.length() == 0) throw new java.io.IOException("AI Horde a terminé sans image.");

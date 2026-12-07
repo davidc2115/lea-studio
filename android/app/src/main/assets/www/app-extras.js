@@ -701,6 +701,12 @@ document.addEventListener("click", (e) => {
     return;
   }
 });
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "bg-battery") {
+    const a = LA();
+    if (a && a.requestBatteryUnrestricted) a.requestBatteryUnrestricted();
+  }
+});
 document.addEventListener("change", (e) => {
   if (e.target && e.target.id === "backup-freq") {
     const p = backupPrefs();

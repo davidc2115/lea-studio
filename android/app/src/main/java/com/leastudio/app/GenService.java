@@ -40,6 +40,11 @@ public class GenService extends Service {
     private static volatile String detail = "En attente d’AI Horde…";
     private static volatile int doneCount = 0;
 
+    // Le service reste ~30 s après la dernière tâche : une nouvelle génération lancée appli
+    // en arrière-plan n'a pas besoin de redémarrer le service (Android l'interdirait).
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static Runnable pendingStop;
+
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
 
@@ -50,6 +55,7 @@ public class GenService extends Service {
         Context app = c.getApplicationContext();
         if (lbl != null && !lbl.isEmpty() && ACTIVE.get() == 0) label = lbl;
         if (ACTIVE.incrementAndGet() == 1) doneCount = 0;
+        if (pendingStop != null) { MAIN.removeCallbacks(pendingStop); pendingStop = null; }
         if (!running) {
             try {
                 Intent i = new Intent(app, GenService.class);
@@ -69,7 +75,16 @@ public class GenService extends Service {
         doneCount++;
         if (ACTIVE.decrementAndGet() <= 0) {
             ACTIVE.set(0);
-            try { app.stopService(new Intent(app, GenService.class)); } catch (Throwable ignored) {}
+            detail = "Terminé";
+            refresh(app);
+            if (pendingStop != null) MAIN.removeCallbacks(pendingStop);
+            pendingStop = () -> {
+                pendingStop = null;
+                if (ACTIVE.get() <= 0) {
+                    try { app.stopService(new Intent(app, GenService.class)); } catch (Throwable ignored) {}
+                }
+            };
+            MAIN.postDelayed(pendingStop, 30000);
         } else {
             refresh(app);
         }
@@ -162,7 +177,10 @@ public class GenService extends Service {
         int total = Math.max(0, ACTIVE.get() - tasks); // images
         String title;
         String text;
-        if (total == 0 && tasks > 0) {
+        if (total == 0 && tasks == 0) {
+            title = "Léa Studio";
+            text = "Génération terminée";
+        } else if (total == 0) {
             title = taskTitle.isEmpty() ? "💬 Léa Studio travaille…" : taskTitle;
             text = "Continue même écran verrouillé.";
         } else {

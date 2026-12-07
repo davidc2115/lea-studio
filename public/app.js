@@ -2277,10 +2277,15 @@ function bgGenerationHint() {
   if (!A || typeof A.hordePipelineStart !== "function") return "";
   let notif = true;
   try { notif = A.notificationsAllowed ? !!A.notificationsAllowed() : true; } catch (_) {}
+  let battery = true;
+  try { battery = A.batteryUnrestricted ? !!A.batteryUnrestricted() : true; } catch (_) {}
   return `<div class="section">
       <h2>🔔 Génération en arrière-plan</h2>
       <p class="hint">Les images AI Horde continuent écran verrouillé ou appli en arrière-plan. Une notification suit la file, puis montre l’image terminée ; touche-la pour ouvrir le personnage.</p>
       <p class="hint">${notif ? "✓ Notifications autorisées." : "<strong>✗ Notifications bloquées :</strong> autorise-les pour Léa Studio dans les réglages Android (Applications › Léa Studio › Notifications). La génération continue quand même."}</p>
+      <p class="hint">${battery ? "✓ Batterie : Léa Studio n’est pas restreinte en arrière-plan." : "<strong>⚠ Batterie optimisée :</strong> Android peut ralentir ou couper la génération écran verrouillé."}</p>
+      ${battery ? "" : '<button type="button" class="btn btn-secondary" id="bg-battery">🔋 Autoriser en arrière-plan</button>'}
+      <p class="hint">Sur Xiaomi, Samsung, Huawei, Oppo… mets aussi Léa Studio sur « Aucune restriction » (Batterie) et active le démarrage automatique si l’option existe.${resolveHordeApiKey() ? "" : " <strong>Sans clé AI Horde, la file anonyme est la plus lente</strong> : une clé gratuite (aihorde.net) change tout."}</p>
     </div>`;
 }
 
