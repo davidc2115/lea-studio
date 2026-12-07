@@ -320,10 +320,11 @@
   const OPENPOSE = {
     bretelle: STAND.map((p, i) => i === 6 ? [332, 250] : i === 7 ? [300, 192] : p),
     miroir: STAND.map((p, i) => i === 3 ? [160, 232] : i === 4 ? [204, 150] : p),
-    mur: STAND.map((p, i) => i === 12 ? [312, 512] : i === 13 ? [284, 664] : i === 3 ? [170, 300] : i === 4 ? [214, 372] : p),
+    mur: STAND.map((p, i) => i === 12 ? [312, 512] : i === 13 ? [284, 664] : i === 3 ? [196, 100] : i === 4 ? [236, 48] : i === 6 ? [316, 100] : i === 7 ? [276, 48] : p),
     // Penchée en avant, de trois quarts : buste incliné vers l'avant, hanches en arrière, mains sur les genoux, regard vers l'objectif
     penchee: [[176,262],[214,296],[226,300],[214,400],[250,478],[196,292],[182,396],[226,474],[336,404],[318,540],[306,690],[352,412],[338,548],[330,692],[168,250],[186,250],[null],[198,258]],
-    cambree: [[236,128],[256,178],[306,184],[322,272],[316,352],[206,184],[190,272],[196,352],[286,382],[282,530],[280,690],[230,382],[226,530],[224,690],[null],[232,116],[null],[214,124]],
+    // Cambrée de trois quarts dos : épaules vers l'avant (gauche), hanches très en arrière (droite), tête tournée vers l'objectif
+    cambree: [[200,140],[226,188],[256,192],[290,270],[318,338],[198,186],[182,262],[214,326],[312,398],[290,544],[274,690],[288,404],[266,546],[250,690],[null],[192,128],[null],[214,134]],
     lit: [[135,335],[172,382],[160,360],[110,420],[120,345],[186,402],[232,430],[282,452],[330,452],[420,472],[496,520],[346,482],[430,512],[490,560],[128,322],[146,326],[152,312],[null]],
     assise: [[256,140],[256,195],[206,200],[180,290],[190,380],[306,200],[332,290],[322,380],[226,400],[300,452],[272,640],[286,400],[332,462],[322,650],[244,130],[268,130],[230,138],[282,138]],
   };
@@ -829,21 +830,16 @@
     sport: ["sports bra and tight yoga leggings", "cropped tank top and running shorts", "fitted gym bodysuit and sneakers", "tennis skirt and fitted polo"],
   };
   // Poses suggestives mais habillées (jamais de nudité : les négatifs l'interdisent aussi)
+  // Poses marquées et provocantes, toujours habillées (la nudité reste bloquée dans les négatifs).
+  // Une seule formulation par pose : elle doit décrire EXACTEMENT le squelette OpenPose envoyé.
   const POSE_CHOICES = {
-    bretelle: ["one lingerie strap slipping off her shoulder, looking over her bare shoulder at the camera, full body",
-      "pulling one thin strap down her shoulder with a teasing smile, standing full body"],
-    penchee: ["leaning forward toward the camera, hands on her knees, playful smile, full body",
-      "bending forward slightly over the bed, looking up at the camera, full body"],
-    cambree: ["standing with arched back, rear three-quarter view, looking back over her shoulder, full body",
-      "hands on the wall, back arched, looking back over her shoulder, full body side view"],
-    lit: ["lying on her stomach on the bed, legs bent up crossed at the ankles, chin on her hands, full body",
-      "lying on her side on the bed, head propped on her hand, full body"],
-    miroir: ["mirror selfie with a smartphone, hip cocked, full body reflection",
-      "mirror selfie from a slightly high angle, one knee bent, full body reflection"],
-    assise: ["sitting on the edge of the bed, legs crossed, leaning back on her hands, full body",
-      "sitting on a bar stool, legs crossed, full body"],
-    mur: ["leaning back against the wall, one knee bent, hands behind her back, full body",
-      "leaning against a doorframe, one leg raised slightly, full body"],
+    bretelle: ["slowly sliding one lingerie strap off her shoulder with her fingers, head tilted, biting her lower lip, seductive gaze at the camera, standing full body"],
+    penchee: ["bending forward toward the camera, hands on her knees, strongly arched back, hips pushed back, cleavage emphasized, playful seductive smile, full body three-quarter view"],
+    cambree: ["rear three-quarter view from behind, strongly arched lower back, hips pushed back, curvy buttocks emphasized, looking back over her shoulder with a seductive smile, full body"],
+    lit: ["lying on her side on the bed, head propped on her hand, hip raised, curves emphasized, legs slightly bent, sultry gaze at the camera, full body"],
+    miroir: ["mirror selfie holding a smartphone, hip cocked to the side, other hand on her waist, seductive pout, full body reflection"],
+    assise: ["sitting on the edge of the bed, legs crossed high, leaning back on her hands, chest pushed forward, teasing smile, full body"],
+    mur: ["leaning back against the wall, both arms raised above her head, one knee bent, back slightly arched, sultry gaze, full body"],
   };
   const PLACE_CHOICES = {
     chambre: ["cozy bedroom with soft lamp light", "hotel bedroom at night", "bedroom with morning sunlight"],
@@ -1079,10 +1075,10 @@
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
     // avec des mots qu'ils connaissent, pondérés de plus en plus fort selon la taille.
     const BUST_EN = {
-      A: "(small flat chest, tiny breasts:1.4)", B: "(small perky breasts:1.35)", C: "(medium natural breasts:1.3)",
-      D: "(large full breasts:1.35)", E: "(very large breasts, busty:1.4)", F: "(huge breasts, very busty, heavy bust:1.45)",
-      G: "(huge heavy breasts, extremely busty:1.5)", H: "(gigantic heavy breasts, enormous bust:1.55)",
-      I: "(gigantic heavy breasts, enormous bust:1.55)", J: "(gigantic heavy breasts, enormous bust:1.55)",
+      A: "(small flat chest, tiny breasts:1.25)", B: "(small perky breasts:1.2)", C: "(medium natural breasts:1.15)",
+      D: "(large full breasts:1.2)", E: "(very large breasts, busty:1.25)", F: "(huge breasts, very busty:1.3)",
+      G: "(huge heavy breasts, extremely busty:1.3)", H: "(gigantic heavy breasts:1.35)",
+      I: "(gigantic heavy breasts:1.35)", J: "(gigantic heavy breasts:1.35)",
     };
     const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
       .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, BUST_EN[cup] || "($1:1.35)");
@@ -1099,13 +1095,14 @@
       if (cur.trim()) items.push(cur.trim()); }
     const BODY_RE = /body|figure|hips|thigh|waist|belly|buttock|glute|abs\b|arms|legs|shoulder|bust|breast|curv|slim|slender|chubby|plump|toned|athletic|frame|proportion|tall|height|petite|stature|cheeks/i;
     const bodyItems = items.filter((x) => BODY_RE.test(x) && !/hair|eyes/i.test(x))
-      .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.45)") : x);
+      .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.3)") : x);
     const restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old:1.3), " + bodyItems.join(", ") + ", ";
+    pos += "(" + ageWords + ", " + age + " years old:1.2), " + bodyItems.join(", ") + ", ";
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
-    const wO = o.chosenOutfit ? 1.4 : 1.15, wP = o.chosenPose ? 1.35 : 1.1, wS = o.chosenPlace ? 1.3 : 1.1;
+    // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
+    const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
     pos += "(wearing " + o.outfit + ":" + wO + "), (" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
     pos += "mature adult facial features, " + restItems.join(", ") + ", ";
     pos += "(full body shot:1.3), head to feet, wide angle, ";
@@ -1133,6 +1130,7 @@
       "baby face, doll face",
       "nude, naked, nipples, topless, genitals, explicit sex",
       "close-up, portrait crop, headshot, cropped legs",
+      "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
     ].filter(Boolean).join(", ");
     return pos + " ### " + neg;
@@ -1886,7 +1884,9 @@
     // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
     const layoutDenoise = /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
     let cover = "";
-    if ((ref || o.baseKey) && o.faceFix && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
+    // De dos / tête tournée : coller un visage de face déformerait le profil → pas de retouche visage
+    const backView = o.pose === "cambree";
+    if ((ref || o.baseKey) && o.faceFix && !backView && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
     const spec = {
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),

@@ -1889,7 +1889,8 @@ public class LeaBridge {
             // dpmpp_2m karras converge vers 25 pas : plus rapide et moins cher en kudos, même qualité
             // ControlNet au-delà de 20 pas = kudos d'avance obligatoires : on reste à 20
             int steps = fastMode ? 18 : controlMode ? 20 : faceMode ? 24 : (registered ? 28 : 25);
-            params.put("cfg_scale", cfg);
+            // ControlNet + CFG élevé = images surexposées / « cuites » : on baisse le CFG
+            params.put("cfg_scale", controlMode ? 5.0 : cfg);
             params.put("steps", steps);
             params.put("sampler_name", "k_dpmpp_2m");
             params.put("karras", true);
