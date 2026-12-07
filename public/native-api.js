@@ -2450,7 +2450,8 @@
       "FAITS: " + (m.facts || "—"),
       m.story ? "HISTOIRE JUSQU'ICI (résumé des échanges plus anciens, à respecter) : " + m.story : "",
       "Après la réponse de roleplay UNIQUEMENT, ajoute un bloc technique invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue visible, toujours à la toute fin).",
-      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts.",
+      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, affinite, reaction.",
+      "OBLIGATOIRE À CHAQUE TOUR : \"affinite\" = entier de -10 à +5 = ce que le DERNIER message du joueur te fait ressentir envers lui, selon TON tempérament et votre niveau (gentil, drôle, attentionné, audacieux au bon moment → positif ; grossier, insistant après ton refus, indifférent, trop pressé pour ce niveau → négatif ; 0 si neutre). Et \"reaction\" = \"accepte\", \"refuse\", \"hesite\" ou \"neutre\" selon ta réponse à ce qu'il propose ou fait.",
       "OBLIGATOIRE si un moment intime, une promesse ou un fait nouveau apparaît dans CE tour : mets-le dans intimacy / promises / facts.",
       "INTIME, PROMESSES et FAITS sont CUMULATIFS et PERMANENTS : toujours réécrire la catégorie EN GARDANT tout l'historique déjà listé dans INTIME/PROMESSES/FAITS ci-dessus, puis AJOUTER le nouveau. Interdit de résumer en oubliant le passé.",
       "Pour scene/wardrobe/clothesLocation/relationship : 1 à 3 phrases à jour. Pour intimacy/promises/facts : liste cumulative (anciens + nouveaux), phrases courtes séparées par « · ».",
@@ -2467,6 +2468,7 @@
   function extractMemoryEnvelope(output) {
     let text = String(output || "");
     let memoryUpdate = null;
+    let lastAffinity = null;
     // Accepte balise fermée, non fermée, ou JSON collé n'importe où
     const closed = /<?\s*LEA_MEMORY\s*>?\s*([\s\S]*?)\s*<\/?\s*LEA_MEMORY\s*>/i;
     const openOnly = /<?\s*LEA_MEMORY\s*>\s*(\{[\s\S]*)/i;
@@ -2490,6 +2492,8 @@
       try {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          const af = Number(parsed.affinite != null ? parsed.affinite : parsed.affinity);
+          if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || "") };
           memoryUpdate = {};
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
             if (typeof parsed[key] === "string") {
@@ -2505,7 +2509,7 @@
       .replace(/<?\s*\/?\s*LEA_MEMORY\s*>?/gi, "")
       .replace(/\{\s*"wardrobe"[\s\S]{0,800}$/g, "")
       .trim();
-    return { reply: text, memoryUpdate };
+    return { reply: text, memoryUpdate, affinity: lastAffinity };
   }
 
   /** Filet de sécurité: extrait intime / promesses / faits du tour si le modèle omet LEA_MEMORY */
@@ -3194,20 +3198,41 @@
     return { score: 8, msgs: 0 };
   }
   function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
-  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1] }; };
+  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0] }; };
   /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */
-  function updateBond(charId, userText) {
+  /**
+   * Affinité : le personnage juge lui-même le dernier message (champ « affinite » de LEA_MEMORY,
+   * selon son tempérament et votre niveau). Les mots-clés ne servent plus que de filet de sécurité.
+   */
+  function updateBond(charId, userText, modelAff) {
     const b = bondOf(charId);
     const t = String(userText || "").toLowerCase();
-    let d = 0.8; // chaque échange rapproche un peu
-    if (/merci|belle|magnifique|jolie|adorable|j'adore|tu me plais|je t'aime|douce|câlin|calin|bisou|tendre|pardon|désolé|je suis là|rassure|confiance/.test(t)) d += 2;
-    if (/haha|mdr|lol|😂|😄|😉|rire|drôle/.test(t)) d += 0.8;
-    if (t.length > 160) d += 0.6; // il s'investit
-    if (/connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t)) d -= 6;
-    b.score = Math.max(0, Math.min(100, b.score + d * (b.score > 70 ? 0.5 : 1)));
+    const before = b.score;
+    let d;
+    if (modelAff && Number.isFinite(modelAff.delta)) {
+      d = modelAff.delta * 0.8;
+      if (modelAff.reaction === "refuse" && d > 0) d = 0;
+    } else {
+      d = 0.6;
+      if (/merci|belle|magnifique|jolie|adorable|tu me plais|douce|câlin|calin|bisou|tendre|pardon|désolé|je suis là|rassure|confiance/.test(t)) d += 1.5;
+      if (/haha|mdr|lol|😂|😄|😉|rire|drôle/.test(t)) d += 0.6;
+    }
+    if (/connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0)) d = Math.min(d, -6);
+    // Plus la relation est forte, plus elle progresse lentement (mais une blessure compte toujours)
+    if (d > 0) d *= b.score > 80 ? 0.4 : b.score > 60 ? 0.6 : 1;
+    b.score = Math.max(0, Math.min(100, b.score + d));
     b.msgs = (b.msgs || 0) + 1;
+    b.last = Math.round((b.score - before) * 10) / 10;
+    b.reaction = (modelAff && modelAff.reaction) || "";
+    b.at = Date.now();
+    const lvB = bondLevel(before)[1], lvA = bondLevel(b.score)[1];
+    b.levelChange = lvB !== lvA ? (b.score > before ? "up:" : "down:") + lvA : "";
+    const hist = Array.isArray(b.hist) ? b.hist : [];
+    hist.push([Date.now(), Math.round(b.score)]);
+    b.hist = hist.slice(-60);
     try { localStorage.setItem("lea.bond." + charId, JSON.stringify(b)); } catch (_) {}
   }
+
   /** Façon propre à chaque tempérament de prendre l'initiative quand la relation devient intime. */
   const TEMP_INITIATIVE = {
     timide_curieuse: "sa curiosité l'emporte sur sa timidité : elle ose demander ou essayer ce qu'elle n'a jamais fait, guide ta main, chuchote ce qu'elle veut en rougissant",
@@ -3244,7 +3269,8 @@
     const c = char || {};
     const temp = String(c.temperament || "");
     const lines = ["NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2],
-      "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même."];
+      "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même.",
+      "TU ES LIBRE DE TES CHOIX : selon ton tempérament, votre niveau et le moment, tu peux accepter avec envie, accepter à une condition, négocier, faire attendre, hésiter, ou refuser net. Une proposition trop rapide pour votre niveau peut être refusée ou freinée (une coquine ou une provocatrice dit plus facilement oui, une timide ou une fière se fait désirer). S'il insiste après ton refus, tu le remets à sa place et ton affinité baisse ; s'il te respecte, te fait rire ou te surprend, elle monte. Ne dis pas oui à tout."];
     if (b.score >= 40) {
       lines.push("INITIATIVE OBLIGATOIRE à ce niveau : dans CHAQUE réplique, apporte au moins une chose nouvelle que TU décides (geste, changement de position ou de lieu, envie exprimée, proposition), au lieu de seulement réagir à ce que fait le joueur." +
         (TEMP_INITIATIVE[temp] ? " Ta façon à toi : " + TEMP_INITIATIVE[temp] + "." : ""));
@@ -3471,7 +3497,7 @@
       const generated = await generateReply(char, genMessages, st, charId);
       if (!body.surprise) {
         const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user");
-        updateBond(charId, lastUserMsg && lastUserMsg.content);
+        updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity);
       }
       const reply = generated.reply;
       let memPatch = generated.memoryUpdate || null;

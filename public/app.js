@@ -1617,7 +1617,7 @@ function renderChat() {
         </button>
         <div class="info" id="chat-open-profile-info" role="button" tabindex="0" title="Voir le profil">
            <strong>${escapeHtml(c.name)}</strong>
-           <small>${(() => { const b = window.leaBond ? window.leaBond(String(c.id)) : null; return b ? `<span class="bond-pill" title="Complicité">💞 ${escapeHtml(b.label)} · ${b.score}</span> ` : ""; })()}${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
+           <small>${(() => { const b = window.leaBond ? window.leaBond(String(c.id)) : null; return b ? `<span class="bond-pill" data-x="bond-info" title="Affinité : touche pour les détails">💞 ${escapeHtml(b.label)} · ${b.score}</span> ` : ""; })()}${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
         </div>
         <button type="button" class="icon-btn" data-x="surprise" title="Surprends-moi" aria-label="Surprends-moi">🎲</button>
         <button type="button" class="icon-btn" data-x="stories" title="Histoires, voix, mains libres" aria-label="Histoires">📚</button>
@@ -1707,7 +1707,7 @@ function renderChat() {
     showView("profile");
   };
   $("chat-open-profile") && ($("chat-open-profile").onclick = openProfile);
-  $("chat-open-profile-info") && ($("chat-open-profile-info").onclick = openProfile);
+  $("chat-open-profile-info") && ($("chat-open-profile-info").onclick = (e) => { if (e && e.target && e.target.closest(".bond-pill")) return; openProfile(); });
   const resetChat = async () => {
        if (!confirm("Recommencer la conversation avec " + c.name + " ? L’ancienne sera effacée.")) return;
     state.chat = { messages: [] };
