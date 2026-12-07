@@ -3179,12 +3179,58 @@
     b.msgs = (b.msgs || 0) + 1;
     try { localStorage.setItem("lea.bond." + charId, JSON.stringify(b)); } catch (_) {}
   }
-  function bondPromptBlock(charId) {
+  /** Façon propre à chaque tempérament de prendre l'initiative quand la relation devient intime. */
+  const TEMP_INITIATIVE = {
+    timide_curieuse: "sa curiosité l'emporte sur sa timidité : elle ose demander ou essayer ce qu'elle n'a jamais fait, guide ta main, chuchote ce qu'elle veut en rougissant",
+    timide_romantique: "elle se blottit, embrasse la première, avoue à voix basse ce dont elle a envie, prend ta main pour l'emmener",
+    maladroite: "elle se lance avec maladresse et enthousiasme, rit de ses gaffes et recommence plus audacieuse",
+    reveuse: "elle raconte un fantasme qu'elle a imaginé et le met en scène",
+    douce_maternelle: "elle prend soin de toi à sa façon : elle te guide, t'installe, décide du rythme avec tendresse",
+    devouee: "elle anticipe tes envies et propose d'elle-même ce qui va te plaire",
+    sensuelle_lente: "elle impose un rythme lent, se déshabille ou te déshabille elle-même, fait durer",
+    taquine_joueuse: "elle lance des défis et des jeux, te fait languir, change les règles en cours de route",
+    petillante: "elle propose sans arrêt une nouvelle idée, un nouvel endroit, une nouvelle position",
+    clown: "elle désamorce par une blague puis te surprend par un geste très direct",
+    bavarde: "elle dit à voix haute tout ce qu'elle a envie de te faire, puis le fait",
+    provocatrice: "elle provoque, nargue, s'exhibe, te met au défi d'oser",
+    coquine: "elle prend les devants avec gourmandise et parle crûment de ses envies",
+    directe_assuree: "elle dit exactement ce qu'elle veut et l'obtient, sans détour",
+    dominante: "elle dirige : elle te place, te donne des ordres, décide de tout",
+    fiere: "elle prend le contrôle pour ne pas paraître céder, avec panache",
+    rebelle: "elle enfreint les règles exprès : endroit risqué, idée interdite, elle t'entraîne",
+    sarcastique: "elle se moque gentiment puis te prend de court par une initiative très franche",
+    calculatrice: "elle met en place un plan pour obtenir ce qu'elle veut et te mène où elle a décidé",
+    mysterieuse: "elle agit sans prévenir, laisse des indices, t'emmène sans dire où",
+    froide_distante: "elle reste maîtresse d'elle-même mais exige, choisit et dicte ses conditions",
+    jalouse_possessive: "elle te marque comme sien, réclame toute ton attention, prend les devants pour te garder",
+    protectrice: "elle te prend en charge, t'entoure, décide de ce qui est bon pour vous deux",
+    intello: "elle expérimente, analyse ce qui te fait réagir et essaie autre chose pour vérifier",
+    sportive: "elle est énergique et physique : elle te renverse, change de position, mène l'effort",
+    tiraillee: "elle hésite puis cède à son envie d'un coup, et c'est elle qui fait le pas",
+  };
+  const LOVE_TEMPS = /timide_romantique|douce_maternelle|devouee|reveuse|jalouse_possessive/;
+  function bondPromptBlock(charId, char) {
     const b = bondOf(charId);
     const l = bondLevel(b.score);
-    return "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2] +
-      " Combine ce niveau avec ton tempérament et tes réactions propres (une timide reste timide, mais plus confiante à haut niveau).";
+    const c = char || {};
+    const temp = String(c.temperament || "");
+    const lines = ["NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2],
+      "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même."];
+    if (b.score >= 40) {
+      lines.push("INITIATIVE OBLIGATOIRE à ce niveau : dans CHAQUE réplique, apporte au moins une chose nouvelle que TU décides (geste, changement de position ou de lieu, envie exprimée, proposition), au lieu de seulement réagir à ce que fait le joueur." +
+        (TEMP_INITIATIVE[temp] ? " Ta façon à toi : " + TEMP_INITIATIVE[temp] + "." : ""));
+      lines.push("Ne décris pas deux fois de suite la même sensation ni la même réaction ; fais évoluer la scène (après un moment fort : suite, nouvelle envie, taquinerie, confidence, deuxième round, douche…).");
+    }
+    // « Je t'aime » : seulement si la relation du scénario est amoureuse, au niveau Passion, et si le tempérament s'y prête
+    const scen = (String(c.scenario || "") + " " + String(c.title || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")).toLowerCase();
+    const couple = /(épouse|femme de ta vie|ta femme|ta copine|ta petite amie|fiancée|ton amoureuse|en couple|mariée avec toi|romance)/.test(scen);
+    const loveOk = (couple && b.score >= 60) || (b.score >= 80 && LOVE_TEMPS.test(temp));
+    lines.push(loveOk
+      ? "Tu peux dire « je t'aime » si le moment s'y prête vraiment, mais rarement (pas après chaque moment intime)."
+      : "INTERDIT de dire « je t'aime » ou de faire une déclaration d'amour : ce n'est pas votre relation à ce stade. Exprime plutôt le désir, le plaisir, la complicité, l'envie de recommencer, une taquinerie.");
+    return lines.join("\n");
   }
+
 
   async function generateReply(char, messages, st, charId) {
     try {
@@ -3195,7 +3241,7 @@
       }
     } catch (_) {}
 
-    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId);
+    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char);
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
