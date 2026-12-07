@@ -1162,7 +1162,10 @@
       G: "(huge heavy breasts, extremely busty:1.4)", H: "(gigantic heavy breasts:1.45)",
       I: "(gigantic heavy breasts:1.45)", J: "(gigantic heavy breasts:1.45)",
     };
+    // « defined waist » donnait des abdos de sportive aux silhouettes sablier / pulpeuses
+    const sporty = /athletique|musclee|sportive|tonique/.test(String(ph.morph || ""));
     const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
+      .replace(/\b(narrow )?defined waist\b/gi, (m, n) => sporty ? m : (n ? "narrow waist" : "slim waist"))
       .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, BUST_EN[cup] || "($1:1.35)");
     // Tenues à décolleté plongeant : adoucies pour les petites poitrines (sinon le modèle grossit la poitrine)
     if (/^[AB]$/.test(cup)) o.outfit = String(o.outfit || "").replace(/plunging neckline|deep cleavage|extreme cleavage|deep neckline/gi, "v-neckline");
@@ -1185,7 +1188,10 @@
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
-    pos += "(wearing " + o.outfit + ":" + wO + "), (" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
+    pos += "(wearing " + o.outfit + ":" + wO + "), ";
+    // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
+    if (/^[E-J]$/.test(cup)) pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts filling and straining the top, deep cleavage" : "her large breasts filling the top, cleavage") + ":1.25), ";
+    pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
     pos += (age >= 30 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     pos += "(full body shot:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
@@ -1207,6 +1213,7 @@
     const neg = [
       String(ph.negative_en || ""),
       MORPH_NEG[ph.morph] || "",
+      sporty ? "" : "abs, six pack, muscular, athletic build, fitness model, bodybuilder",
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "baby face, doll face",
