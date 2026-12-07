@@ -1285,7 +1285,12 @@ public class LeaBridge {
                 // MediaStore
                 android.content.ContentValues values = new android.content.ContentValues();
                 values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
-                values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "image/jpeg");
+                String mime = "image/jpeg";
+                if (dataUrl.startsWith("data:") && comma > 5) {
+                    String declared = dataUrl.substring(5, comma).replace(";base64", "").trim();
+                    if (declared.length() > 2) mime = declared;
+                }
+                values.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
                 values.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
                 android.net.Uri uri = ctx.getContentResolver().insert(
                     android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
