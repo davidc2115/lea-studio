@@ -1283,11 +1283,31 @@ public class LeaBridge {
     }
 
     /** Boîte du visage (coordonnées de l'image), un seul visage net, sinon null. */
+    /**
+     * Détection plus tenace pour les plein pied : si le visage (petit) n'est pas trouvé sur l'image
+     * entière, on cherche dans la moitié haute agrandie. Sans ça la passe « visage net » était
+     * sautée et le visage restait flou.
+     */
+    private static android.graphics.RectF detectFaceRectDeep(android.graphics.Bitmap src) {
+        android.graphics.RectF r = detectFaceRect(src);
+        if (r != null || src == null) return r;
+        android.graphics.Bitmap top = null;
+        try {
+            int h = Math.round(src.getHeight() * 0.55f);
+            top = android.graphics.Bitmap.createBitmap(src, 0, 0, src.getWidth(), h);
+            return detectFaceRect(top); // mêmes coordonnées (crop en haut à gauche)
+        } catch (Throwable e) {
+            return null;
+        } finally {
+            if (top != null && top != src) top.recycle();
+        }
+    }
+
     private static android.graphics.RectF detectFaceRect(android.graphics.Bitmap src) {
         android.graphics.Bitmap rgb = null;
         try {
             // Agrandit les petites images (visage minuscule dans un plein pied) : détection bien plus fiable
-            double scale = Math.min(2.0, 1024.0 / Math.max(src.getWidth(), src.getHeight()));
+            double scale = Math.min(3.0, 1280.0 / Math.max(src.getWidth(), src.getHeight()));
             int w = ((int) Math.round(src.getWidth() * scale)) & ~1;
             int h = (int) Math.round(src.getHeight() * scale);
             if (w < 40 || h < 40) return null;
@@ -1466,8 +1486,8 @@ public class LeaBridge {
             gen = decodeDataUrl(loadGalleryImage(genKey), true);
             ref = decodeDataUrl(coverDataUrl, false);
             if (gen == null || ref == null) return null;
-            android.graphics.RectF g = detectFaceRect(gen);
-            android.graphics.RectF r = detectFaceRect(ref);
+            android.graphics.RectF g = detectFaceRectDeep(gen);
+            android.graphics.RectF r = detectFaceRectDeep(ref);
             if (g == null || r == null) return null;
             int W = gen.getWidth(), H = gen.getHeight();
             int side = Math.round(Math.min(Math.max(g.width(), g.height()) * 2.2f, Math.min(W, H)));
@@ -1494,7 +1514,7 @@ public class LeaBridge {
             // (un fondu circulaire large superposait deux chevelures et créait des traces).
             squareFeather(patch, 0.14f);
             new android.graphics.Canvas(gen).drawBitmap(patch, cx, cy, null);
-            if (detectFaceRect(gen) == null) return null; // visage abîmé ou dédoublé : on garde la 1re image
+            if (detectFaceRectDeep(gen) == null) return null; // visage abîmé ou dédoublé : on garde la 1re image
             String key = saveGalleryImage(charId, "data:image/jpeg;base64," + jpegB64(gen, 92));
             return key != null && key.startsWith("gallery:") ? key : null;
         } finally {
@@ -1997,7 +2017,7 @@ public class LeaBridge {
                 Exception lastSubmit = null;
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
                     try {
-                        if (attemptSubmit >= 1 && !upscaleMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
+                        if (attemptSubmit >= 2 && !upscaleMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
                         if (attemptSubmit == 1) {
                             params.put("steps", controlMode ? 18 : (registered ? 24 : 22));
                             // Plus petit : quand la file est longue, AI Horde exige des kudos d'avance au-delà
@@ -2010,17 +2030,18 @@ public class LeaBridge {
                             payload.put("shared", false);
                             Thread.sleep(3000);
                         } else if (attemptSubmit == 2) {
-                            payload.put("models", photoModels);
+                            // On garde le modèle de la route (attitré = même corps) ; l'itinéraire suivant élargit si besoin
                             params.put("steps", registered ? 24 : 20);
-                            params.put("width", faceMode ? 384 : 384);
-                            params.put("height", faceMode ? 384 : 576);
+                            // Pas en dessous de 448×640 : plus petit, le visage devenait flou et la silhouette approximative
+                            params.put("width", faceMode ? 448 : 448);
+                            params.put("height", faceMode ? 448 : 640);
                             payload.put("params", params);
                             Thread.sleep(4000);
                         } else if (attemptSubmit == 3) {
                             // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
                             params.put("steps", registered ? 22 : 18);
-                            params.put("width", faceMode ? 384 : 384);
-                            params.put("height", faceMode ? 384 : 576);
+                            params.put("width", faceMode ? 448 : 448);
+                            params.put("height", faceMode ? 448 : 640);
                             payload.put("params", params);
                             Thread.sleep(5000);
                         }
@@ -2150,7 +2171,8 @@ public class LeaBridge {
                     long now = System.currentTimeMillis();
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
                     // Modèle attitré bloqué (pas d'avancée depuis 3 min, ou attente annoncée > 8 min) : autre itinéraire
-                    boolean stuck = !processing && (now - lastProgress > 3 * 60 * 1000L || (wait > 480 && now - routeStart > 60 * 1000L));
+                    // Plus patient sur le modèle attitré : changer de modèle change aussi le rendu du corps
+                    boolean stuck = !processing && (now - lastProgress > 5 * 60 * 1000L || (wait > 900 && now - routeStart > 2 * 60 * 1000L));
                     if (stuck && !lastRoute) { reroute = true; break; }
                 }
                 if (reroute) {
