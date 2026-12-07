@@ -313,10 +313,20 @@
    * L'img2img garde la place et les traits du visage mais doit inventer un corps
    * entier, au lieu de recopier le gros plan d'un recadrage carré (portraits).
    */
-  async function profileLayoutReferenceB64(char, outfitRgb) {
+  // Silhouette de départ selon la pose choisie (la 1re passe img2img suit cette composition)
+  const LAYOUT_POSE = { lit: "lying", assise: "sitting", penchee: "leaning", cambree: "back", bretelle: "standing",
+    miroir: "standing", mur: "standing" };
+  // Fond selon la pièce choisie (haut, bas) : donne la lumière et l'ambiance du lieu
+  const LAYOUT_PLACE = {
+    chambre: [[176, 150, 128], [88, 68, 58]], salon: [[172, 160, 140], [96, 84, 72]], plage: [[150, 190, 222], [214, 196, 158]],
+    hotel: [[150, 128, 108], [70, 56, 48]], bureau: [[168, 174, 184], [92, 96, 104]], exterieur: [[146, 176, 206], [84, 112, 76]],
+    cuisine: [[206, 200, 190], [140, 130, 120]],
+  };
+
+  async function profileLayoutReferenceB64(char, outfitRgb, layout) {
     const faceB64 = await profileReferenceImageB64(char, "image/jpeg", true, true);
     if (!faceB64) return null;
-    const face = await new Promise((resolve, reject) => {
+    const face0 = await new Promise((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error("Visage de référence illisible."));
@@ -331,16 +341,18 @@
     const probe = document.createElement("canvas");
     probe.width = 8; probe.height = 8;
     const pctx = probe.getContext("2d");
-    pctx.drawImage(face, 0, 0, 8, 8);
+    pctx.drawImage(face0, 0, 0, 8, 8);
     const px = pctx.getImageData(0, 0, 8, 8).data;
     let r = 0, g = 0, b = 0;
     for (let i = 0; i < px.length; i += 4) { r += px[i]; g += px[i + 1]; b += px[i + 2]; }
     const n = px.length / 4;
     r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
     // Fond neutre (pas la couleur de peau : sinon tenues brunes/chair à chaque fois)
+    const lay = layout || {};
+    const bg = LAYOUT_PLACE[lay.place] || [[150, 146, 142], [78, 74, 72]];
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, "rgb(150,146,142)");
-    grad.addColorStop(1, "rgb(78,74,72)");
+    grad.addColorStop(0, "rgb(" + bg[0].join(",") + ")");
+    grad.addColorStop(1, "rgb(" + bg[1].join(",") + ")");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
     // Silhouette debout très floue : donne au modèle un cadrage en pied
@@ -352,43 +364,64 @@
     const WIDTH = { tres_mince: 0.8, mince: 0.9, elancee: 0.85, athletique: 1, musclee: 1.1, equilibree: 1.05, sablier: 1.1,
       pulpeuse: 1.2, poire: 1.2, genereuse: 1.2, ronde: 1.35, tres_ronde: 1.55, compacte: 1.25 };
     const k = WIDTH[(char && char.physique && char.physique.morph) || ""] || 1;
-    ctx.beginPath();
-    ctx.ellipse(W / 2, 330, 92 * k, 130, 0, 0, Math.PI * 2);
-    ctx.ellipse(W / 2, 560, 70 * k, 200, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Volume de poitrine dans la silhouette : la 1re passe (img2img) reprend ces volumes,
-    // donc une forte poitrine est « dessinée » dès le départ au lieu d'être seulement décrite.
+    const poseKind = LAYOUT_POSE[lay.pose] || "standing";
     const BUST_R = { A: 0, B: 14, C: 22, D: 30, E: 38, F: 46, G: 54, H: 60, I: 64, J: 66 };
     const cupKey = String((char && char.physique && char.physique.bonnet) || "").toUpperCase();
     const br = BUST_R[cupKey] || 0;
-    if (br > 0) {
-      // Deux volumes plus clairs devant le buste (relief), dans la largeur du torse, avec l'ombre dessous
+    // Position et taille du visage, du buste et du corps selon la pose
+    let face = { x: W / 2, y: 26 + S / 2, s: S };
+    let chest = { x: W / 2, y: 292 };
+    ctx.beginPath();
+    if (poseKind === "lying") {
+      // Allongée sur le lit, en diagonale : tête à gauche, jambes vers la droite
+      face = { x: 120, y: 330, s: 128 };
+      chest = { x: 220, y: 400 };
+      ctx.ellipse(250, 420, 120 * k, 62, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(390, 520, 110, 42 * k, 0.55, 0, Math.PI * 2);
+    } else if (poseKind === "sitting") {
+      face = { x: W / 2, y: 120, s: 140 };
+      chest = { x: W / 2, y: 290 };
+      ctx.ellipse(W / 2, 320, 88 * k, 115, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2 + 40, 470, 120, 50 * k, 0.1, 0, Math.PI * 2);
+      ctx.ellipse(W / 2 + 120, 610, 34, 110, 0.15, 0, Math.PI * 2);
+    } else if (poseKind === "leaning") {
+      face = { x: W / 2, y: 190, s: 150 };
+      chest = { x: W / 2, y: 340 };
+      ctx.ellipse(W / 2, 360, 96 * k, 110, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2, 580, 66 * k, 170, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(W / 2, 330, 92 * k, 130, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2, 560, 70 * k, 200, 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    // Volume de poitrine (pas en vue de dos) : la 1re passe reprend ces volumes
+    if (br > 0 && poseKind !== "back") {
       const lift = (c) => Math.min(255, c + 46);
       ctx.fillStyle = "rgba(" + lift(body[0]) + "," + lift(body[1]) + "," + lift(body[2]) + ",0.75)";
       const off = 14 + br * 0.55;
       ctx.beginPath();
-      ctx.ellipse(W / 2 - off, 292, br, br * 0.92, 0, 0, Math.PI * 2);
-      ctx.ellipse(W / 2 + off, 292, br, br * 0.92, 0, 0, Math.PI * 2);
+      ctx.ellipse(chest.x - off, chest.y, br, br * 0.92, 0, 0, Math.PI * 2);
+      ctx.ellipse(chest.x + off, chest.y, br, br * 0.92, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = "rgba(18,16,20,0.4)";
       ctx.beginPath();
-      ctx.ellipse(W / 2, 292 + br * 0.88, off + br * 0.9, br * 0.22, 0, 0, Math.PI * 2);
+      ctx.ellipse(chest.x, chest.y + br * 0.88, off + br * 0.9, br * 0.22, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
-    // Visage en haut, bords fondus
-    const fx = (W - S) / 2, fy = 26;
+    // Visage (bords fondus) ; plus petit de dos (tête tournée par-dessus l'épaule)
+    const FS = poseKind === "back" ? 120 : face.s;
     const tmp = document.createElement("canvas");
-    tmp.width = S; tmp.height = S;
+    tmp.width = FS; tmp.height = FS;
     const tctx = tmp.getContext("2d");
-    tctx.drawImage(face, 0, 0, S, S);
+    tctx.drawImage(face0, 0, 0, FS, FS);
     tctx.globalCompositeOperation = "destination-in";
-    const mask = tctx.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S * 0.5);
+    const mask = tctx.createRadialGradient(FS / 2, FS / 2, FS * 0.3, FS / 2, FS / 2, FS * 0.5);
     mask.addColorStop(0, "rgba(0,0,0,1)");
     mask.addColorStop(1, "rgba(0,0,0,0)");
     tctx.fillStyle = mask;
-    tctx.fillRect(0, 0, S, S);
-    ctx.drawImage(tmp, fx, fy);
+    tctx.fillRect(0, 0, FS, FS);
+    ctx.drawImage(tmp, face.x - FS / 2, (poseKind === "back" ? 40 : face.y - FS / 2));
     const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
     return dataUrl.slice(dataUrl.indexOf(",") + 1);
   }
@@ -890,9 +923,13 @@
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
-    const pose = ch.pose && POSE_CHOICES[ch.pose]
+    let pose = ch.pose && POSE_CHOICES[ch.pose]
       ? pickPromptVariant(POSE_CHOICES[ch.pose], variantKey + ".po." + ch.pose, 2)
       : pickPromptVariant(poses, variantKey + ".pose", 4);
+    // La pose s'adapte au lieu choisi (pas de « lit » au bureau ou à la plage)
+    const FURNITURE = { salon: "the sofa", plage: "a sun lounger", bureau: "the desk", cuisine: "the kitchen counter",
+      exterieur: "a garden bench" };
+    if (ch.place && FURNITURE[ch.place]) pose = pose.replace(/\bthe bed\b/g, FURNITURE[ch.place]);
     const ownPlaces = Array.isArray(c.places) ? c.places.filter(Boolean).map(String) : [];
     let scene;
     const memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
@@ -958,7 +995,8 @@
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
-      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef });
+      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef,
+        chosenOutfit: !!(ch.outfit || ch.outfitText), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
     let out = "";
@@ -1005,9 +1043,12 @@
     if (/^[AB]$/.test(cup)) o.outfit = String(o.outfit || "").replace(/plunging neckline|deep cleavage|extreme cleavage|deep neckline/gi, "v-neckline");
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old:1.3), mature adult facial features, " + identity + ", ";
-    pos += "(full body shot:1.3), head to feet, standing room in frame, wide angle, ";
-    pos += "wearing " + o.outfit + ", " + o.pose + ", at " + o.scene + ", ";
+    pos += "(" + ageWords + ", " + age + " years old:1.3), ";
+    // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
+    const wO = o.chosenOutfit ? 1.4 : 1.15, wP = o.chosenPose ? 1.35 : 1.1, wS = o.chosenPlace ? 1.3 : 1.1;
+    pos += "(wearing " + o.outfit + ":" + wO + "), (" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
+    pos += "mature adult facial features, " + identity + ", ";
+    pos += "(full body shot:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
@@ -1768,17 +1809,19 @@
     const base = String(prompt || "");
     const seedPart = o.seedVariant > 0 ? "[[seed:" + o.seedVariant + "]] " : "";
     let ref = null;
-    try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base)); } catch (_) { ref = null; }
+    try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose, place: o.place }); } catch (_) { ref = null; }
+    // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
+    const layoutDenoise = /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
     let cover = "";
     if (ref && o.faceFix) cover = await coverAsDataUrl(char);
     const spec = {
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),
       kind: String(o.kind || "profile"),
-      prompt: ("[[denoise:" + HORDE_LAYOUT_DENOISE + "]] " + seedPart + base).slice(0, 2048),
+      prompt: ("[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
       ref: ref || "",
       apiKey: resolveHordeKeyFromSt(Object.assign({}, settings(), st || {})),
-      strength: ref ? HORDE_LAYOUT_DENOISE : 1.0,
+      strength: ref ? layoutDenoise : 1.0,
       faceFix: !!cover,
       cover: cover,
       // 2e passe = gros plan du visage seul (512×512), recollé ensuite : le corps de la 1re passe ne bouge plus
@@ -3156,6 +3199,7 @@
               seedVariant: seedVariant > 0 ? seedVariant : 0,
               faceFix: hasCoverPipe && body.faceFix !== false,
               facePrompt: buildHordeFacePrompt(char),
+              pose: body.pose || "", place: body.place || "",
               cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText }),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
