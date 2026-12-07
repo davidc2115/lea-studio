@@ -27,6 +27,7 @@ function xSave(key, value) { try { localStorage.setItem(key, JSON.stringify(valu
 // fichiers, et un échec réel est signalé.
 const DATA_IMG_RE = /data:image\/[a-zA-Z+.-]+;base64,[A-Za-z0-9+/=]{200,}/g;
 function storageCharIdFromKey(k) {
+  if (k === "lea.char.lea") return "lea";
   const m = String(k).match(/^lea\.(?:chat|memory|stories?)\.(.+)$/);
   return m ? m[1].replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) : "misc";
 }
@@ -118,7 +119,7 @@ try { if (window.LeaAndroid) leaFreeStorage(); } catch (_) {}
 // ---------- Récupération automatique des images perdues ----------
 // Une image enregistrée en fichier mais absente de toute galerie / discussion (perdue quand le
 // stockage était plein) est rattachée à son personnage, en tête de galerie.
-function recoverOrphanImages() {
+function recoverOrphanImages(force) {
   const a = window.LeaAndroid;
   if (!a || typeof a.listGalleryFiles !== "function" || typeof findCharacterById !== "function") return 0;
   let files = [];
@@ -137,13 +138,14 @@ function recoverOrphanImages() {
   const cutoff = Date.now() - 3 * 60 * 1000; // ne pas toucher aux images en train d'être rattachées
   const byChar = {};
   for (const f of files) {
-    if (!f || !f.k || known.has(f.k) || f.t > cutoff) continue;
+    if (!f || !f.k || known.has(f.k) || (!force && f.t > cutoff)) continue;
     const id = f.k.slice(8).split("/")[0];
     if (!id || id === "misc") continue;
     (byChar[id] = byChar[id] || []).push(f.k);
   }
   let total = 0;
   for (const id of Object.keys(byChar)) {
+    if (id === "lea" && !state.leaCharacter) continue; // Léa pas encore chargée : on n'écrase pas sa galerie
     const c = findCharacterById(id);
     if (!c) continue;
     const add = byChar[id].reverse(); // les plus récentes d'abord
@@ -167,6 +169,31 @@ function recoverOrphanImages() {
   return total;
 }
 window.leaRecoverImages = recoverOrphanImages;
+/** Images encore présentes dans les sauvegardes (Téléchargements › LeaStudio) mais plus dans l'appli. */
+async function recoverFromBackups(manual) {
+  const a = LA();
+  if (!a || typeof a.recoverFromBackups !== "function") { if (manual) toast("Disponible dans l’appli Android."); return; }
+  if (manual) toast("🔎 Recherche des images dans tes sauvegardes…", 4000);
+  a.recoverFromBackups();
+  const t0 = Date.now();
+  while (Date.now() - t0 < 15 * 60 * 1000) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const st = String(a.recoverStatus() || "");
+    if (st === "pending") continue;
+    if (st.indexOf("done:") === 0) {
+      let info = {}; try { info = JSON.parse(st.slice(5)); } catch (_) {}
+      const n = recoverOrphanImages(true);
+      if (manual || n) toast(n ? "🖼️ " + n + " image(s) récupérée(s) depuis " + info.backups + " sauvegarde(s)." : "Aucune image manquante trouvée dans " + (info.backups || 0) + " sauvegarde(s).", 6000);
+      try { localStorage.setItem("lea.recoverBackups1", String(Date.now())); } catch (_) {}
+      return;
+    }
+    if (manual) toast("✗ Récupération : " + st.replace(/^error:/, "").slice(0, 120), 5000);
+    return;
+  }
+}
+window.leaRecoverFromBackups = recoverFromBackups;
+// Une fois automatiquement : rattrape les images perdues lors du passage au stockage illimité
+setTimeout(() => { try { if (!localStorage.getItem("lea.recoverBackups1")) recoverFromBackups(false); } catch (_) {} }, 15000);
 setTimeout(() => { try { recoverOrphanImages(); } catch (_) {} }, 9000);
 
 function toast(text, ms) {
@@ -1112,7 +1139,8 @@ function storageHtml() {
   try { info = JSON.parse(String((LA() && LA().storageInfo && LA().storageInfo()) || "{}")); } catch (_) {}
   return `<div class="section"><h2>💾 Espace</h2>
     <p class="hint">${info.usedMb != null ? "Images et données de l’appli : <strong>" + info.usedMb + " Mo</strong> · libre sur le téléphone : " + Math.round(info.freeMb / 1024 * 10) / 10 + " Go" : "Disponible dans l’appli Android."}<br>
-    Pour faire de la place : dans la galerie d’un personnage, « 🧹 Garder les favoris » supprime ses autres images générées.</p></div>`;
+    Pour faire de la place : dans la galerie d’un personnage, « 🧹 Garder les favoris » supprime ses autres images générées.</p>
+    <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="recover-backups">🔎 Récupérer les images depuis mes sauvegardes</button></div></div>`;
 }
 function keepFavoritesOnly() {
   const c = state.character;
@@ -1374,6 +1402,7 @@ document.addEventListener("click", (e) => {
   if (x === "lb-upscale") { const k = currentLbKey(); if (k) upscaleImage(k); return; }
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
+  if (x === "recover-backups") { recoverFromBackups(true); return; }
   if (x === "gal-keepfav") { keepFavoritesOnly(); return; }
   if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
   if (x === "update-check") { checkUpdate(true); return; }

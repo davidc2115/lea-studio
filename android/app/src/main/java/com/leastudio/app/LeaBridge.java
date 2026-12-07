@@ -1704,6 +1704,8 @@ public class LeaBridge {
     private static volatile String BACKUP_STATUS = "";
     /** Modèle AI Horde qui a produit chaque image (pour 👍/👎 et le modèle attitré). */
     private static final ConcurrentHashMap<String, String> MODEL_OF = new ConcurrentHashMap<>();
+    private static final AtomicLong GAL_SEQ = new AtomicLong(0);
+    private static volatile String RECOVER_STATUS = "";
     private static volatile String RESTORED_JSON = "";
 
     /** Écrit Téléchargements/LeaStudio/lea-studio-AAAA-MM-JJ-HHmm.zip (data.json + images), garde les 5 dernières. */
@@ -2343,8 +2345,10 @@ public class LeaBridge {
             if (bytes == null || bytes.length < 100) return "";
             File dir = new File(ctx.getFilesDir(), "gallery/" + charId);
             if (!dir.exists()) dir.mkdirs();
-            String name = "g" + System.currentTimeMillis() + ".jpg";
+            // Nom unique : plusieurs images enregistrées dans la même milliseconde s'écrasaient
+            String name = "g" + System.currentTimeMillis() + "_" + GAL_SEQ.incrementAndGet() + ".jpg";
             File out = new File(dir, name);
+            while (out.exists()) { name = "g" + System.currentTimeMillis() + "_" + GAL_SEQ.incrementAndGet() + ".jpg"; out = new File(dir, name); }
             FileOutputStream fos = new FileOutputStream(out);
             fos.write(bytes);
             fos.close();
@@ -2556,6 +2560,150 @@ public class LeaBridge {
             if (o.outWidth > 0) return new int[] { o.outWidth, o.outHeight };
         } catch (Exception ignored) {}
         return new int[] { 512, 768 };
+    }
+
+    // ---------- Récupération des images depuis les sauvegardes (Téléchargements/LeaStudio) ----------
+    /** Lance la recherche ; résultat via recoverStatus() : "pending", "done:{...}" ou "error:…". */
+    @JavascriptInterface
+    public String recoverFromBackups() {
+        if ("pending".equals(RECOVER_STATUS)) return "pending";
+        RECOVER_STATUS = "pending";
+        HTTP_POOL.execute(() -> {
+            int backups = 0, found = 0, saved = 0;
+            try {
+                java.util.Set<String> have = new java.util.HashSet<>();
+                File root = new File(ctx.getFilesDir(), "gallery");
+                File[] dirs = root.listFiles(File::isDirectory);
+                if (dirs != null) for (File d : dirs) { File[] fs = d.listFiles(); if (fs != null) for (File f : fs) { String h = md5File(f); if (h != null) have.add(h); } }
+                java.util.List<android.net.Uri> uris = new java.util.ArrayList<>();
+                java.util.List<String> names = new java.util.ArrayList<>();
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.net.Uri col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+                    String[] proj = { android.provider.MediaStore.Downloads._ID, android.provider.MediaStore.Downloads.DISPLAY_NAME };
+                    try (android.database.Cursor cur = ctx.getContentResolver().query(col, proj,
+                            android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE 'lea-studio-%'", null,
+                            android.provider.MediaStore.Downloads.DATE_ADDED + " DESC")) {
+                        if (cur != null) while (cur.moveToNext()) {
+                            uris.add(android.content.ContentUris.withAppendedId(col, cur.getLong(0)));
+                            names.add(cur.getString(1));
+                        }
+                    }
+                } else {
+                    File dl = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+                    for (File dir : new File[] { dl, new File(dl, "LeaStudio") }) {
+                        File[] fs = dir.listFiles((dd, n) -> n.startsWith("lea-studio-"));
+                        if (fs != null) for (File f : fs) { uris.add(android.net.Uri.fromFile(f)); names.add(f.getName()); }
+                    }
+                }
+                for (int i = 0; i < uris.size() && i < 12; i++) {
+                    String json = null;
+                    try (InputStream in = ctx.getContentResolver().openInputStream(uris.get(i))) {
+                        if (in == null) continue;
+                        if (names.get(i).endsWith(".zip")) {
+                            java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(new java.io.BufferedInputStream(in));
+                            java.util.zip.ZipEntry e;
+                            while ((e = zin.getNextEntry()) != null) {
+                                if ("data.json".equals(e.getName())) { json = readAllUtf8(zin); break; }
+                            }
+                        } else if (names.get(i).endsWith(".json")) json = readAllUtf8(in);
+                    } catch (Throwable readErr) { continue; }
+                    if (json == null || json.indexOf("data:image") < 0) { backups++; continue; }
+                    backups++;
+                    try {
+                        JSONObject data = new JSONObject(json).optJSONObject("data");
+                        json = null;
+                        if (data == null) continue;
+                        java.util.Iterator<String> it = data.keys();
+                        while (it.hasNext()) {
+                            String k = it.next();
+                            String v = data.optString(k, "");
+                            if (v.indexOf("data:image") < 0) continue;
+                            java.util.List<String[]> imgs = new java.util.ArrayList<>();
+                            try {
+                                if (k.equals("lea.char.lea")) collectDataImages(new JSONObject(v), "lea", imgs);
+                                else if (k.equals("lea.cast.overrides")) {
+                                    JSONObject ov = new JSONObject(v);
+                                    java.util.Iterator<String> ids = ov.keys();
+                                    while (ids.hasNext()) { String id = ids.next(); collectDataImages(ov.opt(id), id, imgs); }
+                                } else if (k.equals("lea.imported.characters")) {
+                                    JSONArray arr = new JSONArray(v);
+                                    for (int j = 0; j < arr.length(); j++) { JSONObject c = arr.optJSONObject(j); if (c != null) collectDataImages(c, c.optString("id", "misc"), imgs); }
+                                } else if (k.startsWith("lea.chat.")) collectDataImages(new JSONObject(v), k.substring(9), imgs);
+                            } catch (Throwable parseErr) { continue; }
+                            for (String[] im : imgs) {
+                                found++;
+                                try {
+                                    String b64 = im[1].substring(im[1].indexOf(',') + 1);
+                                    byte[] bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                                    if (bytes.length < 1000) continue;
+                                    String h = md5Bytes(bytes);
+                                    if (h == null || have.contains(h)) continue;
+                                    String cid = im[0].replaceAll("[^a-zA-Z0-9_-]", "_");
+                                    if (cid.isEmpty()) cid = "misc";
+                                    String key = saveGalleryImage(cid, "data:image/jpeg;base64," + b64);
+                                    if (key != null && key.startsWith("gallery:")) { have.add(h); saved++; }
+                                } catch (Throwable one) { /* image suivante */ }
+                            }
+                        }
+                    } catch (Throwable big) { /* sauvegarde suivante */ }
+                }
+                RECOVER_STATUS = "done:" + new JSONObject().put("backups", backups).put("found", found).put("saved", saved).toString();
+            } catch (Throwable e) {
+                RECOVER_STATUS = "error:" + JSONObject.quote(String.valueOf(e.getMessage()));
+            }
+        });
+        return "started";
+    }
+
+    @JavascriptInterface
+    public String recoverStatus() { return RECOVER_STATUS; }
+
+    private static void collectDataImages(Object v, String id, java.util.List<String[]> out) {
+        if (v instanceof String) {
+            String s = (String) v;
+            if (s.startsWith("data:image") && s.length() > 2000) out.add(new String[] { id, s });
+        } else if (v instanceof JSONObject) {
+            JSONObject o = (JSONObject) v;
+            String own = o.optString("id", "");
+            java.util.Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if ("deletedGallery".equals(k)) continue; // images supprimées volontairement
+                collectDataImages(o.opt(k), own.isEmpty() ? id : own, out);
+            }
+        } else if (v instanceof JSONArray) {
+            JSONArray a = (JSONArray) v;
+            for (int i = 0; i < a.length(); i++) collectDataImages(a.opt(i), id, out);
+        }
+    }
+
+    private static String readAllUtf8(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[65536];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        return new String(bo.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private static String md5Bytes(byte[] b) {
+        try {
+            byte[] d = java.security.MessageDigest.getInstance("MD5").digest(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : d) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Exception e) { return null; }
+    }
+
+    private static String md5File(File f) {
+        try (FileInputStream in = new FileInputStream(f)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : md.digest()) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Exception e) { return null; }
     }
 
     @JavascriptInterface
