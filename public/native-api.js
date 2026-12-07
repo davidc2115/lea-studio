@@ -737,6 +737,34 @@
     cuisine: ["bright modern kitchen", "rustic kitchen with morning light"],
   };
 
+  /** Tenue issue de la mémoire (FR) → anglais, en restant non explicite. */
+  function safeSceneOutfit(fr) {
+    let t = String(fr || "").toLowerCase();
+    if (!t.trim()) return "";
+    // Nudité / seins nus → tenue suggestive mais couverte
+    if (/nue|nu\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(t)) return "silk robe loosely tied, bare shoulders, bare legs";
+    const pairs = [
+      [/nuisette/g, "satin nightie"], [/lingerie/g, "lace lingerie set"], [/soutien[- ]?gorge/g, "bra"], [/culotte|string/g, "matching panties"],
+      [/peignoir/g, "bathrobe"], [/serviette/g, "bath towel wrapped around her body"], [/robe de soirée/g, "evening dress"], [/robe/g, "dress"],
+      [/jupe/g, "skirt"], [/jean/g, "jeans"], [/short/g, "shorts"], [/débardeur|debardeur/g, "tank top"], [/chemise/g, "shirt"],
+      [/pull/g, "sweater"], [/t-shirt|tee-shirt/g, "t-shirt"], [/pyjama/g, "pyjamas"], [/maillot de bain|bikini/g, "bikini"],
+      [/talons?/g, "high heels"], [/bas\b|collants/g, "stockings"], [/tailleur/g, "skirt suit"], [/legging/g, "leggings"],
+      [/noire?s?/g, "black"], [/blanche?s?/g, "white"], [/rouges?/g, "red"], [/roses?/g, "pink"], [/bleue?s?/g, "blue"],
+    ];
+    let out = t;
+    for (const [re, en] of pairs) out = out.replace(re, en);
+    out = out.replace(/[^a-z ,'-]/g, " ").replace(/\s+/g, " ").trim();
+    return sanitizeForHordePrompt(out).slice(0, 120);
+  }
+  function safeScenePlace(fr) {
+    const t = String(fr || "").toLowerCase();
+    const map = [[/chambre|lit\b/, "bedroom"], [/salon|canap/, "living room"], [/cuisine/, "kitchen"], [/salle de bain|douche|baignoire/, "bathroom"],
+      [/plage/, "beach"], [/piscine/, "swimming pool"], [/voiture/, "inside a car"], [/bureau/, "office"], [/hôtel|hotel/, "hotel room"],
+      [/jardin|terrasse/, "garden terrace"], [/restaurant|bar\b/, "cozy bar"], [/chalet/, "mountain chalet"], [/couloir/, "hallway"], [/rue|dehors/, "city street"]];
+    for (const [re, en] of map) if (re.test(t)) return en;
+    return "";
+  }
+
   function buildPhysicalImagePrompt(char, extra, engine, choice) {
     const ch = choice || {};
     const c = char || LEA;
@@ -819,13 +847,17 @@
     // Tenue : choix utilisateur, sinon parfois une tenue propre à la fiche, sinon la liste générale
     const ownOutfits = Array.isArray(c.outfits) ? c.outfits.filter(Boolean).map(String) : [];
     let outfit;
-    if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
+    const memOutfit = ch.outfitText ? safeSceneOutfit(ch.outfitText) : "";
+    if (memOutfit) outfit = memOutfit;
+    else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
     const pose = pickPromptVariant(poses, variantKey + ".pose", 4);
     const ownPlaces = Array.isArray(c.places) ? c.places.filter(Boolean).map(String) : [];
     let scene;
-    if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
+    const memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
+    if (memPlace) scene = memPlace;
+    else if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
     else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
     else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
     const extraBit = String(extra || "").trim().slice(0, forCloudflare ? 120 : 80);
@@ -1631,6 +1663,8 @@
     intimacy: 4500,
     promises: 2500,
     facts: 3000,
+    story: 2600,
+    storyUpTo: 12,
   };
   // Champs qui s'ACCUMULENT (jamais écrasés par un résumé trop court)
   const LONG_TERM_MEMORY_ACCUMULATE = ["intimacy", "promises", "facts"];
@@ -1950,6 +1984,7 @@
       "INTIME: " + (m.intimacy || "—"),
       "PROMESSES: " + (m.promises || "—"),
       "FAITS: " + (m.facts || "—"),
+      m.story ? "HISTOIRE JUSQU'ICI (résumé des échanges plus anciens, à respecter) : " + m.story : "",
       "Après la réponse de roleplay UNIQUEMENT, ajoute un bloc technique invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue visible, toujours à la toute fin).",
       "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts.",
       "OBLIGATOIRE si un moment intime, une promesse ou un fait nouveau apparaît dans CE tour : mets-le dans intimacy / promises / facts.",
@@ -1961,8 +1996,8 @@
       "relationship = évolution du lien (flirt, distance, complicité…).",
       "promises = TOUTES les promesses, accords, engagements pris depuis le début (ex. revenir demain, ne pas le dire à X, rester discret). Ne jamais oublier une promesse non annulée explicitement.",
       "facts = TOUS les faits partagés depuis le début (prénom d'un tiers, métier, préférences, secrets, détails biographiques évoqués). Cumul permanent.",
-      "Utilise {} si rien de durable n'a changé. N'ajoute jamais le scénario d'origine au patch.",
-    ].join("\n");
+      "Utilise {} si rien de durable n'a changé. N'ajoute jamais le scénario d'origine au patch. N'écris jamais les clés story / storyUpTo.",
+    ].filter(Boolean).join("\n");
   }
 
   function extractMemoryEnvelope(output) {
@@ -2559,6 +2594,51 @@
     throw new Error(lastErr || "Groq indisponible");
   }
 
+  const STORY_WINDOW = 24;
+  const STORY_EVERY = 20;
+  const storySummaryRunning = {};
+  function maybeSummarizeStory(char, messages, st, charId) {
+    const total = Array.isArray(messages) ? messages.length : 0;
+    if (total <= STORY_WINDOW + 4 || storySummaryRunning[charId]) return;
+    const mem = loadLongTermMemory(charId);
+    const upTo = Math.max(0, parseInt(mem.storyUpTo, 10) || 0);
+    const cut = total - STORY_WINDOW;
+    if (cut - upTo < STORY_EVERY && upTo > 0) return;
+    const slice = messages.slice(upTo, cut)
+      .map((m) => (m.role === "user" ? "JOUEUR" : String((char && char.name) || "ELLE").split(/\s+/)[0].toUpperCase()) + " : " +
+        String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").trim().slice(0, 600))
+      .join("\n");
+    if (!slice.trim()) return;
+    storySummaryRunning[charId] = true;
+    const system = "Tu résumes une histoire de roleplay en français, à la troisième personne, au passé composé, en 8 à 14 phrases courtes. " +
+      "Garde les événements, lieux, décisions, promesses et l'évolution de la relation, dans l'ordre. Pas de dialogue, pas de commentaire, pas de titre.";
+    const user = (mem.story ? "RÉSUMÉ PRÉCÉDENT :\n" + mem.story + "\n\nSUITE À AJOUTER :\n" : "ÉCHANGES :\n") + slice.slice(0, 14000) +
+      "\n\nÉcris le résumé complet mis à jour (précédent + suite).";
+    (async () => {
+      try {
+        const gk = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
+        const ok = splitKeys(st.openaiKeys);
+        const qk = splitKeys(st.groqKeys);
+        let text = "";
+        if (gk.length) text = await callGemini(gk, system, [{ role: "user", content: user }]);
+        else if (ok.length) text = await callOpenAI(ok, system, [{ role: "user", content: user }]);
+        else if (qk.length) text = await callGroq(qk, system, [{ role: "user", content: user }]);
+        text = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
+        if (text.length > 40) {
+          const next = loadLongTermMemory(charId);
+          next.story = text.slice(0, LONG_TERM_MEMORY_FIELDS.story);
+          next.storyUpTo = String(cut);
+          next.updatedAt = Date.now();
+          localStorage.setItem(memoryKey(charId), JSON.stringify(next));
+        }
+      } catch (_) {
+        // réessai au prochain message
+      } finally {
+        storySummaryRunning[charId] = false;
+      }
+    })();
+  }
+
   async function generateReply(char, messages, st, charId) {
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
@@ -2757,9 +2837,15 @@
           memPatch = Object.assign({}, hints, memPatch || {});
         }
       } catch (_) {}
-      if (memPatch) updateLongTermMemory(memPatch, charId);
+      if (memPatch) {
+        delete memPatch.story;
+        delete memPatch.storyUpTo;
+        updateLongTermMemory(memPatch, charId);
+      }
       messages.push({ role: "assistant", content: reply, ts: Date.now() });
       save(key, { messages });
+      // Résumé « histoire jusqu'ici » des messages sortis de la fenêtre (24), tous les 20 messages, sans bloquer.
+      try { maybeSummarizeStory(char, messages, st, charId); } catch (_) {}
       return { reply, messages };
     }
 
@@ -2792,7 +2878,7 @@
       const isHorde = path === "/api/image/horde";
       let prompt = body.prompt;
       if (!prompt) {
-        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place });
+        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, outfitText: body.outfitText, placeText: body.placeText });
       }
       if (isHorde) {
         try {
@@ -2800,7 +2886,8 @@
           const charId = String(char && char.id || "");
           // Référence plein pied (visage en petit en haut d'une toile verticale) : fini les gros plans.
           const denoise = HORDE_LAYOUT_DENOISE;
-          const promptWithDenoise = "[[denoise:" + denoise + "]] " + String(prompt || "");
+          const seedVariant = parseInt(body.seedVariant, 10);
+          const promptWithDenoise = "[[denoise:" + denoise + "]] " + (seedVariant > 0 ? "[[seed:" + seedVariant + "]] " : "") + String(prompt || "");
           const hasCover = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery[0])));
           let dataUrl = await generateHordeImage(promptWithDenoise, char, st, {
             denoise: hasCover ? denoise : 1.0,
@@ -2847,7 +2934,7 @@
           const queueFail = /429|TooManyPrompts|Too many anonymous|file saturée|anonyme satur/i.test(he);
           if (queueFail && !hasKey) {
             try {
-              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place });
+              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, outfitText: body.outfitText, placeText: body.placeText });
               const dataUrl = await generateCloudflareImage(cfPrompt, st, char, { faceOnlyRef: true, strength: 0.48 });
               return {
                 ok: true,

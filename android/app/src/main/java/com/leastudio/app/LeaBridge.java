@@ -820,23 +820,41 @@ public class LeaBridge {
                 return new JSONArray(cached);
             }
             JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
+            // Uniquement des modèles SD 1.5 photoréalistes (512×768). Pas de Dreamshaper / Deliberate
+            // (rendus illustration / 3D) ni de modèles XL (prévus pour 1024 px).
             String[] preferred = new String[] {
-                "Realistic Vision", "Dreamshaper", "Deliberate",
-                "PerfectDeliberate", "Photon", "Juggernaut XL"
+                "ICBINP - I Can't Believe It's Not Photography", "Realistic Vision", "Photon",
+                "AbsoluteReality", "Analog Madness", "Edge Of Realism", "URPM", "Woop-Woop Photo"
             };
-            JSONArray selected = new JSONArray();
-            for (String wanted : preferred) {
+            java.util.List<Object[]> found = new java.util.ArrayList<>();
+            for (int pi = 0; pi < preferred.length; pi++) {
+                String wanted = preferred[pi];
                 for (int i = 0; i < available.length(); i++) {
                     JSONObject model = available.optJSONObject(i);
                     if (model == null || model.optInt("count", 0) <= 0) continue;
                     if (!"image".equalsIgnoreCase(model.optString("type", ""))) continue;
                     String name = model.optString("name", "").trim();
                     if (wanted.equalsIgnoreCase(name) && !name.toLowerCase().contains("inpainting")) {
-                        selected.put(name);
+                        found.add(new Object[] { name, model.optInt("count", 0), pi });
                         break;
                     }
                 }
-                if (selected.length() >= 4) break;
+            }
+            // Plus de workers d'abord (file plus courte), puis ordre de préférence
+            java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
+                @Override public int compare(Object[] a, Object[] b) {
+                    int c = Integer.compare((Integer) b[1], (Integer) a[1]);
+                    return c != 0 ? c : Integer.compare((Integer) a[2], (Integer) b[2]);
+                }
+            });
+            JSONArray selected = new JSONArray();
+            for (Object[] f : found) selected.put((String) f[0]);
+            if (selected.length() == 0) {
+                // Dernier recours : modèle généraliste plutôt qu'aucune image
+                for (int i = 0; i < available.length(); i++) {
+                    JSONObject model = available.optJSONObject(i);
+                    if (model != null && "Deliberate".equalsIgnoreCase(model.optString("name", "")) && model.optInt("count", 0) > 0) selected.put("Deliberate");
+                }
             }
             if (selected.length() == 0) {
                 throw new java.io.IOException(
@@ -923,6 +941,15 @@ public class LeaBridge {
                             promptWork = dm.replaceAll("").trim();
                         }
                     } catch (Exception ignored) {}
+                    // Variante de graine optionnelle : [[seed:N]] (propositions de visage différentes)
+                    int seedVariant = 0;
+                    try {
+                        java.util.regex.Matcher sm = java.util.regex.Pattern.compile("\\[\\[seed:([0-9]+)\\]\\]").matcher(promptWork);
+                        if (sm.find()) {
+                            seedVariant = Integer.parseInt(sm.group(1));
+                            promptWork = sm.replaceAll("").trim();
+                        }
+                    } catch (Exception ignored) {}
                     if (strengthOverride > 0.15 && strengthOverride <= 1.0) denoise = strengthOverride;
                     else if (!hasRef) denoise = 1.0;
                     // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
@@ -930,9 +957,12 @@ public class LeaBridge {
                     int steps = registered ? 35 : 28;
                     params.put("cfg_scale", cfg);
                     params.put("steps", steps);
-                    params.put("sampler_name", "k_euler_a");
+                    params.put("sampler_name", "k_dpmpp_2m");
+                    params.put("karras", true);
                     params.put("denoising_strength", denoise);
-                    params.put("seed", String.valueOf((int) (Math.random() * 2147483647)));
+                    // Graine stable par personnage : même visage / même corps d'une génération à l'autre
+                    int charSeed = (int) (((String.valueOf(charId).hashCode() & 0x7fffffffL) + seedVariant * 7919L) % 2000000000L);
+                    params.put("seed", String.valueOf(charSeed));
                     params.put("n", 1);
                     params.put("clip_skip", 1);
                     JSONObject payload = new JSONObject();
@@ -944,10 +974,10 @@ public class LeaBridge {
                         positivePart = promptWork.substring(0, negIdx).trim();
                         extraNegative = promptWork.substring(negIdx + 3).replace("###", " ").trim();
                     }
-                    String baseNegative = "painting, digital painting, illustration, artstation, anime, cartoon, 3d render, cgi, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, blurry";
+                    String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs";
                     // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
                     if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
-                    payload.put("prompt", positivePart + ", full length head to feet, shoes visible, real photo, natural skin texture, sharp focus ### "
+                    payload.put("prompt", "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), full length head to feet, shoes visible, natural lighting, natural skin texture, film grain, sharp focus ### "
                         + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
                     payload.put("params", params);
                     final String sourceB64;
@@ -969,8 +999,14 @@ public class LeaBridge {
                     payload.put("r2", true);
                     payload.put("shared", false);
                     payload.put("replacement_filter", true);
-                    // Laisser les workers choisir un modèle réaliste dispo
-                    payload.put("models", hordePhotoModels(hordeKey));
+                    // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
+                    final JSONArray photoModels = hordePhotoModels(hordeKey);
+                    JSONArray charModel = new JSONArray();
+                    if (photoModels.length() > 0) {
+                        int pool = Math.min(2, photoModels.length());
+                        charModel.put(photoModels.getString((String.valueOf(charId).hashCode() & 0x7fffffff) % pool));
+                    }
+                    payload.put("models", charModel.length() > 0 ? charModel : photoModels);
 
                     String acceptedRaw = null;
                     JSONObject accepted = null;
@@ -982,11 +1018,12 @@ public class LeaBridge {
                                 params.put("width", registered ? 512 : 448);
                                 params.put("height", registered ? 640 : 560);
                                 params.put("denoising_strength", Math.min(denoise, 0.80));
-                                params.put("sampler_name", "k_euler_a");
+                                params.put("sampler_name", "k_dpmpp_2m");
                                 payload.put("params", params);
                                 payload.put("shared", false);
                                 Thread.sleep(3000);
                             } else if (attemptSubmit == 2) {
+                                payload.put("models", photoModels);
                                 params.put("steps", registered ? 24 : 20);
                                 params.put("width", 448);
                                 params.put("height", registered ? 576 : 512);
@@ -1285,7 +1322,12 @@ public class LeaBridge {
                 // MediaStore
                 android.content.ContentValues values = new android.content.ContentValues();
                 values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, filename);
-                values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "image/jpeg");
+                String mime = "image/jpeg";
+                if (dataUrl.startsWith("data:") && comma > 5) {
+                    String declared = dataUrl.substring(5, comma).replace(";base64", "").trim();
+                    if (declared.length() > 2) mime = declared;
+                }
+                values.put(android.provider.MediaStore.Downloads.MIME_TYPE, mime);
                 values.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
                 android.net.Uri uri = ctx.getContentResolver().insert(
                     android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);

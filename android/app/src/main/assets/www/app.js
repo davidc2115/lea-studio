@@ -264,6 +264,7 @@ function loadRoleplayMemory() {
       intimacy: typeof raw.intimacy === "string" ? raw.intimacy : "",
       promises: typeof raw.promises === "string" ? raw.promises : "",
       facts: typeof raw.facts === "string" ? raw.facts : "",
+      story: typeof raw.story === "string" ? raw.story : "",
       updatedAt: Number(raw.updatedAt) || 0,
     };
   } catch (_) {
@@ -272,10 +273,13 @@ function loadRoleplayMemory() {
 }
 function saveRoleplayMemory(memory) {
   const current = loadRoleplayMemory();
-  const next = { updatedAt: Date.now() };
+  let previous = {};
+  try { previous = JSON.parse(localStorage.getItem(roleplayMemoryKey()) || "{}") || {}; } catch (_) { previous = {}; }
+  // Conserver les champs techniques (ex. storyUpTo) gérés par le moteur
+  const next = Object.assign({}, previous, { updatedAt: Date.now() });
   const cumulative = new Set(["relationship", "intimacy", "promises", "facts"]);
   Object.keys(current).filter((key) => key !== "updatedAt").forEach((key) => {
-    const limit = key === "intimacy" ? 1200 : key === "wardrobe" || key === "clothesLocation" ? 500 : key === "scene" ? 600 : 800;
+    const limit = key === "intimacy" ? 1200 : key === "wardrobe" || key === "clothesLocation" ? 500 : key === "scene" ? 600 : key === "story" ? 2600 : 800;
     const value = String(memory[key] || "").trim();
     next[key] = cumulative.has(key) ? value : value.slice(0, limit);
   });
@@ -406,7 +410,8 @@ function persistActiveCharacter(next) {
   state.character = next;
 }
 
-function persistImageToCharacter(charId, stored, fallbackCharacter) {
+function persistImageToCharacter(charId, stored, fallbackCharacter, opts) {
+  const noAutoCover = !!(opts && opts.noAutoCover);
   const id = String(charId || "lea");
   const target = id === "lea"
     ? ((state.character && String(state.character.id) === id && state.character) || state.leaCharacter || fallbackCharacter)
@@ -422,7 +427,7 @@ function persistImageToCharacter(charId, stored, fallbackCharacter) {
   const next = Object.assign({}, target, {
     gallery: [stored].concat(currentGallery.filter((item) => item !== stored)).slice(0, 300),
     // Ne pas changer automatiquement la photo de profil (★ manuel uniquement)
-    cover: target.cover || (currentGallery[0] || stored),
+    cover: target.cover || (noAutoCover ? "" : (currentGallery[0] || stored)),
   });
 
   if (id === "lea") {
@@ -1173,6 +1178,12 @@ function renderProfile() {
         <textarea class="edit-area" data-field="gallery">${gallery.join("\n")}</textarea>` : ""}
     </div>`)}
     ${!edit ? P("images", `
+    <div class="section portrait-card">
+      <h2>🧑 ${c.cover ? "Refaire sa photo de profil" : "Choisir son visage"}</h2>
+      <p class="hint">3 propositions en pied fidèles à la fiche physique. Tu gardes la meilleure : elle devient la photo de profil et sert de visage de référence pour toutes les images suivantes.</p>
+      <button type="button" class="btn ${c.cover ? "btn-secondary" : "btn-primary"}" id="gen-portraits">🧑 3 propositions</button>
+      <div id="portrait-status" class="hint"></div>
+    </div>
     <div class="section">
       <h2>✨ Générer une image</h2>
       <p class="hint">Image réaliste en pied, tenue différente à chaque fois (sexy, jamais explicite). Le visage est repris de la photo de profil et le corps suit la fiche physique. AI Horde peut attendre en file.</p>
@@ -1240,6 +1251,7 @@ function renderProfile() {
       };
     });
   });
+  if ($("gen-portraits")) $("gen-portraits").onclick = () => generatePortraitChoices(c);
   if ($("gen-count")) $("gen-count").onchange = (e) => { state.genCount = Number(e.target.value) || 1; };
   if ($("gen-facefix")) $("gen-facefix").onchange = (e) => { state.genFaceFix = !!e.target.checked; };
 
@@ -1504,6 +1516,7 @@ function renderChat() {
            <strong>${escapeHtml(c.name)}</strong>
            <small>${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
         </div>
+        <button type="button" class="icon-btn" id="chat-photo" title="Image de la scène" aria-label="Image de la scène">📷</button>
         <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation" aria-label="Nouvelle conversation">↺</button>
         <button type="button" class="icon-btn" id="chat-delete" title="Supprimer la conversation">🗑️</button>
       </div>
@@ -1602,6 +1615,7 @@ function renderChat() {
     renderChatHistory();
   };
   $("chat-reset") && ($("chat-reset").onclick = resetChat);
+  $("chat-photo") && ($("chat-photo").onclick = () => generateSceneImage(c));
   $("chat-update-btn") && ($("chat-update-btn").onclick = resetChat);
   $("chat-delete") && ($("chat-delete").onclick = async () => {
     if (!confirm("Supprimer définitivement la conversation avec " + c.name + " ?")) return;
@@ -1627,7 +1641,7 @@ function paintMessages() {
         : who === "them"
           ? formatMessageHtml(m.content, { bubbleTurns: true })
           : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
-      return img + text;
+      return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${img + text}</div>`;
     })
     .join("");
   const last = msgs[msgs.length - 1];
@@ -1638,6 +1652,159 @@ function paintMessages() {
   }
   box.scrollTop = box.scrollHeight;
   renderSuggestions();
+  // Affichage progressif de la nouvelle réponse (mise en forme conservée)
+  if (state.revealTs && last && Number(last.ts) === state.revealTs) {
+    const wrap = box.querySelector('.msg-wrap[data-ts="' + state.revealTs + '"]');
+    state.revealTs = 0;
+    if (wrap) revealText(wrap, box);
+  }
+}
+
+function revealText(el, scroller) {
+  const nodes = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const texts = nodes.map((n) => n.nodeValue);
+  const total = texts.reduce((a, t) => a + t.length, 0);
+  if (!total) return;
+  nodes.forEach((n) => { n.nodeValue = ""; });
+  const step = Math.max(2, Math.ceil(total / 90)); // ~1,5 s quelle que soit la longueur
+  let shown = 0;
+  const tick = () => {
+    shown = Math.min(total, shown + step);
+    let left = shown;
+    for (let i = 0; i < nodes.length; i++) {
+      const t = texts[i];
+      nodes[i].nodeValue = left >= t.length ? t : t.slice(0, Math.max(0, left));
+      left -= t.length;
+    }
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (shown < total) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/** 3 propositions de photo de profil, puis choix (les autres peuvent être supprimées). */
+async function generatePortraitChoices(c) {
+  if (state.portraitRunning) return;
+  const charId = String(c.id);
+  const provider = ($("gen-provider") && $("gen-provider").value) || (resolveHordeApiKey() ? "horde" : "cloudflare");
+  const st = Object.assign({}, loadSettings() || {});
+  const key = resolveHordeApiKey();
+  if (key) st.hordeApiKey = key;
+  const status = $("portrait-status");
+  const btn = $("gen-portraits");
+  state.portraitRunning = true;
+  if (btn) btn.disabled = true;
+  const made = [];
+  const outfits = ["decontracte", "soiree", "bureau"];
+  // Sans photo de profil : on part de zéro (pas de visage existant à reprendre)
+  const base = Object.assign({}, c, { cover: "", gallery: [] });
+  for (let i = 0; i < 3; i++) {
+    if (status) status.textContent = "⏳ Proposition " + (i + 1) + "/3…";
+    try {
+      const res = await api(provider === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
+        method: "POST",
+        body: JSON.stringify({
+          character: Object.assign(promptCharacterPayload(base, provider), { adultConfirmed: true }),
+          settings: st, extra: "", outfit: outfits[i], place: "", faceFix: false, seedVariant: i + 1,
+        }),
+      });
+      if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image");
+      const stored = persistGeneratedImage(charId, res.image);
+      persistImageToCharacter(charId, stored, c, { noAutoCover: true });
+      made.push(stored);
+    } catch (e) {
+      if (status) status.textContent = "✗ " + String(e.message || e).slice(0, 120);
+    }
+  }
+  state.portraitRunning = false;
+  if (btn) btn.disabled = false;
+  if (!made.length) return;
+  if (status) status.textContent = "";
+  openPortraitPicker(charId, made);
+}
+
+function openPortraitPicker(charId, images) {
+  const old = $("portrait-picker");
+  if (old) old.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "portrait-picker";
+  wrap.className = "picker";
+  wrap.innerHTML = `
+    <div class="picker-card">
+      <h2>Choisis son visage</h2>
+      <p class="hint">Touche l’image à garder comme photo de profil.</p>
+      <div class="picker-grid">${images.map((src, i) => `<button type="button" class="picker-item" data-i="${i}"><img src="${escapeHtml(resolveImgSrc(src))}" alt="Proposition ${i + 1}" /></button>`).join("")}</div>
+      <label class="hint gen-check"><input type="checkbox" id="picker-clean" checked /> Supprimer les autres propositions</label>
+      <button type="button" class="btn btn-secondary" id="picker-cancel">Plus tard</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  $("picker-cancel").onclick = () => wrap.remove();
+  wrap.querySelectorAll(".picker-item").forEach((b) => {
+    b.onclick = () => {
+      const chosen = images[Number(b.dataset.i)];
+      const clean = $("picker-clean") && $("picker-clean").checked;
+      const target = (state.castCharacters || []).find((x) => String(x.id) === charId) ||
+        (state.importedCharacters || []).find((x) => String(x.id) === charId) || state.character;
+      let gallery = Array.isArray(target.gallery) ? target.gallery.slice() : [];
+      if (clean) {
+        images.forEach((src) => {
+          if (src === chosen) return;
+          gallery = gallery.filter((g) => g !== src);
+          if (String(src).indexOf("gallery:") === 0 && window.LeaAndroid && window.LeaAndroid.deleteGalleryImage) {
+            try { window.LeaAndroid.deleteGalleryImage(src); } catch (_) {}
+          }
+        });
+      }
+      const next = Object.assign({}, target, { cover: chosen, gallery });
+      if (state.character && String(state.character.id) === charId) persistActiveCharacter(next);
+      else saveCastOverride(next);
+      wrap.remove();
+      if (state.view === "profile") renderProfile();
+    };
+  });
+}
+
+/** Image de la scène en cours : tenue et lieu tirés de la mémoire, visage de la photo de profil, jamais explicite. */
+async function generateSceneImage(c) {
+  if (state.sceneImageRunning) return;
+  const btn = $("chat-photo");
+  const charId = String(c.id);
+  const mem = loadRoleplayMemory();
+  const st = Object.assign({}, loadSettings() || {});
+  const key = resolveHordeApiKey();
+  if (key) st.hordeApiKey = key;
+  state.sceneImageRunning = true;
+  if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
+  const typing = $("chat-typing");
+  if (typing) { typing.classList.remove("hidden"); typing.textContent = "📷 Image de la scène en cours… (AI Horde peut attendre en file)"; }
+  try {
+    const res = await api("/api/image/horde", {
+      method: "POST",
+      body: JSON.stringify({
+        character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+        settings: st, extra: "", outfit: "", place: "",
+        outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true,
+      }),
+    });
+    if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
+    const stored = persistGeneratedImage(charId, res.image);
+    persistImageToCharacter(charId, stored, c);
+    if (state.character && String(state.character.id) === charId) {
+      state.chat.messages = state.chat.messages || [];
+      state.chat.messages.push({ role: "assistant", content: "", image: stored, ts: Date.now() });
+      await api(activeChatPath(), { method: "POST", body: JSON.stringify({ init: true, messages: state.chat.messages }) });
+      if (state.view === "chat") paintMessages();
+    }
+  } catch (e) {
+    if (typing) typing.textContent = "✗ " + String(e.message || e).slice(0, 140);
+    setTimeout(() => { if (typing && !state.sending) typing.classList.add("hidden"); }, 4000);
+  } finally {
+    state.sceneImageRunning = false;
+    if (btn) { btn.disabled = false; btn.textContent = "📷"; }
+    if (typing && typing.textContent.indexOf("✗") !== 0 && !state.sending) typing.classList.add("hidden");
+  }
 }
 
 // Réponses suggérées : un tap remplit le champ (modifiable avant envoi).
@@ -1718,7 +1885,9 @@ async function sendMessage(opts) {
     let reply = (res && (res.reply || res.content || res.message)) || (res && res.messages && res.messages.slice(-1)[0]?.content);
     if (reply) {
       reply = stripLeaMemory(reply);
-      state.chat.messages.push({ role: "assistant", content: reply, ts: Date.now() });
+      const replyTs = Date.now();
+      state.chat.messages.push({ role: "assistant", content: reply, ts: replyTs });
+      state.revealTs = replyTs;
     } else if (res && Array.isArray(res.messages)) {
       state.chat.messages = res.messages.map((m) =>
         m && m.role === "assistant" ? Object.assign({}, m, { content: stripLeaMemory(m.content) }) : m
@@ -1985,126 +2154,160 @@ function renderSettings() {
   const memory = loadRoleplayMemory();
   const origin = (state.character && state.character.scenario) ||
     "Léa est surprise par un orage, vient frapper à la porte et est la meilleure amie de ta fille.";
+  const tab = state.settingsTab || "general";
+  const hasCf = !!(s.cfKeys || s.cfToken);
+  const hasHorde = !!resolveHordeApiKey();
+  const statusChip = (ok, label, detail) =>
+    `<div class="set-stat${ok ? " is-ok" : ""}"><span class="set-stat-dot"></span><div><strong>${label}</strong><span>${detail}</span></div></div>`;
+  const statusCards = (v) => {
+    const gc = String(v.geminiKeys || v.GEMINI_API_KEYS || "").split(/\n+/).filter((x) => x.trim()).length;
+    const eng = { gemini: "Gemini", openai: "OpenAI", groq: "Groq" }[v.chatEngine || "gemini"] || "Gemini";
+    const horde = !!(v.hordeApiKey || resolveHordeApiKey());
+    const cf = !!(v.cfKeys || v.cfToken);
+    return statusChip(gc > 0 || !!v.openaiKeys || !!v.groqKeys, "Dialogue", gc ? eng + " · " + gc + " clé" + (gc > 1 ? "s" : "") : (v.openaiKeys || v.groqKeys ? eng : "Ajoute une clé")) +
+      statusChip(horde || cf, "Images", [horde ? "Horde ✓" : "Horde anonyme", cf ? "Cloudflare ✓" : ""].filter(Boolean).join(" · ")) +
+      statusChip(!!v.userName, "Toi", v.userName ? escapeHtml(v.userName) : "Non renseigné");
+  };
+  const P = (name, html) => `<div class="set-panel${tab === name ? " is-active" : ""}" data-panel="${name}">${html}</div>`;
+  const secret = (id, value, placeholder, rows) => `
+    <div class="set-secret">
+      <textarea class="edit-area set-masked" id="${id}" rows="${rows || 2}" placeholder="${placeholder}" autocomplete="off" spellcheck="false">${escapeHtml(value || "")}</textarea>
+      <button type="button" class="set-eye" data-target="${id}" aria-label="Afficher / masquer">👁</button>
+    </div>`;
+  const activeName = (state.character && state.character.name) || "le personnage actif";
+
   root.innerHTML = `
-    <div class="settings-save-bar" id="settings-save-bar">
-      <button type="button" class="btn btn-primary" id="save-settings-top">💾 Enregistrer clés & réglages</button>
-      <div id="set-status-top" class="hint"></div>
+    <div class="set-status" id="set-status-cards">${statusCards(s)}</div>
+    <div class="prof-tabs set-tabs" role="tablist">
+      ${[["general", "Général"], ["ia", "Clés IA"], ["images", "Images"], ["memoire", "Mémoire"], ["donnees", "Données"]]
+        .map(([k, l]) => `<button type="button" role="tab" class="prof-tab${tab === k ? " is-active" : ""}" data-tab="${k}">${l}</button>`).join("")}
     </div>
-    <div class="section" id="batch-section">${batchSectionHtml()}</div>
-    <div class="section">
-      <h2>🔑 Clés API (dialogue)</h2>
-      <div class="settings-block">
-        <label>Gemini (une clé par ligne)</label>
-        <textarea class="edit-area" id="set-gemini" placeholder="aq… ou AIza…">${s.geminiKeys || s.GEMINI_API_KEYS || ""}</textarea>
-        <p class="hint">Une clé par ligne (AIza… ou aq…). En cas de <strong>429 quota</strong>, rotation auto vers la clé suivante. Prévoir plusieurs clés gratuites AI Studio.</p>
-      </div>
-      <div class="settings-block">
-        <label>OpenAI (optionnel, une par ligne)</label>
-        <textarea class="edit-area" id="set-openai" placeholder="sk-…">${s.openaiKeys || ""}</textarea>
-      </div>
-      <div class="settings-block">
-        <label>Groq (optionnel, une par ligne)</label>
-        <textarea class="edit-area" id="set-groq" placeholder="gsk_…">${s.groqKeys || ""}</textarea>
-      </div>
-    </div>
-    <div class="section">
-      <h2>☁️ Cloudflare (génération d'images profil)</h2>
-      <div class="settings-block">
-        <label>Account ID</label>
-        <input class="edit-input" id="set-cf-account" value="${(s.cfAccount || "").replace(/"/g, "&quot;")}" placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
-      </div>
-      <div class="settings-block">
-        <label>Tokens API (un par ligne, ou accountId|token)</label>
-        <textarea class="edit-area" id="set-cf-keys" placeholder="token…\nou\naccountId|token">${s.cfKeys || s.cfToken || ""}</textarea>
-      </div>
-      <div class="settings-block">
-        <label for="set-cf-model">Modèle image Cloudflare (modifiable)</label>
-        <input class="edit-input" id="set-cf-model" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(resolveCfModel(s))}" placeholder="@cf/black-forest-labs/flux-2-klein-4b" />
-        <div class="cf-models-toolbar">
-          <button type="button" class="btn btn-secondary" id="btn-cf-models">🔄 Récupérer les modèles disponibles</button>
-          <span id="cf-models-status" class="hint"></span>
+
+    ${P("general", `
+      <div class="section">
+        <h2>👤 Toi</h2>
+        <p class="hint">Ce que les personnages savent de toi.</p>
+        <div class="settings-block">
+          <label for="set-username">Prénom affiché</label>
+          <input class="edit-input" id="set-username" value="${escapeHtml(s.userName || "")}" placeholder="Alex" />
         </div>
-        <div id="cf-models-picker" class="cf-models-picker"></div>
-        <p class="hint">Actifs : <code>flux-2-klein-4b</code>, <code>flux-2-klein-9b</code>, <code>flux-2-dev</code> (compatibles photo de profil) ou <code>lucid-origin</code>, <code>phoenix-1.0</code>, <code>flux-1-schnell</code>. Les anciens SDXL / DreamShaper ont été retirés par Cloudflare (410).</p>
+        <div class="settings-block">
+          <label for="set-bio">Biographie</label>
+          <textarea class="edit-area" id="set-bio" rows="3" placeholder="Homme, 38 ans, …">${escapeHtml(s.userBio || "")}</textarea>
+        </div>
       </div>
-    </div>
-    <div class="section">
-      <h2>🎨 AI Horde (optionnel)</h2>
-      <div class="settings-block">
-        <label>Clé API AI Horde ${resolveHordeApiKey() ? "✅ enregistrée (prioritaire)" : "(optionnelle — anonyme possible)"}</label>
-        <input class="edit-input" id="set-horde-key" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(s.hordeApiKey || resolveHordeApiKey() || "")}" placeholder="${resolveHordeApiKey() ? "Laisser vide pour conserver la clé actuelle" : "Optionnel — sinon mode anonyme"}" />
-        <p class="hint">Profil Horde fonctionne en anonyme. Une clé gratuite (aihorde.net) accélère la file et réduit les refus. Si le champ reste vide à l’enregistrement, l’ancienne clé est conservée.</p>
+      <div class="section">
+        <h2>🎨 Affichage</h2>
+        <label class="hint">Thème</label>
+        <div class="set-seg" id="ui-theme-seg">
+          ${[["dark", "🌙 Sombre"], ["light", "☀️ Clair"]].map(([k, l]) => `<button type="button" class="set-seg-btn${loadUiPrefs().theme === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+        </div>
+        <label class="hint" style="margin-top:10px;display:block">Taille du texte dans le chat</label>
+        <div class="set-seg" id="ui-size-seg">
+          ${[["s", "A−"], ["m", "A"], ["l", "A+"], ["xl", "A++"]].map(([k, l]) => `<button type="button" class="set-seg-btn${loadUiPrefs().size === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+        </div>
       </div>
-    </div>
-    <div class="section">
-      <h2>👤 Toi (biographie joueur)</h2>
-      <div class="settings-block">
-        <label>Prénom / nom affiché</label>
-        <input class="edit-input" id="set-username" value="${(s.userName || "").replace(/"/g, "&quot;")}" placeholder="Alex" />
-      </div>
-      <div class="settings-block">
-        <label>Biographie (âge, apparence, contexte…)</label>
-        <textarea class="edit-area" id="set-bio" placeholder="Homme, 38 ans, …">${s.userBio || ""}</textarea>
-      </div>
-    </div>
-    <div class="section">
-      <h2>💬 Chat</h2>
-      <div class="settings-block">
-        <label>Modèle préféré</label>
-        <select class="edit-input" id="set-model">
-          <option value="gemini" ${s.chatEngine === "gemini" || !s.chatEngine ? "selected" : ""}>Gemini</option>
-          <option value="openai" ${s.chatEngine === "openai" ? "selected" : ""}>OpenAI</option>
-          <option value="groq" ${s.chatEngine === "groq" ? "selected" : ""}>Groq</option>
+      <div class="section">
+        <h2>💬 Moteur de dialogue</h2>
+        <div class="set-seg" id="set-model-seg">
+          ${[["gemini", "Gemini"], ["openai", "OpenAI"], ["groq", "Groq"]].map(([k, l]) =>
+            `<button type="button" class="set-seg-btn${(s.chatEngine || "gemini") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+        </div>
+        <select class="hidden" id="set-model">
+          ${["gemini", "openai", "groq"].map((k) => `<option value="${k}"${(s.chatEngine || "gemini") === k ? " selected" : ""}>${k}</option>`).join("")}
         </select>
+        <p class="hint">Les clés se règlent dans l’onglet « Clés IA ».</p>
       </div>
-      <p class="hint">Images profil via Cloudflare (réglages ☁️). Dialogue via Gemini / OpenAI / Groq.</p>
-    </div>
-    <div class="section">
-      <button type="button" class="btn btn-primary" id="save-settings" style="width:100%">💾 Enregistrer les clés et réglages</button>
-      <div id="set-status" class="hint" style="margin-top:10px"></div>
-      <p class="hint">Les clés Gemini, Cloudflare et AI Horde sont stockées uniquement sur cet appareil.</p>
-    </div>
-    <div class="section memory-section">
-      <h2>🧠 Mémoire de roleplay</h2>
-      <p class="hint">Souvenirs évolutifs de la conversation active. Enregistrés localement.</p>
-      <div class="settings-block">
-        <label>Scénario d'origine (lecture seule)</label>
-        <p class="memory-origin">${escapeMemoryMarkup(origin)}</p>
+    `)}
+
+    ${P("ia", `
+      <div class="section">
+        <h2>🔑 Clés de dialogue</h2>
+        <p class="hint">Une clé par ligne. En cas de quota dépassé (429), l’app passe automatiquement à la clé suivante. Les clés restent sur cet appareil.</p>
+        <div class="settings-block"><label for="set-gemini">Gemini</label>${secret("set-gemini", s.geminiKeys || s.GEMINI_API_KEYS || "", "AIza… ou aq…", 3)}</div>
+        <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
+        <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
       </div>
-      <div class="settings-block">
-        <label>Scène actuelle et faits immédiats</label>
-        <textarea class="edit-area" id="memory-scene" rows="3" placeholder="Lieu, moment, objets, action en cours…">${escapeMemoryMarkup(memory.scene)}</textarea>
+    `)}
+
+    ${P("images", `
+      <div class="section" id="batch-section">${batchSectionHtml()}</div>
+      <div class="section">
+        <h2>🎨 AI Horde</h2>
+        <p class="hint">Fonctionne sans clé, mais une clé gratuite (aihorde.net) raccourcit beaucoup la file d’attente.${hasHorde ? " <strong>Clé enregistrée.</strong>" : ""}</p>
+        <div class="settings-block">
+          <label for="set-horde-key">Clé API</label>
+          <div class="set-secret">
+            <input class="edit-input set-masked" id="set-horde-key" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(s.hordeApiKey || resolveHordeApiKey() || "")}" placeholder="${hasHorde ? "Laisser vide pour garder la clé actuelle" : "Optionnelle"}" />
+            <button type="button" class="set-eye" data-target="set-horde-key" aria-label="Afficher / masquer">👁</button>
+          </div>
+        </div>
       </div>
-      <div class="settings-block">
-        <label>Tenue actuelle (ce qui est porté maintenant)</label>
-        <textarea class="edit-area" id="memory-wardrobe" rows="3" placeholder="Ex. culotte uniquement, robe baissée, lingerie noire…">${escapeMemoryMarkup(memory.wardrobe)}</textarea>
+      <div class="section">
+        <h2>☁️ Cloudflare</h2>
+        <div class="settings-block">
+          <label for="set-cf-account">Account ID</label>
+          <input class="edit-input" id="set-cf-account" value="${escapeHtml(s.cfAccount || "")}" placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" />
+        </div>
+        <div class="settings-block"><label for="set-cf-keys">Tokens API <span class="hint">(un par ligne, ou accountId|token)</span></label>${secret("set-cf-keys", s.cfKeys || s.cfToken || "", "token…")}</div>
+        <details class="set-adv">
+          <summary>Modèle d’image Cloudflare · <span id="set-cf-model-label">${escapeHtml(shortCfModelLabel(resolveCfModel(s)))}</span></summary>
+          <div class="settings-block">
+            <input class="edit-input" id="set-cf-model" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(resolveCfModel(s))}" placeholder="@cf/black-forest-labs/flux-2-klein-4b" />
+            <div class="cf-models-toolbar">
+              <button type="button" class="btn btn-secondary" id="btn-cf-models">🔄 Modèles disponibles</button>
+              <span id="cf-models-status" class="hint"></span>
+            </div>
+            <div id="cf-models-picker" class="cf-models-picker"></div>
+            <p class="hint">Compatibles photo de profil : flux-2-klein-4b, flux-2-klein-9b, flux-2-dev.</p>
+          </div>
+        </details>
       </div>
-      <div class="settings-block">
-        <label>Emplacement des vêtements</label>
-        <textarea class="edit-area" id="memory-clothesLocation" rows="2" placeholder="Vêtements retirés : au sol, sur le canapé, étendoir…">${escapeMemoryMarkup(memory.clothesLocation || "")}</textarea>
+    `)}
+
+    ${P("memoire", `
+      <div class="section memory-section">
+        <h2>🧠 Mémoire · ${escapeHtml(activeName)}</h2>
+        <p class="hint">Souvenirs de la conversation en cours avec ${escapeHtml(activeName)}, mis à jour au fil du chat. Tu peux les corriger ici.</p>
+        <details class="set-adv">
+          <summary>Scénario d’origine</summary>
+          <p class="memory-origin">${escapeMemoryMarkup(origin)}</p>
+        </details>
+        <div class="settings-block"><label>Histoire jusqu’ici <span class="hint">(résumé auto des échanges anciens, mis à jour tous les 20 messages)</span></label><textarea class="edit-area" id="memory-story" rows="4" placeholder="Se remplit tout seul quand la conversation dépasse ~28 messages.">${escapeMemoryMarkup(memory.story || "")}</textarea></div>
+        <div class="settings-block"><label>Scène actuelle</label><textarea class="edit-area" id="memory-scene" rows="3" placeholder="Lieu, moment, action en cours…">${escapeMemoryMarkup(memory.scene)}</textarea></div>
+        <div class="settings-block"><label>Tenue actuelle</label><textarea class="edit-area" id="memory-wardrobe" rows="2" placeholder="Ce qui est porté maintenant…">${escapeMemoryMarkup(memory.wardrobe)}</textarea></div>
+        <div class="settings-block"><label>Vêtements retirés</label><textarea class="edit-area" id="memory-clothesLocation" rows="2" placeholder="Où ils se trouvent…">${escapeMemoryMarkup(memory.clothesLocation || "")}</textarea></div>
+        <div class="settings-block"><label>Relation</label><textarea class="edit-area" id="memory-relationship" rows="2" placeholder="Confiance, affection, limites…">${escapeMemoryMarkup(memory.relationship)}</textarea></div>
+        <div class="settings-block"><label>Moments intimes et limites</label><textarea class="edit-area" id="memory-intimacy" rows="2" placeholder="Ce qui s’est passé, ce qui est refusé…">${escapeMemoryMarkup(memory.intimacy)}</textarea></div>
+        <div class="settings-block"><label>Promesses</label><textarea class="edit-area" id="memory-promises" rows="2" placeholder="Ce qui a été promis…">${escapeMemoryMarkup(memory.promises || "")}</textarea></div>
+        <div class="settings-block"><label>Faits partagés</label><textarea class="edit-area" id="memory-facts" rows="2" placeholder="Infos durables…">${escapeMemoryMarkup(memory.facts)}</textarea></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="save-memory">💾 Enregistrer la mémoire</button>
+          <button type="button" class="btn btn-secondary" id="clear-memory">Effacer</button>
+        </div>
+        <div id="memory-status"></div>
       </div>
-      <div class="settings-block">
-        <label>Évolution de la relation</label>
-        <textarea class="edit-area" id="memory-relationship" rows="3" placeholder="Confiance, affection, limites…">${escapeMemoryMarkup(memory.relationship)}</textarea>
+    `)}
+
+    ${P("donnees", `
+      <div class="section">
+        <h2>💾 Sauvegarde</h2>
+        <p class="hint">Un fichier avec tes réglages, clés, conversations, favoris, mémoires et modifs de personnages (sans les images). Utile avant de réinstaller l’app ou de changer de téléphone.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" id="backup-export">⬇️ Exporter</button>
+          <button type="button" class="btn btn-secondary" id="backup-import">⬆️ Restaurer</button>
+        </div>
+        <input type="file" id="backup-file" accept="application/json,.json" class="hidden" />
+        <div id="backup-status" class="hint"></div>
       </div>
-      <div class="settings-block">
-        <label>Moments intimes et limites explicites</label>
-        <textarea class="edit-area" id="memory-intimacy" rows="3" placeholder="Lieu, position, actes, limites…">${escapeMemoryMarkup(memory.intimacy)}</textarea>
+      <div class="section">
+        <h2>🔒 Confidentialité</h2>
+        <p class="hint">Clés, conversations et images restent sur ce téléphone. Elles ne sont envoyées qu’aux services que tu as configurés (Gemini, OpenAI, Groq, Cloudflare, AI Horde).</p>
       </div>
-      <div class="settings-block">
-        <label>Promesses et engagements</label>
-        <textarea class="edit-area" id="memory-promises" rows="2" placeholder="Ce qui a été promis…">${escapeMemoryMarkup(memory.promises || "")}</textarea>
-      </div>
-      <div class="settings-block">
-        <label>Faits partagés</label>
-        <textarea class="edit-area" id="memory-facts" rows="3" placeholder="Infos durables…">${escapeMemoryMarkup(memory.facts)}</textarea>
-      </div>
-      <button type="button" class="btn btn-primary" id="save-settings-bottom" style="width:100%;margin-bottom:12px">💾 Enregistrer clés & réglages</button>
-      <div id="set-status-bottom" class="hint" style="margin-bottom:12px"></div>
-      <button type="button" class="btn btn-primary" id="save-memory">💾 Enregistrer la mémoire</button>
-      <button type="button" class="btn btn-secondary" id="clear-memory">Effacer les souvenirs évolutifs</button>
-      <div id="memory-status"></div>
-    </div>
+    `)}
+
+    <div class="set-toast" id="set-status-top" aria-live="polite"></div>
+    <div class="hidden"><button type="button" id="save-settings"></button><div id="set-status"></div><div id="set-status-bottom"></div></div>
   `;
   refreshBatchUi();
 
@@ -2139,11 +2342,14 @@ function renderSettings() {
       if (next.cfKeys || next.cfAccount) bits.push("Cloudflare");
       if (hordeApiKey) bits.push("Horde ✓");
       else bits.push("Horde anonyme");
-      const okHtml = '<span class="status-pill ok">✓ Clés enregistrées (' + bits.join(", ") + ")</span>";
-      ["set-status", "set-status-top", "set-status-bottom"].forEach((id) => {
-        const el = $(id);
-        if (el) el.innerHTML = okHtml;
-      });
+      if ($("set-status-cards")) $("set-status-cards").innerHTML = statusCards(next);
+      const toast = $("set-status-top");
+      if (toast) {
+        toast.textContent = "✓ Enregistré";
+        toast.classList.add("is-on");
+        clearTimeout(state.setToastTimer);
+        state.setToastTimer = setTimeout(() => toast.classList.remove("is-on"), 1600);
+      }
       return true;
     } catch (e) {
       const bad = '<span class="status-pill bad">✗ ' + String(e.message || e).slice(0, 120) + "</span>";
@@ -2166,9 +2372,89 @@ function renderSettings() {
     if (!el) return;
     el.addEventListener("change", () => {
       doSaveSettings();
-      if (id === "set-cf-model") renderCfModelsPicker();
+      if (id === "set-cf-model") {
+        renderCfModelsPicker();
+        if ($("set-cf-model-label")) $("set-cf-model-label").textContent = shortCfModelLabel(resolveCfModel({ cfModel: el.value }));
+      }
     });
   });
+  // Onglets
+  root.querySelectorAll(".set-tabs .prof-tab").forEach((b) => {
+    b.onclick = () => {
+      state.settingsTab = b.dataset.tab;
+      root.querySelectorAll(".set-tabs .prof-tab").forEach((x) => x.classList.toggle("is-active", x === b));
+      root.querySelectorAll(".set-panel").forEach((p) => p.classList.toggle("is-active", p.dataset.panel === state.settingsTab));
+    };
+  });
+  // Moteur de dialogue (boutons segmentés → select caché)
+  root.querySelectorAll("#set-model-seg .set-seg-btn").forEach((b) => {
+    b.onclick = () => {
+      $("set-model").value = b.dataset.value;
+      root.querySelectorAll("#set-model-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+      doSaveSettings();
+    };
+  });
+  // Affichage : thème et taille du texte
+  [["ui-theme-seg", "theme"], ["ui-size-seg", "size"]].forEach(([segId, field]) => {
+    root.querySelectorAll("#" + segId + " .set-seg-btn").forEach((b) => {
+      b.onclick = () => {
+        const prefs = loadUiPrefs();
+        prefs[field] = b.dataset.value;
+        saveUiPrefs(prefs);
+        applyUiPrefs();
+        root.querySelectorAll("#" + segId + " .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+      };
+    });
+  });
+  // Afficher / masquer les clés
+  root.querySelectorAll(".set-eye").forEach((b) => {
+    b.onclick = () => { const t = $(b.dataset.target); if (t) t.classList.toggle("set-masked"); };
+  });
+  // Sauvegarde / restauration
+  const BACKUP_PREFIX = "lea.";
+  if ($("backup-export")) $("backup-export").onclick = () => {
+    const data = {};
+    for (let k = 0; k < localStorage.length; k++) {
+      const key = localStorage.key(k);
+      if (key && key.indexOf(BACKUP_PREFIX) === 0) data[key] = localStorage.getItem(key);
+    }
+    const json = JSON.stringify({ app: "lea-studio", version: 1, date: new Date().toISOString(), data });
+    const name = "lea-studio-sauvegarde-" + new Date().toISOString().slice(0, 10) + ".json";
+    let ok = false;
+    try {
+      if (window.LeaAndroid && typeof window.LeaAndroid.saveBase64ToDownloads === "function") {
+        const b64 = btoa(unescape(encodeURIComponent(json)));
+        ok = !!window.LeaAndroid.saveBase64ToDownloads("data:application/json;base64," + b64, name);
+      }
+    } catch (_) { ok = false; }
+    if (!ok) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    $("backup-status").innerHTML = '<span class="status-pill ok">✓ Sauvegarde « ' + escapeHtml(name) + ' » ' + (ok ? "dans Téléchargements" : "créée") + "</span>";
+  };
+  if ($("backup-import")) $("backup-import").onclick = () => $("backup-file").click();
+  if ($("backup-file")) $("backup-file").onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || parsed.app !== "lea-studio" || !parsed.data) throw new Error("Ce fichier n’est pas une sauvegarde Léa Studio.");
+      const n = Object.keys(parsed.data).length;
+      if (!confirm("Restaurer " + n + " éléments ? Les données actuelles du même type seront remplacées.")) return;
+      for (const [k, v] of Object.entries(parsed.data)) {
+        if (k.indexOf(BACKUP_PREFIX) === 0 && typeof v === "string") localStorage.setItem(k, v);
+      }
+      $("backup-status").innerHTML = '<span class="status-pill ok">✓ Restauré — redémarrage…</span>';
+      setTimeout(() => location.reload(), 900);
+    } catch (err) {
+      $("backup-status").innerHTML = '<span class="status-pill bad">✗ ' + escapeHtml(String(err.message || err)) + "</span>";
+    }
+  };
 
   function loadCachedCfModels() {
     try {
@@ -2241,13 +2527,15 @@ function renderSettings() {
       intimacy: $("memory-intimacy").value,
       promises: ($("memory-promises") && $("memory-promises").value) || "",
       facts: $("memory-facts").value,
+      story: ($("memory-story") && $("memory-story").value) || "",
     });
     $("memory-status").innerHTML = '<span class="status-pill ok">✓ Mémoire enregistrée sur cet appareil</span>';
   };
   $("clear-memory").onclick = () => {
     if (!confirm("Effacer la scène, la tenue, la relation et les souvenirs mémorisés ? Le scénario d'origine et l'historique du chat resteront inchangés.")) return;
-    saveRoleplayMemory({ scene: "", wardrobe: "", clothesLocation: "", relationship: "", intimacy: "", promises: "", facts: "" });
-    ["memory-scene", "memory-wardrobe", "memory-clothesLocation", "memory-relationship", "memory-intimacy", "memory-promises", "memory-facts"].forEach((id) => { $(id).value = ""; });
+    saveRoleplayMemory({ scene: "", wardrobe: "", clothesLocation: "", relationship: "", intimacy: "", promises: "", facts: "", story: "" });
+    try { const raw = JSON.parse(localStorage.getItem(roleplayMemoryKey()) || "{}"); delete raw.storyUpTo; localStorage.setItem(roleplayMemoryKey(), JSON.stringify(raw)); } catch (_) {}
+    ["memory-scene", "memory-wardrobe", "memory-clothesLocation", "memory-relationship", "memory-intimacy", "memory-promises", "memory-facts", "memory-story"].forEach((id) => { $(id).value = ""; });
     $("memory-status").innerHTML = '<span class="status-pill ok">✓ Souvenirs évolutifs effacés</span>';
   };
 }
@@ -2259,7 +2547,11 @@ function openLightbox(i) {
   const lb = $("lightbox");
   const img = $("lightbox-img");
   img.src = resolveImgSrc(g[state.lbIndex]);
+  lb.classList.remove("is-zoomed");
   lb.classList.remove("hidden");
+  const isCover = state.character && state.character.cover === g[state.lbIndex];
+  if ($("lb-cover")) { $("lb-cover").textContent = isCover ? "★ Photo de profil" : "☆ Mettre en profil"; $("lb-cover").disabled = !!isCover; }
+  if ($("lb-count")) $("lb-count").textContent = (state.lbIndex + 1) + " / " + g.length;
 }
 function closeLightbox() {
   $("lightbox").classList.add("hidden");
@@ -2532,10 +2824,65 @@ function bindNav() {
     e.stopPropagation();
     openLightbox(state.lbIndex + 1);
   });
+  $("lb-cover") && ($("lb-cover").onclick = (e) => {
+    e.stopPropagation();
+    const g = (state.character && state.character.gallery) || [];
+    if (!g[state.lbIndex]) return;
+    persistActiveCharacter(Object.assign({}, state.character, { cover: g[state.lbIndex] }));
+    openLightbox(state.lbIndex);
+    if (state.view === "profile") renderProfile();
+  });
+  $("lb-download") && ($("lb-download").onclick = (e) => {
+    e.stopPropagation();
+    const g = (state.character && state.character.gallery) || [];
+    const src = resolveImgSrc(g[state.lbIndex] || "");
+    if (!src) return;
+    const name = "lea-" + String(state.character.id) + "-" + (state.lbIndex + 1) + ".jpg";
+    let ok = false;
+    try { if (window.LeaAndroid && window.LeaAndroid.saveBase64ToDownloads && src.indexOf("data:") === 0) ok = !!window.LeaAndroid.saveBase64ToDownloads(src, name); } catch (_) {}
+    if (!ok) { const a = document.createElement("a"); a.href = src; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    $("lb-download").textContent = "✓ Enregistrée";
+    setTimeout(() => { if ($("lb-download")) $("lb-download").textContent = "⬇ Télécharger"; }, 1500);
+  });
+  // Double tap : zoom ; glisser : image suivante / précédente
+  const lbImg = $("lightbox-img");
+  if (lbImg) {
+    let lastTap = 0, sx = 0, sy = 0;
+    lbImg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const now = Date.now();
+      if (now - lastTap < 320) $("lightbox").classList.toggle("is-zoomed");
+      lastTap = now;
+    });
+    lbImg.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+    lbImg.addEventListener("touchend", (e) => {
+      if ($("lightbox").classList.contains("is-zoomed")) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) openLightbox(state.lbIndex + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  }
+}
+
+function loadUiPrefs() {
+  try { return Object.assign({ theme: "dark", size: "m" }, JSON.parse(localStorage.getItem("lea.ui") || "{}")); }
+  catch (_) { return { theme: "dark", size: "m" }; }
+}
+function saveUiPrefs(p) {
+  try { localStorage.setItem("lea.ui", JSON.stringify(p)); } catch (_) {}
+}
+function applyUiPrefs() {
+  const p = loadUiPrefs();
+  document.documentElement.dataset.theme = p.theme === "light" ? "light" : "dark";
+  const scale = { s: 0.9, m: 1, l: 1.12, xl: 1.25 }[p.size] || 1;
+  document.documentElement.style.setProperty("--chat-scale", String(scale));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", p.theme === "light" ? "#f6effb" : "#12081f");
 }
 
 (async function boot() {
   try {
+    applyUiPrefs();
     bindNav();
     await initCharacter();
     // Toujours rouvrir sur Découvrir (pas Import)
