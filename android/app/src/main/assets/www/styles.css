@@ -1236,7 +1236,11 @@ button:disabled { opacity: .6; cursor: wait; }
 .msg-wrap > .msg-speak { display: block; margin: 0 0 4px 8px; }
 
 /* ===== Améliorations 4 ===== */
-.bond-pill { color: var(--pink2); font-weight: 600; }
+.bond-pill { color: var(--pink2); font-weight: 600; cursor: pointer; }
+.bond-delta { font-size: .75em; font-weight: 700; margin-left: 2px; }
+.bond-delta.up { color: #34d399; } .bond-delta.down { color: #f87171; }
+.bond-bar { height: 8px; background: rgba(255,255,255,.1); border-radius: 99px; overflow: hidden; }
+.bond-bar span { display: block; height: 100%; background: linear-gradient(90deg, #ec4899, #a855f7); }
 .gal-card.is-fav .gal-fav { color: var(--pink); }
 .gal-card.is-selected { outline: 3px solid var(--pink); outline-offset: -3px; border-radius: 14px; }
 .gal-card.is-selected::after { content: "✓"; position: absolute; top: 6px; left: 8px; background: var(--pink); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-weight: 700; }

@@ -1230,7 +1230,40 @@ function refreshBondPill(c) {
   const el = document.querySelector(".bond-pill");
   if (!el || !c || !window.leaBond) return;
   const b = window.leaBond(String(c.id));
-  el.textContent = "💞 " + b.label + " · " + b.score;
+  const fresh = b.at && Date.now() - b.at < 15000;
+  const d = fresh ? b.last : 0;
+  el.innerHTML = "💞 " + escapeHtml(b.label) + " · " + b.score +
+    (d ? ` <span class="bond-delta ${d > 0 ? "up" : "down"}">${d > 0 ? "▲" : "▼"}${Math.abs(d)}</span>` : "");
+  if (fresh && b.levelChange && el.dataset.shownAt !== String(b.at)) {
+    el.dataset.shownAt = String(b.at);
+    const up = b.levelChange.indexOf("up:") === 0;
+    toast((up ? "💞 Nouveau niveau avec " : "💔 Votre relation se refroidit : ") + (up ? (c.name || "elle").split(" ")[0] + " : " : "") + b.levelChange.slice(b.levelChange.indexOf(":") + 1), 5000);
+  }
+}
+function openBondInfo() {
+  const c = state.character;
+  if (!c || !window.leaBond) return;
+  const b = window.leaBond(String(c.id));
+  const first = String(c.name || "Elle").split(" ")[0];
+  const hist = b.hist.length > 1 ? b.hist : [[0, b.score], [1, b.score]];
+  const W = 280, H = 60;
+  const pts = hist.map((h, i) => (i / (hist.length - 1) * W).toFixed(1) + "," + (H - h[1] / 100 * H).toFixed(1)).join(" ");
+  const levels = [[0, "Inconnue"], [20, "Complice"], [40, "Proche"], [60, "Intime"], [80, "Passion"]];
+  const reac = { accepte: "a accepté ta dernière proposition", refuse: "a refusé ta dernière proposition", hesite: "hésite encore" }[b.reaction] || "";
+  const html = `<div class="xs-sheet-body">
+    <h2>💞 ${escapeHtml(first)} et toi</h2>
+    <p><strong>${escapeHtml(b.label)}</strong> · ${b.score}/100${b.next < 100 ? " · prochain niveau à " + b.next : ""}</p>
+    <div class="bond-bar"><span style="width:${b.score}%"></span></div>
+    <div class="xs-chips" style="margin:8px 0">${levels.map(([n, l]) => `<span class="dsc-chip${b.score >= n ? " is-on" : ""}">${l}</span>`).join("")}</div>
+    <svg viewBox="0 0 ${W} ${H}" width="100%" height="70" preserveAspectRatio="none" style="background:rgba(255,255,255,.04);border-radius:10px"><polyline points="${pts}" fill="none" stroke="#ec4899" stroke-width="2"/></svg>
+    ${b.last ? `<p class="hint">Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</p>` : ""}
+    <p class="hint">Elle juge elle-même chacun de tes messages selon son caractère : l'humour, l'attention, le respect de ses refus et l'audace au bon moment la rapprochent ; la grossièreté, l'insistance après un non ou trop de précipitation l'éloignent. Plus vous êtes proches, plus elle prend d'initiatives — et elle reste libre de dire non.</p>
+    <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="bond-close">Fermer</button></div>
+  </div>`;
+  let el = document.getElementById("xs-bond");
+  if (!el) { el = document.createElement("div"); el.id = "xs-bond"; el.className = "picker"; document.body.appendChild(el); }
+  el.innerHTML = `<div class="picker-card">${html}</div>`;
+  el.onclick = (e) => { if (e.target === el || e.target.closest("[data-x=bond-close]")) el.remove(); };
 }
 
 // ---------- Vitesse des images, état AI Horde, diagnostic texte ----------
@@ -1403,6 +1436,7 @@ document.addEventListener("click", (e) => {
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
   if (x === "recover-backups") { recoverFromBackups(true); return; }
+  if (x === "bond-info") { openBondInfo(); return; }
   if (x === "gal-keepfav") { keepFavoritesOnly(); return; }
   if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
   if (x === "update-check") { checkUpdate(true); return; }
