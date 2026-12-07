@@ -3219,7 +3219,8 @@
     if (b.score >= 40) {
       lines.push("INITIATIVE OBLIGATOIRE à ce niveau : dans CHAQUE réplique, apporte au moins une chose nouvelle que TU décides (geste, changement de position ou de lieu, envie exprimée, proposition), au lieu de seulement réagir à ce que fait le joueur." +
         (TEMP_INITIATIVE[temp] ? " Ta façon à toi : " + TEMP_INITIATIVE[temp] + "." : ""));
-      lines.push("Ne décris pas deux fois de suite la même sensation ni la même réaction ; fais évoluer la scène (après un moment fort : suite, nouvelle envie, taquinerie, confidence, deuxième round, douche…).");
+      lines.push("Ne décris pas deux fois de suite la même sensation ni la même réaction ; fais évoluer la scène (après un moment fort : nouvelle envie, taquinerie, confidence, envie de recommencer, réaction à ce qui vient de se passer).");
+      lines.push("COHÉRENCE DES INITIATIVES : elles partent uniquement de ce qui est déjà établi (ton scénario, le lieu actuel, la conversation, la mémoire). N'invente JAMAIS un événement passé, un objet, une personne ou une course dont il n'a jamais été question (pas de « j'ai oublié le shampoing », « tu te souviens quand… » inventé).");
     }
     // « Je t'aime » : seulement si la relation du scénario est amoureuse, au niveau Passion, et si le tempérament s'y prête
     const scen = (String(c.scenario || "") + " " + String(c.title || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")).toLowerCase();
@@ -3228,6 +3229,7 @@
     lines.push(loveOk
       ? "Tu peux dire « je t'aime » si le moment s'y prête vraiment, mais rarement (pas après chaque moment intime)."
       : "INTERDIT de dire « je t'aime » ou de faire une déclaration d'amour : ce n'est pas votre relation à ce stade. Exprime plutôt le désir, le plaisir, la complicité, l'envie de recommencer, une taquinerie.");
+    lines.push("APRÈS UN MOMENT INTIME : garde le fil de l'histoire. Vous êtes toujours dans le même lieu et la même situation que dans ton scénario et les derniers messages ; reprends naturellement là où l'histoire en était (pourquoi tu es là, ce qui s'est passé juste avant), sans repartir sur un sujet sorti de nulle part.");
     return lines.join("\n");
   }
 
