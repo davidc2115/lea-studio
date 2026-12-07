@@ -1900,6 +1900,12 @@ public class LeaBridge {
             params.put("seed", String.valueOf(charSeed));
             params.put("n", 1);
             params.put("clip_skip", 1);
+            // Restauration légère des visages (CodeFormer) sur l'image entière : visages nets, et la passe
+            // « visage fidèle » détecte mieux le visage à remplacer. Retirée si la demande est refusée.
+            if (!faceMode) {
+                params.put("post_processing", new JSONArray().put("CodeFormers"));
+                params.put("facefixer_strength", 0.45);
+            }
             JSONObject payload = new JSONObject();
             // Négatifs fournis par le JS après « ### » (fiche physique) : fusionnés avec la base.
             String positivePart = promptWork;
@@ -1965,6 +1971,7 @@ public class LeaBridge {
                 Exception lastSubmit = null;
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
                     try {
+                        if (attemptSubmit >= 1) { params.remove("post_processing"); params.remove("facefixer_strength"); }
                         if (attemptSubmit == 1) {
                             params.put("steps", controlMode ? 18 : (registered ? 24 : 22));
                             // Plus petit : quand la file est longue, AI Horde exige des kudos d'avance au-delà

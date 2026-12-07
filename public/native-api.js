@@ -1147,16 +1147,17 @@
     const ph = c.physique || {};
     const ageRaw = parseInt(c.age, 10);
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
-    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
+    // « mature adult » vieillissait les 18-25 ans (visage de 35 ans) : formulation adaptée à l'âge
+    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : age >= 25 ? "adult woman" : "young adult woman in her early twenties";
     // Poitrine plus fortement pondérée : c'est le trait qui variait le plus d'une image à l'autre
     const cup = String(ph.bonnet || "").toUpperCase();
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
     // avec des mots qu'ils connaissent, pondérés de plus en plus fort selon la taille.
     const BUST_EN = {
       A: "(small flat chest, tiny breasts:1.25)", B: "(small perky breasts:1.2)", C: "(medium natural breasts:1.15)",
-      D: "(large full breasts:1.2)", E: "(very large breasts, busty:1.25)", F: "(huge breasts, very busty:1.3)",
-      G: "(huge heavy breasts, extremely busty:1.3)", H: "(gigantic heavy breasts:1.35)",
-      I: "(gigantic heavy breasts:1.35)", J: "(gigantic heavy breasts:1.35)",
+      D: "(large full breasts, busty:1.3)", E: "(very large heavy breasts, very busty:1.35)", F: "(huge breasts, very busty:1.4)",
+      G: "(huge heavy breasts, extremely busty:1.4)", H: "(gigantic heavy breasts:1.45)",
+      I: "(gigantic heavy breasts:1.45)", J: "(gigantic heavy breasts:1.45)",
     };
     const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
       .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, BUST_EN[cup] || "($1:1.35)");
@@ -1177,12 +1178,12 @@
     const restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old:1.2), " + bodyItems.join(", ") + ", ";
+    pos += "(" + ageWords + (age >= 25 ? ", " + age + " years old" : ", fresh youthful adult face") + ":1.2), " + bodyItems.join(", ") + ", ";
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
     pos += "(wearing " + o.outfit + ":" + wO + "), (" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
-    pos += "mature adult facial features, " + restItems.join(", ") + ", ";
+    pos += (age >= 30 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     pos += "(full body shot:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
@@ -1195,7 +1196,7 @@
     const MORPH_NEG = {
       tres_mince: "curvy, plus-size, chubby, thick thighs", mince: "plus-size, chubby, thick thighs, fat",
       elancee: "short, plus-size, chubby, thick", athletique: "chubby, fat, plus-size, soft belly",
-      musclee: "chubby, fat, skinny", sablier: "obese, fat belly, plus-size, chubby, thick waist",
+      musclee: "chubby, fat, skinny", sablier: "obese, fat belly, plus-size, chubby, thick waist, skinny, bony, thin body, flat chest",
       pulpeuse: "obese, fat belly, plus-size, double chin, chubby arms", poire: "obese, big belly",
       genereuse: "obese, morbidly obese, skinny", ronde: "skinny, slim, toned, athletic, flat stomach",
       tres_ronde: "skinny, slim, toned, athletic, flat stomach", compacte: "tall, long legs, skinny",
@@ -1928,7 +1929,58 @@
   window.__leaAwaitedJobs = window.__leaAwaitedJobs || new Set();
 
   /** Photo de profil en data URL (pour le collage du visage côté Java). */
-  async function coverAsDataUrl(char) {
+  /** Image → data URL JPEG ≤1024 px. */
+  async function srcToDataUrl(src) {
+    if (!src) return "";
+    if (String(src).indexOf("gallery:") === 0) {
+      try { const d = String(window.LeaAndroid.loadGalleryImage(src) || ""); if (d.length > 100) src = d; else return ""; } catch (_) { return ""; }
+    }
+    if (String(src).indexOf("data:") === 0 && String(src).length < 900000) return String(src);
+    try {
+      const img = await loadImageEl(src);
+      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.naturalWidth * scale);
+      cv.height = Math.round(img.naturalHeight * scale);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL("image/jpeg", 0.92);
+    } catch (_) { return ""; }
+  }
+  function faceDetectable(dataUrl) {
+    try {
+      if (!window.LeaAndroid || typeof window.LeaAndroid.detectProfileFace !== "function") return true;
+      return !!JSON.parse(String(window.LeaAndroid.detectProfileFace(dataUrl) || "{}")).ok;
+    } catch (_) { return true; }
+  }
+  /**
+   * Référence du visage : la photo de profil si son visage est bien visible de face ;
+   * sinon la 1re image de la galerie où il l'est (une photo tête baissée / yeux fermés
+   * empêchait la passe « visage fidèle » : visage inventé à chaque image).
+   */
+  async function faceReferenceDataUrl(char) {
+    const id = String((char && char.id) || "");
+    const cands = [];
+    const add = (g) => { if (g && cands.indexOf(g) < 0) cands.push(g); };
+    add(char && char.cover);
+    try { add(localStorage.getItem("lea.faceRef." + id)); } catch (_) {}
+    const gal = Array.isArray(char && char.gallery) ? char.gallery : [];
+    // Photos d'origine de la fiche avant les images générées (dont le visage peut dériver)
+    gal.filter((g) => String(g).indexOf("gallery:") !== 0).forEach(add);
+    gal.filter((g) => String(g).indexOf("gallery:") === 0).forEach(add);
+    let first = "";
+    for (const src of cands.slice(0, 24)) {
+      const d = await srcToDataUrl(src);
+      if (!d) continue;
+      if (!first) first = d;
+      if (faceDetectable(d)) {
+        try { localStorage.setItem("lea.faceRef." + id, src); } catch (_) {}
+        return d;
+      }
+    }
+    return first || coverAsDataUrlRaw(char);
+  }
+  async function coverAsDataUrl(char) { return faceReferenceDataUrl(char); }
+  async function coverAsDataUrlRaw(char) {
     const src = await characterCoverDataUrl(char);
     if (!src) return "";
     if (String(src).indexOf("data:") === 0) return String(src);
