@@ -413,8 +413,10 @@
   const OP_COLORS = [[255,0,0],[255,85,0],[255,170,0],[255,255,0],[170,255,0],[85,255,0],[0,255,0],[0,255,85],[0,255,170],[0,255,255],[0,170,255],[0,85,255],[0,0,255],[85,0,255],[170,0,255],[255,0,255],[255,0,170],[255,0,85]];
   const OP_LIMBS = [[1,2],[1,5],[2,3],[3,4],[5,6],[6,7],[1,8],[8,9],[9,10],[1,11],[11,12],[12,13],[1,0],[0,14],[14,16],[0,15],[15,17]];
   function openposeB64(poseKey) {
-    const pts = OPENPOSE[poseKey];
-    if (!pts) return "";
+    const raw = OPENPOSE[poseKey];
+    if (!raw) return "";
+    // Marge en haut : la tête (et les mains levées) restait collée au bord ou coupée
+    const pts = raw.map((p) => (p && p.length === 2 ? [Math.round(256 + (p[0] - 256) * 0.9), Math.round(56 + p[1] * 0.9)] : p));
     const W = 512, H = 768;
     const cv = document.createElement("canvas");
     cv.width = W; cv.height = H;
@@ -1220,15 +1222,15 @@
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
-    pos += "(wearing " + o.outfit + ":" + wO + "), ";
+    pos += "(wearing " + o.outfit + ":" + wO + "), (breasts fully covered, clothed:1.2), ";
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
-    if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts filling and straining the top, deep cleavage" : "her large breasts filling the top, cleavage") + ":1.25), ";
+    if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts fully covered by the top, deep cleavage" : "her large breasts covered by the top, cleavage") + ":1.25), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
     pos += (age >= 30 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
     const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
     pos = (medium ? "[[frame:medium]] " : "") + pos;
-    pos += medium ? "(medium shot from mid-thigh up:1.3), face visible, " : "(full body shot:1.3), head to feet, wide angle, ";
+    pos += medium ? "(medium shot from mid-thigh up:1.3), (whole head and face in frame:1.3), " : "(full body shot:1.3), (whole head and face in frame:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
@@ -1252,8 +1254,8 @@
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
-      "(nude, naked, nipples, areola, see-through bra, topless, genitals:1.3), explicit sex",
-      medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs",
+      "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
+      medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
     ].filter(Boolean).join(", ");
