@@ -973,12 +973,29 @@
     return "";
   }
 
+  /** Fiche physique en langage naturel (sans pondérations) pour FLUX / Cloudflare. */
+  function physiqueNaturalText(c) {
+    const ph = c.physique || {};
+    const age = parseInt(c.age, 10) || 25;
+    const BUST_NAT = { A: "a flat chest with small A-cup breasts", B: "small perky B-cup breasts", C: "medium natural C-cup breasts",
+      D: "large full D-cup breasts", E: "very large heavy E-cup breasts", F: "huge heavy F-cup breasts", G: "huge heavy G-cup breasts, extremely busty",
+      H: "gigantic heavy H-cup breasts", I: "gigantic heavy breasts", J: "gigantic heavy breasts" };
+    const body = String(ph.prompt_en || "").replace(/[()]/g, "").replace(/:\d+(\.\d+)?/g, "")
+      .replace(/[^,]*\b(?:cup|bust)\b[^,]*,?/i, "").replace(/\s+/g, " ").replace(/,\s*,/g, ",").trim();
+    return "Photorealistic full-body photo of a " + age + "-year-old adult woman, " + body + ", " +
+      (BUST_NAT[String(ph.bonnet || "").toUpperCase()] || "natural breasts") +
+      ". Her body shape and breast size must exactly match this description. Same face as the reference photo when provided.";
+  }
+
   function buildPhysicalImagePrompt(char, extra, engine, choice) {
     const ch = choice || {};
     const c = char || LEA;
     const forCloudflare = String(engine || "").toLowerCase().indexOf("horde") < 0;
+    // Cloudflare (FLUX) : description tirée de la fiche physique quand elle existe (le texte
+    // prompt_cloudflare de certaines fiches anciennes contredisait la fiche : morphologie, poitrine…)
+    const phCf = c.physique && c.physique.prompt_en ? physiqueNaturalText(c) : "";
     const rawSheetPrompt = forCloudflare
-      ? String(c.prompt_cloudflare || c.image_prompt_cf || "").trim()
+      ? (phCf || String(c.prompt_cloudflare || c.image_prompt_cf || "").trim())
       : String(c.prompt_horde || c.image_prompt_horde || "").trim();
     const sheetPrompt = forCloudflare ? rawSheetPrompt : sanitizeForHordePrompt(stripFixedOutfitFromPrompt(rawSheetPrompt));
 
@@ -1235,7 +1252,7 @@
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
-      "nude, naked, nipples, topless, genitals, explicit sex",
+      "(nude, naked, nipples, areola, see-through bra, topless, genitals:1.3), explicit sex",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
