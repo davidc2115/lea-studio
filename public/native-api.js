@@ -3659,6 +3659,14 @@
       const st = Object.assign({}, settings(), body.settings || {});
       const char = body.character || LEA;
       const isHorde = path === "/api/image/horde";
+      // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
+      // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
+      if (body.kind !== "portrait" && !body.retouchKey) {
+        const PROVOC = ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
+        if (!body.pose) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
+        if (!body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
+        body.extra = String(body.extra || "") + (body.extra ? ", " : "") + "provocative sexy pose, seductive confident expression";
+      }
       let prompt = body.prompt;
       if (!prompt) {
         prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn });
