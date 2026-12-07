@@ -1,12 +1,12 @@
-👤 Sujet : Alicia Dang, 47 ans, origine asiatique. Femme adulte — morphologie très ronde, 1,69 m.
+👤 Sujet : Alicia Dang, 47 ans, origine asiatique. Femme adulte — morphologie mince, 1,69 m.
 
 🖼️ Visage : visage allongé, petit nez retroussé, lèvres très charnues. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, carré court au menton, lisses.
+💇 Cheveux : cheveux bruns foncés, mi-longs aux épaules, ondulés.
 
-👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
-💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
-🍑 Hanches & fesses : Bassin très large, fessier très volumineux.
-🦵 Jambes : Cuisses très épaisses, mollets ronds.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
+💕 Poitrine : 95C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes fines et galbées.
 ✨ Peau : peau beige rosé.
 🔎 Signes distinctifs : aucun signe particulier marquant.

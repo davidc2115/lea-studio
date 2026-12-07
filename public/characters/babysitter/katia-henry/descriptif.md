@@ -1,12 +1,12 @@
-👤 Sujet : Katia Henry, 21 ans, origine européenne. Femme adulte — morphologie très ronde, 1,69 m.
+👤 Sujet : Katia Henry, 21 ans, origine européenne. Femme adulte — morphologie mince, 1,69 m.
 
 🖼️ Visage : visage rond, nez court et arrondi, bouche large au sourire franc.
 👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux bruns, longs dans le dos, souvent en chignon.
+💇 Cheveux : cheveux châtain cuivré, longs, souvent en chignon.
 
-👗 Silhouette : Corps très généreux, plis doux à la taille, présence imposante.
-💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
-🍑 Hanches & fesses : Bassin très large, fessier très volumineux.
-🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
+💕 Poitrine : 95C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes fines et galbées.
 ✨ Peau : peau claire rosée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+🔎 Signes distinctifs : lunettes à monture noire · taches de rousseur.

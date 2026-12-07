@@ -2,11 +2,11 @@
 
 🖼️ Visage : visage ovale, nez court et arrondi, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron, en amande étirée.
-💇 Cheveux : cheveux châtain foncé, longs dans le dos, lisses.
+💇 Cheveux : cheveux châtain clair, souvent en chignon.
 
-👗 Silhouette : Corps mince aux proportions équilibrées, épaules fines, allure souple.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
 💕 Poitrine : 85B — petite poitrine ferme et haute.
 🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
-🦵 Jambes : Jambes minces, mollets fins, chevilles délicates.
+🦵 Jambes : Jambes fines et galbées.
 ✨ Peau : peau laiteuse.
-🔎 Signes distinctifs : tatouage fin sur l’avant-bras.
+🔎 Signes distinctifs : tatouage fin sur l’avant-bras · lunettes.

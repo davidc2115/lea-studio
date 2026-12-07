@@ -2,11 +2,11 @@
 
 🖼️ Visage : visage rond, petit nez retroussé, bouche large au sourire franc.
 👁️ Yeux : yeux marron, en amande.
-💇 Cheveux : cheveux brun chocolat, longs dans le dos, lisses avec une frange.
+💇 Cheveux : cheveux châtain cuivré, longs dans le dos, bouclés.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 90D — poitrine pleine et ronde, beau décolleté.
 🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes droites aux courbes naturelles.
+🦵 Jambes : Jambes galbées, cuisses douces.
 ✨ Peau : peau laiteuse.
 🔎 Signes distinctifs : grain de beauté au-dessus de la lèvre.

@@ -4,9 +4,9 @@
 👁️ Yeux : yeux marron, en amande.
 💇 Cheveux : cheveux châtain foncé, longs dans le dos, ondulés.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 85D — poitrine pleine et ronde, beau décolleté.
 🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes droites aux courbes naturelles.
+🦵 Jambes : Jambes galbées, cuisses douces.
 ✨ Peau : peau claire légèrement hâlée.
-🔎 Signes distinctifs : plusieurs piercings à l’oreille ; tatouage fin sur l’avant-bras.
+🔎 Signes distinctifs : plusieurs piercings à l’oreille · tatouage fin sur l’avant-bras · lunettes.

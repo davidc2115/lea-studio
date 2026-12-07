@@ -4,9 +4,9 @@
 👁️ Yeux : yeux marron foncé, profonds.
 💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
 
-👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
-💕 Poitrine : 90E — forte poitrine, lourde et généreuse.
+👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
+💕 Poitrine : 90G — poitrine très volumineuse, décolleté profond.
 🍑 Hanches & fesses : Hanches pleines, fessier rond et volumineux.
-🦵 Jambes : Jambes pleines aux cuisses généreuses.
+🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
 ✨ Peau : peau claire légèrement hâlée.
 🔎 Signes distinctifs : aucun signe particulier marquant.
