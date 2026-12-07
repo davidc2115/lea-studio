@@ -562,6 +562,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
+        window.LEA_CAST_PARFAITES,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -910,6 +911,7 @@ function formatMessageHtml(text, options) {
         ${chip("role", "", "Tous", !f.role)}
         ${chip("fav", "1", "⭐ Favoris", f.fav)}
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
+        ${chip("reve", "1", "✨ Silhouettes de rêve", f.reve)}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
         ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
       </div>
@@ -978,6 +980,7 @@ function formatMessageHtml(text, options) {
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
       if (f.photo && !(item.cover || (Array.isArray(item.gallery) && item.gallery.length))) continue;
       if (f.chambre && m.ix.tags.indexOf("erreur de chambre") < 0) continue;
+      if (f.reve && m.ix.tags.indexOf("silhouette de reve") < 0 && m.ix.tags.indexOf("silhouette de rêve") < 0) continue;
       if (f.fav && favorites.indexOf(String(item.id)) < 0) continue;
       const score = tokens.length ? scoreDiscover(m.ix, tokens) : 0;
       if (score < 0) continue;
@@ -1007,7 +1010,7 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
     const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
@@ -1076,10 +1079,10 @@ function formatMessageHtml(text, options) {
     b.onclick = () => {
       const g = b.dataset.group;
       const v = b.dataset.value;
-      if (g === "photo" || g === "chambre" || g === "fav") f[g] = !f[g];
+      if (g === "photo" || g === "chambre" || g === "reve" || g === "fav") f[g] = !f[g];
       else f[g] = (f[g] === v && g !== "role") ? "" : v;
       root.querySelectorAll('.dsc-chip[data-group="' + g + '"]').forEach((x) => {
-        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "fav") ? f[g] : (x.dataset.value === f[g]));
+        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "reve" || g === "fav") ? f[g] : (x.dataset.value === f[g]));
       });
       refresh();
     };
@@ -1211,13 +1214,13 @@ function renderProfile() {
       </div>
     ` : ""}
     ${P("histoire", field("greeting", "Message d'accueil", "💌", true) + field("scenario", "Scénario", "📖", true))}
-    ${edit ? field("personality", "Tempérament & caractère", "🎭", true) : ""}
+    ${edit ? field("personality", "Tempérament & caractère", "🎭", true) + field("reactions", "Réactions selon son tempérament", "🎬", true) : ""}
     ${P("physique", (edit ? "" : physiqueCard) + field("appearance", "Descriptif physique", "✨", true) + ((c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : "") + ((!ph && (c.Poitrine || c.bustEstimate)) ? `
       <div class="section">
         <h2>📏 Taille de poitrine</h2>
         <div class="body-text">${c.Poitrine ? `Valeur de la fiche : ${escapeHtml(c.Poitrine)}` : `Estimation visuelle indicative : ${escapeHtml(c.bustEstimate)}`}</div>
       </div>` : ""))}
-    ${P("caractere", (edit ? "" : field("personality", "Tempérament & caractère", "🎭", true)) + (c.sourceScenario != null ? `
+    ${P("caractere", (edit ? "" : field("personality", "Tempérament & caractère", "🎭", true) + (c.reactions ? field("reactions", "Réactions selon son tempérament", "🎬", true) : "")) + (c.sourceScenario != null ? `
       <div class="section">
         <h2>📥 Fiche source conservée</h2>
         <p class="hint">Origine : <a href="${escapeHtml(c.sourceUrl || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.source || "Import")}</a></p>
@@ -2727,6 +2730,7 @@ function mergeAllCasts() {
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
+    window.LEA_CAST_PARFAITES,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -2894,7 +2898,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);
