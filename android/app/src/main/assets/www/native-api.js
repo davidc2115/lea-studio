@@ -2599,6 +2599,24 @@
     ].filter(Boolean).join("\n");
   }
 
+  function cleanForCompare(t) {
+    return String(t || "").replace(/<LEA_MEMORY>[\s\S]*?(<\/LEA_MEMORY>|$)/gi, "").replace(/\s+/g, " ").trim();
+  }
+  /** Similarité de deux répliques (trigrammes de mots, 0-1). */
+  function replySimilarity(a, b) {
+    const grams = (t) => {
+      const w = cleanForCompare(t).toLowerCase().replace(/[^a-zà-ÿ0-9' ]/g, " ").split(/\s+/).filter(Boolean);
+      const g = new Set();
+      for (let i = 0; i + 2 < w.length; i++) g.add(w[i] + " " + w[i + 1] + " " + w[i + 2]);
+      return g;
+    };
+    const A = grams(a), B = grams(b);
+    if (!A.size || !B.size) return 0;
+    let inter = 0;
+    B.forEach((x) => { if (A.has(x)) inter++; });
+    return inter / Math.min(A.size, B.size);
+  }
+
   function isRefusalReply(text) {
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
@@ -3244,6 +3262,14 @@
     } catch (_) {}
 
     let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char);
+    // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
+    const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
+      .slice(-3).map((m) => cleanForCompare(m.content)).filter((t) => t.length > 20);
+    if (prevReplies.length) {
+      system += "\nTES DERNIÈRES RÉPLIQUES (à NE PAS réutiliser, ni les phrases, ni les gestes, ni les images) :\n" +
+        prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
+        "\nTa nouvelle réplique doit répondre à ce que le joueur VIENT d'écrire, avec d'autres mots, un autre geste et une idée nouvelle.";
+    }
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
@@ -3330,6 +3356,15 @@
         if (isRefusalReply(result.reply)) {
           errors.push(eng + ": refus NSFW persistant");
           continue;
+        }
+        // Réplique presque identique à une précédente → une relance avec consigne stricte et plus de variété
+        if (prevReplies.some((p) => replySimilarity(p, result.reply) > 0.45)) {
+          try {
+            const sim = prevReplies.find((p) => replySimilarity(p, result.reply) > 0.45) || "";
+            const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente recopiait presque mot pour mot « " + sim.slice(0, 200) +
+              " ». Écris une réplique COMPLÈTEMENT différente : réagis précisément au dernier message du joueur, fais avancer la scène (geste nouveau, décision, provocation, confidence), aucune expression reprise.");
+            if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
+          } catch (_) {}
         }
         return result;
       } catch (e) {
