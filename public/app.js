@@ -1902,6 +1902,7 @@ async function generateSceneImage(c) {
       body: JSON.stringify({
         character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
         settings: st, extra: "", outfit: "", place: "",
+        pose: (window.leaPoseFromText && window.leaPoseFromText(((state.chat && state.chat.messages) || []).slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
     });
@@ -1933,9 +1934,11 @@ function renderSuggestions() {
   if (!box) return;
   const msgs = (state.chat && state.chat.messages) || [];
   if (state.sending || !msgs.length || msgs[msgs.length - 1].role !== "assistant") { box.innerHTML = ""; return; }
+  const lastMsg = msgs[msgs.length - 1];
   const pool = msgs.length <= 1 ? CHAT_SUGGESTIONS.start : CHAT_SUGGESTIONS.flow;
   const seed = msgs.length * 7 + String((state.character && state.character.id) || "").length;
-  const picks = [];
+  // Suggestions écrites par le personnage pour CETTE scène ; sinon la liste générique
+  const picks = Array.isArray(lastMsg.suggest) && lastMsg.suggest.length ? lastMsg.suggest.slice(0, 3) : [];
   for (let i = 0; picks.length < 3 && i < pool.length * 2; i++) {
     const p = pool[(seed + i * 7) % pool.length];
     if (picks.indexOf(p) < 0) picks.push(p);
@@ -2006,7 +2009,10 @@ async function sendMessage(opts) {
     if (reply) {
       reply = stripLeaMemory(reply);
       const replyTs = Date.now();
-      state.chat.messages.push({ role: "assistant", content: reply, ts: replyTs });
+      const lastSrv = res && Array.isArray(res.messages) ? res.messages[res.messages.length - 1] : null;
+      const am = { role: "assistant", content: reply, ts: replyTs };
+      if (lastSrv && Array.isArray(lastSrv.suggest)) am.suggest = lastSrv.suggest;
+      state.chat.messages.push(am);
       state.revealTs = replyTs;
       replyArrived(replyChar, reply);
     } else if (res && Array.isArray(res.messages)) {
@@ -2155,9 +2161,10 @@ async function generateProfileImage() {
   const SESSION_POSES = ["bretelle", "decollete", "penchee", "fesses", "assise", "mur", "lit", "miroir", "cambree"].sort(() => Math.random() - 0.5);
   const sessionSeed = 1 + Math.floor(Math.random() * 8);
   const SESSION_OUTFITS = ["lingerie", "nuit", "soiree"];
-  const outfitChoice = state.genOutfit || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
-  const placeChoice = state.genPlace || (session ? "chambre" : "");
-  const poseChoice = state.genPose || "";
+  if (typeof recordTaste === "function") recordTaste({ outfit: state.genOutfit, pose: state.genPose, place: state.genPlace }, 1);
+  const outfitChoice = state.genOutfit || (typeof tastePick === "function" && tastePick("outfit")) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
+  const placeChoice = state.genPlace || (typeof tastePick === "function" && tastePick("place")) || (session ? "chambre" : "");
+  const poseChoice = state.genPose || (!session && typeof tastePick === "function" && tastePick("pose")) || "";
   const sessionOutfitEn = session && window.leaChoiceText ? window.leaChoiceText("outfit", outfitChoice) : "";
   const sessionPlaceEn = session && window.leaChoiceText ? window.leaChoiceText("place", placeChoice) : "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
@@ -2414,6 +2421,7 @@ function renderSettings() {
       ${typeof imageSpeedHtml === "function" ? imageSpeedHtml() : ""}
       ${typeof hordeStatusHtml === "function" ? hordeStatusHtml() : ""}
       ${typeof storageHtml === "function" ? storageHtml() : ""}
+      ${typeof tastesHtml === "function" ? tastesHtml() : ""}
       ${bgGenerationHint()}
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">

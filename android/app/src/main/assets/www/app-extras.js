@@ -459,9 +459,18 @@ const SPONT_EXTRA = "mirror selfie taken with a smartphone, teasing smile, playf
 function spontPrefs(id) { return Object.assign({ on: false, freq: "normal", photo: true }, xLoad("lea.spont." + id, {})); }
 function spontEnabledIds() {
   const ids = [];
+  const explicit = new Set();
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i);
-    if (k && k.indexOf("lea.spont.") === 0 && spontPrefs(k.slice(10)).on) ids.push(k.slice(10));
+    if (k && k.indexOf("lea.spont.") === 0) { explicit.add(k.slice(10)); if (spontPrefs(k.slice(10)).on) ids.push(k.slice(10)); }
+  }
+  // « Envie de te revoir » : à partir du niveau Proche, elle t'écrit d'elle-même (rarement) si tu ne l'as pas coupé
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || k.indexOf("lea.bond.") !== 0) continue;
+    const id = k.slice(9);
+    if (explicit.has(id) || ids.indexOf(id) >= 0) continue;
+    try { if ((JSON.parse(localStorage.getItem(k) || "{}").score || 0) >= 40) ids.push(id); } catch (_) {}
   }
   return ids;
 }
@@ -497,7 +506,7 @@ async function prepareSpontFor(id, opts) {
   const c = findCharacterById(id);
   if (!c) throw new Error("Personnage introuvable.");
   if (!(Number(c.age) >= 18)) throw new Error("Réservé aux personnages majeurs.");
-  const prefs = spontPrefs(id);
+  const prefs = Object.assign(spontPrefs(id), localStorage.getItem("lea.spont." + id) ? {} : { freq: "rare", photo: false });
   const msgs = chatOf(id);
   const basisTs = msgs.reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0);
   const hours = SPONT_FREQ[prefs.freq] ? SPONT_FREQ[prefs.freq].h : 6;
@@ -1164,6 +1173,7 @@ function rateImage(key, v) {
   const all = xLoad("lea.imgrate", {});
   all[key] = all[key] === v ? 0 : v;
   xSave("lea.imgrate", all);
+  if (all[key]) recordTaste(imgMeta(key) || {}, all[key] === 1 ? 3 : -1);
   const model = (imgMeta(key) || {}).model || "";
   const a = LA();
   if (all[key] === 1) {
@@ -1240,6 +1250,36 @@ function refreshBondPill(c) {
     toast((up ? "💞 Nouveau niveau avec " : "💔 Votre relation se refroidit : ") + (up ? (c.name || "elle").split(" ")[0] + " : " : "") + b.levelChange.slice(b.levelChange.indexOf(":") + 1), 5000);
   }
 }
+// ---------- Profil de tes goûts (images) ----------
+function tastes() { return Object.assign({ outfit: {}, pose: {}, place: {}, on: true }, xLoad("lea.tastes", {})); }
+/** Mémorise tes choix (poids 1) et tes 👍 (poids 3) ; 👎 retire un peu. */
+function recordTaste(m, w) {
+  if (!m) return;
+  const t = tastes();
+  ["outfit", "pose", "place"].forEach((k) => { const v = m[k]; if (v) t[k][v] = Math.max(0, (t[k][v] || 0) + w); });
+  xSave("lea.tastes", t);
+}
+/** Pour un choix « au hasard » : 6 fois sur 10, un de tes favoris (tiré selon leur poids). */
+function tastePick(kind) {
+  const t = tastes();
+  if (t.on === false) return "";
+  const e = Object.entries(t[kind] || {}).filter(([, n]) => n > 0);
+  const total = e.reduce((a, [, n]) => a + n, 0);
+  if (total < 3 || Math.random() > 0.6) return "";
+  let r = Math.random() * total;
+  for (const [k, n] of e) { r -= n; if (r <= 0) return k; }
+  return "";
+}
+function tastesHtml() {
+  const t = tastes();
+  const top = (k, L) => Object.entries(t[k]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([v]) => (L[v] || v)).join(", ") || "—";
+  return `<div class="section"><h2>❤️ Tes goûts</h2>
+    <p class="hint">L’appli retient tes tenues, poses et lieux préférés (tes choix et tes 👍) et les privilégie quand tu laisses « au hasard ».<br>
+    Tenues : <strong>${escapeHtml(top("outfit", {}))}</strong> · Poses : <strong>${escapeHtml(top("pose", POSE_LABEL))}</strong> · Lieux : <strong>${escapeHtml(top("place", PLACE_LABEL))}</strong></p>
+    <label class="hint gen-check"><input type="checkbox" id="tastes-on"${t.on === false ? "" : " checked"} /> Tenir compte de mes goûts</label>
+    <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="tastes-reset">Oublier mes goûts</button></div></div>`;
+}
+
 function openBondInfo() {
   const c = state.character;
   if (!c || !window.leaBond) return;
@@ -1252,11 +1292,18 @@ function openBondInfo() {
   const reac = { accepte: "a accepté ta dernière proposition", refuse: "a refusé ta dernière proposition", hesite: "hésite encore" }[b.reaction] || "";
   const html = `<div class="xs-sheet-body">
     <h2>💞 ${escapeHtml(first)} et toi</h2>
-    <p><strong>${escapeHtml(b.label)}</strong> · ${b.score}/100${b.next < 100 ? " · prochain niveau à " + b.next : ""}</p>
+    <p><strong>${escapeHtml(b.label)}</strong> · ${b.score}/100${b.next < 100 ? " · prochain niveau à " + b.next : ""}${window.leaMood ? " · humeur du jour : <strong>" + escapeHtml(window.leaMood(String(c.id), c.temperament || "")) + "</strong>" : ""}</p>
     <div class="bond-bar"><span style="width:${b.score}%"></span></div>
     <div class="xs-chips" style="margin:8px 0">${levels.map(([n, l]) => `<span class="dsc-chip${b.score >= n ? " is-on" : ""}">${l}</span>`).join("")}</div>
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="70" preserveAspectRatio="none" style="background:rgba(255,255,255,.04);border-radius:10px"><polyline points="${pts}" fill="none" stroke="#ec4899" stroke-width="2"/></svg>
     ${b.last ? `<p class="hint">Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</p>` : ""}
+    ${(() => {
+      let m = {}; try { m = JSON.parse(localStorage.getItem("lea.memory." + c.id) || "{}") || {}; } catch (_) {}
+      const list = (v) => String(v || "").split(/\s*·\s*|\n+/).map((x) => x.trim()).filter(Boolean);
+      const mo = list(m.moments), pr = list(m.promises);
+      return (mo.length ? `<h3>📖 Vos moments marquants</h3><ul class="bond-list">${mo.map((x) => "<li>" + escapeHtml(x) + "</li>").join("")}</ul>` : `<p class="hint">📖 Vos moments marquants apparaîtront ici au fil de l’histoire.</p>`) +
+        (pr.length ? `<h3>🤝 Promesses</h3><ul class="bond-list">${pr.map((x) => "<li>" + escapeHtml(x) + "</li>").join("")}</ul>` : "");
+    })()}
     <p class="hint">Elle juge elle-même chacun de tes messages selon son caractère : l'humour, l'attention, le respect de ses refus et l'audace au bon moment la rapprochent ; la grossièreté, l'insistance après un non ou trop de précipitation l'éloignent. Plus vous êtes proches, plus elle prend d'initiatives — et elle reste libre de dire non.</p>
     <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="bond-close">Fermer</button></div>
   </div>`;
@@ -1437,6 +1484,7 @@ document.addEventListener("click", (e) => {
   if (x === "keys-test") { runKeyTest(); return; }
   if (x === "recover-backups") { recoverFromBackups(true); return; }
   if (x === "bond-info") { openBondInfo(); return; }
+  if (x === "tastes-reset") { xSave("lea.tastes", { outfit: {}, pose: {}, place: {}, on: tastes().on }); toast("Goûts oubliés."); if (state.view === "settings") renderSettings(); return; }
   if (x === "gal-keepfav") { keepFavoritesOnly(); return; }
   if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
   if (x === "update-check") { checkUpdate(true); return; }
@@ -1476,3 +1524,7 @@ document.addEventListener("visibilitychange", () => {
   const u = xLoad("lea.update", {});
   if (!u.checked || Date.now() - u.checked > 12 * 3600 * 1000) setTimeout(() => { checkUpdate(false).catch(() => {}); }, 8000);
 })();
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "tastes-on") { const t = tastes(); t.on = !!e.target.checked; xSave("lea.tastes", t); }
+});
