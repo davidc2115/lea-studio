@@ -1298,6 +1298,7 @@ function renderProfile() {
         <label class="hint" for="gen-count">Images</label>
         <select class="dsc-sort" id="gen-count">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(state.genCount || 1) === n ? " selected" : ""}>${n}</option>`).join("")}</select>
       </div>
+      <label class="hint gen-check"><input type="checkbox" id="gen-session"${state.genSession ? " checked" : ""} /> 📸 Séance photo : 3-4 poses différentes, même tenue, même lieu, même visage</label>
       <input class="edit-input" id="gen-extra" placeholder="Optionnel : détail en plus (ex. regard espiègle, cheveux attachés…)" style="margin:10px 0" />
       ${knownMinor
         ? `<p class="hint bad">La génération est désactivée : l’âge renseigné est inférieur à 18 ans.</p>`
@@ -1343,6 +1344,7 @@ function renderProfile() {
   });
   if ($("gen-portraits")) $("gen-portraits").onclick = () => generatePortraitChoices(c);
   if ($("gen-count")) $("gen-count").onchange = (e) => { state.genCount = Number(e.target.value) || 1; };
+  if ($("gen-session")) $("gen-session").onchange = (e) => { state.genSession = !!e.target.checked; };
   if ($("gen-facefix")) $("gen-facefix").onchange = (e) => { state.genFaceFix = !!e.target.checked; };
 
   const sourceDetails = root.querySelector(".source-card-details");
@@ -2137,22 +2139,31 @@ async function generateProfileImage() {
   await new Promise((r) => setTimeout(r, 30));
   // Job détaché : survit au changement d'onglet
   const jobChar = Object.assign({}, c);
-  const total = Math.max(1, Math.min(4, Number(state.genCount) || 1));
-  const outfitChoice = state.genOutfit || "";
-  const placeChoice = state.genPlace || "";
+  const session = !!state.genSession;
+  const total = session ? Math.max(3, Math.min(4, Number(state.genCount) || 4)) : Math.max(1, Math.min(4, Number(state.genCount) || 1));
+  // Séance photo : une tenue et un lieu tirés une fois, des poses différentes, la même graine (même corps)
+  const SESSION_POSES = ["bretelle", "assise", "penchee", "mur", "lit", "miroir", "cambree"].sort(() => Math.random() - 0.5);
+  const sessionSeed = 1 + Math.floor(Math.random() * 8);
+  const SESSION_OUTFITS = ["lingerie", "nuit", "soiree"];
+  const outfitChoice = state.genOutfit || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
+  const placeChoice = state.genPlace || (session ? "chambre" : "");
   const poseChoice = state.genPose || "";
+  const sessionOutfitEn = session && window.leaChoiceText ? window.leaChoiceText("outfit", outfitChoice) : "";
+  const sessionPlaceEn = session && window.leaChoiceText ? window.leaChoiceText("place", placeChoice) : "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
-  const genBody = () => ({
+  const genBody = (n) => ({
     character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
     settings: st,
     extra,
     outfit: outfitChoice,
     place: placeChoice,
-    pose: poseChoice,
+    pose: session ? (poseChoice && n === 0 ? poseChoice : SESSION_POSES[(n || 0) % SESSION_POSES.length]) : poseChoice,
+    outfitEn: session ? sessionOutfitEn : "",
+    placeEn: session ? sessionPlaceEn : "",
     faceFix: state.genFaceFix !== false,
     kind: "profile",
     // Graine variable (parmi 8) : une série ou « Refaire » ne donne pas deux fois la même image
-    seedVariant: 1 + Math.floor(Math.random() * 8), // 8 graines par personnage : variété sans perdre la cohérence
+    seedVariant: session ? sessionSeed : 1 + Math.floor(Math.random() * 8), // 8 graines par personnage : variété sans perdre la cohérence
   });
   (async () => {
    let done = 0, failed = 0, lastError = "";
@@ -2160,7 +2171,7 @@ async function generateProfileImage() {
    const queued = [];
    if (provider === "horde") {
      for (let n = 0; n < total; n++) {
-       try { queued.push(await hordeEnqueue(genBody())); } catch (e) { queued.push({ enqueueError: e }); }
+       try { queued.push(await hordeEnqueue(genBody(n))); } catch (e) { queued.push({ enqueueError: e }); }
      }
      setGenBanner("⏳ " + (total > 1 ? total + " images en file. " : "Image en file. ") + BG_HINT, "");
    }
@@ -2170,7 +2181,7 @@ async function generateProfileImage() {
       if (queued[n] && queued[n].enqueueError) throw queued[n].enqueueError;
       const res = provider === "horde" ? await hordeAwait(queued[n]) : await api("/api/image/cloudflare", {
         method: "POST",
-        body: JSON.stringify(genBody()),
+        body: JSON.stringify(genBody(n)),
       });
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
       const dataUrl = res.image;
@@ -2386,11 +2397,13 @@ function renderSettings() {
         <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
       </div>
+      ${typeof keyTestHtml === "function" ? keyTestHtml() : ""}
     `)}
 
     ${P("images", `
       ${typeof imageSpeedHtml === "function" ? imageSpeedHtml() : ""}
       ${typeof hordeStatusHtml === "function" ? hordeStatusHtml() : ""}
+      ${typeof storageHtml === "function" ? storageHtml() : ""}
       ${bgGenerationHint()}
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">

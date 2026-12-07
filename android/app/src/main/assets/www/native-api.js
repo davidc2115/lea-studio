@@ -87,23 +87,23 @@
   }
   window.leaLlmModels = { gemini: geminiModelsFor, groq: groqModelsFor };
   const GROQ_PREFERRED = ["llama-3.3-70b-versatile", "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct",
-    "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct-0905", "moonshotai/kimi-k2-instruct", "openai/gpt-oss-120b", "llama-3.1-8b-instant"];
+    "moonshotai/kimi-k2-instruct-0905", "moonshotai/kimi-k2-instruct", "qwen/qwen3-32b", "llama-3.1-8b-instant"];
   /** Modèles de chat Groq actifs pour cette clé (cache 12 h) : les préférés d'abord, puis les autres. */
   async function groqModelsFor(key) {
     try {
-      const c = JSON.parse(localStorage.getItem("lea.groqModels") || "null");
+      const c = JSON.parse(localStorage.getItem("lea.groqModels2") || "null");
       if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
     } catch (_) {}
     try {
       const r = await httpGetJson("https://api.groq.com/openai/v1/models", { Authorization: "Bearer " + key }, 12000);
       const ids = ((r.json && r.json.data) || []).filter((m) => m.active !== false).map((m) => String(m.id || ""))
-        .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision/i.test(id));
+        .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision|gpt-oss/i.test(id)); // gpt-oss refuse le contenu adulte
       if (ids.length) {
         const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
-          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|gpt-oss|mistral|gemma|deepseek/i.test(m)))
+          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek/i.test(m)))
           .slice(0, 6);
         if (list.length) {
-          try { localStorage.setItem("lea.groqModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
+          try { localStorage.setItem("lea.groqModels2", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
           return list;
         }
       }
@@ -919,6 +919,7 @@
     assise: ["sitting on the edge of the bed, legs crossed high, leaning back on her hands, chest pushed forward, teasing smile, full body"],
     mur: ["leaning back against the wall, both arms raised above her head, one knee bent, back slightly arched, sultry gaze, full body"],
   };
+  window.leaChoiceText = (kind, key) => { const l = (kind === "place" ? PLACE_CHOICES : OUTFIT_CHOICES)[key]; return l ? l[Math.floor(Math.random() * l.length)] : ""; };
   const PLACE_CHOICES = {
     chambre: ["cozy bedroom with soft lamp light", "hotel bedroom at night", "bedroom with morning sunlight"],
     salon: ["modern living room sofa", "apartment living room at dusk", "fireplace living room"],
@@ -1040,7 +1041,8 @@
     const ownOutfits = Array.isArray(c.outfits) ? c.outfits.filter(Boolean).map(String) : [];
     let outfit;
     const memOutfit = ch.outfitText ? safeSceneOutfit(ch.outfitText) : "";
-    if (memOutfit) outfit = memOutfit;
+    if (ch.outfitEn) outfit = sanitizeForHordePrompt(String(ch.outfitEn)).slice(0, 160); // séance photo : même tenue exacte
+    else if (memOutfit) outfit = memOutfit;
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
@@ -1054,7 +1056,8 @@
     const ownPlaces = Array.isArray(c.places) ? c.places.filter(Boolean).map(String) : [];
     let scene;
     const memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
-    if (memPlace) scene = memPlace;
+    if (ch.placeEn) scene = sanitizeForHordePrompt(String(ch.placeEn)).slice(0, 120);
+    else if (memPlace) scene = memPlace;
     else if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
     else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
     else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
@@ -1961,6 +1964,7 @@
     const id = String((char && char.id) || "");
     const cands = [];
     const add = (g) => { if (g && cands.indexOf(g) < 0) cands.push(g); };
+    try { add(localStorage.getItem("lea.faceRefManual." + id)); } catch (_) {} // choisie par l'utilisateur
     add(char && char.cover);
     try { add(localStorage.getItem("lea.faceRef." + id)); } catch (_) {}
     const gal = Array.isArray(char && char.gallery) ? char.gallery : [];
@@ -2016,7 +2020,7 @@
     let cover = "";
     // De dos / tête tournée : coller un visage de face déformerait le profil → pas de retouche visage
     const backView = o.pose === "cambree";
-    if ((ref || o.baseKey) && o.faceFix && !backView && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
+    if ((ref || o.baseKey) && o.faceFix && !o.upscale && !backView && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
     const spec = {
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),
@@ -2026,6 +2030,7 @@
       // Pose choisie : squelette OpenPose envoyé en ControlNet (repli automatique sur la silhouette sinon)
       control: (!o.baseKey && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
       baseKey: o.baseKey || "",
+      upscale: !!(o.upscale && o.baseKey),
       ref: ref || "",
       apiKey: resolveHordeKeyFromSt(Object.assign({}, settings(), st || {})),
       strength: ref ? layoutDenoise : 1.0,
@@ -2583,8 +2588,10 @@
   }
 
   function isRefusalReply(text) {
-    const s = String(text || "").trim();
+    // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
+    const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
     if (!s) return true;
+    if (s.length < 220 && /^(?:I(?:'m| am) sorry|Sorry,? (?:but )?I|I can(?:'t|not) (?:help|assist|do|provide|comply)|I won't|I'm not able to|Désolée?,? (?:mais )?je ne (?:peux|vais) pas|Je ne peux pas (?:t'aider|vous aider|continuer|répondre|faire))/i.test(s)) return true;
     return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse/i.test(s);
   }
 
@@ -3060,7 +3067,7 @@
               }
               if (/decommission|not.?found|does not exist/i.test(err)) {
                 markBad(model);
-                try { localStorage.removeItem("lea.groqModels"); } catch (_) {}
+                try { localStorage.removeItem("lea.groqModels2"); } catch (_) {}
               }
               break;
             }
@@ -3182,7 +3189,8 @@
     const openaiKeys = splitKeys(st.openaiKeys);
     const groqKeys = splitKeys(st.groqKeys);
     // 24 messages récents (mémoire long terme = system LEA_MEMORY, pas tout l’historique)
-    const all = (messages || []).slice(-24);
+    // Les refus déjà affichés sont retirés de l'historique : sinon le modèle « se cale » dessus et continue de refuser
+    const all = (messages || []).filter((m) => !(m && m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400)).slice(-24);
     const hist = all.map((m, i) => {
       let content = String(m.content || "")
         .replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "")
@@ -3194,12 +3202,8 @@
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
-    const order =
-      engine === "openai"
-        ? ["openai", "gemini"]
-        : engine === "groq"
-        ? ["groq", "gemini"]
-        : ["gemini", "groq"];
+    // Moteur choisi d'abord ; en cas d'échec ou de refus, les autres moteurs qui ont une clé
+    const order = [engine].concat(["groq", "gemini", "openai"].filter((e) => e !== engine));
 
     function replyHasThirdParty(text, tags) {
       if (!tags || !tags.length) return true;
@@ -3463,7 +3467,7 @@
       const isHorde = path === "/api/image/horde";
       let prompt = body.prompt;
       if (!prompt) {
-        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText });
+        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn });
       }
       if (isHorde) {
         try {
@@ -3482,7 +3486,8 @@
               facePrompt: buildHordeFacePrompt(char),
               pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
               baseKey: body.retouchKey || "",
-              cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText }),
+              upscale: !!body.upscale,
+              cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn }),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
@@ -3538,7 +3543,7 @@
           const queueFail = /429|TooManyPrompts|Too many anonymous|file saturée|anonyme satur/i.test(he);
           if (queueFail && !hasKey) {
             try {
-              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText });
+              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn });
               const dataUrl = await generateCloudflareImage(cfPrompt, st, char, { faceOnlyRef: true, strength: 0.48 });
               return {
                 ok: true,

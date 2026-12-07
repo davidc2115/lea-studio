@@ -951,6 +951,7 @@ function enhanceGallery(root) {
       ${chip("", "Tout")}${favN ? chip("fav", "♥ Favoris (" + favN + ")") : ""}
       ${Object.keys(counts).sort().map((k) => { const [t, v] = k.split(":"); return chip(k, (t === "place" ? PLACE_LABEL[v] : POSE_LABEL[v]) || v); }).join("")}
       <button type="button" class="dsc-chip${galSelect ? " is-on" : ""}" data-galsel="1">☑ Sélection</button>
+      <button type="button" class="dsc-chip" data-x="gal-keepfav">🧹 Garder les favoris</button>
     </div>
     ${galSelect ? `<div class="btn-row"><button type="button" class="btn btn-secondary" data-galdel="1">🗑️ Supprimer (${galSelect.size})</button><button type="button" class="btn btn-secondary" data-galsel="1">Annuler</button></div>` : ""}`;
   const apply = () => cards.forEach((card) => {
@@ -997,6 +998,13 @@ function currentLbKey() {
 function lightboxExtras(key) {
   const b = document.getElementById("lb-fav");
   if (b) b.textContent = isFav(key) ? "♥ Favori" : "♡ Favori";
+  const r = imgRate(key);
+  const up = document.getElementById("lb-up"), down = document.getElementById("lb-down");
+  if (up) up.classList.toggle("is-on", r === 1);
+  if (down) down.classList.toggle("is-on", r === -1);
+  const fr = document.getElementById("lb-faceref");
+  const cid = state.character && state.character.id;
+  if (fr) fr.classList.toggle("is-on", !!cid && localStorage.getItem("lea.faceRefManual." + cid) === key);
 }
 function redoImage(key) {
   const m = imgMeta(key) || {};
@@ -1033,6 +1041,137 @@ async function retouchImage(key) {
   } catch (e) {
     toast("✗ Retouche : " + String(e.message || e).slice(0, 120), 5000);
   }
+}
+
+
+// ---------- Tester mes clés ----------
+function keyTestHtml() {
+  return `<div class="section"><h2>🧪 Tester mes clés</h2>
+    <p class="hint">Vérifie chaque clé enregistrée : modèle trouvé, temps de réponse, kudos AI Horde. Enregistre d'abord tes clés.</p>
+    <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="keys-test">Lancer le test</button></div>
+    <div class="hint" id="keys-test-out"></div></div>`;
+}
+async function xPost(url, body, headers) {
+  const a = LA();
+  if (!a || !a.httpPostJsonStart) return { error: "appli Android requise" };
+  const id = a.httpPostJsonStart(url, JSON.stringify(body), headers || "");
+  const t0 = Date.now();
+  while (Date.now() - t0 < 40000) {
+    await new Promise((r) => setTimeout(r, 150));
+    const v = String(a.httpPostJsonPoll(id) || "");
+    if (v === "pending") continue;
+    const raw = v.replace(/^(done|error):/, "");
+    try { return JSON.parse(raw); } catch (_) { return { error: raw.slice(0, 160) }; }
+  }
+  return { error: "délai dépassé" };
+}
+function keyList(v) { return String(v || "").split(/[\n,;]+/).map((x) => x.trim()).filter((x) => x.length >= 10); }
+function mask(k) { return k.slice(0, 6) + "…" + k.slice(-3); }
+function errText(r) { const e = r && r.error; return escapeHtml(String((e && (e.message || e)) || "erreur") + (r && r.body ? " " + String(r.body).slice(0, 120) : "")).slice(0, 200); }
+async function runKeyTest() {
+  const out = document.getElementById("keys-test-out");
+  if (!out) return;
+  const s = loadSettings() || {};
+  const lines = [];
+  const show = () => { out.innerHTML = lines.join("<br>") || "…"; };
+  const line = (t) => { lines.push(t); show(); };
+  line("⏳ Test en cours…");
+  lines.length = 0;
+  try { localStorage.removeItem("lea.geminiModels"); localStorage.removeItem("lea.groqModels2"); } catch (_) {}
+  for (const k of keyList(s.geminiKeys || s.GEMINI_API_KEYS).slice(0, 4)) {
+    const t0 = Date.now();
+    const models = window.leaLlmModels ? await window.leaLlmModels.gemini(k) : ["gemini-2.5-flash"];
+    const r = await xPost("https://generativelanguage.googleapis.com/v1beta/models/" + models[0] + ":generateContent",
+      { contents: [{ role: "user", parts: [{ text: "Réponds juste : ok" }] }], generationConfig: { maxOutputTokens: 20 } }, "x-goog-api-key: " + k);
+    const ok = r && r.candidates;
+    line((ok ? "✅" : "❌") + " Gemini " + mask(k) + " · " + escapeHtml(models[0]) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" : errText(r)));
+  }
+  for (const k of keyList(s.groqKeys).slice(0, 4)) {
+    const t0 = Date.now();
+    const models = window.leaLlmModels ? await window.leaLlmModels.groq(k) : ["llama-3.3-70b-versatile"];
+    const r = await xPost("https://api.groq.com/openai/v1/chat/completions",
+      { model: models[0], messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 10 }, "Authorization: Bearer " + k);
+    const ok = r && r.choices;
+    line((ok ? "✅" : "❌") + " Groq " + mask(k) + " · " + escapeHtml(String(models[0]).split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" : errText(r)));
+  }
+  for (const k of keyList(s.openaiKeys).slice(0, 2)) {
+    const r = await xGet("https://api.openai.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
+    line((r && r.data ? "✅" : "❌") + " OpenAI " + mask(k) + (r && r.data ? " · clé valide" : " · " + errText(r)));
+  }
+  const hk = (typeof resolveHordeApiKey === "function" && resolveHordeApiKey()) || "";
+  if (hk && hk !== "0000000000") {
+    const u = await xGet("https://aihorde.net/api/v2/find_user", "Accept: application/json\napikey: " + hk + "\nClient-Agent: LeaStudio:1.2:android");
+    line(u && u.username ? "✅ AI Horde · " + escapeHtml(u.username) + " · " + Math.round(u.kudos || 0) + " kudos" : "❌ AI Horde · clé refusée");
+  } else line("ℹ️ AI Horde : pas de clé (file anonyme, plus lente)");
+  if (!lines.length) line("Aucune clé enregistrée.");
+}
+
+// ---------- Espace utilisé et nettoyage ----------
+function storageHtml() {
+  let info = {};
+  try { info = JSON.parse(String((LA() && LA().storageInfo && LA().storageInfo()) || "{}")); } catch (_) {}
+  return `<div class="section"><h2>💾 Espace</h2>
+    <p class="hint">${info.usedMb != null ? "Images et données de l’appli : <strong>" + info.usedMb + " Mo</strong> · libre sur le téléphone : " + Math.round(info.freeMb / 1024 * 10) / 10 + " Go" : "Disponible dans l’appli Android."}<br>
+    Pour faire de la place : dans la galerie d’un personnage, « 🧹 Garder les favoris » supprime ses autres images générées.</p></div>`;
+}
+function keepFavoritesOnly() {
+  const c = state.character;
+  if (!c) return;
+  const g = c.gallery || [];
+  const drop = g.filter((k) => String(k).indexOf("gallery:") === 0 && !isFav(k) && k !== c.cover);
+  if (!drop.length) { toast("Rien à supprimer : toutes les images générées sont en favori (ou c'est la photo de profil)."); return; }
+  if (!confirm("Supprimer " + drop.length + " image(s) générée(s) non favorite(s) de " + (c.name || "ce personnage") + " ? Les favoris, la photo de profil et les photos d’origine sont gardés.")) return;
+  const a = LA();
+  drop.forEach((k) => { try { a && a.deleteGalleryImage && a.deleteGalleryImage(k); } catch (_) {} });
+  const next = Object.assign({}, c, { gallery: g.filter((k) => drop.indexOf(k) < 0), deletedGallery: (c.deletedGallery || []).concat(drop).slice(-2000) });
+  persistActiveCharacter(next);
+  renderProfile();
+  toast("🧹 " + drop.length + " image(s) supprimée(s).");
+}
+
+// ---------- 👍 / 👎, Améliorer, visage de référence ----------
+function imgRate(key) { return xLoad("lea.imgrate", {})[key] || 0; }
+function rateImage(key, v) {
+  const c = state.character; if (!c || !key) return;
+  const all = xLoad("lea.imgrate", {});
+  all[key] = all[key] === v ? 0 : v;
+  xSave("lea.imgrate", all);
+  const model = (imgMeta(key) || {}).model || "";
+  const a = LA();
+  if (all[key] === 1) {
+    if (model && a && a.setPinnedModel) { a.setPinnedModel(String(c.id), model); toast("👍 Noté : le rendu « " + model + " » est gardé pour " + (c.name || "elle") + "."); }
+    else toast("👍 Noté.");
+  } else if (all[key] === -1) {
+    if (model && a && a.dislikeModel) { a.dislikeModel(String(c.id), model); toast("👎 Noté : « " + model + " » ne sera plus utilisé pour " + (c.name || "elle") + "."); }
+    else toast("👎 Noté (modèle inconnu pour cette image).");
+  }
+  lightboxExtras(key);
+}
+async function upscaleImage(key) {
+  const c = state.character;
+  if (!c || String(key).indexOf("gallery:") !== 0) { toast("Amélioration possible seulement sur une image générée."); return; }
+  if (!(LA() && LA().hordePipelineStart)) { toast("Disponible dans l’appli Android."); return; }
+  closeLightbox();
+  toast("✨ Amélioration ×2 en cours… " + BG_HINT, 4000);
+  try {
+    const q = await hordeEnqueue({ character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+      settings: loadSettings(), retouchKey: key, upscale: true, faceFix: false, kind: "retouch" });
+    const res = await hordeAwait(q);
+    if (!res || !res.image) throw new Error("pas d’image");
+    persistImageToCharacter(String(c.id), res.image, c, { noAutoCover: true });
+    window.leaSaveImgMeta(res.image, Object.assign({}, imgMeta(key) || {}, { upscaled: true }));
+    toast("✓ Version améliorée ajoutée à la galerie.");
+    if (state.view === "profile") renderProfile();
+  } catch (e) {
+    toast("✗ Amélioration : " + String(e.message || e).slice(0, 120), 5000);
+  }
+}
+function setFaceRef(key) {
+  const c = state.character; if (!c || !key) return;
+  const k = "lea.faceRefManual." + c.id;
+  if (localStorage.getItem(k) === key) { localStorage.removeItem(k); toast("Visage de référence : choix automatique."); }
+  else { localStorage.setItem(k, key); toast("👤 Cette image sert maintenant de visage de référence pour " + (c.name || "elle") + "."); }
+  lightboxExtras(key);
 }
 
 // ---------- Mode mains libres ----------
@@ -1230,6 +1369,12 @@ document.addEventListener("click", (e) => {
   if (x === "lb-fav") { const k = currentLbKey(); if (k) { toggleFav(k); lightboxExtras(k); } return; }
   if (x === "lb-redo") { const k = currentLbKey(); if (k) redoImage(k); return; }
   if (x === "lb-retouch") { const k = currentLbKey(); if (k) retouchImage(k); return; }
+  if (x === "lb-up") { rateImage(currentLbKey(), 1); return; }
+  if (x === "lb-down") { rateImage(currentLbKey(), -1); return; }
+  if (x === "lb-upscale") { const k = currentLbKey(); if (k) upscaleImage(k); return; }
+  if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
+  if (x === "keys-test") { runKeyTest(); return; }
+  if (x === "gal-keepfav") { keepFavoritesOnly(); return; }
   if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
   if (x === "update-check") { checkUpdate(true); return; }
   if (x === "pv-pin") { askNewPin(); return; }
