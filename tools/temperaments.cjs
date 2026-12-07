@@ -523,6 +523,9 @@ function assign(c, used, counts, archetypeHint) {
       tic: pick(r, T.tics), quirk: pick(r, QUIRKS), quirk2: pick(r, QUIRKS),
     };
     if (pickd.quirk2 === pickd.quirk) continue;
+    // Pas de manie sportive incompatible avec la silhouette (cohérence vérifiée par tools/audit.cjs)
+    const sporty = ["athletique", "musclee", "elancee", "mince", "tres_mince"].indexOf(c.physique && c.physique.morph) >= 0;
+    if (!sporty && /boxe/.test(pickd.quirk + pickd.quirk2)) continue;
     sig = [key, pickd.voix, pickd.compliment, pickd.approche, pickd.jalousie, pickd.dispute, pickd.distance, pickd.desarme, pickd.agace, pickd.tic].join("|");
     if (!used.has(sig)) break;
   }
