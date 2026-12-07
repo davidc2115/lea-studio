@@ -356,6 +356,25 @@
     ctx.ellipse(W / 2, 330, 92 * k, 130, 0, 0, Math.PI * 2);
     ctx.ellipse(W / 2, 560, 70 * k, 200, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Volume de poitrine dans la silhouette : la 1re passe (img2img) reprend ces volumes,
+    // donc une forte poitrine est « dessinée » dès le départ au lieu d'être seulement décrite.
+    const BUST_R = { A: 0, B: 14, C: 22, D: 30, E: 38, F: 46, G: 54, H: 60, I: 64, J: 66 };
+    const cupKey = String((char && char.physique && char.physique.bonnet) || "").toUpperCase();
+    const br = BUST_R[cupKey] || 0;
+    if (br > 0) {
+      // Deux volumes plus clairs devant le buste (relief), dans la largeur du torse, avec l'ombre dessous
+      const lift = (c) => Math.min(255, c + 46);
+      ctx.fillStyle = "rgba(" + lift(body[0]) + "," + lift(body[1]) + "," + lift(body[2]) + ",0.75)";
+      const off = 14 + br * 0.55;
+      ctx.beginPath();
+      ctx.ellipse(W / 2 - off, 292, br, br * 0.92, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2 + off, 292, br, br * 0.92, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(18,16,20,0.4)";
+      ctx.beginPath();
+      ctx.ellipse(W / 2, 292 + br * 0.88, off + br * 0.9, br * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
     // Visage en haut, bords fondus
     const fx = (W - S) / 2, fy = 26;
@@ -430,9 +449,9 @@
       A: "small natural A-cup, modest chest",
       B: "natural B-cup, light rounded shape",
       C: "true C-cup: medium natural breasts, moderate cleavage",
-      D: "natural full D-cup breasts, proportional to body, soft rounded cleavage, realistic not exaggerated",
-      E: "natural E-cup breasts, full but proportional to hourglass frame, realistic cleavage, NOT hyperbolically huge, NOT cartoon",
-      F: "full F-cup breasts, large but still human proportions, natural shape, NOT impossible size",
+      D: "large full D-cup breasts, clearly full bust, soft rounded cleavage",
+      E: "very large E-cup breasts, busty, heavy natural volume, deep cleavage",
+      F: "huge F-cup breasts, very busty, heavy natural volume, broad bust, deep cleavage",
       G: "extremely full G-cup with very large heavy natural volume, broad bust, strong projection, and deep cleavage",
       H: "exceptionally large H-cup with heavy soft volume, broad full chest, pronounced projection, and deep cleavage",
       I: "extremely prominent I-cup with very heavy natural volume, broad chest, pronounced projection, and deep cleavage",
@@ -971,9 +990,17 @@
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
     const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
     // Poitrine plus fortement pondérée : c'est le trait qui variait le plus d'une image à l'autre
-    const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
-      .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, "($1:1.35)");
     const cup = String(ph.bonnet || "").toUpperCase();
+    // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
+    // avec des mots qu'ils connaissent, pondérés de plus en plus fort selon la taille.
+    const BUST_EN = {
+      A: "(small flat chest, tiny breasts:1.4)", B: "(small perky breasts:1.35)", C: "(medium natural breasts:1.3)",
+      D: "(large full breasts:1.35)", E: "(very large breasts, busty:1.4)", F: "(huge breasts, very busty, heavy bust:1.45)",
+      G: "(huge heavy breasts, extremely busty:1.5)", H: "(gigantic heavy breasts, enormous bust:1.55)",
+      I: "(gigantic heavy breasts, enormous bust:1.55)", J: "(gigantic heavy breasts, enormous bust:1.55)",
+    };
+    const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
+      .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, BUST_EN[cup] || "($1:1.35)");
     // Tenues à décolleté plongeant : adoucies pour les petites poitrines (sinon le modèle grossit la poitrine)
     if (/^[AB]$/.test(cup)) o.outfit = String(o.outfit || "").replace(/plunging neckline|deep cleavage|extreme cleavage|deep neckline/gi, "v-neckline");
     let pos = "";
@@ -986,9 +1013,9 @@
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
     const BUST_NEG = {
       A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
-      C: "huge breasts, flat chest", D: "flat chest, small breasts, huge breasts",
+      C: "huge breasts, flat chest, small breasts", D: "flat chest, small breasts, medium breasts",
     };
-    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, petite bust" : "");
+    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, medium breasts, petite bust, minimizer bra" : "");
     const neg = [
       String(ph.negative_en || ""),
       bustNeg,
