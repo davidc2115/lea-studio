@@ -1320,7 +1320,18 @@ function openBondInfo() {
 // ---------- Vitesse des images, état AI Horde, diagnostic texte ----------
 function imageSpeedHtml() {
   const mode = localStorage.getItem("lea.imgMode") || "equilibre";
+  const eng = localStorage.getItem("lea.imgEngine") || "cloudflare";
+  const st = (typeof loadSettings === "function" && loadSettings()) || {};
+  const nCf = String(st.cfKeys || st.cfToken || "").split(/[\n;]+/).map((x) => x.trim()).filter((x) => x && !x.startsWith("#")).length;
   return `<div class="section">
+      <h2>🎨 Moteur d’images</h2>
+      <div class="xs-chips" id="img-engine">
+        <button type="button" class="dsc-chip${eng === "cloudflare" ? " is-on" : ""}" data-imgengine="cloudflare">☁️ Cloudflare (FLUX)</button>
+        <button type="button" class="dsc-chip${eng === "horde" ? " is-on" : ""}" data-imgengine="horde">🐎 AI Horde</button>
+      </div>
+      <p class="hint">Cloudflare : visage et silhouette bien plus fidèles à la photo de référence ; AI Horde prend le relais si Cloudflare échoue. ${nCf ? "<strong>" + nCf + " clé(s) Cloudflare</strong> : quand le quota du jour d’une clé est épuisé, l’appli passe automatiquement à la suivante." : "<strong>Aucune clé Cloudflare</strong> : ajoute-les dans l’onglet Clés (une par ligne, format <code>accountId|token</code> pour des comptes différents)."}</p>
+    </div>
+    <div class="section">
       <h2>⚡ Vitesse des images</h2>
       <div class="xs-chips" id="img-mode">
         <button type="button" class="dsc-chip${mode === "rapide" ? " is-on" : ""}" data-imgmode="rapide">⚡ Rapide</button>
@@ -1468,8 +1479,13 @@ async function checkUpdate(manual) {
 
 // ---------- Événements ----------
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-x], [data-imgmode]");
+  const b = e.target.closest("[data-x], [data-imgmode], [data-imgengine]");
   if (!b) return;
+  if (b.dataset.imgengine) {
+    localStorage.setItem("lea.imgEngine", b.dataset.imgengine);
+    document.querySelectorAll("#img-engine .dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    return;
+  }
   if (b.dataset.imgmode) {
     localStorage.setItem("lea.imgMode", b.dataset.imgmode);
     document.querySelectorAll("#img-mode .dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));

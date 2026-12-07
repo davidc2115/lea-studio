@@ -1134,7 +1134,8 @@
         + " PRIORITY OUTFIT: " + outfit + "."
         + " PRIORITY POSE: " + pose + "."
         + " PRIORITY LOCATION: " + scene + "."
-        + " Full body sensual provocative fashion photo, alluring pose, tasteful lingerie or revealing outfit.";
+        + " Full body sensual provocative fashion photo, alluring pose, tasteful lingerie or revealing outfit."
+        + " She stays dressed: no nudity, breasts and nipples fully covered by the outfit. Whole head and face visible in the frame.";
       if (extraBit) out += " " + extraBit;
       out = "Real DSLR photograph, natural skin pores, realistic photography, NOT illustration NOT digital painting NOT artstation NOT anime NOT 3d render. " + out;
       if (c.cover || (Array.isArray(c.gallery) && c.gallery[0])) {
@@ -2100,10 +2101,17 @@
         let idx = 0;
         try { idx = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
         const cred = creds[idx % creds.length];
+        // Toutes les clés, en commençant par la suivante (tourniquet) : la file Android passe à la clé
+        // d'après si un quota est épuisé
+        const ordered = creds.slice(idx % creds.length).concat(creds.slice(0, idx % creds.length));
+        try { localStorage.setItem("lea.cfKeyIndex", String((idx + 1) % creds.length)); } catch (_) {}
         spec.cf = {
           account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
           prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "",
+          creds: ordered.map((x) => ({ account: x.account, token: x.token })),
         };
+        // Moteur d'images choisi : Cloudflare (FLUX) d'abord quand des clés existent, sauf choix « AI Horde »
+        spec.cfFirst = (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
       }
     } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");

@@ -1002,6 +1002,7 @@ public class LeaBridge {
         final String baseKey = spec.optString("baseKey", ""); // retouche du visage d'une image existante
         final String controlMap = spec.optString("control", ""); // squelette OpenPose de la pose choisie
         final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
+        final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1019,7 +1020,20 @@ public class LeaBridge {
                         GenService.progress(ctx, queue, wait);
                     };
                     String provider = "AI Horde";
-                    try {
+                    // Moteur Cloudflare choisi : FLUX (visage et corps d'après la photo de référence),
+                    // AI Horde seulement si Cloudflare échoue (quota, réseau…)
+                    if (cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
+                        try {
+                            GenService.status(ctx, "Cloudflare (FLUX)…");
+                            key = cloudflareBlocking(cfFallback, charId);
+                            if (key != null && key.startsWith("gallery:")) provider = "Cloudflare";
+                            else key = null;
+                        } catch (Exception cfFirstErr) {
+                            key = null;
+                            GenService.status(ctx, "Cloudflare indisponible → AI Horde…");
+                        }
+                    }
+                    if (!"Cloudflare".equals(provider)) try {
                         if (baseKey.startsWith("gallery:")) {
                             // Pas de 1re passe : on repart d'une copie de l'image choisie
                             if (upscale) {
@@ -1111,8 +1125,24 @@ public class LeaBridge {
     }
 
     /** Image Cloudflare complète (bloquante, depuis la file). Renvoie la clé gallery:… */
+    /** Multi-clés : essaie chaque compte Cloudflare (quota du jour épuisé, clé invalide…) jusqu'à réussir. */
     private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
-        String jid = cloudflareImageStart(cf.optString("account"), cf.optString("token"), cf.optString("model"),
+        JSONArray creds = cf.optJSONArray("creds");
+        if (creds == null || creds.length() == 0) return cloudflareBlockingOne(cf, charId, cf.optString("account"), cf.optString("token"));
+        Exception last = null;
+        for (int i = 0; i < creds.length(); i++) {
+            JSONObject c = creds.optJSONObject(i);
+            if (c == null) continue;
+            try {
+                if (i > 0) GenService.status(ctx, "Cloudflare : clé " + (i + 1) + "/" + creds.length() + "…");
+                return cloudflareBlockingOne(cf, charId, c.optString("account"), c.optString("token"));
+            } catch (Exception e) { last = e; }
+        }
+        throw last != null ? last : new java.io.IOException("aucune clé Cloudflare");
+    }
+
+    private String cloudflareBlockingOne(JSONObject cf, String charId, String account, String token) throws Exception {
+        String jid = cloudflareImageStart(account, token, cf.optString("model"),
             cf.optString("prompt"), charId, cf.optString("ref"));
         if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
         long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
