@@ -941,6 +941,15 @@ public class LeaBridge {
                             promptWork = dm.replaceAll("").trim();
                         }
                     } catch (Exception ignored) {}
+                    // Variante de graine optionnelle : [[seed:N]] (propositions de visage différentes)
+                    int seedVariant = 0;
+                    try {
+                        java.util.regex.Matcher sm = java.util.regex.Pattern.compile("\\[\\[seed:([0-9]+)\\]\\]").matcher(promptWork);
+                        if (sm.find()) {
+                            seedVariant = Integer.parseInt(sm.group(1));
+                            promptWork = sm.replaceAll("").trim();
+                        }
+                    } catch (Exception ignored) {}
                     if (strengthOverride > 0.15 && strengthOverride <= 1.0) denoise = strengthOverride;
                     else if (!hasRef) denoise = 1.0;
                     // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
@@ -952,7 +961,7 @@ public class LeaBridge {
                     params.put("karras", true);
                     params.put("denoising_strength", denoise);
                     // Graine stable par personnage : même visage / même corps d'une génération à l'autre
-                    int charSeed = (String.valueOf(charId).hashCode() & 0x7fffffff) % 2000000000;
+                    int charSeed = (int) (((String.valueOf(charId).hashCode() & 0x7fffffffL) + seedVariant * 7919L) % 2000000000L);
                     params.put("seed", String.valueOf(charSeed));
                     params.put("n", 1);
                     params.put("clip_skip", 1);

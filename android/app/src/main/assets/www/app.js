@@ -264,6 +264,7 @@ function loadRoleplayMemory() {
       intimacy: typeof raw.intimacy === "string" ? raw.intimacy : "",
       promises: typeof raw.promises === "string" ? raw.promises : "",
       facts: typeof raw.facts === "string" ? raw.facts : "",
+      story: typeof raw.story === "string" ? raw.story : "",
       updatedAt: Number(raw.updatedAt) || 0,
     };
   } catch (_) {
@@ -272,10 +273,13 @@ function loadRoleplayMemory() {
 }
 function saveRoleplayMemory(memory) {
   const current = loadRoleplayMemory();
-  const next = { updatedAt: Date.now() };
+  let previous = {};
+  try { previous = JSON.parse(localStorage.getItem(roleplayMemoryKey()) || "{}") || {}; } catch (_) { previous = {}; }
+  // Conserver les champs techniques (ex. storyUpTo) gérés par le moteur
+  const next = Object.assign({}, previous, { updatedAt: Date.now() });
   const cumulative = new Set(["relationship", "intimacy", "promises", "facts"]);
   Object.keys(current).filter((key) => key !== "updatedAt").forEach((key) => {
-    const limit = key === "intimacy" ? 1200 : key === "wardrobe" || key === "clothesLocation" ? 500 : key === "scene" ? 600 : 800;
+    const limit = key === "intimacy" ? 1200 : key === "wardrobe" || key === "clothesLocation" ? 500 : key === "scene" ? 600 : key === "story" ? 2600 : 800;
     const value = String(memory[key] || "").trim();
     next[key] = cumulative.has(key) ? value : value.slice(0, limit);
   });
@@ -406,7 +410,8 @@ function persistActiveCharacter(next) {
   state.character = next;
 }
 
-function persistImageToCharacter(charId, stored, fallbackCharacter) {
+function persistImageToCharacter(charId, stored, fallbackCharacter, opts) {
+  const noAutoCover = !!(opts && opts.noAutoCover);
   const id = String(charId || "lea");
   const target = id === "lea"
     ? ((state.character && String(state.character.id) === id && state.character) || state.leaCharacter || fallbackCharacter)
@@ -422,7 +427,7 @@ function persistImageToCharacter(charId, stored, fallbackCharacter) {
   const next = Object.assign({}, target, {
     gallery: [stored].concat(currentGallery.filter((item) => item !== stored)).slice(0, 300),
     // Ne pas changer automatiquement la photo de profil (★ manuel uniquement)
-    cover: target.cover || (currentGallery[0] || stored),
+    cover: target.cover || (noAutoCover ? "" : (currentGallery[0] || stored)),
   });
 
   if (id === "lea") {
@@ -1173,6 +1178,12 @@ function renderProfile() {
         <textarea class="edit-area" data-field="gallery">${gallery.join("\n")}</textarea>` : ""}
     </div>`)}
     ${!edit ? P("images", `
+    <div class="section portrait-card">
+      <h2>🧑 ${c.cover ? "Refaire sa photo de profil" : "Choisir son visage"}</h2>
+      <p class="hint">3 propositions en pied fidèles à la fiche physique. Tu gardes la meilleure : elle devient la photo de profil et sert de visage de référence pour toutes les images suivantes.</p>
+      <button type="button" class="btn ${c.cover ? "btn-secondary" : "btn-primary"}" id="gen-portraits">🧑 3 propositions</button>
+      <div id="portrait-status" class="hint"></div>
+    </div>
     <div class="section">
       <h2>✨ Générer une image</h2>
       <p class="hint">Image réaliste en pied, tenue différente à chaque fois (sexy, jamais explicite). Le visage est repris de la photo de profil et le corps suit la fiche physique. AI Horde peut attendre en file.</p>
@@ -1240,6 +1251,7 @@ function renderProfile() {
       };
     });
   });
+  if ($("gen-portraits")) $("gen-portraits").onclick = () => generatePortraitChoices(c);
   if ($("gen-count")) $("gen-count").onchange = (e) => { state.genCount = Number(e.target.value) || 1; };
   if ($("gen-facefix")) $("gen-facefix").onchange = (e) => { state.genFaceFix = !!e.target.checked; };
 
@@ -1504,6 +1516,7 @@ function renderChat() {
            <strong>${escapeHtml(c.name)}</strong>
            <small>${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
         </div>
+        <button type="button" class="icon-btn" id="chat-photo" title="Image de la scène" aria-label="Image de la scène">📷</button>
         <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation" aria-label="Nouvelle conversation">↺</button>
         <button type="button" class="icon-btn" id="chat-delete" title="Supprimer la conversation">🗑️</button>
       </div>
@@ -1602,6 +1615,7 @@ function renderChat() {
     renderChatHistory();
   };
   $("chat-reset") && ($("chat-reset").onclick = resetChat);
+  $("chat-photo") && ($("chat-photo").onclick = () => generateSceneImage(c));
   $("chat-update-btn") && ($("chat-update-btn").onclick = resetChat);
   $("chat-delete") && ($("chat-delete").onclick = async () => {
     if (!confirm("Supprimer définitivement la conversation avec " + c.name + " ?")) return;
@@ -1627,7 +1641,7 @@ function paintMessages() {
         : who === "them"
           ? formatMessageHtml(m.content, { bubbleTurns: true })
           : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
-      return img + text;
+      return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${img + text}</div>`;
     })
     .join("");
   const last = msgs[msgs.length - 1];
@@ -1638,6 +1652,159 @@ function paintMessages() {
   }
   box.scrollTop = box.scrollHeight;
   renderSuggestions();
+  // Affichage progressif de la nouvelle réponse (mise en forme conservée)
+  if (state.revealTs && last && Number(last.ts) === state.revealTs) {
+    const wrap = box.querySelector('.msg-wrap[data-ts="' + state.revealTs + '"]');
+    state.revealTs = 0;
+    if (wrap) revealText(wrap, box);
+  }
+}
+
+function revealText(el, scroller) {
+  const nodes = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const texts = nodes.map((n) => n.nodeValue);
+  const total = texts.reduce((a, t) => a + t.length, 0);
+  if (!total) return;
+  nodes.forEach((n) => { n.nodeValue = ""; });
+  const step = Math.max(2, Math.ceil(total / 90)); // ~1,5 s quelle que soit la longueur
+  let shown = 0;
+  const tick = () => {
+    shown = Math.min(total, shown + step);
+    let left = shown;
+    for (let i = 0; i < nodes.length; i++) {
+      const t = texts[i];
+      nodes[i].nodeValue = left >= t.length ? t : t.slice(0, Math.max(0, left));
+      left -= t.length;
+    }
+    if (scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (shown < total) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+/** 3 propositions de photo de profil, puis choix (les autres peuvent être supprimées). */
+async function generatePortraitChoices(c) {
+  if (state.portraitRunning) return;
+  const charId = String(c.id);
+  const provider = ($("gen-provider") && $("gen-provider").value) || (resolveHordeApiKey() ? "horde" : "cloudflare");
+  const st = Object.assign({}, loadSettings() || {});
+  const key = resolveHordeApiKey();
+  if (key) st.hordeApiKey = key;
+  const status = $("portrait-status");
+  const btn = $("gen-portraits");
+  state.portraitRunning = true;
+  if (btn) btn.disabled = true;
+  const made = [];
+  const outfits = ["decontracte", "soiree", "bureau"];
+  // Sans photo de profil : on part de zéro (pas de visage existant à reprendre)
+  const base = Object.assign({}, c, { cover: "", gallery: [] });
+  for (let i = 0; i < 3; i++) {
+    if (status) status.textContent = "⏳ Proposition " + (i + 1) + "/3…";
+    try {
+      const res = await api(provider === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
+        method: "POST",
+        body: JSON.stringify({
+          character: Object.assign(promptCharacterPayload(base, provider), { adultConfirmed: true }),
+          settings: st, extra: "", outfit: outfits[i], place: "", faceFix: false, seedVariant: i + 1,
+        }),
+      });
+      if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image");
+      const stored = persistGeneratedImage(charId, res.image);
+      persistImageToCharacter(charId, stored, c, { noAutoCover: true });
+      made.push(stored);
+    } catch (e) {
+      if (status) status.textContent = "✗ " + String(e.message || e).slice(0, 120);
+    }
+  }
+  state.portraitRunning = false;
+  if (btn) btn.disabled = false;
+  if (!made.length) return;
+  if (status) status.textContent = "";
+  openPortraitPicker(charId, made);
+}
+
+function openPortraitPicker(charId, images) {
+  const old = $("portrait-picker");
+  if (old) old.remove();
+  const wrap = document.createElement("div");
+  wrap.id = "portrait-picker";
+  wrap.className = "picker";
+  wrap.innerHTML = `
+    <div class="picker-card">
+      <h2>Choisis son visage</h2>
+      <p class="hint">Touche l’image à garder comme photo de profil.</p>
+      <div class="picker-grid">${images.map((src, i) => `<button type="button" class="picker-item" data-i="${i}"><img src="${escapeHtml(resolveImgSrc(src))}" alt="Proposition ${i + 1}" /></button>`).join("")}</div>
+      <label class="hint gen-check"><input type="checkbox" id="picker-clean" checked /> Supprimer les autres propositions</label>
+      <button type="button" class="btn btn-secondary" id="picker-cancel">Plus tard</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  $("picker-cancel").onclick = () => wrap.remove();
+  wrap.querySelectorAll(".picker-item").forEach((b) => {
+    b.onclick = () => {
+      const chosen = images[Number(b.dataset.i)];
+      const clean = $("picker-clean") && $("picker-clean").checked;
+      const target = (state.castCharacters || []).find((x) => String(x.id) === charId) ||
+        (state.importedCharacters || []).find((x) => String(x.id) === charId) || state.character;
+      let gallery = Array.isArray(target.gallery) ? target.gallery.slice() : [];
+      if (clean) {
+        images.forEach((src) => {
+          if (src === chosen) return;
+          gallery = gallery.filter((g) => g !== src);
+          if (String(src).indexOf("gallery:") === 0 && window.LeaAndroid && window.LeaAndroid.deleteGalleryImage) {
+            try { window.LeaAndroid.deleteGalleryImage(src); } catch (_) {}
+          }
+        });
+      }
+      const next = Object.assign({}, target, { cover: chosen, gallery });
+      if (state.character && String(state.character.id) === charId) persistActiveCharacter(next);
+      else saveCastOverride(next);
+      wrap.remove();
+      if (state.view === "profile") renderProfile();
+    };
+  });
+}
+
+/** Image de la scène en cours : tenue et lieu tirés de la mémoire, visage de la photo de profil, jamais explicite. */
+async function generateSceneImage(c) {
+  if (state.sceneImageRunning) return;
+  const btn = $("chat-photo");
+  const charId = String(c.id);
+  const mem = loadRoleplayMemory();
+  const st = Object.assign({}, loadSettings() || {});
+  const key = resolveHordeApiKey();
+  if (key) st.hordeApiKey = key;
+  state.sceneImageRunning = true;
+  if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
+  const typing = $("chat-typing");
+  if (typing) { typing.classList.remove("hidden"); typing.textContent = "📷 Image de la scène en cours… (AI Horde peut attendre en file)"; }
+  try {
+    const res = await api("/api/image/horde", {
+      method: "POST",
+      body: JSON.stringify({
+        character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+        settings: st, extra: "", outfit: "", place: "",
+        outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true,
+      }),
+    });
+    if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
+    const stored = persistGeneratedImage(charId, res.image);
+    persistImageToCharacter(charId, stored, c);
+    if (state.character && String(state.character.id) === charId) {
+      state.chat.messages = state.chat.messages || [];
+      state.chat.messages.push({ role: "assistant", content: "", image: stored, ts: Date.now() });
+      await api(activeChatPath(), { method: "POST", body: JSON.stringify({ init: true, messages: state.chat.messages }) });
+      if (state.view === "chat") paintMessages();
+    }
+  } catch (e) {
+    if (typing) typing.textContent = "✗ " + String(e.message || e).slice(0, 140);
+    setTimeout(() => { if (typing && !state.sending) typing.classList.add("hidden"); }, 4000);
+  } finally {
+    state.sceneImageRunning = false;
+    if (btn) { btn.disabled = false; btn.textContent = "📷"; }
+    if (typing && typing.textContent.indexOf("✗") !== 0 && !state.sending) typing.classList.add("hidden");
+  }
 }
 
 // Réponses suggérées : un tap remplit le champ (modifiable avant envoi).
@@ -1718,7 +1885,9 @@ async function sendMessage(opts) {
     let reply = (res && (res.reply || res.content || res.message)) || (res && res.messages && res.messages.slice(-1)[0]?.content);
     if (reply) {
       reply = stripLeaMemory(reply);
-      state.chat.messages.push({ role: "assistant", content: reply, ts: Date.now() });
+      const replyTs = Date.now();
+      state.chat.messages.push({ role: "assistant", content: reply, ts: replyTs });
+      state.revealTs = replyTs;
     } else if (res && Array.isArray(res.messages)) {
       state.chat.messages = res.messages.map((m) =>
         m && m.role === "assistant" ? Object.assign({}, m, { content: stripLeaMemory(m.content) }) : m
@@ -2028,6 +2197,17 @@ function renderSettings() {
         </div>
       </div>
       <div class="section">
+        <h2>🎨 Affichage</h2>
+        <label class="hint">Thème</label>
+        <div class="set-seg" id="ui-theme-seg">
+          ${[["dark", "🌙 Sombre"], ["light", "☀️ Clair"]].map(([k, l]) => `<button type="button" class="set-seg-btn${loadUiPrefs().theme === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+        </div>
+        <label class="hint" style="margin-top:10px;display:block">Taille du texte dans le chat</label>
+        <div class="set-seg" id="ui-size-seg">
+          ${[["s", "A−"], ["m", "A"], ["l", "A+"], ["xl", "A++"]].map(([k, l]) => `<button type="button" class="set-seg-btn${loadUiPrefs().size === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+        </div>
+      </div>
+      <div class="section">
         <h2>💬 Moteur de dialogue</h2>
         <div class="set-seg" id="set-model-seg">
           ${[["gemini", "Gemini"], ["openai", "OpenAI"], ["groq", "Groq"]].map(([k, l]) =>
@@ -2093,6 +2273,7 @@ function renderSettings() {
           <summary>Scénario d’origine</summary>
           <p class="memory-origin">${escapeMemoryMarkup(origin)}</p>
         </details>
+        <div class="settings-block"><label>Histoire jusqu’ici <span class="hint">(résumé auto des échanges anciens, mis à jour tous les 20 messages)</span></label><textarea class="edit-area" id="memory-story" rows="4" placeholder="Se remplit tout seul quand la conversation dépasse ~28 messages.">${escapeMemoryMarkup(memory.story || "")}</textarea></div>
         <div class="settings-block"><label>Scène actuelle</label><textarea class="edit-area" id="memory-scene" rows="3" placeholder="Lieu, moment, action en cours…">${escapeMemoryMarkup(memory.scene)}</textarea></div>
         <div class="settings-block"><label>Tenue actuelle</label><textarea class="edit-area" id="memory-wardrobe" rows="2" placeholder="Ce qui est porté maintenant…">${escapeMemoryMarkup(memory.wardrobe)}</textarea></div>
         <div class="settings-block"><label>Vêtements retirés</label><textarea class="edit-area" id="memory-clothesLocation" rows="2" placeholder="Où ils se trouvent…">${escapeMemoryMarkup(memory.clothesLocation || "")}</textarea></div>
@@ -2212,6 +2393,18 @@ function renderSettings() {
       root.querySelectorAll("#set-model-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
       doSaveSettings();
     };
+  });
+  // Affichage : thème et taille du texte
+  [["ui-theme-seg", "theme"], ["ui-size-seg", "size"]].forEach(([segId, field]) => {
+    root.querySelectorAll("#" + segId + " .set-seg-btn").forEach((b) => {
+      b.onclick = () => {
+        const prefs = loadUiPrefs();
+        prefs[field] = b.dataset.value;
+        saveUiPrefs(prefs);
+        applyUiPrefs();
+        root.querySelectorAll("#" + segId + " .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+      };
+    });
   });
   // Afficher / masquer les clés
   root.querySelectorAll(".set-eye").forEach((b) => {
@@ -2334,13 +2527,15 @@ function renderSettings() {
       intimacy: $("memory-intimacy").value,
       promises: ($("memory-promises") && $("memory-promises").value) || "",
       facts: $("memory-facts").value,
+      story: ($("memory-story") && $("memory-story").value) || "",
     });
     $("memory-status").innerHTML = '<span class="status-pill ok">✓ Mémoire enregistrée sur cet appareil</span>';
   };
   $("clear-memory").onclick = () => {
     if (!confirm("Effacer la scène, la tenue, la relation et les souvenirs mémorisés ? Le scénario d'origine et l'historique du chat resteront inchangés.")) return;
-    saveRoleplayMemory({ scene: "", wardrobe: "", clothesLocation: "", relationship: "", intimacy: "", promises: "", facts: "" });
-    ["memory-scene", "memory-wardrobe", "memory-clothesLocation", "memory-relationship", "memory-intimacy", "memory-promises", "memory-facts"].forEach((id) => { $(id).value = ""; });
+    saveRoleplayMemory({ scene: "", wardrobe: "", clothesLocation: "", relationship: "", intimacy: "", promises: "", facts: "", story: "" });
+    try { const raw = JSON.parse(localStorage.getItem(roleplayMemoryKey()) || "{}"); delete raw.storyUpTo; localStorage.setItem(roleplayMemoryKey(), JSON.stringify(raw)); } catch (_) {}
+    ["memory-scene", "memory-wardrobe", "memory-clothesLocation", "memory-relationship", "memory-intimacy", "memory-promises", "memory-facts", "memory-story"].forEach((id) => { $(id).value = ""; });
     $("memory-status").innerHTML = '<span class="status-pill ok">✓ Souvenirs évolutifs effacés</span>';
   };
 }
@@ -2352,7 +2547,11 @@ function openLightbox(i) {
   const lb = $("lightbox");
   const img = $("lightbox-img");
   img.src = resolveImgSrc(g[state.lbIndex]);
+  lb.classList.remove("is-zoomed");
   lb.classList.remove("hidden");
+  const isCover = state.character && state.character.cover === g[state.lbIndex];
+  if ($("lb-cover")) { $("lb-cover").textContent = isCover ? "★ Photo de profil" : "☆ Mettre en profil"; $("lb-cover").disabled = !!isCover; }
+  if ($("lb-count")) $("lb-count").textContent = (state.lbIndex + 1) + " / " + g.length;
 }
 function closeLightbox() {
   $("lightbox").classList.add("hidden");
@@ -2625,10 +2824,65 @@ function bindNav() {
     e.stopPropagation();
     openLightbox(state.lbIndex + 1);
   });
+  $("lb-cover") && ($("lb-cover").onclick = (e) => {
+    e.stopPropagation();
+    const g = (state.character && state.character.gallery) || [];
+    if (!g[state.lbIndex]) return;
+    persistActiveCharacter(Object.assign({}, state.character, { cover: g[state.lbIndex] }));
+    openLightbox(state.lbIndex);
+    if (state.view === "profile") renderProfile();
+  });
+  $("lb-download") && ($("lb-download").onclick = (e) => {
+    e.stopPropagation();
+    const g = (state.character && state.character.gallery) || [];
+    const src = resolveImgSrc(g[state.lbIndex] || "");
+    if (!src) return;
+    const name = "lea-" + String(state.character.id) + "-" + (state.lbIndex + 1) + ".jpg";
+    let ok = false;
+    try { if (window.LeaAndroid && window.LeaAndroid.saveBase64ToDownloads && src.indexOf("data:") === 0) ok = !!window.LeaAndroid.saveBase64ToDownloads(src, name); } catch (_) {}
+    if (!ok) { const a = document.createElement("a"); a.href = src; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+    $("lb-download").textContent = "✓ Enregistrée";
+    setTimeout(() => { if ($("lb-download")) $("lb-download").textContent = "⬇ Télécharger"; }, 1500);
+  });
+  // Double tap : zoom ; glisser : image suivante / précédente
+  const lbImg = $("lightbox-img");
+  if (lbImg) {
+    let lastTap = 0, sx = 0, sy = 0;
+    lbImg.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const now = Date.now();
+      if (now - lastTap < 320) $("lightbox").classList.toggle("is-zoomed");
+      lastTap = now;
+    });
+    lbImg.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+    lbImg.addEventListener("touchend", (e) => {
+      if ($("lightbox").classList.contains("is-zoomed")) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) openLightbox(state.lbIndex + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  }
+}
+
+function loadUiPrefs() {
+  try { return Object.assign({ theme: "dark", size: "m" }, JSON.parse(localStorage.getItem("lea.ui") || "{}")); }
+  catch (_) { return { theme: "dark", size: "m" }; }
+}
+function saveUiPrefs(p) {
+  try { localStorage.setItem("lea.ui", JSON.stringify(p)); } catch (_) {}
+}
+function applyUiPrefs() {
+  const p = loadUiPrefs();
+  document.documentElement.dataset.theme = p.theme === "light" ? "light" : "dark";
+  const scale = { s: 0.9, m: 1, l: 1.12, xl: 1.25 }[p.size] || 1;
+  document.documentElement.style.setProperty("--chat-scale", String(scale));
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", p.theme === "light" ? "#f6effb" : "#12081f");
 }
 
 (async function boot() {
   try {
+    applyUiPrefs();
     bindNav();
     await initCharacter();
     // Toujours rouvrir sur Découvrir (pas Import)
