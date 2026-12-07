@@ -1,4 +1,4 @@
-👤 Sujet : Quitterie Nicolas, 22 ans, origine sud-asiatique. Femme adulte — morphologie pulpeuse, 1,70 m.
+👤 Sujet : Quitterie Iyer, 22 ans, origine sud-asiatique. Femme adulte — morphologie pulpeuse, 1,70 m.
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, lèvres fines.
 👁️ Yeux : yeux presque noirs, profonds.

@@ -1,4 +1,4 @@
-👤 Sujet : Hana Masson, 22 ans, origine est-asiatique. Femme adulte — morphologie athlétique, 1,74 m.
+👤 Sujet : Hana Jung, 22 ans, origine est-asiatique. Femme adulte — morphologie athlétique, 1,74 m.
 
 🖼️ Visage : visage rond, petit nez retroussé, lèvres pulpeuses.
 👁️ Yeux : yeux marron chaud, en amande étirée.

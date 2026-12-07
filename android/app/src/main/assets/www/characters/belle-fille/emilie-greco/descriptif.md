@@ -1,4 +1,4 @@
-👤 Sujet : Émilie Greco, 22 ans, origine asiatique. Femme adulte — morphologie généreuse, 1,63 m.
+👤 Sujet : Émilie Lee, 22 ans, origine asiatique. Femme adulte — morphologie généreuse, 1,63 m.
 
 🖼️ Visage : visage allongé, nez court et arrondi, lèvres fines.
 👁️ Yeux : yeux presque noirs, en amande étirée.

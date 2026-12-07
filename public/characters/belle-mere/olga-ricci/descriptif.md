@@ -1,4 +1,4 @@
-👤 Sujet : Olga Ricci, 44 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,72 m.
+👤 Sujet : Fatoumata Asante, 44 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,72 m.
 
 🖼️ Visage : visage rond, nez droit et fin, lèvres bien dessinées. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, en amande.

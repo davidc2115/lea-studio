@@ -1,12 +1,12 @@
-👤 Sujet : Mona Colombo, 37 ans, origine slave. Femme adulte — morphologie silhouette naturelle, 1,57 m.
+👤 Sujet : Mona Novak, 37 ans, origine slave. Femme adulte — morphologie silhouette naturelle, 1,71 m.
 
-🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres bien dessinées. Visage mûr et assuré.
+🖼️ Visage : visage allongé, petit nez retroussé, lèvres pulpeuses. Visage mûr et assuré.
 👁️ Yeux : yeux bleus, en amande.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+💇 Cheveux : cheveux blond miel, longs dans le dos, lisses avec une frange.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
-💕 Poitrine : 85H — poitrine énorme et lourde.
+👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
+💕 Poitrine : 85D — poitrine pleine et ronde, beau décolleté.
 🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
 🦵 Jambes : Jambes droites aux courbes naturelles.
-✨ Peau : peau claire rosée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+✨ Peau : peau très claire, presque laiteuse.
+🔎 Signes distinctifs : mèche colorée dans les cheveux ; fossettes quand elle sourit.

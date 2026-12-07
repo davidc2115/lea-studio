@@ -1,4 +1,4 @@
-👤 Sujet : Marguerite Costa, 22 ans, origine asiatique. Femme adulte — morphologie très ronde, 1,69 m.
+👤 Sujet : Marguerite Zhou, 22 ans, origine asiatique. Femme adulte — morphologie très ronde, 1,69 m.
 
 🖼️ Visage : visage carré aux angles doux, nez large et doux, lèvres bien dessinées.
 👁️ Yeux : yeux marron foncé, légèrement bridés.

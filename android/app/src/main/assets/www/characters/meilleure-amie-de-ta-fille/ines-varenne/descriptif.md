@@ -1,4 +1,4 @@
-👤 Sujet : Inès Varenne, 21 ans, origine européenne. Femme adulte — morphologie élancée, 1,75 m.
+👤 Sujet : Camille Varenne, 21 ans, origine européenne. Femme adulte — morphologie élancée, 1,75 m.
 
 🖼️ Visage : visage en cœur, nez court et arrondi, lèvres fines.
 👁️ Yeux : yeux noisette, profonds.

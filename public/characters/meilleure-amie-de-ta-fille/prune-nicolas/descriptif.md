@@ -1,4 +1,4 @@
-👤 Sujet : Prune Nicolas, 21 ans, origine est-asiatique. Femme adulte — morphologie très ronde, 1,56 m.
+👤 Sujet : Prune Yamada, 21 ans, origine est-asiatique. Femme adulte — morphologie très ronde, 1,56 m.
 
 🖼️ Visage : visage ovale, petit nez retroussé, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, en amande.

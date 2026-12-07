@@ -1,12 +1,12 @@
-👤 Sujet : Roxane Perrin, 22 ans, origine latine. Femme adulte — morphologie silhouette naturelle, 1,68 m.
+👤 Sujet : Roxane Perrin, 22 ans, origine latine. Femme adulte — morphologie sablier, 1,70 m.
 
-🖼️ Visage : visage carré aux angles doux, nez court et arrondi, lèvres bien dessinées.
-👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux bruns, longs dans le dos, bouclés.
+🖼️ Visage : visage ovale, petit nez retroussé, bouche large au sourire franc.
+👁️ Yeux : yeux marron, grands et ronds.
+💇 Cheveux : cheveux bruns foncés, longs dans le dos, souvent en queue de cheval.
 
-👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
-🦵 Jambes : Jambes galbées, cuisses douces.
-✨ Peau : peau hâlée cuivrée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Corps en sablier classique, ligne de taille spectaculaire.
+💕 Poitrine : 90F — très forte poitrine, volume imposant.
+🍑 Hanches & fesses : Hanches larges et rondes, fesses pleines et rebondies.
+🦵 Jambes : Cuisses pleines, jambes galbées.
+✨ Peau : peau caramel dorée.
+🔎 Signes distinctifs : petit tatouage floral sur l’épaule.

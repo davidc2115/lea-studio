@@ -1,12 +1,12 @@
-👤 Sujet : Ophélie Lopez, 22 ans, origine métisse. Femme adulte — morphologie silhouette naturelle, 1,72 m.
+👤 Sujet : Ophélie Lopez, 22 ans, origine métisse. Femme adulte — morphologie mince, 1,64 m.
 
-🖼️ Visage : visage carré aux angles doux, petit nez retroussé, bouche large au sourire franc.
-👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
+🖼️ Visage : visage ovale, nez légèrement aquilin, bouche large au sourire franc.
+👁️ Yeux : yeux marron, profonds.
+💇 Cheveux : cheveux bruns foncés, longs dans le dos, ondulés.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes galbées, cuisses douces.
-✨ Peau : peau caramel clair.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Corps mince aux proportions équilibrées, épaules fines, allure souple.
+💕 Poitrine : 85B — petite poitrine ferme et haute.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes fines et galbées.
+✨ Peau : peau dorée cuivrée.
+🔎 Signes distinctifs : ongles longs toujours vernis rouge ; grosses lunettes noires rectangulaires.

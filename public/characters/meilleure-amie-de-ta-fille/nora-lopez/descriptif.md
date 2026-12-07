@@ -1,4 +1,4 @@
-👤 Sujet : Nora Lopez, 22 ans, origine slave. Femme adulte — morphologie pulpeuse, 1,56 m.
+👤 Sujet : Nora Wiśniewska, 22 ans, origine slave. Femme adulte — morphologie pulpeuse, 1,56 m.
 
 🖼️ Visage : visage ovale, nez droit et fin, lèvres pulpeuses.
 👁️ Yeux : yeux gris, légèrement tombants.

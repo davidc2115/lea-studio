@@ -1,12 +1,12 @@
-👤 Sujet : Tatiana Perrin, 21 ans, origine européenne. Femme adulte — morphologie mince, 1,56 m.
+👤 Sujet : Tatiana Perrin, 21 ans, origine européenne. Femme adulte — morphologie sablier, 1,67 m.
 
-🖼️ Visage : visage carré aux angles doux, petit nez retroussé, lèvres fines.
-👁️ Yeux : yeux marron foncé, légèrement tombants.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+🖼️ Visage : visage en cœur, nez large et doux, bouche large au sourire franc.
+👁️ Yeux : yeux marron, en amande.
+💇 Cheveux : cheveux noir profond, longs dans le dos, ondulés.
 
-👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.
-🦵 Jambes : Jambes fines et galbées.
-✨ Peau : peau claire légèrement hâlée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
+💕 Poitrine : 85E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Hanches larges et rondes, fesses pleines et rebondies.
+🦵 Jambes : Jambes féminines aux cuisses rondes.
+✨ Peau : peau claire porcelaine.
+🔎 Signes distinctifs : mèche colorée dans les cheveux.

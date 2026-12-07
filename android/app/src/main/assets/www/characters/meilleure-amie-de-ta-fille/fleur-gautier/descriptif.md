@@ -1,12 +1,12 @@
-👤 Sujet : Fleur Gautier, 21 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,60 m.
+👤 Sujet : Fleur Gautier, 21 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,68 m.
 
-🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, lèvres bien dessinées.
-👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux roux, longs dans le dos, lisses.
+🖼️ Visage : visage ovale, petit nez retroussé, bouche large au sourire franc.
+👁️ Yeux : yeux marron, légèrement tombants.
+💇 Cheveux : cheveux blond vénitien, longs dans le dos, lisses.
 
-👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes droites aux courbes naturelles.
+👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+💕 Poitrine : 85C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+🦵 Jambes : Jambes galbées, cuisses douces.
 ✨ Peau : peau laiteuse.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+🔎 Signes distinctifs : grosses lunettes noires rectangulaires ; piercing discret à la narine.

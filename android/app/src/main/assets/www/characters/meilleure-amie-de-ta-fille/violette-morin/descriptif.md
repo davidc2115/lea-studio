@@ -1,4 +1,4 @@
-👤 Sujet : Violette Morin, 22 ans, origine est-asiatique. Femme adulte — morphologie athlétique, 1,71 m.
+👤 Sujet : Violette Kang, 22 ans, origine est-asiatique. Femme adulte — morphologie athlétique, 1,71 m.
 
 🖼️ Visage : visage carré aux angles doux, nez court et arrondi, bouche large au sourire franc.
 👁️ Yeux : yeux marron foncé, en amande.

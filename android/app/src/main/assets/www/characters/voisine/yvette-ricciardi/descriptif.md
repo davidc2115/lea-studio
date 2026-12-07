@@ -1,12 +1,12 @@
-👤 Sujet : Yvette Ricciardi, 24 ans, origine slave. Femme adulte — morphologie silhouette naturelle, 1,68 m.
+👤 Sujet : Yvette Ricciardi, 24 ans, origine slave. Femme adulte — morphologie sablier, 1,67 m.
 
-🖼️ Visage : visage en diamant, pommettes hautes, petit nez retroussé, lèvres fines.
-👁️ Yeux : yeux marron foncé, grands et ronds.
-💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
+🖼️ Visage : visage ovale, nez légèrement aquilin, lèvres fines.
+👁️ Yeux : yeux marron, en amande.
+💇 Cheveux : cheveux brun chocolat, longs dans le dos, bouclés.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes droites aux courbes naturelles.
-✨ Peau : peau très claire, presque laiteuse.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
+💕 Poitrine : 90G — poitrine très volumineuse, décolleté profond.
+🍑 Hanches & fesses : Bassin généreux, fesses rondes en cœur.
+🦵 Jambes : Jambes féminines aux cuisses rondes.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : dents du bonheur.

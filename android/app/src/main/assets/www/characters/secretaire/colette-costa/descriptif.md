@@ -1,4 +1,4 @@
-👤 Sujet : Colette Costa, 27 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,66 m.
+👤 Sujet : Colette Tshimanga, 27 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,66 m.
 
 🖼️ Visage : visage ovale, nez court et arrondi, lèvres pulpeuses.
 👁️ Yeux : yeux ambre, en amande.

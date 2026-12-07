@@ -1,4 +1,4 @@
-👤 Sujet : Zina Sanchez, 43 ans, origine moyen-orient. Femme adulte — morphologie très ronde, 1,64 m.
+👤 Sujet : Zina Nasri, 43 ans, origine moyen-orient. Femme adulte — morphologie très ronde, 1,64 m.
 
 🖼️ Visage : visage rond, petit nez retroussé, lèvres pulpeuses. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, légèrement tombants.

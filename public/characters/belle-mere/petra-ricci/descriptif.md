@@ -1,12 +1,12 @@
-👤 Sujet : Petra Ricci, 51 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,61 m.
+👤 Sujet : Petra Ricci, 51 ans, origine européenne. Femme adulte — morphologie sablier, 1,65 m.
 
-🖼️ Visage : visage en cœur, nez droit et fin, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
-👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+🖼️ Visage : visage rond, petit nez retroussé, lèvres fines. Quelques fines rides d’expression au coin des yeux.
+👁️ Yeux : yeux marron, en amande.
+💇 Cheveux : cheveux blond miel, longs dans le dos, souvent relevés en chignon flou.
 
-👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
-🦵 Jambes : Jambes galbées, cuisses douces.
+👗 Silhouette : Corps en sablier classique, ligne de taille spectaculaire.
+💕 Poitrine : 85F — très forte poitrine, volume imposant.
+🍑 Hanches & fesses : Hanches larges et rondes, fesses pleines et rebondies.
+🦵 Jambes : Cuisses pleines, jambes galbées.
 ✨ Peau : peau laiteuse.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+🔎 Signes distinctifs : sourcils épais et très marqués.

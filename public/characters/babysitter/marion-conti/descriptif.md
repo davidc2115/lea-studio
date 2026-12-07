@@ -1,4 +1,4 @@
-👤 Sujet : Marion Conti, 21 ans, origine asiatique. Femme adulte — morphologie mince, 1,65 m.
+👤 Sujet : Marion Jung, 21 ans, origine asiatique. Femme adulte — morphologie mince, 1,65 m.
 
 🖼️ Visage : visage rond, nez court et arrondi, lèvres fines.
 👁️ Yeux : yeux marron foncé, en amande étirée.

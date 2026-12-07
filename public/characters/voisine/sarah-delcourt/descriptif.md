@@ -1,4 +1,4 @@
-👤 Sujet : Sarah Delcourt, 30 ans, origine européenne. Femme adulte — morphologie athlétique, 1,70 m.
+👤 Sujet : Louise Delcourt, 30 ans, origine européenne. Femme adulte — morphologie athlétique, 1,70 m.
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, lèvres fines.
 👁️ Yeux : yeux marron, en amande étirée.

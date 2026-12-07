@@ -194,6 +194,8 @@ const CUP_EN = {
 // ---------- Origines ----------
 function originKey(eth) {
   const e = String(eth || "").toLowerCase();
+  // « nord-africaine » contient « africaine » : à tester AVANT l'origine afro
+  if (/maghr|nord-africaine|moyen-orient/.test(e)) return "mena";
   if (/afro|africaine|ouest-africaine/.test(e)) return "afro";
   if (/est-asiatique|^asiatique/.test(e)) return "asie_est";
   if (/sud-asiatique/.test(e)) return "asie_sud";

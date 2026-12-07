@@ -1,4 +1,4 @@
-👤 Sujet : Fiona Bianchi, 42 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,66 m.
+👤 Sujet : Fiona Wade, 42 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,66 m.
 
 🖼️ Visage : visage en cœur, petit nez retroussé, lèvres bien dessinées. Visage mûr et assuré.
 👁️ Yeux : yeux marron foncé, profonds.

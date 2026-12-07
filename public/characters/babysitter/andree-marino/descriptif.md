@@ -1,4 +1,4 @@
-👤 Sujet : Andrée Marino, 21 ans, origine sud-asiatique. Femme adulte — morphologie musclée, 1,76 m.
+👤 Sujet : Andrée Nair, 21 ans, origine sud-asiatique. Femme adulte — morphologie musclée, 1,76 m.
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez court et arrondi, lèvres fines.
 👁️ Yeux : yeux ambre, grands et ronds.

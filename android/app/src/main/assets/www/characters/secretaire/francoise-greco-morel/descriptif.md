@@ -1,12 +1,12 @@
-👤 Sujet : Françoise Greco-morel, 22 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,57 m.
+👤 Sujet : Françoise Greco-morel, 22 ans, origine européenne. Femme adulte — morphologie mince, 1,71 m.
 
-🖼️ Visage : visage rond, petit nez retroussé, lèvres très charnues.
-👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux bruns, longs dans le dos, lisses.
+🖼️ Visage : visage en cœur, petit nez retroussé, lèvres très charnues.
+👁️ Yeux : yeux marron, légèrement tombants.
+💇 Cheveux : cheveux brun chocolat, longs dans le dos, ondulés.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
-🦵 Jambes : Jambes droites aux courbes naturelles.
-✨ Peau : peau claire rosée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Mince et gracieuse, taille fine qui souligne une ligne élégante.
+💕 Poitrine : 85C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.
+🦵 Jambes : Jambes minces, mollets fins, chevilles délicates.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : petit tatouage floral sur l’épaule.

@@ -1,4 +1,4 @@
-👤 Sujet : Uma Perez, 46 ans, origine maghrébine. Femme adulte — morphologie pulpeuse, 1,62 m.
+👤 Sujet : Uma Saïdi, 46 ans, origine maghrébine. Femme adulte — morphologie pulpeuse, 1,62 m.
 
 🖼️ Visage : visage rond, nez légèrement aquilin, lèvres très charnues. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande.

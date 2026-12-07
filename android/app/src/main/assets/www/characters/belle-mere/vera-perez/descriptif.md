@@ -1,4 +1,4 @@
-👤 Sujet : Vera Perez, 55 ans, origine européenne. Femme adulte — morphologie mince, 1,74 m.
+👤 Sujet : Vera Robin, 55 ans, origine européenne. Femme adulte — morphologie mince, 1,74 m.
 
 🖼️ Visage : visage allongé, nez droit et fin, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux bleus, en amande.
