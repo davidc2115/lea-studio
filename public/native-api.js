@@ -1215,10 +1215,16 @@
     const BODY_RE = /body|figure|hips|thigh|waist|belly|buttock|glute|abs\b|arms|legs|shoulder|bust|breast|curv|slim|slender|chubby|plump|toned|athletic|muscular|biceps|fitness|sturdy|stocky|compact|willowy|bbw|voluptuous|pear|frame|proportion|tall|height|stature|cheeks/i;
     const bodyItems = items.filter((x) => BODY_RE.test(x) && !/hair|eyes/i.test(x))
       .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.3)") : x);
-    const restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
+    let restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
+    // Les cheveux passent juste après le corps (sinon ignorés : longueur et couleur changeaient d'une image à l'autre)
+    const hairItem = restItems.find((x) => /hair/i.test(x)) || "";
+    if (hairItem) restItems = restItems.filter((x) => x !== hairItem);
+    // Silhouettes rondes : morphologie plus appuyée (le modèle amincissait)
+    const heavy = /ronde|tres_ronde|genereuse|pulpeuse|poire/.test(String(ph.morph || ""));
+    if (heavy && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.45)") + (/ronde/.test(String(ph.morph)) ? ", plus-size" : "");
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : "") + ":1.2), " + bodyItems.join(", ") + ", ";
+    pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " : "");
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
@@ -2129,7 +2135,10 @@
         try { data = JSON.parse(raw); } catch (_) {}
         if (!data || !data.galleryKey) throw new Error("Réponse AI Horde sans image enregistrée.");
         try { if (window.LeaAndroid.bgAck) window.LeaAndroid.bgAck(jobId); } catch (_) {}
-        try { if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), data.meta); } catch (_) {}
+        try {
+          let m = data.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
+          if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), Object.assign({}, m || {}, { faceFixed: !!data.faceFixed }));
+        } catch (_) {}
         return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "" };
       }
       throw new Error("La file AI Horde est toujours en attente.");

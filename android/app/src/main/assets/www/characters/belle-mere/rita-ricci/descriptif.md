@@ -2,11 +2,11 @@
 
 🖼️ Visage : visage ovale, nez large et doux, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux châtain clair méché, mi-longs, ondulés.
 
-👗 Silhouette : Corps voluptueux, chair ferme et généreuse, formes très féminines.
-💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
-🍑 Hanches & fesses : Fesses très rebondies, hanches larges et douces.
+👗 Silhouette : Silhouette pulpeuse, toute en courbes pleines et moelleuses, taille encore marquée.
+💕 Poitrine : 95F — très forte poitrine, volume imposant.
+🍑 Hanches & fesses : Hanches pleines, fessier rond et volumineux.
 🦵 Jambes : Cuisses épaisses qui se touchent, jambes galbées.
 ✨ Peau : peau olive chaude.
 🔎 Signes distinctifs : aucun signe particulier marquant.

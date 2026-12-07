@@ -1,12 +1,12 @@
-👤 Sujet : Chantal Gallo, 22 ans, origine européenne. Femme adulte — morphologie très ronde, 1,56 m.
+👤 Sujet : Chantal Gallo, 22 ans, origine européenne. Femme adulte — morphologie mince, 1,56 m.
 
 🖼️ Visage : visage allongé, petit nez retroussé, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+💇 Cheveux : cheveux roux cuivré, mi-longs, ondulés, avec frange.
 
-👗 Silhouette : Silhouette très ronde, ventre large et doux, bras épais, chair abondante.
-💕 Poitrine : 105H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches très larges, fesses énormes et moelleuses.
-🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
+💕 Poitrine : 105C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes fines et galbées.
 ✨ Peau : peau claire rosée.
 🔎 Signes distinctifs : aucun signe particulier marquant.

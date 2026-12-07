@@ -2,11 +2,11 @@
 
 🖼️ Visage : visage ovale, nez large et doux, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux bleus, grands et ronds.
-💇 Cheveux : cheveux blond cendré, longs dans le dos, bouclés.
+💇 Cheveux : cheveux blond cendré, carré aux épaules, ondulés.
 
-👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 90C — poitrine moyenne, ronde et naturelle.
 🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes droites aux courbes naturelles.
+🦵 Jambes : Jambes galbées, cuisses douces.
 ✨ Peau : peau claire rosée.
 🔎 Signes distinctifs : grain de beauté au-dessus de la lèvre.

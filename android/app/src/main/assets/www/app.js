@@ -168,7 +168,10 @@ function adoptBackgroundResults() {
       const c = r.galleryKey ? findCharacterById(r.charId) : null;
       if (c) {
         persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" });
-        try { if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, r.meta); } catch (_) {}
+        try {
+          let m = r.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
+          if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, Object.assign({}, m || {}, { faceFixed: !!r.faceFixed }));
+        } catch (_) {}
         if (r.kind === "scene") appendSceneImageToChat(String(r.charId), r.galleryKey);
         adopted++;
       }

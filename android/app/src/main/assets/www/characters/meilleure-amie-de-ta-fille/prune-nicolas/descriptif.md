@@ -1,12 +1,12 @@
-👤 Sujet : Prune Yamada, 21 ans, origine est-asiatique. Femme adulte — morphologie très ronde, 1,56 m.
+👤 Sujet : Prune Yamada, 21 ans, origine est-asiatique. Femme adulte — morphologie mince, 1,56 m.
 
 🖼️ Visage : visage ovale, petit nez retroussé, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, en amande.
 💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
 
-👗 Silhouette : Femme plantureuse et très ronde, volumes importants du buste aux cuisses.
-💕 Poitrine : 95D — poitrine pleine et ronde, beau décolleté.
-🍑 Hanches & fesses : Hanches très larges, fesses énormes et moelleuses.
-🦵 Jambes : Jambes lourdes et pleines, genoux enfouis dans la chair.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
+💕 Poitrine : 95C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes fines et galbées.
 ✨ Peau : peau claire dorée.
 🔎 Signes distinctifs : aucun signe particulier marquant.

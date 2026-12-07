@@ -2,11 +2,11 @@
 
 🖼️ Visage : visage ovale, petit nez retroussé, bouche large au sourire franc.
 👁️ Yeux : yeux marron, légèrement tombants.
-💇 Cheveux : cheveux blond vénitien, longs dans le dos, lisses.
+💇 Cheveux : cheveux châtain, longs dans le dos, lisses.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
+👗 Silhouette : Silhouette naturelle, ni mince ni ronde, courbes douces et proportions harmonieuses.
 💕 Poitrine : 85C — poitrine moyenne, ronde et naturelle.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
 🦵 Jambes : Jambes galbées, cuisses douces.
 ✨ Peau : peau laiteuse.
 🔎 Signes distinctifs : grosses lunettes noires rectangulaires ; piercing discret à la narine.

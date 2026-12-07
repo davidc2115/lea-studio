@@ -2,11 +2,11 @@
 
 🖼️ Visage : visage rond, nez légèrement aquilin, lèvres fines.
 👁️ Yeux : yeux marron, grands et ronds.
-💇 Cheveux : cheveux blond miel, longs dans le dos, bouclés.
+💇 Cheveux : cheveux châtain foncé, longs dans le dos, ondulés.
 
-👗 Silhouette : Corps mince aux proportions équilibrées, épaules fines, allure souple.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
 💕 Poitrine : 80C — poitrine moyenne, ronde et naturelle.
-🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
 🦵 Jambes : Jambes fines et galbées.
 ✨ Peau : peau claire légèrement hâlée.
 🔎 Signes distinctifs : fossettes quand elle sourit ; taches de rousseur sur le nez et les pommettes.

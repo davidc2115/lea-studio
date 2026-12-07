@@ -4,8 +4,8 @@
 👁️ Yeux : yeux marron, en amande étirée.
 💇 Cheveux : cheveux blond doré, longs dans le dos, ondulés.
 
-👗 Silhouette : Athlétique et nerveuse, dos musclé, bras galbés, posture droite.
-💕 Poitrine : 85C — poitrine moyenne, ronde et naturelle.
+👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
+💕 Poitrine : 85D — poitrine pleine et ronde, beau décolleté.
 🍑 Hanches & fesses : Hanches sportives, fesses fermes, rondes et musclées.
 🦵 Jambes : Cuisses fermes, mollets dessinés, jambes puissantes sans lourdeur.
 ✨ Peau : peau claire porcelaine.
