@@ -1181,3 +1181,56 @@ button:disabled { opacity: .6; cursor: wait; }
 .dsc-name { min-width: 0; }
 .dsc-name > :first-child { overflow: hidden; text-overflow: ellipsis; }
 [data-theme="light"] .chat-msgs .bubble.me { background: linear-gradient(160deg, #fbe0ee, #f6cfe4) !important; border-color: rgba(224,64,158,.25) !important; color: var(--text); }
+
+/* ===== Améliorations 3 : feuilles, voix, histoires, spontanés, créateur ===== */
+.xs-sheet {
+  position: fixed; inset: 0; z-index: 130; background: rgba(0,0,0,.72); backdrop-filter: blur(6px);
+  display: flex; align-items: flex-end; justify-content: center; animation: viewIn .18s ease-out;
+}
+.xs-card {
+  width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto; background: var(--card);
+  border-radius: 22px 22px 0 0; padding: 18px 16px calc(18px + var(--safe-b)); border: 1px solid rgba(167,139,250,.25);
+}
+.xs-card h2 { margin: 0 0 6px; color: var(--pink2); font-size: 1.08rem; }
+.xs-card .btn { width: 100%; margin-top: 10px; }
+.xs-card .btn-row .btn { margin-top: 10px; }
+.xs-switch { display: flex; gap: 10px; align-items: center; padding: 10px 0; font-size: .95rem; }
+.xs-switch input { width: 20px; height: 20px; accent-color: var(--pink); }
+.xs-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.xs-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.xs-story { display: flex; gap: 6px; align-items: stretch; }
+.xs-story-main {
+  flex: 1; text-align: left; background: var(--card2); border: 1px solid transparent; border-radius: 14px;
+  padding: 10px 12px; color: var(--text); display: flex; flex-direction: column; gap: 3px; min-width: 0;
+}
+.xs-story-main span { color: var(--muted); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xs-story.is-on .xs-story-main { border-color: var(--pink); }
+.xs-icon { background: var(--card2); border: 0; border-radius: 12px; width: 42px; color: var(--text); font-size: 1rem; }
+.xs-form { display: flex; flex-direction: column; gap: 4px; }
+.xs-form > label { font-weight: 600; font-size: .9rem; margin-top: 8px; color: var(--speech); display: flex; flex-direction: column; gap: 6px; }
+.xs-form input[type="text"], .xs-form input[type="number"], .xs-form textarea {
+  background: var(--bg2); border: 1px solid rgba(167,139,250,.3); border-radius: 12px; color: var(--text);
+  padding: 10px 12px; font: inherit; width: 100%; box-sizing: border-box;
+}
+.xs-toast {
+  position: fixed; left: 50%; bottom: calc(var(--tab-h) + 18px + var(--safe-b)); transform: translate(-50%, 20px);
+  background: rgba(30,12,50,.96); color: var(--text); padding: 10px 16px; border-radius: 14px; z-index: 140;
+  max-width: 88vw; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+  border: 1px solid rgba(255,107,203,.35);
+}
+.xs-toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.chat-input-row .chat-mic {
+  flex: 0 0 auto; width: 42px; height: 42px; border-radius: 50%; border: 0; background: var(--card2);
+  color: var(--text); font-size: 1.1rem; align-self: flex-end;
+}
+.msg-speak {
+  background: none; border: 0; color: var(--muted); font-size: .85rem; padding: 2px 6px; margin: -2px 0 2px 4px; opacity: .75;
+}
+.msg-speak:active { opacity: 1; transform: scale(.94); }
+.msg-spont { font-size: .74rem; color: var(--pink2); margin: 2px 0 4px 6px; letter-spacing: .02em; }
+.dsc-chip.dsc-create { background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; border-color: transparent; font-weight: 700; }
+[data-theme="light"] .xs-card { background: #fff; }
+[data-theme="light"] .xs-story-main, [data-theme="light"] .xs-icon, [data-theme="light"] .chat-input-row .chat-mic { background: #f3e8fb; color: #2a1340; }
+[data-theme="light"] .xs-form input[type="text"], [data-theme="light"] .xs-form input[type="number"], [data-theme="light"] .xs-form textarea { background: #faf5ff; color: #2a1340; }
+[data-theme="light"] .xs-toast { background: rgba(255,255,255,.98); color: #2a1340; }
+.msg-wrap > .msg-speak { display: block; margin: 0 0 4px 8px; }

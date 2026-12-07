@@ -181,6 +181,7 @@ window.leaOnAppResume = function () {
   if (!window.__leaBooted) return; // personnages pas encore chargés : le démarrage rappellera
   let adopted = 0;
   try { adopted = adoptBackgroundResults(); } catch (_) {}
+  try { if (typeof adoptSpontaneous === "function") adopted += adoptSpontaneous(); } catch (_) {}
   let req = null;
   try {
     const raw = window.LeaAndroid && window.LeaAndroid.consumeOpenRequest ? String(window.LeaAndroid.consumeOpenRequest() || "") : "";
@@ -190,7 +191,7 @@ window.leaOnAppResume = function () {
     const c = findCharacterById(req.charId);
     if (c) {
       if (!state.character || String(state.character.id) !== String(c.id)) activateCharacter(c);
-      if (req.kind === "scene") { state.chatListMode = false; showView("chat"); }
+      if (req.kind === "scene" || req.kind === "spont" || req.kind === "chat") { state.chatListMode = false; showView("chat"); }
       else { state.profileTab = "galerie"; showView("profile"); }
       return;
     }

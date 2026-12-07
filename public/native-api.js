@@ -1704,6 +1704,21 @@
       prompt2: ("[[denoise:" + HORDE_FACE_BLEND_DENOISE + "]] " + base).slice(0, 2048),
       strength2: HORDE_FACE_BLEND_DENOISE,
     };
+    // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
+    try {
+      const merged = Object.assign({}, settings(), st || {});
+      const creds = parseCloudflareCreds(merged);
+      if (creds.length && o.cfPrompt) {
+        const prepared = await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
+        let idx = 0;
+        try { idx = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+        const cred = creds[idx % creds.length];
+        spec.cf = {
+          account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
+          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "",
+        };
+      }
+    } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer la génération AI Horde.");
     window.__leaAwaitedJobs.add(jobId);
@@ -1873,11 +1888,8 @@
     return s.replace(/\s+/g, " ").slice(0, 220) || "erreur Cloudflare";
   }
 
-  async function generateCloudflareImage(prompt, st, character, options) {
-    const creds = parseCloudflareCreds(st);
-    if (!creds.length) throw new Error("Configure Cloudflare (Account ID + token) dans Réglages");
-    let start = 0;
-    try { start = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+  /** Prompt (avec verrou visage) et référence pour Cloudflare — partagé avec le repli de la file Android. */
+  async function cloudflarePromptAndRef(prompt, character, options) {
     let referenceB64 = null;
     try {
       // Plus-size: full-body ref so FLUX keeps chubby proportions (face-only → often slim body)
@@ -1912,6 +1924,17 @@
         String(prompt || "");
     }
     // Utilise le modèle choisi dans Réglages ☁️ (par défaut flux-2-klein-4b, actif pour txt2img & img2img)
+    return { prompt: String(prompt || ""), referenceB64 };
+  }
+
+  async function generateCloudflareImage(prompt, st, character, options) {
+    const creds = parseCloudflareCreds(st);
+    if (!creds.length) throw new Error("Configure Cloudflare (Account ID + token) dans Réglages");
+    let start = 0;
+    try { start = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+    const prepared = await cloudflarePromptAndRef(prompt, character, options);
+    prompt = prepared.prompt;
+    const referenceB64 = prepared.referenceB64;
     const model = sanitizeCloudflareModel(st && st.cfModel);
 
     if (window.LeaAndroid && typeof window.LeaAndroid.cloudflareImageStart === "function"
@@ -2958,6 +2981,49 @@
       };
     }
 
+    if (path === "/api/spontaneous/compose" && method === "POST") {
+      const char = body.character || LEA;
+      const st = Object.assign({}, settings(), body.settings || {});
+      const charId = String(char.id || "lea");
+      const msgs = (Array.isArray(body.messages) ? body.messages : load("lea.chat." + charId, { messages: [] }).messages || []).slice(-20);
+      const hours = Math.max(1, Math.round(Number(body.hours) || 6));
+      const cue = {
+        role: "user",
+        content: "(Hors scène — consigne de mise en scène, ne pas y répondre directement : environ " + hours +
+          " heure(s) ont passé sans nouvelles. Tu lui envoies spontanément un SMS, de toi-même, en restant dans ton rôle et dans la suite logique de votre histoire. " +
+          "1 à 3 phrases courtes, ton naturel et taquin, tu peux évoquer une photo que tu lui envoies avec. Pas d'actions entre astérisques, pas de narration : uniquement le texte du SMS.)",
+      };
+      const generated = await generateReply(char, msgs.concat([cue]), st, charId);
+      let text = String(generated.reply || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\*[^*]{0,200}\*/g, "").trim();
+      if (!text) throw new Error("Message vide.");
+      return { ok: true, text: text.slice(0, 600) };
+    }
+
+    if (path === "/api/llm/json" && method === "POST") {
+      // Appel unique au modèle de texte configuré, réponse JSON (créateur de personnage)
+      const st = Object.assign({}, settings(), body.settings || {});
+      const engine = st.chatEngine || "gemini";
+      const order = engine === "openai" ? ["openai", "gemini", "groq"] : engine === "groq" ? ["groq", "gemini", "openai"] : ["gemini", "groq", "openai"];
+      const hist = [{ role: "user", content: String(body.prompt || "") }];
+      const errors = [];
+      for (const eng of order) {
+        try {
+          let out = null;
+          if (eng === "gemini" && splitKeys(st.geminiKeys || st.GEMINI_API_KEYS).length) out = await callGemini(splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), String(body.system || ""), hist);
+          else if (eng === "openai" && splitKeys(st.openaiKeys).length) out = await callOpenAI(splitKeys(st.openaiKeys), String(body.system || ""), hist);
+          else if (eng === "groq" && splitKeys(st.groqKeys).length) out = await callGroq(splitKeys(st.groqKeys), String(body.system || ""), hist);
+          if (out == null) continue;
+          const txt = typeof out === "string" ? out : String(out.reply || out.text || out.content || "");
+          const m = txt.replace(/```json|```/g, "").match(/\{[\s\S]*\}/);
+          if (!m) throw new Error("réponse sans JSON");
+          return { ok: true, data: JSON.parse(m[0]) };
+        } catch (e) {
+          errors.push(eng + ": " + String(e.message || e).slice(0, 120));
+        }
+      }
+      throw new Error(errors.length ? errors.join(" | ") : "Ajoute une clé de dialogue (Gemini, OpenAI ou Groq) dans Réglages.");
+    }
+
     if (path === "/api/image/horde/wait" && method === "POST") {
       if (!hordePipelineAvailable()) throw new Error("Génération en arrière-plan indisponible.");
       const r = await waitHordeJob(String(body.jobId || ""));
@@ -2987,6 +3053,7 @@
               kind: body.kind || "profile",
               seedVariant: seedVariant > 0 ? seedVariant : 0,
               faceFix: hasCoverPipe && body.faceFix !== false,
+              cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, outfitText: body.outfitText, placeText: body.placeText }),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
