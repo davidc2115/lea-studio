@@ -955,6 +955,15 @@
     out = out.replace(/[^a-z ,'-]/g, " ").replace(/\s+/g, " ").trim();
     return sanitizeForHordePrompt(out).slice(0, 120);
   }
+  /** Pose déduite des derniers messages (pour l'image de la scène). */
+  function poseFromText(fr) {
+    const t = String(fr || "").toLowerCase();
+    const map = [[/allong|couch|sur le lit|sur le dos/, "lit"], [/de dos|me retourne|cambr|à quatre pattes/, "cambree"], [/pench/, "penchee"],
+      [/assise|assis sur|sur tes genoux|à califourchon/, "assise"], [/contre le mur|plaqu/, "mur"], [/miroir|selfie/, "miroir"], [/bretelle/, "bretelle"]];
+    for (const [re, k] of map) if (re.test(t)) return k;
+    return "";
+  }
+  window.leaPoseFromText = poseFromText;
   function safeScenePlace(fr) {
     const t = String(fr || "").toLowerCase();
     const map = [[/chambre|lit\b/, "bedroom"], [/salon|canap/, "living room"], [/cuisine/, "kitchen"], [/salle de bain|douche|baignoire/, "bathroom"],
@@ -2119,11 +2128,12 @@
     intimacy: 4500,
     promises: 2500,
     facts: 3000,
+    moments: 2500,
     story: 2600,
     storyUpTo: 12,
   };
   // Champs qui s'ACCUMULENT (jamais écrasés par un résumé trop court)
-  const LONG_TERM_MEMORY_ACCUMULATE = ["intimacy", "promises", "facts"];
+  const LONG_TERM_MEMORY_ACCUMULATE = ["intimacy", "promises", "facts", "moments"];
 
 
 
@@ -2448,9 +2458,12 @@
       "INTIME: " + (m.intimacy || "—"),
       "PROMESSES: " + (m.promises || "—"),
       "FAITS: " + (m.facts || "—"),
+      "MOMENTS MARQUANTS: " + (m.moments || "—"),
       m.story ? "HISTOIRE JUSQU'ICI (résumé des échanges plus anciens, à respecter) : " + m.story : "",
       "Après la réponse de roleplay UNIQUEMENT, ajoute un bloc technique invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue visible, toujours à la toute fin).",
-      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, affinite, reaction.",
+      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, moments, affinite, reaction, suggestions.",
+      "moments = TOUS les moments marquants de votre histoire, cumulatifs (premier regard troublant, premier baiser, première fois, dispute, réconciliation, aveu, cadeau…), chacun en quelques mots. Rappelle-les parfois naturellement dans la conversation.",
+      "suggestions = 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, variées (une tendre ou drôle, une audacieuse, une qui change de direction), adaptées à la scène actuelle, à la 1re personne du joueur, avec *geste* éventuel. Format : [\"…\", \"…\", \"…\"].",
       "OBLIGATOIRE À CHAQUE TOUR : \"affinite\" = entier de -10 à +5 = ce que le DERNIER message du joueur te fait ressentir envers lui, selon TON tempérament et votre niveau (gentil, drôle, attentionné, audacieux au bon moment → positif ; grossier, insistant après ton refus, indifférent, trop pressé pour ce niveau → négatif ; 0 si neutre). Et \"reaction\" = \"accepte\", \"refuse\", \"hesite\" ou \"neutre\" selon ta réponse à ce qu'il propose ou fait.",
       "OBLIGATOIRE si un moment intime, une promesse ou un fait nouveau apparaît dans CE tour : mets-le dans intimacy / promises / facts.",
       "INTIME, PROMESSES et FAITS sont CUMULATIFS et PERMANENTS : toujours réécrire la catégorie EN GARDANT tout l'historique déjà listé dans INTIME/PROMESSES/FAITS ci-dessus, puis AJOUTER le nouveau. Interdit de résumer en oubliant le passé.",
@@ -2469,6 +2482,7 @@
     let text = String(output || "");
     let memoryUpdate = null;
     let lastAffinity = null;
+    let lastSuggestions = null;
     // Accepte balise fermée, non fermée, ou JSON collé n'importe où
     const closed = /<?\s*LEA_MEMORY\s*>?\s*([\s\S]*?)\s*<\/?\s*LEA_MEMORY\s*>/i;
     const openOnly = /<?\s*LEA_MEMORY\s*>\s*(\{[\s\S]*)/i;
@@ -2494,6 +2508,7 @@
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           const af = Number(parsed.affinite != null ? parsed.affinite : parsed.affinity);
           if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || "") };
+          if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
             if (typeof parsed[key] === "string") {
@@ -2509,7 +2524,7 @@
       .replace(/<?\s*\/?\s*LEA_MEMORY\s*>?/gi, "")
       .replace(/\{\s*"wardrobe"[\s\S]{0,800}$/g, "")
       .trim();
-    return { reply: text, memoryUpdate, affinity: lastAffinity };
+    return { reply: text, memoryUpdate, affinity: lastAffinity, suggestions: lastSuggestions };
   }
 
   /** Filet de sécurité: extrait intime / promesses / faits du tour si le modèle omet LEA_MEMORY */
@@ -3262,13 +3277,40 @@
     sportive: "elle est énergique et physique : elle te renverse, change de position, mène l'effort",
     tiraillee: "elle hésite puis cède à son envie d'un coup, et c'est elle qui fait le pas",
   };
+  /** Humeur du jour : change chaque jour, pondérée par le tempérament. */
+  const MOODS = [
+    ["joueuse", "d'humeur joueuse et taquine, elle cherche le jeu et la provocation"],
+    ["câline", "d'humeur câline, en manque de tendresse et de contact"],
+    ["fatiguée", "un peu fatiguée, plus douce et plus lente, mais toujours partante si on la réveille bien"],
+    ["électrique", "électrique, pleine d'énergie, elle a envie d'action et d'imprévu"],
+    ["jalouse", "un brin jalouse aujourd'hui, elle veut se sentir unique"],
+    ["rêveuse", "rêveuse, elle se confie plus facilement et parle de ses envies"],
+    ["audacieuse", "particulièrement audacieuse, elle ose plus que d'habitude"],
+    ["boudeuse", "légèrement boudeuse, il faudra la faire sourire avant qu'elle se détende"],
+    ["sentimentale", "sentimentale, touchée par les petites attentions"],
+  ];
+  const MOOD_BIAS = { coquine: [0, 6, 3], provocatrice: [0, 6, 3], taquine_joueuse: [0, 3, 7], timide_curieuse: [5, 1, 8], timide_romantique: [1, 8, 5],
+    dominante: [6, 3, 2], jalouse_possessive: [4, 1, 8], sensuelle_lente: [1, 2, 5], froide_distante: [7, 2, 5], douce_maternelle: [1, 8, 5] };
+  function moodOf(charId, temp) {
+    const day = new Date().toISOString().slice(0, 10);
+    let h = 2166136261; const str = charId + "|" + day;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    h = h >>> 0;
+    const bias = MOOD_BIAS[temp] || [];
+    // 1 chance sur 2 : une humeur typique de son tempérament ; sinon n'importe laquelle
+    const idx = bias.length && h % 2 === 0 ? bias[(h >>> 3) % bias.length] : (h >>> 5) % MOODS.length;
+    return MOODS[idx];
+  }
+  window.leaMood = (charId, temp) => moodOf(String(charId), String(temp || ""))[0];
   const LOVE_TEMPS = /timide_romantique|douce_maternelle|devouee|reveuse|jalouse_possessive/;
   function bondPromptBlock(charId, char) {
     const b = bondOf(charId);
     const l = bondLevel(b.score);
     const c = char || {};
     const temp = String(c.temperament || "");
-    const lines = ["NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2],
+    const mood = moodOf(String(charId), temp);
+    const lines = ["HUMEUR DU JOUR : tu es " + mood[1] + ". Laisse-la colorer tes réponses sans la nommer à chaque fois.",
+      "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2],
       "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même.",
       "TU ES LIBRE DE TES CHOIX : selon ton tempérament, votre niveau et le moment, tu peux accepter avec envie, accepter à une condition, négocier, faire attendre, hésiter, ou refuser net. Une proposition trop rapide pour votre niveau peut être refusée ou freinée (une coquine ou une provocatrice dit plus facilement oui, une timide ou une fière se fait désirer). S'il insiste après ton refus, tu le remets à sa place et ton affinité baisse ; s'il te respecte, te fait rire ou te surprend, elle monte. Ne dis pas oui à tout."];
     if (b.score >= 40) {
@@ -3513,7 +3555,9 @@
         delete memPatch.storyUpTo;
         updateLongTermMemory(memPatch, charId);
       }
-      messages.push({ role: "assistant", content: reply, ts: Date.now() });
+      const asst = { role: "assistant", content: reply, ts: Date.now() };
+      if (generated.suggestions && generated.suggestions.length) asst.suggest = generated.suggestions;
+      messages.push(asst);
       save(key, { messages });
       // Résumé « histoire jusqu'ici » des messages sortis de la fenêtre (24), tous les 20 messages, sans bloquer.
       // Différé de 25 s : ne pas consommer le quota de jetons au moment où tu réponds
@@ -3553,6 +3597,7 @@
         role: "user",
         content: "(Hors scène — consigne de mise en scène, ne pas y répondre directement : environ " + hours +
           " heure(s) ont passé sans nouvelles. Tu lui envoies spontanément un SMS, de toi-même, en restant dans ton rôle et dans la suite logique de votre histoire. " +
+          "Évoque un détail précis de votre dernière conversation ou un moment marquant, et donne-lui envie de revenir (selon ton humeur du jour et votre niveau). " +
           "1 à 3 phrases courtes, ton naturel et taquin, tu peux évoquer une photo que tu lui envoies avec. Pas d'actions entre astérisques, pas de narration : uniquement le texte du SMS.)",
       };
       const generated = await generateReply(char, msgs.concat([cue]), st, charId);
