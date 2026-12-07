@@ -188,10 +188,13 @@ public class GenService extends Service {
             text = detail;
             if (total > 1) text += " · " + (total - 1) + " en attente";
         }
+        if (discreet(c)) { title = "Léa Studio"; text = "Travail en cours…"; }
         Notification.Builder b = builder(c, CH_RUN)
             .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(title)
             .setContentText(text)
+            .setVisibility(Notification.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(c, CH_RUN, "Travail en cours…"))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -224,10 +227,14 @@ public class GenService extends Service {
             else if ("portrait".equals(kind)) text = "Proposition de visage prête : ouvre l’appli pour choisir.";
             else text = "Ajoutée à la galerie du profil.";
             int nid = 5000 + ((jobId == null ? 0 : jobId.hashCode()) & 0x3fff);
+            final boolean hide = discreet(c);
+            if (hide) { title = ok ? "Léa Studio" : "Léa Studio · échec"; text = ok ? "Image prête" : "Une image n’a pas pu être créée"; image = null; }
             Notification.Builder b = builder(c, CH_DONE)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(title)
                 .setContentText(text)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion(c, CH_DONE, ok ? "Image prête" : "Image non créée"))
                 .setAutoCancel(true)
                 .setGroup("lea_gen_done")
                 .setContentIntent(openAppIntent(c, charId, kind, nid));
@@ -254,6 +261,7 @@ public class GenService extends Service {
             String who = (name == null || name.isEmpty()) ? "Ton personnage" : name;
             String body = text == null ? "" : text.trim();
             if (body.isEmpty()) body = image != null ? "📷 Photo" : "Nouveau message";
+            if (discreet(c)) { who = "Léa Studio"; body = "Nouveau message"; image = null; }
             int nid = 7000 + ((charId == null ? 0 : charId.hashCode()) & 0x3fff);
             Notification.Builder b = builder(c, CH_DONE)
                 .setSmallIcon(R.drawable.ic_notif)
@@ -261,6 +269,8 @@ public class GenService extends Service {
                 .setContentText(body)
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_MESSAGE)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion(c, CH_DONE, "Nouveau message"))
                 .setContentIntent(openAppIntent(c, charId, "spont".equals(kind) ? "spont" : "chat", nid));
             Bitmap thumb = (image != null && image.isFile()) ? decodeThumb(image, 720) : null;
             if (thumb != null) {
@@ -271,6 +281,15 @@ public class GenService extends Service {
             }
             nm.notify(nid, b.build());
         } catch (Throwable ignored) {}
+    }
+
+    private static boolean discreet(Context c) {
+        return c.getSharedPreferences("lea_privacy", Context.MODE_PRIVATE).getBoolean("discreet", false);
+    }
+
+    /** Version affichée sur l'écran verrouillé : toujours neutre (pas de nom, pas de texte, pas d'image). */
+    private static Notification publicVersion(Context c, String channel, String text) {
+        return builder(c, channel).setSmallIcon(R.drawable.ic_notif).setContentTitle("Léa Studio").setContentText(text).build();
     }
 
     private static Bitmap decodeThumb(File f, int max) {

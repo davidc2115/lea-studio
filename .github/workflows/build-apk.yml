@@ -200,8 +200,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-latest
-          name: Léa Studio APK (dernière build)
+          name: Léa Studio APK (build ${{ github.run_number }})
           body: |
+            build: ${{ github.run_number }}
             APK signé généré automatiquement depuis main.
             Télécharge **lea-studio.apk** ci-dessous.
           files: |

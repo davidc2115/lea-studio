@@ -33,7 +33,7 @@
     }
   }
 
-  async function httpPostJson(url, bodyObj, headerMap) {
+  async function httpPostJson(url, bodyObj, headerMap, opts) {
     const body = JSON.stringify(bodyObj || {});
     const headerLines = Object.keys(headerMap || {})
       .map((k) => k + ": " + headerMap[k])
@@ -50,7 +50,7 @@
         const t0 = Date.now();
         const isTextApi = /generativelanguage\.googleapis|api\.groq\.com|api\.openai\.com/i.test(url);
         const pollMs = isTextApi ? 80 : 400;
-        const maxWait = isTextApi ? 40000 : 150000;
+        const maxWait = (opts && opts.timeout) || (isTextApi ? 40000 : 150000);
         while (Date.now() - t0 < maxWait) {
           await new Promise((r) => setTimeout(r, pollMs));
           let st = "";
@@ -1809,16 +1809,22 @@
     const base = String(prompt || "");
     const seedPart = o.seedVariant > 0 ? "[[seed:" + o.seedVariant + "]] " : "";
     let ref = null;
-    try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose, place: o.place }); } catch (_) { ref = null; }
+    let fast = false;
+    try { fast = localStorage.getItem("lea.imgMode") === "rapide"; } catch (_) {}
+    if (!o.baseKey) {
+      try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose, place: o.place }); } catch (_) { ref = null; }
+    }
     // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
     const layoutDenoise = /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
     let cover = "";
-    if (ref && o.faceFix) cover = await coverAsDataUrl(char);
+    if ((ref || o.baseKey) && o.faceFix && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
     const spec = {
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),
       kind: String(o.kind || "profile"),
-      prompt: ("[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
+      prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
+      meta: JSON.stringify({ outfit: o.outfit || "", pose: o.pose || "", place: o.place || "", ts: Date.now() }),
+      baseKey: o.baseKey || "",
       ref: ref || "",
       apiKey: resolveHordeKeyFromSt(Object.assign({}, settings(), st || {})),
       strength: ref ? layoutDenoise : 1.0,
@@ -1873,7 +1879,8 @@
         try { data = JSON.parse(raw); } catch (_) {}
         if (!data || !data.galleryKey) throw new Error("Réponse AI Horde sans image enregistrée.");
         try { if (window.LeaAndroid.bgAck) window.LeaAndroid.bgAck(jobId); } catch (_) {}
-        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed };
+        try { if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), data.meta); } catch (_) {}
+        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "" };
       }
       throw new Error("La file AI Horde est toujours en attente.");
     } finally {
@@ -2417,6 +2424,7 @@
     let lastErr = "";
     let keysTried = 0;
     let quotaHits = 0;
+    const geminiT0 = Date.now();
 
     const maxKeys = Math.min(3, validKeys.length);
     const modelsToTry = models.slice(0, 4);
@@ -2504,6 +2512,7 @@
                 localStorage.setItem("lea.geminiKeyIndex", String(idx));
                 localStorage.setItem("lea.geminiLastModel", model);
               } catch (_) {}
+              llmTrace({ engine: "gemini", model, ms: Date.now() - geminiT0 });
               return clean;
             }
             const fr = cand && cand.finishReason;
@@ -2790,64 +2799,93 @@
     throw new Error(lastErr || "OpenAI indisponible");
   }
 
-  async function callGroq(keys, system, messages) {
+  // Trace de la dernière génération de texte (diagnostic affiché dans Réglages › IA)
+  function llmTrace(entry) {
+    try {
+      const t = JSON.parse(localStorage.getItem("lea.llmTrace") || "[]");
+      t.push(Object.assign({ at: Date.now() }, entry));
+      localStorage.setItem("lea.llmTrace", JSON.stringify(t.slice(-12)));
+    } catch (_) {}
+  }
+  window.leaLlmTrace = () => { try { return JSON.parse(localStorage.getItem("lea.llmTrace") || "[]"); } catch (_) { return []; } };
+
+  /** Historique allégé : Groq gratuit est limité en jetons/minute (sinon 429 « try again in 40s »). */
+  function compactHistory(messages, keep, oldMax, recentMax) {
+    const list = messages.filter((m) => m.role !== "system").slice(-keep);
+    return list.map((m, i) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").slice(0, list.length - i <= 4 ? recentMax : oldMax),
+    }));
+  }
+
+  async function callGroq(keys, system, messages, opts) {
+    const maxTokens = (opts && opts.maxTokens) || 900;
     let lastErr = "";
     let preferred = "";
     try { preferred = String(localStorage.getItem("lea.groqLastModel") || ""); } catch (_) {}
     const baseGroqModels = [
-      "meta-llama/llama-4-scout-17b-16e-instruct",
-      "meta-llama/llama-4-maverick-17b-128e-instruct",
       "llama-3.3-70b-versatile",
+      "meta-llama/llama-4-scout-17b-16e-instruct",
       "qwen/qwen3-32b",
+      "meta-llama/llama-4-maverick-17b-128e-instruct",
       "llama-3.1-8b-instant",
     ];
+    // Modèles retirés, trop petits pour la requête ou refusant : écartés 12 h
+    const bad = (m) => { try { return Date.now() - Number(localStorage.getItem("lea.groqBad." + m) || 0) < 12 * 3600 * 1000; } catch (_) { return false; } };
+    const markBad = (m) => { try { localStorage.setItem("lea.groqBad." + m, String(Date.now())); } catch (_) {} };
     if (!baseGroqModels.includes(preferred)) preferred = "";
-    const groqModels = preferred
-      ? [preferred].concat(baseGroqModels.filter((m) => m !== preferred))
-      : baseGroqModels;
+    const groqModels = (preferred ? [preferred].concat(baseGroqModels.filter((m) => m !== preferred)) : baseGroqModels)
+      .filter((m) => !bad(m) || m === preferred);
+    const hist = compactHistory(messages, 16, 600, 1400);
+    const t0 = Date.now();
+    const tries = [];
     for (const key of keys) {
       for (const model of groqModels) {
-        try {
-          const msgs = [{ role: "system", content: system }].concat(
-            messages.filter((m) => m.role !== "system").map((m) => ({
-              role: m.role === "assistant" ? "assistant" : "user",
-              content: String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").slice(0, 1500),
-            }))
-          );
-          const r = await httpPostJson(
-            "https://api.groq.com/openai/v1/chat/completions",
-            Object.assign({
-              model: model,
-              messages: msgs,
-              temperature: 0.9,
-              max_tokens: 2048,
-            }, /qwen3/i.test(model) ? { reasoning_effort: "none" } : {}), // pas de <think> (lent et visible)
-            { Authorization: "Bearer " + key }
-          );
-          const data = r.json || {};
-          if (!r.ok) {
-            lastErr = model + ": " + (r.error || (data.error && data.error.message) || "groq error");
-            continue;
-          }
-          const text = data.choices && data.choices[0] && data.choices[0].message
-            ? data.choices[0].message.content
-            : "";
-          if (text && text.trim()) {
-            const clean = text.trim();
-            if (isRefusalReply(clean)) {
-              lastErr = model + ": refus NSFW";
-              continue;
+        if (Date.now() - t0 > 45000) break; // au-delà, on rend la main (moteur suivant ou erreur claire)
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const ta = Date.now();
+          try {
+            const msgs = [{ role: "system", content: system }].concat(hist);
+            const r = await httpPostJson(
+              "https://api.groq.com/openai/v1/chat/completions",
+              Object.assign({ model: model, messages: msgs, temperature: 0.9, max_tokens: maxTokens },
+                /qwen3/i.test(model) ? { reasoning_effort: "none" } : {}), // pas de <think> (lent et visible)
+              { Authorization: "Bearer " + key },
+              { timeout: 25000 }
+            );
+            const data = r.json || {};
+            if (!r.ok) {
+              const err = String(r.error || (data.error && data.error.message) || "groq error");
+              lastErr = model + ": " + err.slice(0, 160);
+              tries.push(model.split("/").pop() + " ✗ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+              // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
+              const wait = err.match(/try again in ([\d.]+)\s*s/i);
+              if (attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
+              if (/decommission|not.?found|does not exist|too large|context.?length|413|reduce the length/i.test(err)) markBad(model);
+              break;
             }
-            try { localStorage.setItem("lea.groqLastModel", model); } catch (_) {}
-            return clean;
+            const text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+            const clean = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+            if (clean) {
+              if (isRefusalReply(clean)) { lastErr = model + ": refus NSFW"; tries.push(model.split("/").pop() + " refus"); break; }
+              try { localStorage.setItem("lea.groqLastModel", model); } catch (_) {}
+              tries.push(model.split("/").pop() + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+              llmTrace({ engine: "groq", model, ms: Date.now() - t0, tries });
+              return clean;
+            }
+            lastErr = model + ": réponse vide";
+            break;
+          } catch (e) {
+            lastErr = String(e.message || e);
+            break;
           }
-        } catch (e) {
-          lastErr = String(e.message || e);
         }
       }
     }
+    llmTrace({ engine: "groq", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "Groq indisponible");
   }
+
 
   const STORY_WINDOW = 24;
   const STORY_EVERY = 20;
@@ -2894,6 +2932,40 @@
     })();
   }
 
+  // ---------- Relation qui évolue (complicité 0-100 par personnage et par histoire) ----------
+  const BOND_LEVELS = [
+    [0, "Inconnue", "Vous vous connaissez à peine : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise."],
+    [20, "Complice", "Une vraie complicité s'installe : elle plaisante plus librement, accepte la proximité, se confie un peu."],
+    [40, "Proche", "Elle te fait confiance : gestes tendres spontanés, confidences, elle cherche ta présence."],
+    [60, "Intime", "Grande intimité : elle ose davantage, prend des initiatives, parle de ce qu'elle ressent."],
+    [80, "Passion", "Lien passionné : elle se sent pleinement elle-même avec toi, attachée, sans retenue (toujours selon son tempérament)."],
+  ];
+  function bondOf(charId) {
+    try { const b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); if (b && typeof b.score === "number") return b; } catch (_) {}
+    return { score: 8, msgs: 0 };
+  }
+  function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
+  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1] }; };
+  /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */
+  function updateBond(charId, userText) {
+    const b = bondOf(charId);
+    const t = String(userText || "").toLowerCase();
+    let d = 0.8; // chaque échange rapproche un peu
+    if (/merci|belle|magnifique|jolie|adorable|j'adore|tu me plais|je t'aime|douce|câlin|calin|bisou|tendre|pardon|désolé|je suis là|rassure|confiance/.test(t)) d += 2;
+    if (/haha|mdr|lol|😂|😄|😉|rire|drôle/.test(t)) d += 0.8;
+    if (t.length > 160) d += 0.6; // il s'investit
+    if (/connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t)) d -= 6;
+    b.score = Math.max(0, Math.min(100, b.score + d * (b.score > 70 ? 0.5 : 1)));
+    b.msgs = (b.msgs || 0) + 1;
+    try { localStorage.setItem("lea.bond." + charId, JSON.stringify(b)); } catch (_) {}
+  }
+  function bondPromptBlock(charId) {
+    const b = bondOf(charId);
+    const l = bondLevel(b.score);
+    return "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2] +
+      " Combine ce niveau avec ton tempérament et tes réactions propres (une timide reste timide, mais plus confiante à haut niveau).";
+  }
+
   async function generateReply(char, messages, st, charId) {
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
@@ -2903,7 +2975,7 @@
       }
     } catch (_) {}
 
-    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId));
+    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId);
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
@@ -3082,7 +3154,14 @@
       }
       const char = body.character || load("lea.char." + charId, null) || LEA;
       const st = body.settings || settings();
-      const generated = await generateReply(char, messages, st, charId);
+      // « Surprends-moi » : consigne de mise en scène non enregistrée dans la conversation
+      const genMessages = body.surprise ? messages.concat([{ role: "user", content:
+        "(Hors scène — consigne de mise en scène, ne pas y répondre ni la citer : introduis maintenant un rebondissement inattendu mais cohérent avec ton scénario, ton tempérament et votre relation — un imprévu, un appel, un bruit, une proposition audacieuse, une confidence, un changement de lieu ou de tenue. Fais-le vivre en 3 à 6 phrases, puis laisse le joueur réagir.)" }]) : messages;
+      const generated = await generateReply(char, genMessages, st, charId);
+      if (!body.surprise) {
+        const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user");
+        updateBond(charId, lastUserMsg && lastUserMsg.content);
+      }
       const reply = generated.reply;
       let memPatch = generated.memoryUpdate || null;
       try {
@@ -3100,7 +3179,8 @@
       messages.push({ role: "assistant", content: reply, ts: Date.now() });
       save(key, { messages });
       // Résumé « histoire jusqu'ici » des messages sortis de la fenêtre (24), tous les 20 messages, sans bloquer.
-      try { maybeSummarizeStory(char, messages, st, charId); } catch (_) {}
+      // Différé de 25 s : ne pas consommer le quota de jetons au moment où tu réponds
+      setTimeout(() => { try { maybeSummarizeStory(char, messages, st, charId); } catch (_) {} }, 25000);
       return { reply, messages };
     }
 
@@ -3156,7 +3236,7 @@
           let out = null;
           if (eng === "gemini" && splitKeys(st.geminiKeys || st.GEMINI_API_KEYS).length) out = await callGemini(splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), String(body.system || ""), hist);
           else if (eng === "openai" && splitKeys(st.openaiKeys).length) out = await callOpenAI(splitKeys(st.openaiKeys), String(body.system || ""), hist);
-          else if (eng === "groq" && splitKeys(st.groqKeys).length) out = await callGroq(splitKeys(st.groqKeys), String(body.system || ""), hist);
+          else if (eng === "groq" && splitKeys(st.groqKeys).length) out = await callGroq(splitKeys(st.groqKeys), String(body.system || ""), hist, { maxTokens: 2048 });
           if (out == null) continue;
           const txt = typeof out === "string" ? out : String(out.reply || out.text || out.content || "");
           const m = txt.replace(/```json|```/g, "").match(/\{[\s\S]*\}/);
@@ -3172,7 +3252,7 @@
     if (path === "/api/image/horde/wait" && method === "POST") {
       if (!hordePipelineAvailable()) throw new Error("Génération en arrière-plan indisponible.");
       const r = await waitHordeJob(String(body.jobId || ""));
-      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, background: true };
+      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, meta: r.meta, background: true };
     }
 
     if ((path === "/api/image/cloudflare" || path === "/api/image/horde") && method === "POST") {
@@ -3199,14 +3279,15 @@
               seedVariant: seedVariant > 0 ? seedVariant : 0,
               faceFix: hasCoverPipe && body.faceFix !== false,
               facePrompt: buildHordeFacePrompt(char),
-              pose: body.pose || "", place: body.place || "",
+              pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
+              baseKey: body.retouchKey || "",
               cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText }),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
             return {
               ok: true, image: r.galleryKey, prompt: String(prompt).slice(0, 400), engine: "horde",
-              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, background: true,
+              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, meta: r.meta, background: true,
             };
           }
           const promptWithDenoise = "[[denoise:" + denoise + "]] " + (seedVariant > 0 ? "[[seed:" + seedVariant + "]] " : "") + String(prompt || "");

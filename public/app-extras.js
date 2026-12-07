@@ -65,9 +65,10 @@ function replyArrived(c, reply) {
   const a = LA();
   if (appHidden()) {
     try { if (a && a.notifyChatMessage) a.notifyChatMessage(String(c.id), String(c.name || ""), plainPreview(reply) || "…", ""); } catch (_) {}
-  } else if (voicePrefs().auto) {
-    setTimeout(() => speakText(reply, c), 1700); // après l'affichage progressif
+  } else if (voicePrefs().auto || handsFree) {
+    setTimeout(() => { speakText(reply, c); afterSpeechThenListen(); }, 800); // après l'affichage progressif
   }
+  refreshBondPill(c);
 }
 
 // ===================== 3. Voix =====================
@@ -161,12 +162,14 @@ function archiveActiveStory(id, s) {
   flushActiveChat(id);
   xSave("lea.storydata." + id + "." + s.active, {
     chat: localStorage.getItem("lea.chat." + id), memory: localStorage.getItem("lea.memory." + id),
+    bond: localStorage.getItem("lea.bond." + id),
   });
 }
 function restoreStory(id, sid) {
   const d = xLoad("lea.storydata." + id + "." + sid, null);
   if (d && d.chat) localStorage.setItem("lea.chat." + id, d.chat); else localStorage.removeItem("lea.chat." + id);
   if (d && d.memory) localStorage.setItem("lea.memory." + id, d.memory); else localStorage.removeItem("lea.memory." + id);
+  if (d && d.bond) localStorage.setItem("lea.bond." + id, d.bond); else localStorage.removeItem("lea.bond." + id);
   localStorage.removeItem("lea.storydata." + id + "." + sid);
 }
 function reopenChat() {
@@ -191,6 +194,7 @@ function newStory(c) {
   archiveActiveStory(id, s);
   localStorage.removeItem("lea.chat." + id);
   localStorage.removeItem("lea.memory." + id);
+  localStorage.removeItem("lea.bond." + id);
   const sid = "s" + Date.now().toString(36);
   s.list.push({ id: sid, title: "Histoire " + (s.list.length + 1), created: Date.now() });
   s.active = sid;
@@ -252,6 +256,10 @@ function openStoriesSheet(c) {
     <label class="xs-switch"><input type="checkbox" id="xs-voice-auto"${vp.auto ? " checked" : ""} /> Lire les réponses à voix haute automatiquement</label>
     <label class="xs-switch"><input type="checkbox" id="xs-voice-actions"${vp.actions ? " checked" : ""} /> Lire aussi les actions et les pensées</label>
     <p class="hint">Chaque personnage a sa voix (hauteur et débit selon son âge et sa fiche). Touche 🔊 sous un message pour l’écouter, 🎤 pour dicter.</p>
+    <button type="button" class="btn btn-secondary" data-x="handsfree">${handsFree ? "🎧 Arrêter le mode mains libres" : "🎧 Mode mains libres (tu parles, elle répond à voix haute)"}</button>
+    <h2 style="margin-top:18px">💞 Complicité</h2>
+    <p class="hint">${(() => { const b = window.leaBond ? window.leaBond(id) : { score: 0, label: "" }; return "Niveau actuel : <strong>" + escapeHtml(b.label) + "</strong> (" + b.score + "/100). Elle s’ouvre peu à peu selon vos échanges : gentillesse, humour et écoute rapprochent, la grossièreté éloigne. Chaque histoire a sa propre complicité."; })()}</p>
+    <button type="button" class="btn btn-secondary" data-x="chat-delete">🗑️ Supprimer cette conversation</button>
     <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-stories">Fermer</button>`);
   const save = () => xSave("lea.voice", {
     auto: document.getElementById("xs-voice-auto").checked,
@@ -724,3 +732,390 @@ document.addEventListener("visibilitychange", () => {
     try { if (window.__leaBooted && adoptSpontaneous() && state.view === "chat") paintMessages(); } catch (_) {}
   }
 });
+
+// ===================== Améliorations 4 =====================
+
+/** GET asynchrone via Android (ne bloque pas l'interface), sinon fetch. */
+async function xGet(url, headers) {
+  const a = LA();
+  if (a && a.httpGetStart && a.httpPostJsonPoll) {
+    const id = a.httpGetStart(url, headers || "Accept: application/json");
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000) {
+      await new Promise((r) => setTimeout(r, 250));
+      const v = String(a.httpPostJsonPoll(id) || "");
+      if (v === "pending") continue;
+      const raw = v.replace(/^(done|error):/, "");
+      try { return JSON.parse(raw); } catch (_) { return { error: raw.slice(0, 120) }; }
+    }
+    return { error: "délai dépassé" };
+  }
+  const hdr = {};
+  String(headers || "").split("\n").forEach((l) => { const i = l.indexOf(":"); if (i > 0) hdr[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
+  const r = await fetch(url, { headers: hdr });
+  return r.json();
+}
+
+// ---------- Galerie : métadonnées, favoris, filtres, sélection, Refaire, Retoucher ----------
+const PLACE_LABEL = { chambre: "Chambre", salon: "Salon", plage: "Plage", hotel: "Hôtel", bureau: "Bureau", exterieur: "Dehors", cuisine: "Cuisine" };
+const POSE_LABEL = { bretelle: "Bretelle", penchee: "Penchée", cambree: "Cambrée", lit: "Allongée", miroir: "Miroir", assise: "Assise", mur: "Contre le mur" };
+window.leaSaveImgMeta = function (key, meta) {
+  if (!key || !meta) return;
+  let m = meta;
+  if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { return; } }
+  const all = xLoad("lea.imgmeta", {});
+  all[key] = m;
+  const keys = Object.keys(all);
+  if (keys.length > 3000) for (const k of keys.slice(0, keys.length - 3000)) delete all[k];
+  xSave("lea.imgmeta", all);
+};
+function imgMeta(key) { return xLoad("lea.imgmeta", {})[key] || null; }
+function isFav(key) { return !!xLoad("lea.imgfav", {})[key]; }
+function toggleFav(key) {
+  const f = xLoad("lea.imgfav", {});
+  if (f[key]) delete f[key]; else f[key] = Date.now();
+  xSave("lea.imgfav", f);
+  return !!f[key];
+}
+let galFilter = "";
+let galSelect = null; // Set des clés sélectionnées en mode sélection
+function enhanceGallery(root) {
+  const tools = root.querySelector("#gal-tools");
+  const cards = Array.from(root.querySelectorAll(".gal-card[data-key]"));
+  if (!tools || !cards.length) return;
+  const counts = {};
+  cards.forEach((card) => {
+    const k = card.dataset.key;
+    const m = imgMeta(k) || {};
+    card.dataset.place = m.place || "";
+    card.dataset.pose = m.pose || "";
+    const fav = isFav(k);
+    card.classList.toggle("is-fav", fav);
+    const fb = card.querySelector(".gal-fav");
+    if (fb) fb.textContent = fav ? "♥" : "♡";
+    if (m.place) counts["place:" + m.place] = (counts["place:" + m.place] || 0) + 1;
+    if (m.pose) counts["pose:" + m.pose] = (counts["pose:" + m.pose] || 0) + 1;
+  });
+  const favN = cards.filter((c) => c.classList.contains("is-fav")).length;
+  const chip = (v, label) => `<button type="button" class="dsc-chip${galFilter === v ? " is-on" : ""}" data-galf="${v}">${label}</button>`;
+  tools.innerHTML = `<div class="xs-chips">
+      ${chip("", "Tout")}${favN ? chip("fav", "♥ Favoris (" + favN + ")") : ""}
+      ${Object.keys(counts).sort().map((k) => { const [t, v] = k.split(":"); return chip(k, (t === "place" ? PLACE_LABEL[v] : POSE_LABEL[v]) || v); }).join("")}
+      <button type="button" class="dsc-chip${galSelect ? " is-on" : ""}" data-galsel="1">☑ Sélection</button>
+    </div>
+    ${galSelect ? `<div class="btn-row"><button type="button" class="btn btn-secondary" data-galdel="1">🗑️ Supprimer (${galSelect.size})</button><button type="button" class="btn btn-secondary" data-galsel="1">Annuler</button></div>` : ""}`;
+  const apply = () => cards.forEach((card) => {
+    let show = true;
+    if (galFilter === "fav") show = card.classList.contains("is-fav");
+    else if (galFilter.startsWith("place:")) show = card.dataset.place === galFilter.slice(6);
+    else if (galFilter.startsWith("pose:")) show = card.dataset.pose === galFilter.slice(5);
+    card.style.display = show ? "" : "none";
+    card.classList.toggle("is-selected", !!(galSelect && galSelect.has(card.dataset.key)));
+  });
+  apply();
+  tools.onclick = (e) => {
+    const f = e.target.closest("[data-galf]");
+    if (f) { galFilter = f.dataset.galf; enhanceGallery(root); return; }
+    if (e.target.closest("[data-galsel]")) { galSelect = galSelect ? null : new Set(); enhanceGallery(root); return; }
+    if (e.target.closest("[data-galdel]") && galSelect && galSelect.size) {
+      if (!confirm("Supprimer " + galSelect.size + " image(s) ?")) return;
+      const c = state.character;
+      const g = (c.gallery || []).filter((k) => !galSelect.has(k));
+      const a = LA();
+      galSelect.forEach((k) => { if (String(k).indexOf("gallery:") === 0 && a && a.deleteGalleryImage) { try { a.deleteGalleryImage(k); } catch (_) {} } });
+      const next = Object.assign({}, c, { gallery: g, deletedGallery: (c.deletedGallery || []).concat(Array.from(galSelect)).slice(-200) });
+      if (galSelect.has(next.cover)) next.cover = g[0] || "";
+      galSelect = null;
+      persistActiveCharacter(next);
+      renderProfile();
+    }
+  };
+  // En mode sélection, toucher une image la (dé)sélectionne au lieu de l'ouvrir
+  cards.forEach((card) => {
+    card.addEventListener("click", (e) => {
+      if (!galSelect) return;
+      e.stopPropagation(); e.preventDefault();
+      const k = card.dataset.key;
+      if (galSelect.has(k)) galSelect.delete(k); else galSelect.add(k);
+      enhanceGallery(root);
+    }, true);
+  });
+}
+function currentLbKey() {
+  const g = (state.character && state.character.gallery) || [];
+  return g[state.lbIndex] || "";
+}
+function lightboxExtras(key) {
+  const b = document.getElementById("lb-fav");
+  if (b) b.textContent = isFav(key) ? "♥ Favori" : "♡ Favori";
+}
+function redoImage(key) {
+  const m = imgMeta(key) || {};
+  state.genOutfit = m.outfit || "";
+  state.genPose = m.pose || "";
+  state.genPlace = m.place || "";
+  closeLightbox();
+  state.profileTab = "images";
+  renderProfile();
+  toast("🔁 Nouvelle variante : même tenue, pose et lieu.");
+  setTimeout(() => { try { generateProfileImage(); } catch (_) {} }, 200);
+}
+async function retouchImage(key) {
+  const c = state.character;
+  if (!c || String(key).indexOf("gallery:") !== 0) { toast("Retouche possible seulement sur une image générée."); return; }
+  if (!(c.cover || (c.gallery || [])[0])) { toast("Choisis d’abord une photo de profil (le visage de référence)."); return; }
+  if (!(LA() && LA().hordePipelineStart)) { toast("Retouche disponible dans l’appli Android."); return; }
+  closeLightbox();
+  toast("🧑 Retouche du visage en cours… " + BG_HINT, 4000);
+  try {
+    const q = await hordeEnqueue({ character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+      settings: loadSettings(), retouchKey: key, faceFix: true, kind: "retouch" });
+    const res = await hordeAwait(q);
+    if (!res || !res.image) throw new Error("pas d’image");
+    if (!res.faceFixed) {
+      try { LA().deleteGalleryImage(res.image); } catch (_) {}
+      toast("Visage non détecté sur cette image : retouche impossible.", 4000);
+      return;
+    }
+    persistImageToCharacter(String(c.id), res.image, c, { noAutoCover: true });
+    window.leaSaveImgMeta(res.image, imgMeta(key));
+    toast("✓ Image retouchée ajoutée à la galerie.");
+    if (state.view === "profile") renderProfile();
+  } catch (e) {
+    toast("✗ Retouche : " + String(e.message || e).slice(0, 120), 5000);
+  }
+}
+
+// ---------- Mode mains libres ----------
+let handsFree = false;
+function setHandsFree(on) {
+  handsFree = !!on;
+  if (handsFree) { const v = voicePrefs(); v.auto = true; xSave("lea.voice", v); toast("🎧 Mains libres : parle après chaque réponse. Annule la dictée pour arrêter.", 4000); startDictation(); }
+}
+function afterSpeechThenListen() {
+  if (!handsFree) return;
+  const t0 = Date.now();
+  const wait = () => {
+    if (!handsFree) return;
+    if (isSpeaking() && Date.now() - t0 < 90000) { setTimeout(wait, 400); return; }
+    setTimeout(() => { if (handsFree && !appHidden()) startDictation(); }, 400);
+  };
+  setTimeout(wait, 1200);
+}
+const _origDictation = window.leaOnDictation;
+window.leaOnDictation = function (text, error) {
+  if (handsFree && !error && !text) { handsFree = false; toast("🎧 Mains libres arrêté."); return; }
+  _origDictation(text, error);
+  if (handsFree && text) { try { sendMessage(); } catch (_) {} }
+};
+
+// ---------- Complicité ----------
+function refreshBondPill(c) {
+  const el = document.querySelector(".bond-pill");
+  if (!el || !c || !window.leaBond) return;
+  const b = window.leaBond(String(c.id));
+  el.textContent = "💞 " + b.label + " · " + b.score;
+}
+
+// ---------- Vitesse des images, état AI Horde, diagnostic texte ----------
+function imageSpeedHtml() {
+  const mode = localStorage.getItem("lea.imgMode") || "equilibre";
+  return `<div class="section">
+      <h2>⚡ Vitesse des images</h2>
+      <div class="xs-chips" id="img-mode">
+        <button type="button" class="dsc-chip${mode === "rapide" ? " is-on" : ""}" data-imgmode="rapide">⚡ Rapide</button>
+        <button type="button" class="dsc-chip${mode !== "rapide" ? " is-on" : ""}" data-imgmode="equilibre">🎯 Fidèle</button>
+      </div>
+      <p class="hint">Rapide : une seule passe, moins d’étapes (environ 2 fois plus rapide), visage un peu moins ressemblant. Fidèle : retouche du visage en gros plan.</p>
+    </div>`;
+}
+function hordeStatusHtml() {
+  setTimeout(fillHordeStatus, 50);
+  return `<div class="section"><h2>🐎 AI Horde</h2><div class="hint" id="horde-status">Vérification…</div></div>`;
+}
+async function fillHordeStatus() {
+  const el = document.getElementById("horde-status");
+  if (!el) return;
+  const key = (typeof resolveHordeApiKey === "function" && resolveHordeApiKey()) || "";
+  let html = "";
+  try {
+    const perf = await xGet("https://aihorde.net/api/v2/status/performance", "Accept: application/json\nClient-Agent: LeaStudio:1.2:android");
+    if (perf && !perf.error) {
+      html += `File d’attente mondiale : <strong>${perf.queued_requests || 0}</strong> demandes · ${perf.worker_count || 0} workers d’images.<br>`;
+    }
+  } catch (_) {}
+  if (key && key !== "0000000000") {
+    try {
+      const u = await xGet("https://aihorde.net/api/v2/find_user", "Accept: application/json\napikey: " + key + "\nClient-Agent: LeaStudio:1.2:android");
+      if (u && !u.error && u.username) html += `✓ Clé valide : <strong>${escapeHtml(u.username)}</strong> · ${Math.round(u.kudos || 0)} kudos (plus de kudos = passage plus rapide).`;
+      else html += "⚠ Clé refusée par AI Horde : vérifie-la plus bas.";
+    } catch (_) { html += "Clé enregistrée (vérification impossible pour l’instant)."; }
+  } else {
+    html += `<strong>Pas de clé : file anonyme, la plus lente.</strong> Clé gratuite en 3 étapes :<br>
+      1. Ouvre aihorde.net/register et choisis un nom d’utilisateur.<br>
+      2. Copie la clé API affichée (garde-la, elle n’est montrée qu’une fois).<br>
+      3. Colle-la dans le champ « Clé AI Horde » de cet onglet.
+      <div class="btn-row" style="margin-top:8px"><button type="button" class="btn btn-secondary" data-x="open-url" data-url="https://aihorde.net/register">Créer ma clé</button></div>`;
+  }
+  el.innerHTML = html || "AI Horde injoignable pour l’instant.";
+}
+function llmTraceHtml() {
+  const t = (window.leaLlmTrace ? window.leaLlmTrace() : []).slice(-3).reverse();
+  if (!t.length) return "";
+  const line = (x) => `${new Date(x.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(x.engine)} ${escapeHtml(String(x.model || "").split("/").pop())} · <strong>${(x.ms / 1000).toFixed(1)} s</strong>${x.tries && x.tries.length > 1 ? " · essais : " + escapeHtml(x.tries.join(", ")) : ""}${x.error ? " · ✗ " + escapeHtml(String(x.error).slice(0, 80)) : ""}`;
+  return `<div class="section"><h2>⏱️ Dernières réponses</h2><p class="hint">${t.map(line).join("<br>")}</p></div>`;
+}
+
+// ---------- Confidentialité : verrouillage, notifications discrètes, applis récentes ----------
+function privacyPrefs() { return Object.assign({ lock: false, pin: "", bio: false, delay: 60, secure: false, discreet: false }, xLoad("lea.privacy", {})); }
+function savePrivacy(p) {
+  xSave("lea.privacy", p);
+  const a = LA();
+  try { if (a && a.setSecureWindow) a.setSecureWindow(!!p.secure); } catch (_) {}
+  try { if (a && a.setNotifDiscreet) a.setNotifDiscreet(!!p.discreet); } catch (_) {}
+}
+function pinHash(pin) { return String(xHash("lea-pin:" + pin) ^ xHash(pin + ":studio")); }
+function privacyHtml() {
+  const p = privacyPrefs();
+  const bioOk = !!(LA() && LA().biometricAvailable && LA().biometricAvailable());
+  return `<div class="section">
+      <h2>🔒 Confidentialité</h2>
+      <label class="xs-switch"><input type="checkbox" id="pv-lock"${p.lock ? " checked" : ""} /> Verrouiller l’appli par code</label>
+      ${p.lock ? `<label class="xs-switch"><input type="checkbox" id="pv-bio"${p.bio ? " checked" : ""}${bioOk ? "" : " disabled"} /> Déverrouiller avec l’empreinte / le visage${bioOk ? "" : " (indisponible)"}</label>
+      <label class="hint" for="pv-delay">Verrouiller après</label>
+      <select class="dsc-sort" id="pv-delay">
+        ${[[0, "Immédiatement"], [60, "1 minute"], [300, "5 minutes"], [1800, "30 minutes"]].map(([v, l]) => `<option value="${v}"${Number(p.delay) === v ? " selected" : ""}>${l}</option>`).join("")}
+      </select>
+      <div class="btn-row" style="margin-top:8px"><button type="button" class="btn btn-secondary" data-x="pv-pin">Changer le code</button></div>` : ""}
+      <label class="xs-switch"><input type="checkbox" id="pv-discreet"${p.discreet ? " checked" : ""} /> Notifications discrètes (« Nouveau message », sans nom ni image)</label>
+      <label class="xs-switch"><input type="checkbox" id="pv-secure"${p.secure ? " checked" : ""} /> Masquer dans les applis récentes (bloque aussi les captures d’écran)</label>
+      <p class="hint">Sur l’écran verrouillé, les notifications sont toujours neutres (sans nom, texte ni image).</p>
+    </div>
+    ${updateHtml()}`;
+}
+function askNewPin() {
+  const a = prompt("Choisis un code (4 à 8 chiffres) :");
+  if (a == null) return false;
+  if (!/^\d{4,8}$/.test(a)) { toast("Le code doit faire 4 à 8 chiffres."); return false; }
+  const b = prompt("Confirme le code :");
+  if (b !== a) { toast("Les codes ne correspondent pas."); return false; }
+  const p = privacyPrefs(); p.pin = pinHash(a); p.lock = true; savePrivacy(p);
+  toast("🔒 Code enregistré.");
+  return true;
+}
+let lockedSince = 0;
+let hiddenAt = 0;
+function showLock() {
+  const p = privacyPrefs();
+  if (!p.lock || !p.pin || document.getElementById("xs-lock")) return;
+  const el = document.createElement("div");
+  el.id = "xs-lock";
+  el.className = "xs-lock";
+  el.innerHTML = `<div class="xs-lock-box">
+      <div class="xs-lock-title">🔒 Léa Studio</div>
+      <div class="xs-lock-dots" id="xs-lock-dots"></div>
+      <div class="xs-lock-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, "bio", 0, "del"].map((k) =>
+        `<button type="button" data-k="${k}">${k === "del" ? "⌫" : k === "bio" ? (p.bio ? "👆" : "") : k}</button>`).join("")}</div>
+      <div class="hint" id="xs-lock-msg"></div>
+    </div>`;
+  document.body.appendChild(el);
+  let code = "";
+  const dots = () => { document.getElementById("xs-lock-dots").textContent = "•".repeat(code.length) || " "; };
+  dots();
+  el.querySelector(".xs-lock-pad").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const k = b.dataset.k;
+    if (k === "del") code = code.slice(0, -1);
+    else if (k === "bio") { if (p.bio && LA() && LA().biometricAuth) LA().biometricAuth(); return; }
+    else if (code.length < 8) code += k;
+    dots();
+    if (code.length >= 4 && pinHash(code) === p.pin) unlock();
+    else if (code.length >= 8) { document.getElementById("xs-lock-msg").textContent = "Code incorrect"; code = ""; dots(); }
+  };
+  if (p.bio && LA() && LA().biometricAuth) setTimeout(() => LA().biometricAuth(), 300);
+}
+function unlock() { const el = document.getElementById("xs-lock"); if (el) el.remove(); }
+window.leaOnBiometric = function (ok) { if (ok) unlock(); };
+
+// ---------- Mise à jour ----------
+function updateHtml() {
+  let v = {};
+  try { v = JSON.parse((LA() && LA().appVersion && LA().appVersion()) || "{}"); } catch (_) {}
+  const u = xLoad("lea.update", {});
+  return `<div class="section"><h2>🔄 Mises à jour</h2>
+      <p class="hint">Version installée : build ${escapeHtml(String(v.code || "?"))}${u.build && u.build > Number(v.code || 0) ? ` · <strong>build ${u.build} disponible</strong>` : ""}</p>
+      <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="update-check">Vérifier maintenant</button>
+      ${u.build && u.build > Number(v.code || 0) ? `<button type="button" class="btn btn-primary" data-x="open-url" data-url="${escapeHtml(u.url || "")}">⬇ Installer la mise à jour</button>` : ""}</div>
+      <p class="hint">Le téléchargement s’ouvre dans le navigateur ; ouvre ensuite le fichier pour installer (tes données sont conservées).</p></div>`;
+}
+async function checkUpdate(manual) {
+  const a = LA();
+  if (!a || !a.appVersion) { if (manual) toast("Vérification disponible dans l’appli Android."); return; }
+  let cur = 0;
+  try { cur = Number(JSON.parse(a.appVersion()).code) || 0; } catch (_) {}
+  const rel = await xGet("https://api.github.com/repos/davidc2115/lea-studio/releases/tags/apk-latest", "Accept: application/vnd.github+json");
+  if (!rel || rel.error) { if (manual) toast("Impossible de vérifier : " + String((rel && rel.error) || "").slice(0, 80)); return; }
+  const m = String(rel.name || "").match(/build (\d+)/) || String(rel.body || "").match(/build: (\d+)/);
+  const build = m ? Number(m[1]) : 0;
+  const asset = (rel.assets || []).find((x) => /lea-studio\.apk$/.test(x.name)) || (rel.assets || [])[0];
+  const url = asset ? asset.browser_download_url : "https://github.com/davidc2115/lea-studio/releases/tag/apk-latest";
+  xSave("lea.update", { build, url, checked: Date.now() });
+  if (build > cur) toast("🔄 Mise à jour disponible (build " + build + ") : Réglages › Général.", 5000);
+  else if (manual) toast(build ? "✓ Tu as la dernière version." : "Numéro de build inconnu : la prochaine version l’indiquera.");
+  if (state.view === "settings") { try { renderSettings(); } catch (_) {} }
+}
+
+// ---------- Événements ----------
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-x], [data-imgmode]");
+  if (!b) return;
+  if (b.dataset.imgmode) {
+    localStorage.setItem("lea.imgMode", b.dataset.imgmode);
+    document.querySelectorAll("#img-mode .dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    return;
+  }
+  const x = b.dataset.x;
+  if (x === "surprise") { if (!state.sending) sendMessage({ surprise: true }); return; }
+  if (x === "img-fav") { e.stopPropagation(); const on = toggleFav(b.dataset.key); b.textContent = on ? "♥" : "♡"; const card = b.closest(".gal-card"); if (card) card.classList.toggle("is-fav", on); return; }
+  if (x === "lb-fav") { const k = currentLbKey(); if (k) { toggleFav(k); lightboxExtras(k); } return; }
+  if (x === "lb-redo") { const k = currentLbKey(); if (k) redoImage(k); return; }
+  if (x === "lb-retouch") { const k = currentLbKey(); if (k) retouchImage(k); return; }
+  if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
+  if (x === "update-check") { checkUpdate(true); return; }
+  if (x === "pv-pin") { askNewPin(); return; }
+  if (x === "handsfree") { closeSheet("xs-stories"); setHandsFree(!handsFree); return; }
+  if (x === "chat-delete") { closeSheet("xs-stories"); const d = document.getElementById("chat-delete"); if (d) d.click(); return; }
+});
+document.addEventListener("change", (e) => {
+  const id = e.target && e.target.id;
+  if (!id || id.indexOf("pv-") !== 0) return;
+  const p = privacyPrefs();
+  if (id === "pv-lock") {
+    if (e.target.checked) { if (!p.pin && !askNewPin()) { e.target.checked = false; return; } p.lock = true; }
+    else p.lock = false;
+    xSave("lea.privacy", Object.assign(privacyPrefs(), { lock: p.lock }));
+    try { renderSettings(); } catch (_) {}
+    return;
+  }
+  if (id === "pv-bio") p.bio = e.target.checked;
+  if (id === "pv-delay") p.delay = Number(e.target.value) || 0;
+  if (id === "pv-discreet") p.discreet = e.target.checked;
+  if (id === "pv-secure") p.secure = e.target.checked;
+  savePrivacy(p);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") hiddenAt = Date.now();
+  else if (hiddenAt) {
+    const p = privacyPrefs();
+    if (p.lock && Date.now() - hiddenAt >= Number(p.delay || 0) * 1000) showLock();
+  }
+});
+// Démarrage : verrou, réglages de confidentialité côté Android, vérification de mise à jour (toutes les 12 h)
+(function bootExtras() {
+  const p = privacyPrefs();
+  if (p.lock) showLock();
+  savePrivacy(p);
+  const u = xLoad("lea.update", {});
+  if (!u.checked || Date.now() - u.checked > 12 * 3600 * 1000) setTimeout(() => { checkUpdate(false).catch(() => {}); }, 8000);
+})();

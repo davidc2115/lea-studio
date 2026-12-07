@@ -240,6 +240,18 @@ public class LeaBridge {
         return httpGetWithHeaders(url, "Accept: application/json\nOrigin: https://chub.ai\nReferer: https://chub.ai/");
     }
 
+    /** GET asynchrone (résultat via httpPostJsonPoll) : ne bloque pas l'interface. */
+    @JavascriptInterface
+    public String httpGetStart(final String url, final String headersJoined) {
+        final String id = "g" + HTTP_SEQ.getAndIncrement();
+        HTTP_JOBS.put(id, "pending");
+        HTTP_POOL.execute(() -> {
+            String r = httpGetWithHeaders(url, headersJoined);
+            HTTP_JOBS.put(id, (r != null && r.startsWith("{\"error\"") ? "error:" : "done:") + (r == null ? "" : r));
+        });
+        return id;
+    }
+
     @JavascriptInterface
     public String httpGetWithHeaders(String url, String headersJoined) {
         HttpURLConnection conn = null;
@@ -986,6 +998,8 @@ public class LeaBridge {
         final String hordeKey = (keyRaw.isEmpty() || "0000000000".equals(keyRaw)) ? "0000000000" : keyRaw;
         final boolean registered = !"0000000000".equals(hordeKey);
         final JSONObject cfFallback = spec.optJSONObject("cf");
+        final String meta = spec.optString("meta", "");
+        final String baseKey = spec.optString("baseKey", ""); // retouche du visage d'une image existante
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1004,6 +1018,11 @@ public class LeaBridge {
                     };
                     String provider = "AI Horde";
                     try {
+                        if (baseKey.startsWith("gallery:")) {
+                            // Pas de 1re passe : on repart d'une copie de l'image choisie
+                            key = saveGalleryImage(charId, loadGalleryImage(baseKey));
+                            if (key == null || !key.startsWith("gallery:")) throw new java.io.IOException("Image introuvable.");
+                        } else
                         key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
                     } catch (Exception hordeErr) {
                         // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
@@ -1046,11 +1065,12 @@ public class LeaBridge {
                     res.put("faceFixed", faceFixed);
                     res.put("success", true);
                     res.put("provider", provider);
+                    res.put("meta", meta);
                     HTTP_JOBS.put(id, "done:" + res.toString());
                     if ("spont".equals(kind)) {
                         Spont.onImageDone(ctx, id, key); // photo gardée pour le message spontané
                     } else {
-                        inboxAdd(id, charId, kind, key, faceFixed);
+                        inboxAdd(id, charId, kind, key, faceFixed, meta);
                         GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
                     }
                 } catch (Exception e) {
@@ -1126,14 +1146,14 @@ public class LeaBridge {
     }
 
     /** Résultats terminés, à rattacher aux profils si l'appli a été fermée entre-temps. */
-    private void inboxAdd(String jobId, String charId, String kind, String key, boolean faceFixed) {
+    private void inboxAdd(String jobId, String charId, String kind, String key, boolean faceFixed, String meta) {
         synchronized (INBOX_LOCK) {
             try {
                 android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_bg", Context.MODE_PRIVATE);
                 JSONArray arr = new JSONArray(sp.getString("inbox", "[]"));
                 JSONObject o = new JSONObject();
                 o.put("jobId", jobId); o.put("charId", charId); o.put("kind", kind);
-                o.put("galleryKey", key); o.put("faceFixed", faceFixed); o.put("ts", System.currentTimeMillis());
+                o.put("galleryKey", key); o.put("faceFixed", faceFixed); o.put("ts", System.currentTimeMillis()); o.put("meta", meta);
                 arr.put(o);
                 // Garder au plus 300 entrées
                 JSONArray trimmed = new JSONArray();
@@ -1459,6 +1479,68 @@ public class LeaBridge {
         }
     }
 
+    // ---------- Confidentialité, verrouillage, mise à jour ----------
+
+    @JavascriptInterface
+    public String appVersion() {
+        try {
+            android.content.pm.PackageInfo pi = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            long code = android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            return new JSONObject().put("name", pi.versionName).put("code", code).toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    /** Ouvre un lien dans le navigateur (téléchargement de la mise à jour, aide AI Horde…). */
+    @JavascriptInterface
+    public boolean openUrl(String url) {
+        try {
+            if (url == null || !url.startsWith("https://")) return false;
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        } catch (Throwable e) { return false; }
+    }
+
+    /** Masque l'appli dans les « applis récentes » (bloque aussi les captures d'écran). */
+    @JavascriptInterface
+    public void setSecureWindow(final boolean on) {
+        final MainActivity a = MainActivity.instance;
+        if (a == null) return;
+        a.runOnUiThread(() -> {
+            if (on) a.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            else a.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        });
+        ctx.getSharedPreferences("lea_privacy", Context.MODE_PRIVATE).edit().putBoolean("secure", on).apply();
+    }
+
+    /** Notifications discrètes : pas d'aperçu (texte neutre, sans image), même téléphone déverrouillé. */
+    @JavascriptInterface
+    public void setNotifDiscreet(boolean on) {
+        ctx.getSharedPreferences("lea_privacy", Context.MODE_PRIVATE).edit().putBoolean("discreet", on).apply();
+    }
+
+    @JavascriptInterface
+    public boolean biometricAvailable() {
+        if (android.os.Build.VERSION.SDK_INT < 28) return false;
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.hardware.biometrics.BiometricManager bm = ctx.getSystemService(android.hardware.biometrics.BiometricManager.class);
+                return bm != null && bm.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+            }
+            return ctx.getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_FINGERPRINT);
+        } catch (Throwable e) { return false; }
+    }
+
+    /** Empreinte / visage : le résultat revient par window.leaOnBiometric(true|false). */
+    @JavascriptInterface
+    public boolean biometricAuth() {
+        final MainActivity a = MainActivity.instance;
+        if (a == null || android.os.Build.VERSION.SDK_INT < 28) return false;
+        a.runOnUiThread(a::startBiometric);
+        return true;
+    }
+
     // ---------- Chat en arrière-plan ----------
 
     @JavascriptInterface
@@ -1775,13 +1857,16 @@ public class LeaBridge {
             // Gros plan visage (2e passe « visage fidèle ») : [[mode:face]] → 512×512, sans consignes « plein pied »
             final boolean faceMode = promptWork.contains("[[mode:face]]");
             promptWork = promptWork.replace("[[mode:face]]", "").trim();
+            // Mode rapide (Réglages › Images) : moins de pas
+            final boolean fastMode = promptWork.contains("[[fast]]");
+            promptWork = promptWork.replace("[[fast]]", "").trim();
             if (faceMode) { params.put("width", 512); params.put("height", 512); }
             if (strengthOverride > 0.15 && strengthOverride <= 1.0) denoise = strengthOverride;
             else if (!hasRef) denoise = 1.0;
             // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
             double cfg = hasRef ? 6.5 : 7.0;
             // dpmpp_2m karras converge vers 25 pas : plus rapide et moins cher en kudos, même qualité
-            int steps = faceMode ? 24 : (registered ? 28 : 25);
+            int steps = fastMode ? 18 : faceMode ? 24 : (registered ? 28 : 25);
             params.put("cfg_scale", cfg);
             params.put("steps", steps);
             params.put("sampler_name", "k_dpmpp_2m");
@@ -1826,7 +1911,9 @@ public class LeaBridge {
             payload.put("nsfw", true);
             payload.put("censor_nsfw", false);
             payload.put("trusted_workers", false);
-            payload.put("slow_workers", true);
+            // Avec une clé (kudos), on évite les workers lents : file plus courte et images plus rapides.
+            // En anonyme, il faut les accepter, sinon presque personne ne prend la demande.
+            payload.put("slow_workers", !registered);
             payload.put("r2", true);
             payload.put("shared", false);
             payload.put("replacement_filter", true);

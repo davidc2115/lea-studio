@@ -1234,3 +1234,18 @@ button:disabled { opacity: .6; cursor: wait; }
 [data-theme="light"] .xs-form input[type="text"], [data-theme="light"] .xs-form input[type="number"], [data-theme="light"] .xs-form textarea { background: #faf5ff; color: #2a1340; }
 [data-theme="light"] .xs-toast { background: rgba(255,255,255,.98); color: #2a1340; }
 .msg-wrap > .msg-speak { display: block; margin: 0 0 4px 8px; }
+
+/* ===== Améliorations 4 ===== */
+.bond-pill { color: var(--pink2); font-weight: 600; }
+.gal-card.is-fav .gal-fav { color: var(--pink); }
+.gal-card.is-selected { outline: 3px solid var(--pink); outline-offset: -3px; border-radius: 14px; }
+.gal-card.is-selected::after { content: "✓"; position: absolute; top: 6px; left: 8px; background: var(--pink); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-weight: 700; }
+.gal-card { position: relative; }
+.lightbox .lb-bar2 { bottom: calc(64px + var(--safe-b)); }
+.xs-lock { position: fixed; inset: 0; z-index: 500; background: radial-gradient(circle at 50% 30%, #2a1145, #0b0614 70%); display: grid; place-items: center; }
+.xs-lock-box { text-align: center; width: min(320px, 86vw); }
+.xs-lock-title { font-size: 1.3rem; font-weight: 700; color: var(--pink2); margin-bottom: 14px; }
+.xs-lock-dots { font-size: 2rem; letter-spacing: 10px; min-height: 2.4rem; color: var(--text); }
+.xs-lock-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+.xs-lock-pad button { height: 64px; border-radius: 50%; border: 1px solid rgba(167,139,250,.3); background: rgba(255,255,255,.06); color: var(--text); font-size: 1.4rem; }
+.xs-lock-pad button:active { background: rgba(255,107,203,.25); }

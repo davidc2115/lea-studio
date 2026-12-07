@@ -30,6 +30,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         instance = this;
+        if (getSharedPreferences("lea_privacy", MODE_PRIVATE).getBoolean("secure", false)) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -129,6 +132,29 @@ public class MainActivity extends Activity {
             startActivityForResult(i, DICTATION_REQUEST);
         } catch (Exception e) {
             sendJs("window.leaOnDictation&&window.leaOnDictation(null,'Reconnaissance vocale indisponible sur ce téléphone.')");
+        }
+    }
+
+    /** Déverrouillage par empreinte / visage (Android 9+). */
+    void startBiometric() {
+        if (Build.VERSION.SDK_INT < 28) { sendJs("window.leaOnBiometric&&window.leaOnBiometric(false)"); return; }
+        try {
+            android.hardware.biometrics.BiometricPrompt prompt = new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle("Léa Studio")
+                .setSubtitle("Déverrouille pour continuer")
+                .setNegativeButton("Code", getMainExecutor(), (d, w) -> sendJs("window.leaOnBiometric&&window.leaOnBiometric(false)"))
+                .build();
+            prompt.authenticate(new android.os.CancellationSignal(), getMainExecutor(),
+                new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                    @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult r) {
+                        sendJs("window.leaOnBiometric&&window.leaOnBiometric(true)");
+                    }
+                    @Override public void onAuthenticationError(int code, CharSequence msg) {
+                        sendJs("window.leaOnBiometric&&window.leaOnBiometric(false)");
+                    }
+                });
+        } catch (Throwable e) {
+            sendJs("window.leaOnBiometric&&window.leaOnBiometric(false)");
         }
     }
 
