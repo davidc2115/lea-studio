@@ -1908,6 +1908,9 @@ public class LeaBridge {
             // Gros plan visage (2e passe « visage fidèle ») : [[mode:face]] → 512×512, sans consignes « plein pied »
             final boolean faceMode = promptWork.contains("[[mode:face]]");
             promptWork = promptWork.replace("[[mode:face]]", "").trim();
+            // Cadrage mi-cuisses (poses poitrine / fesses) : pas de consigne « plein pied »
+            final boolean mediumFrame = promptWork.contains("[[frame:medium]]");
+            promptWork = promptWork.replace("[[frame:medium]]", "").trim();
             final boolean upscaleMode = promptWork.contains("[[upscale]]");
             promptWork = promptWork.replace("[[upscale]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
@@ -1965,12 +1968,15 @@ public class LeaBridge {
             }
             String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs, nude, topless, nipples, genitals";
             if (faceMode) baseNegative = "painting, illustration, anime, cartoon, 3d render, cgi, doll, plastic skin, airbrushed, blurry, deformed, nude, nipples";
+            if (mediumFrame) baseNegative = baseNegative.replace("headshot, bust crop, ", "headshot, ");
             // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
             if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
             payload.put("prompt", faceMode
                 ? "RAW photo, photorealistic close-up portrait photograph, " + positivePart + ", detailed eyes, natural skin texture, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative
-                : "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), full length head to feet, shoes visible, natural lighting, natural skin texture, film grain, sharp focus ### "
+                : "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), "
+                + (mediumFrame ? "medium shot, sensual framing, " : "full length head to feet, shoes visible, ")
+                + "natural lighting, natural skin texture, film grain, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
             payload.put("params", params);
             final String sourceB64;

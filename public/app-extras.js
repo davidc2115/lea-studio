@@ -934,7 +934,7 @@ async function xGet(url, headers) {
 
 // ---------- Galerie : métadonnées, favoris, filtres, sélection, Refaire, Retoucher ----------
 const PLACE_LABEL = { chambre: "Chambre", salon: "Salon", plage: "Plage", hotel: "Hôtel", bureau: "Bureau", exterieur: "Dehors", cuisine: "Cuisine" };
-const POSE_LABEL = { bretelle: "Bretelle", penchee: "Penchée", cambree: "Cambrée", lit: "Allongée", miroir: "Miroir", assise: "Assise", mur: "Contre le mur" };
+const POSE_LABEL = { bretelle: "Bretelle", penchee: "Penchée", cambree: "Cambrée", lit: "Allongée", miroir: "Miroir", assise: "Assise", mur: "Contre le mur", decollete: "Décolleté", fesses: "Fesses" };
 window.leaSaveImgMeta = function (key, meta) {
   if (!key || !meta) return;
   let m = meta;
