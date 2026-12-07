@@ -1,4 +1,4 @@
-👤 Sujet : Hanna Romano, 46 ans, origine slave. Femme adulte — morphologie très ronde, 1,60 m.
+👤 Sujet : Hanna Zielińska, 46 ans, origine slave. Femme adulte — morphologie très ronde, 1,60 m.
 
 🖼️ Visage : visage carré aux angles doux, nez large et doux, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande.

@@ -1,12 +1,12 @@
-👤 Sujet : Awa Ferrari, 24 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,72 m.
+👤 Sujet : Delphine Ferrari, 24 ans, origine européenne. Femme adulte — morphologie mince, 1,58 m.
 
-🖼️ Visage : visage en diamant, pommettes hautes, petit nez retroussé, lèvres fines.
-👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+🖼️ Visage : visage rond, nez court et arrondi, lèvres fines.
+👁️ Yeux : yeux marron, en amande étirée.
+💇 Cheveux : cheveux blond cendré, longs dans le dos, souvent en queue de cheval.
 
-👗 Silhouette : Allure de femme ordinaire et naturelle, formes douces, rien d’excessif.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
-🦵 Jambes : Jambes droites aux courbes naturelles.
-✨ Peau : peau laiteuse.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
+💕 Poitrine : 85B — petite poitrine ferme et haute.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes minces, mollets fins, chevilles délicates.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : petite cicatrice au sourcil.

@@ -392,7 +392,7 @@ function mergeGalleries(baseGallery, overrideGallery, deletedGallery) {
   }
   over.forEach(push);
   base.forEach(push);
-  return out.slice(0, 300);
+  return out.slice(0, 3000);
 }
 
 function mergeChar(base) {
@@ -503,7 +503,7 @@ function persistImageToCharacter(charId, stored, fallbackCharacter, opts) {
     ? target.gallery
     : (Array.isArray(fallbackCharacter && fallbackCharacter.gallery) ? fallbackCharacter.gallery : []);
   const next = Object.assign({}, target, {
-    gallery: [stored].concat(currentGallery.filter((item) => item !== stored)).slice(0, 300),
+    gallery: [stored].concat(currentGallery.filter((item) => item !== stored)).slice(0, 3000),
     // Ne pas changer automatiquement la photo de profil (★ manuel uniquement)
     cover: target.cover || (noAutoCover ? "" : (currentGallery[0] || stored)),
   });
@@ -1391,7 +1391,7 @@ function renderProfile() {
       if (removed && deleted.indexOf(removed) < 0) deleted.push(removed);
       const next = Object.assign({}, state.character, {
         gallery: g,
-        deletedGallery: deleted.slice(-200),
+        deletedGallery: deleted.slice(-2000),
       });
       if (next.cover === removed) next.cover = g[0] || "";
       persistActiveCharacter(next);
@@ -2053,7 +2053,7 @@ function setupChatBackgroundUi() {
     (Array.isArray(c.gallery) ? c.gallery : []).forEach((g) => {
       if (g && imgs.indexOf(g) < 0) imgs.push(g);
     });
-    grid.innerHTML = imgs.slice(0, 24).map((src, i) => {
+    grid.innerHTML = imgs.slice(0, 150).map((src, i) => {
       const resolved = resolveImgSrc(src);
       const active = current.src && (current.src === src || current.src === resolved);
       return `<button type="button" class="${active ? "is-active" : ""}" data-bg-src="${escapeHtml(src)}" title="Fond ${i + 1}">

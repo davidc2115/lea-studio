@@ -1,12 +1,12 @@
-👤 Sujet : Maïwenn Roussel, 21 ans, origine européenne. Femme adulte — morphologie silhouette naturelle, 1,69 m.
+👤 Sujet : Maïwenn Roussel, 21 ans, origine européenne. Femme adulte — morphologie mince, 1,59 m.
 
-🖼️ Visage : visage carré aux angles doux, petit nez retroussé, lèvres très charnues.
-👁️ Yeux : yeux verts, grands et ronds.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+🖼️ Visage : visage en cœur, nez court et arrondi, lèvres bien dessinées.
+👁️ Yeux : yeux verts, légèrement tombants.
+💇 Cheveux : cheveux blond doré, longs dans le dos, légèrement ondulés.
 
-👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes droites aux courbes naturelles.
-✨ Peau : peau laiteuse.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Corps mince aux proportions équilibrées, épaules fines, allure souple.
+💕 Poitrine : 85B — petite poitrine ferme et haute.
+🍑 Hanches & fesses : Hanches fines, fesses rondes et fermes.
+🦵 Jambes : Jambes minces, mollets fins, chevilles délicates.
+✨ Peau : peau claire légèrement hâlée.
+🔎 Signes distinctifs : plusieurs piercings à l’oreille.

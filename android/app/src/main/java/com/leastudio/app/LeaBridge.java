@@ -1889,7 +1889,8 @@ public class LeaBridge {
             // dpmpp_2m karras converge vers 25 pas : plus rapide et moins cher en kudos, même qualité
             // ControlNet au-delà de 20 pas = kudos d'avance obligatoires : on reste à 20
             int steps = fastMode ? 18 : controlMode ? 20 : faceMode ? 24 : (registered ? 28 : 25);
-            params.put("cfg_scale", cfg);
+            // ControlNet + CFG élevé = images surexposées / « cuites » : on baisse le CFG
+            params.put("cfg_scale", controlMode ? 5.0 : cfg);
             params.put("steps", steps);
             params.put("sampler_name", "k_dpmpp_2m");
             params.put("karras", true);
@@ -1899,6 +1900,12 @@ public class LeaBridge {
             params.put("seed", String.valueOf(charSeed));
             params.put("n", 1);
             params.put("clip_skip", 1);
+            // Restauration légère des visages (CodeFormer) sur l'image entière : visages nets, et la passe
+            // « visage fidèle » détecte mieux le visage à remplacer. Retirée si la demande est refusée.
+            if (!faceMode) {
+                params.put("post_processing", new JSONArray().put("CodeFormers"));
+                params.put("facefixer_strength", 0.45);
+            }
             JSONObject payload = new JSONObject();
             // Négatifs fournis par le JS après « ### » (fiche physique) : fusionnés avec la base.
             String positivePart = promptWork;
@@ -1964,6 +1971,7 @@ public class LeaBridge {
                 Exception lastSubmit = null;
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
                     try {
+                        if (attemptSubmit >= 1) { params.remove("post_processing"); params.remove("facefixer_strength"); }
                         if (attemptSubmit == 1) {
                             params.put("steps", controlMode ? 18 : (registered ? 24 : 22));
                             // Plus petit : quand la file est longue, AI Horde exige des kudos d'avance au-delà
@@ -2370,6 +2378,97 @@ public class LeaBridge {
         } catch (Exception e) {
             return "";
         }
+    }
+
+    /** Toutes les images enregistrées dans l'appli (privées, hors galerie du téléphone), de la plus ancienne à la plus récente. */
+    @JavascriptInterface
+    public String listGalleryFiles() {
+        org.json.JSONArray out = new org.json.JSONArray();
+        try {
+            File root = new File(ctx.getFilesDir(), "gallery");
+            File[] dirs = root.listFiles(File::isDirectory);
+            java.util.List<File> all = new java.util.ArrayList<>();
+            if (dirs != null) for (File d : dirs) {
+                File[] fs = d.listFiles((dd, n) -> n.endsWith(".jpg") || n.endsWith(".png") || n.endsWith(".webp"));
+                if (fs != null) for (File f : fs) if (f.length() >= 100) all.add(f);
+            }
+            java.util.Collections.sort(all, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+            for (File f : all) {
+                JSONObject o = new JSONObject();
+                o.put("k", "gallery:" + f.getParentFile().getName() + "/" + f.getName());
+                o.put("t", f.lastModified());
+                out.put(o);
+            }
+        } catch (Exception ignored) {}
+        return out.toString();
+    }
+
+    // ---------- Stockage illimité : les grosses données de l'appli vont dans des fichiers privés ----------
+    private File kvFile(String key) {
+        try {
+            String name = java.net.URLEncoder.encode(key == null ? "" : key, "UTF-8").replace("*", "%2A");
+            if (name.length() > 200) name = name.substring(0, 160) + "_" + Integer.toHexString(key.hashCode());
+            return new File(new File(ctx.getFilesDir(), "kv"), name);
+        } catch (Exception e) { return null; }
+    }
+
+    @JavascriptInterface
+    public boolean kvWrite(String key, String value) {
+        File f = kvFile(key);
+        if (f == null) return false;
+        File tmp = null;
+        try {
+            File dir = f.getParentFile();
+            if (!dir.exists()) dir.mkdirs();
+            tmp = new File(dir, f.getName() + ".tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                fos.write((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
+                fos.getFD().sync();
+            }
+            if (f.exists() && !f.delete()) { /* écrasé par renameTo ci-dessous */ }
+            return tmp.renameTo(f);
+        } catch (Exception e) {
+            if (tmp != null) try { tmp.delete(); } catch (Exception ignored) {}
+            return false;
+        }
+    }
+
+    /** Renvoie la valeur, ou la chaîne spéciale "\u0000none" si absente. */
+    @JavascriptInterface
+    public String kvRead(String key) {
+        File f = kvFile(key);
+        if (f == null || !f.isFile()) return "\u0000none";
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            byte[] bytes = new byte[(int) f.length()];
+            int off = 0, n;
+            while (off < bytes.length && (n = in.read(bytes, off, bytes.length - off)) > 0) off += n;
+            return new String(bytes, 0, off, StandardCharsets.UTF_8);
+        } catch (Exception e) { return "\u0000none"; }
+    }
+
+    @JavascriptInterface
+    public void kvDelete(String key) {
+        File f = kvFile(key);
+        if (f != null && f.isFile()) f.delete();
+    }
+
+    /** Espace utilisé par l'appli (images + données) et libre sur le téléphone, en Mo. */
+    @JavascriptInterface
+    public String storageInfo() {
+        try {
+            long used = dirSize(new File(ctx.getFilesDir(), "gallery")) + dirSize(new File(ctx.getFilesDir(), "kv"));
+            JSONObject o = new JSONObject();
+            o.put("usedMb", used / (1024 * 1024));
+            o.put("freeMb", ctx.getFilesDir().getUsableSpace() / (1024 * 1024));
+            return o.toString();
+        } catch (Exception e) { return "{}"; }
+    }
+
+    private long dirSize(File d) {
+        long n = 0;
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) n += f.isDirectory() ? dirSize(f) : f.length();
+        return n;
     }
 
     @JavascriptInterface

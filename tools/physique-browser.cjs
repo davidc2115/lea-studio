@@ -22,7 +22,7 @@ ${core}
   /** Fiche physique complète à partir des choix du créateur (les champs absents sont tirés au sort). */
   function make(o) {
     const c = { id: String(o.id), name: String(o.name || ""), age: Number(o.age) || 25, ethnicity: o.ethnicity || "européenne",
-      tags: [], cover: "", gallery: [] };
+      tags: Array.isArray(o.tags) ? o.tags.slice() : [], cover: "", gallery: [] };
     const morph = MORPHS[o.morph] ? o.morph : MORPH_KEYS[hash(c.id) % MORPH_KEYS.length];
     const p = build(c, morph, new Set());
     const r = rng(hash(c.id + ":choix"));

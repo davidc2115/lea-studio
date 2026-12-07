@@ -1,4 +1,4 @@
-👤 Sujet : Béatrice Gallo, 26 ans, origine sud-asiatique. Femme adulte — morphologie mince, 1,73 m.
+👤 Sujet : Béatrice Gupta, 26 ans, origine sud-asiatique. Femme adulte — morphologie mince, 1,73 m.
 
 🖼️ Visage : visage ovale, nez droit et fin, lèvres très charnues.
 👁️ Yeux : yeux marron foncé, grands et ronds.

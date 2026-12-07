@@ -1,4 +1,4 @@
-👤 Sujet : Yuna Sanchez, 50 ans, origine européenne. Femme adulte — morphologie très ronde, 1,55 m.
+👤 Sujet : Charlotte Sanchez, 50 ans, origine européenne. Femme adulte — morphologie très ronde, 1,55 m.
 
 🖼️ Visage : visage en cœur, nez court et arrondi, lèvres pulpeuses. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande étirée.

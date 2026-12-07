@@ -1,4 +1,4 @@
-👤 Sujet : Solène Ferrari, 50 ans, origine slave. Femme adulte — morphologie pulpeuse, 1,69 m.
+👤 Sujet : Solène Volkova, 50 ans, origine slave. Femme adulte — morphologie pulpeuse, 1,69 m.
 
 🖼️ Visage : visage ovale, petit nez retroussé, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, légèrement tombants.

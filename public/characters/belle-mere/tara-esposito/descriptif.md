@@ -1,4 +1,4 @@
-👤 Sujet : Tara Esposito, 42 ans, origine maghrébine. Femme adulte — morphologie mince, 1,60 m.
+👤 Sujet : Yasmine Esposito, 42 ans, origine maghrébine. Femme adulte — morphologie mince, 1,60 m.
 
 🖼️ Visage : visage en diamant, pommettes hautes, nez court et arrondi, lèvres très charnues. Visage mûr et assuré.
 👁️ Yeux : yeux presque noirs, profonds.

@@ -1,12 +1,12 @@
-👤 Sujet : Warda Perez, 39 ans, origine latino. Femme adulte — morphologie sablier, 1,74 m.
+👤 Sujet : Natalia Perez, 39 ans, origine latino. Femme adulte — morphologie généreuse, 1,68 m.
 
-🖼️ Visage : visage rond, nez court et arrondi, lèvres bien dessinées. Visage mûr et assuré.
-👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+🖼️ Visage : visage rond, petit nez retroussé, lèvres pulpeuses. Visage mûr et assuré.
+👁️ Yeux : yeux marron, profonds.
+💇 Cheveux : cheveux noirs aux reflets bleutés, longs dans le dos, lisses avec une frange.
 
-👗 Silhouette : Corps en sablier classique, ligne de taille spectaculaire.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Bassin généreux, fesses rondes en cœur.
-🦵 Jambes : Jambes féminines aux cuisses rondes.
-✨ Peau : peau hâlée cuivrée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Corps plein et féminin, poitrine lourde qui domine la silhouette.
+💕 Poitrine : 100G — poitrine très volumineuse, décolleté profond.
+🍑 Hanches & fesses : Hanches larges, fessier généreux et souple.
+🦵 Jambes : Jambes pleines, cuisses douces.
+✨ Peau : peau olive chaude.
+🔎 Signes distinctifs : ongles longs toujours vernis rouge.

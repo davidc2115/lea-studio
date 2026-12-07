@@ -1,4 +1,4 @@
-👤 Sujet : Catherine Nguyen, 23 ans, origine slave. Femme adulte — morphologie généreuse, 1,70 m.
+👤 Sujet : Catherine Horvat, 23 ans, origine slave. Femme adulte — morphologie généreuse, 1,70 m.
 
 🖼️ Visage : visage rond, nez large et doux, lèvres bien dessinées.
 👁️ Yeux : yeux bleus, légèrement tombants.

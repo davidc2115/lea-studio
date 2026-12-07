@@ -1,12 +1,12 @@
-👤 Sujet : Audrey Greco, 26 ans, origine africaine. Femme adulte — morphologie silhouette naturelle, 1,63 m.
+👤 Sujet : Audrey Sow, 26 ans, origine africaine. Femme adulte — morphologie pulpeuse, 1,57 m.
 
-🖼️ Visage : visage ovale, petit nez retroussé, lèvres bien dessinées.
-👁️ Yeux : yeux marron foncé, en amande étirée.
-💇 Cheveux : cheveux bruns, longs dans le dos, souvent en chignon.
+🖼️ Visage : visage allongé, nez court et arrondi, lèvres pulpeuses.
+👁️ Yeux : yeux marron, en amande.
+💇 Cheveux : cheveux bruns foncés, longs dans le dos, en locks.
 
-👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
-🦵 Jambes : Jambes galbées, cuisses douces.
+👗 Silhouette : Pulpeuse et charnelle, courbes rebondies partout où il faut.
+💕 Poitrine : 90F — très forte poitrine, volume imposant.
+🍑 Hanches & fesses : Fesses très rebondies, hanches larges et douces.
+🦵 Jambes : Jambes pleines aux cuisses généreuses.
 ✨ Peau : peau ébène profond, satinée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+🔎 Signes distinctifs : tatouage fin sur l’avant-bras.

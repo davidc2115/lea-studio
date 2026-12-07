@@ -1,4 +1,4 @@
-👤 Sujet : Sylvie Nguyen, 28 ans, origine européenne. Femme adulte — morphologie ronde, 1,70 m.
+👤 Sujet : Sylvie Meyer, 28 ans, origine européenne. Femme adulte — morphologie ronde, 1,70 m.
 
 🖼️ Visage : visage en cœur, nez droit et fin, lèvres fines.
 👁️ Yeux : yeux marron foncé, grands et ronds.

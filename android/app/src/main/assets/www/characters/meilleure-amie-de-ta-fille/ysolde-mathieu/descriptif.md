@@ -1,12 +1,12 @@
-👤 Sujet : Ysolde Mathieu, 21 ans, origine européenne. Femme adulte — morphologie athlétique, 1,66 m.
+👤 Sujet : Ysolde Mathieu, 21 ans, origine européenne. Femme adulte — morphologie athlétique, 1,64 m.
 
-🖼️ Visage : visage en diamant, pommettes hautes, petit nez retroussé, lèvres très charnues.
-👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+🖼️ Visage : visage ovale, nez large et doux, lèvres pulpeuses.
+👁️ Yeux : yeux marron, en amande étirée.
+💇 Cheveux : cheveux blond doré, longs dans le dos, ondulés.
 
-👗 Silhouette : Silhouette athlétique et tonique : épaules dessinées, abdos visibles, ventre ferme.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Fessier rebondi et tonique de coureuse.
+👗 Silhouette : Athlétique et nerveuse, dos musclé, bras galbés, posture droite.
+💕 Poitrine : 85C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches sportives, fesses fermes, rondes et musclées.
 🦵 Jambes : Cuisses fermes, mollets dessinés, jambes puissantes sans lourdeur.
-✨ Peau : peau claire rosée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+✨ Peau : peau claire porcelaine.
+🔎 Signes distinctifs : grosses lunettes noires rectangulaires ; sourcils épais et très marqués.

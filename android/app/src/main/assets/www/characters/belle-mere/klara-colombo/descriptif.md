@@ -1,4 +1,4 @@
-👤 Sujet : Klara Colombo, 45 ans, origine sud-asiatique. Femme adulte — morphologie très ronde, 1,62 m.
+👤 Sujet : Klara Das, 45 ans, origine sud-asiatique. Femme adulte — morphologie très ronde, 1,62 m.
 
 🖼️ Visage : visage allongé, nez légèrement aquilin, bouche large au sourire franc. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, grands et ronds.

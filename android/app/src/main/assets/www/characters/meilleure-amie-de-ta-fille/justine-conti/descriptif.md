@@ -1,12 +1,12 @@
-👤 Sujet : Justine Conti, 23 ans, origine européenne. Femme adulte — morphologie mince, 1,57 m.
+👤 Sujet : Justine Conti, 23 ans, origine européenne. Femme adulte — morphologie sablier, 1,69 m.
 
-🖼️ Visage : visage carré aux angles doux, petit nez retroussé, lèvres pulpeuses.
-👁️ Yeux : yeux marron foncé, profonds.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres fines.
+👁️ Yeux : yeux marron, légèrement tombants.
+💇 Cheveux : cheveux blond cendré, longs dans le dos, légèrement ondulés.
 
-👗 Silhouette : Silhouette mince et harmonieuse, taille fine, ventre plat.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches légèrement dessinées, fesses hautes.
-🦵 Jambes : Jambes fines et galbées.
-✨ Peau : peau laiteuse.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
+💕 Poitrine : 85E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Hanches larges et rondes, fesses pleines et rebondies.
+🦵 Jambes : Jambes féminines aux cuisses rondes.
+✨ Peau : peau claire rosée.
+🔎 Signes distinctifs : taches de rousseur sur le nez et les pommettes.

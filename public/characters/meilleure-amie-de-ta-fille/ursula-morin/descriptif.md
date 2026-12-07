@@ -1,4 +1,4 @@
-👤 Sujet : Ursula Morin, 22 ans, origine ouest-africaine. Femme adulte — morphologie silhouette naturelle, 1,65 m.
+👤 Sujet : Ursula Ilunga, 22 ans, origine ouest-africaine. Femme adulte — morphologie silhouette naturelle, 1,65 m.
 
 🖼️ Visage : visage allongé, nez légèrement aquilin, lèvres pulpeuses.
 👁️ Yeux : yeux marron foncé, légèrement tombants.

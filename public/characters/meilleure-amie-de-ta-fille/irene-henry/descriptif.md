@@ -1,12 +1,12 @@
-👤 Sujet : Irène Henry, 22 ans, origine méditerranéenne. Femme adulte — morphologie sablier, 1,63 m.
+👤 Sujet : Irène Henry, 22 ans, origine méditerranéenne. Femme adulte — morphologie sablier, 1,72 m.
 
-🖼️ Visage : visage en cœur, nez légèrement aquilin, lèvres fines.
-👁️ Yeux : yeux marron clair, profonds.
-💇 Cheveux : cheveux bruns, longs dans le dos, ondulés.
+🖼️ Visage : visage en diamant, pommettes hautes, nez droit et fin, lèvres très charnues.
+👁️ Yeux : yeux marron, grands et ronds.
+💇 Cheveux : cheveux brun chocolat, longs dans le dos, bouclés.
 
-👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
-💕 Poitrine : 85E — forte poitrine, lourde et généreuse.
+👗 Silhouette : Silhouette en sablier très marquée : taille de guêpe entre buste plein et hanches larges.
+💕 Poitrine : 85G — poitrine très volumineuse, décolleté profond.
 🍑 Hanches & fesses : Bassin généreux, fesses rondes en cœur.
-🦵 Jambes : Jambes féminines aux cuisses rondes.
+🦵 Jambes : Cuisses pleines, jambes galbées.
 ✨ Peau : peau dorée par le soleil.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+🔎 Signes distinctifs : sourcils épais et très marqués.

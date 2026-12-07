@@ -1,12 +1,12 @@
-👤 Sujet : Gwenaëlle Clement, 22 ans, origine nord-africaine. Femme adulte — morphologie silhouette naturelle, 1,70 m.
+👤 Sujet : Gwenaëlle Bouaziz, 22 ans, origine nord-africaine. Femme adulte — morphologie silhouette naturelle, 1,67 m.
 
-🖼️ Visage : visage ovale, nez droit et fin, lèvres pulpeuses.
-👁️ Yeux : yeux noisette, en amande étirée.
-💇 Cheveux : cheveux noirs, longs dans le dos, ondulés.
+🖼️ Visage : visage carré aux angles doux, nez légèrement aquilin, lèvres très charnues.
+👁️ Yeux : yeux noisette, grands et ronds.
+💇 Cheveux : cheveux noirs de jais, longs dans le dos, lisses.
 
 👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
-💕 Poitrine : 85H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
+💕 Poitrine : 90C — poitrine moyenne, ronde et naturelle.
+🍑 Hanches & fesses : Hanches arrondies, fesses naturelles et douces.
 🦵 Jambes : Jambes galbées, cuisses douces.
-✨ Peau : peau chocolat, éclat chaud.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+✨ Peau : peau mate ambrée.
+🔎 Signes distinctifs : plusieurs piercings à l’oreille.

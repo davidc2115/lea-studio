@@ -1,12 +1,12 @@
-👤 Sujet : Nolwenn Roussel, 21 ans, origine slave. Femme adulte — morphologie silhouette naturelle, 1,61 m.
+👤 Sujet : Nolwenn Roussel, 21 ans, origine slave. Femme adulte — morphologie sablier, 1,73 m.
 
-🖼️ Visage : visage carré aux angles doux, nez court et arrondi, lèvres bien dessinées.
-👁️ Yeux : yeux gris, légèrement tombants.
-💇 Cheveux : cheveux blonds, longs dans le dos, lisses.
+🖼️ Visage : visage rond, petit nez retroussé, lèvres fines.
+👁️ Yeux : yeux gris, grands et ronds.
+💇 Cheveux : cheveux blond cendré, longs dans le dos, lisses avec une frange.
 
-👗 Silhouette : Corps féminin équilibré, léger moelleux sur le ventre, taille simplement marquée.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Hanches féminines, fesses rondes et souples.
-🦵 Jambes : Jambes galbées, cuisses douces.
-✨ Peau : peau claire rosée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
+💕 Poitrine : 85F — très forte poitrine, volume imposant.
+🍑 Hanches & fesses : Hanches larges et rondes, fesses pleines et rebondies.
+🦵 Jambes : Jambes féminines aux cuisses rondes.
+✨ Peau : peau très claire, presque laiteuse.
+🔎 Signes distinctifs : piercing discret à la narine.

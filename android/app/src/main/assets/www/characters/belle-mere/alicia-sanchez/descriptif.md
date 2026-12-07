@@ -1,4 +1,4 @@
-👤 Sujet : Alicia Sanchez, 47 ans, origine asiatique. Femme adulte — morphologie très ronde, 1,69 m.
+👤 Sujet : Alicia Dang, 47 ans, origine asiatique. Femme adulte — morphologie très ronde, 1,69 m.
 
 🖼️ Visage : visage allongé, petit nez retroussé, lèvres très charnues. Quelques fines rides d’expression au coin des yeux.
 👁️ Yeux : yeux marron foncé, en amande.

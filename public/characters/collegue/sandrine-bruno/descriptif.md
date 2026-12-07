@@ -1,12 +1,12 @@
-👤 Sujet : Sandrine Bruno, 24 ans, origine latino. Femme adulte — morphologie sablier, 1,59 m.
+👤 Sujet : Sandrine Bruno, 24 ans, origine latino. Femme adulte — morphologie sablier, 1,60 m.
 
-🖼️ Visage : visage ovale, nez légèrement aquilin, lèvres pulpeuses.
-👁️ Yeux : yeux marron foncé, en amande.
-💇 Cheveux : cheveux noirs, longs dans le dos, lisses.
+🖼️ Visage : visage allongé, petit nez retroussé, bouche large au sourire franc.
+👁️ Yeux : yeux marron, en amande étirée.
+💇 Cheveux : cheveux noirs de jais, longs dans le dos, bouclés.
 
-👗 Silhouette : Courbes de pin-up, taille fine et creusée, épaules et hanches parfaitement équilibrées.
-💕 Poitrine : 90H — poitrine énorme et lourde.
-🍑 Hanches & fesses : Bassin généreux, fesses rondes en cœur.
-🦵 Jambes : Cuisses pleines, jambes galbées.
-✨ Peau : peau hâlée cuivrée.
-🔎 Signes distinctifs : aucun signe particulier marquant.
+👗 Silhouette : Corps en sablier classique, ligne de taille spectaculaire.
+💕 Poitrine : 85E — forte poitrine, lourde et généreuse.
+🍑 Hanches & fesses : Hanches larges et rondes, fesses pleines et rebondies.
+🦵 Jambes : Jambes féminines aux cuisses rondes.
+✨ Peau : peau caramel dorée.
+🔎 Signes distinctifs : tatouage fin sur l’avant-bras ; mèche colorée dans les cheveux.
