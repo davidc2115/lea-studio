@@ -589,7 +589,7 @@
     if (!bust) {
       return {
         lock: "natural realistic breast size matching the reference photo silhouette, proportional to the torso",
-        neg: "hyper breasts, gigantic breasts, balloon breasts, tiny flat chest, breast expansion",
+        neg: "hyper breasts, gigantic breasts, balloon breasts, flat chest, breast expansion",
         label: "",
       };
     }
@@ -643,7 +643,7 @@
         : "");
     let neg = "balloon breasts, breast expansion, deformed chest, cartoon boobs, plastic implants look";
     if ("ABC".indexOf(cupKey) >= 0) neg += ", enormous breasts, oversized bust, hyper breasts";
-    if ("DEFGHIJ".indexOf(cupKey) >= 0) neg += ", flat chest, tiny breasts, A-cup, B-cup, C-cup, small breasts, underdeveloped bust, medium chest, average bust";
+    if ("DEFGHIJ".indexOf(cupKey) >= 0) neg += ", flat chest, very small breasts, A-cup, B-cup, C-cup, small breasts, underdeveloped bust, medium chest, average bust";
     return { lock: lock, neg: neg, label: sizeLabel };
   }
 
@@ -760,7 +760,7 @@
         const profileText = [c.appearance, c.looks_en].filter(Boolean).join(" ");
         const locks = ["VISUAL AGE LOCK: one adult woman who visibly looks exactly " + years + " years old; her face must read as " + years + ", not older or younger."];
         if (years <= 29) {
-          locks.push("Young-adult facial appearance appropriate to exactly " + years + ": naturally smooth, unlined skin and youthful adult facial features; no wrinkles, crow's feet, sagging skin, age spots, under-eye bags, middle-aged or elderly appearance.");
+          locks.push("Adult facial appearance appropriate to exactly " + years + ": naturally smooth, unlined skin and fresh adult facial features; no wrinkles, crow's feet, sagging skin, age spots, under-eye bags, middle-aged or elderly appearance.");
         } else if (years <= 49) {
           locks.push("Facial features and skin must look consistent with this exact adult age; do not depict a senior or elderly woman.");
         } else if (years <= 64) {
@@ -843,13 +843,13 @@
     // Âge: ne PAS dire "young adult" pour 40+
     let ageLock = "";
     if (age <= 25) {
-      ageLock = age + " year old young adult woman, looks exactly " + age + ", youthful face, NOT middle-aged, NOT elderly";
+      ageLock = age + " year old adult woman, looks exactly " + age + ", fresh face, NOT middle-aged, NOT elderly";
     } else if (age <= 35) {
-      ageLock = age + " year old adult woman, looks exactly " + age + ", early thirties appearance, NOT elderly, NOT teenage";
+      ageLock = age + " year old adult woman, looks exactly " + age + ", early thirties appearance, NOT elderly";
     } else if (age <= 45) {
-      ageLock = age + " year old mature adult woman, looks exactly " + age + ", mid-forties, subtle mature features, NOT young 20s, NOT elderly";
+      ageLock = age + " year old mature adult woman, looks exactly " + age + ", mid-forties, subtle mature features, NOT elderly";
     } else if (age <= 55) {
-      ageLock = age + " year old mature woman, looks exactly " + age + ", late forties early fifties, natural mature face, NOT young, NOT teenage";
+      ageLock = age + " year old mature woman, looks exactly " + age + ", late forties early fifties, natural mature face";
     } else {
       ageLock = age + " year old older mature woman, looks exactly " + age + ", natural age-appropriate features";
     }
@@ -1166,7 +1166,7 @@
     const ageRaw = parseInt(c.age, 10);
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
     // « mature adult » vieillissait les 18-25 ans (visage de 35 ans) : formulation adaptée à l'âge
-    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : age >= 25 ? "adult woman" : "young adult woman in her early twenties";
+    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
     // Poitrine plus fortement pondérée : c'est le trait qui variait le plus d'une image à l'autre
     const cup = String(ph.bonnet || "").toUpperCase();
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
@@ -1199,7 +1199,7 @@
     const restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + (age >= 25 ? ", " + age + " years old" : ", fresh youthful adult face") + ":1.2), " + bodyItems.join(", ") + ", ";
+    pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : "") + ":1.2), " + bodyItems.join(", ") + ", ";
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
@@ -1219,7 +1219,7 @@
       A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
       C: "huge breasts, flat chest, small breasts", D: "flat chest, small breasts, medium breasts",
     };
-    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, medium breasts, petite bust, minimizer bra" : "");
+    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, medium breasts, small bust, minimizer bra" : "");
     const MORPH_NEG = {
       tres_mince: "curvy, plus-size, chubby, thick thighs", mince: "plus-size, chubby, thick thighs, fat",
       elancee: "short, plus-size, chubby, thick", athletique: "chubby, fat, plus-size, soft belly",
@@ -1234,7 +1234,7 @@
       sporty ? "" : "abs, six pack, muscular, athletic build, fitness model, bodybuilder",
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
-      "baby face, doll face",
+      "doll face",
       "nude, naked, nipples, topless, genitals, explicit sex",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
