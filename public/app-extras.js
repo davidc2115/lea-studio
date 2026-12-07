@@ -452,9 +452,9 @@ const SPONT_FREQ = {
   normal: { h: 6, label: "Normal (~toutes les 6 h)" },
   souvent: { h: 2, label: "Souvent (~toutes les 2 h)" },
 };
-const SPONT_OUTFITS = ["lingerie", "nuit", "soiree", "plage", "decontracte"];
+const SPONT_OUTFITS = ["lingerie", "lingerie", "nuit", "soiree", "plage"];
 const SPONT_PLACES = ["chambre", "hotel", "salon", "chambre"];
-const SPONT_EXTRA = "mirror selfie taken with a smartphone, teasing smile, playful pose, looking at the camera";
+const SPONT_EXTRA = "teasing photo she took for you, provocative sexy pose, biting her lip, looking straight at the camera";
 
 function spontPrefs(id) { return Object.assign({ on: false, freq: "normal", photo: true }, xLoad("lea.spont." + id, {})); }
 function spontEnabledIds() {
@@ -526,7 +526,7 @@ async function prepareSpontFor(id, opts) {
       const q = await hordeEnqueue({
         character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
         settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES),
-        pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit"]), faceFix: true, kind: "spont",
+        pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit", "decollete", "fesses", "mur"]), faceFix: true, kind: "spont",
       });
       imageJobId = (q && q.jobId) || "";
     } catch (_) { imageJobId = ""; }
