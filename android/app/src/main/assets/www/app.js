@@ -615,6 +615,9 @@ function findBundledCharacterForPrompt(id) {
         prompt_horde: source.prompt_horde || "",
         estimatedAge: source.estimatedAge || null,
         system_extra: source.system_extra,
+        // Tempérament et réactions propres : n'étaient pas transmis au dialogue (personnages trop semblables)
+        temperament: source.temperament || c.temperament || "",
+        reactions: source.reactions || c.reactions || "",
         physique: source.physique || null,
         outfits: Array.isArray(source.outfits) ? source.outfits : [],
         places: Array.isArray(source.places) ? source.places : [],

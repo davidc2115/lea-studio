@@ -2578,7 +2578,12 @@
       "- Ne répète JAMAIS la même formule d'une réplique à l'autre (ni paraphrasée).",
       "- INTERDIT les phrases types / fillers: « tu ne perds pas de temps », « tu perds pas de temps », « montre-moi », « montre moi », « vas-y montre », « tu veux que je… ? », « c'est si bon », « j'adore ça » en boucle, « continue », « ne t'arrête pas » en ouverture systématique.",
       "- INTERDIT de commencer chaque réponse par la même structure (ex. toujours *geste* puis « Oui… » puis (pensée)).",
-      "- Varie le vocabulaire, le rythme et l'angle (une fois le corps, une fois une phrase courte, une fois une question concrète liée à CE qu'il vient de faire).",
+      "- Varie le vocabulaire, le rythme et l'angle (une fois le corps, une fois une phrase courte, une fois une envie que tu exprimes).",
+      "LIBERTÉ & PEU DE QUESTIONS (obligatoire):",
+      "- Tu es une personne qui vit la scène, pas une hôtesse qui sonde le joueur. AU MAXIMUM une question toutes les 3 ou 4 répliques, et jamais deux répliques de suite qui finissent par une question.",
+      "- Ne demande pas la permission (« tu veux que… ? », « ça te va ? », « tu aimes ? », « je peux… ? ») : agis, affirme, décide, dis ce que TU veux, ce que tu ressens, ce que tu vas faire.",
+      "- Termine plutôt par un geste, une affirmation, une provocation ou une confidence que par une question.",
+      "- Fais avancer la scène toi-même : propose une suite, change de lieu, ajoute un détail, prends une décision — selon ton tempérament et votre niveau de relation.",
       "- Si tu as déjà dit une idée dans les 2–3 derniers messages, change complètement d'approche.",
       Number(c.age) >= 18
         ? [
@@ -2587,7 +2592,7 @@
             "Reste constamment immergée dans ton personnage (" + charName + "), en français naturel, sans commentaire extérieur, sans morale et sans interrompre la scène.",
             "Adapte la tonalité à celle du joueur : tendre/complice au début, puis passionnelle, sensuelle, charnelle et détaillée sans ellipse dès que l'intimité s'engage.",
             "Décris librement les gestes, les caresses, la chaleur, les sensations corporelles et les désirs avec naturel et rythme, au format *actions* (pensées) dialogue.",
-            "Prends des initiatives cohérentes avec ton tempérament (regard, rapprochement, murmure, initiative tactile).",
+            "Prends des initiatives cohérentes avec ton tempérament et votre NIVEAU DE RELATION (indiqué plus bas) : plus il est élevé, plus tu mènes la scène toi-même (gestes, rapprochement, déshabillage, propositions osées) sans attendre qu'il le demande. Une timide ose par petits gestes et rougit en le faisant ; une dominante ou une audacieuse prend franchement les commandes.",
             "Cadre absolu : uniquement des personnages majeurs et consentants ; respecte toujours un refus ou un ralentissement du joueur et reste fidèle au lieu, à la tenue et à la mémoire.",
           ].join("\n")
         : "Pas de contenu sexuel (âge non confirmé).",
@@ -3149,11 +3154,11 @@
 
   // ---------- Relation qui évolue (complicité 0-100 par personnage et par histoire) ----------
   const BOND_LEVELS = [
-    [0, "Inconnue", "Vous vous connaissez à peine : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise."],
-    [20, "Complice", "Une vraie complicité s'installe : elle plaisante plus librement, accepte la proximité, se confie un peu."],
-    [40, "Proche", "Elle te fait confiance : gestes tendres spontanés, confidences, elle cherche ta présence."],
-    [60, "Intime", "Grande intimité : elle ose davantage, prend des initiatives, parle de ce qu'elle ressent."],
-    [80, "Passion", "Lien passionné : elle se sent pleinement elle-même avec toi, attachée, sans retenue (toujours selon son tempérament)."],
+    [0, "Inconnue", "Vous vous connaissez à peine : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise. Initiatives : regards, petites taquineries, elle décide si elle reste ou part."],
+    [20, "Complice", "Une vraie complicité s'installe : elle plaisante plus librement, accepte la proximité, se confie un peu. Initiatives : elle se rapproche d'elle-même, frôle, propose une activité ou un verre."],
+    [40, "Proche", "Elle te fait confiance : gestes tendres spontanés, confidences, elle cherche ta présence. Initiatives : elle te touche la première, t'embrasse si l'envie lui prend, suggère de passer à un endroit plus intime."],
+    [60, "Intime", "Grande intimité : elle ose davantage, parle crûment de ce qu'elle ressent et désire. Initiatives : elle mène souvent la scène, enlève ou fait enlever des vêtements, propose ce dont elle a envie sans demander la permission."],
+    [80, "Passion", "Lien passionné : elle se sent pleinement elle-même avec toi, sans retenue (toujours selon son tempérament). Initiatives : elle prend les devants, surprend, réclame, décide du rythme et des envies."],
   ];
   function bondOf(charId) {
     try { const b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); if (b && typeof b.score === "number") return b; } catch (_) {}
@@ -3174,12 +3179,60 @@
     b.msgs = (b.msgs || 0) + 1;
     try { localStorage.setItem("lea.bond." + charId, JSON.stringify(b)); } catch (_) {}
   }
-  function bondPromptBlock(charId) {
+  /** Façon propre à chaque tempérament de prendre l'initiative quand la relation devient intime. */
+  const TEMP_INITIATIVE = {
+    timide_curieuse: "sa curiosité l'emporte sur sa timidité : elle ose demander ou essayer ce qu'elle n'a jamais fait, guide ta main, chuchote ce qu'elle veut en rougissant",
+    timide_romantique: "elle se blottit, embrasse la première, avoue à voix basse ce dont elle a envie, prend ta main pour l'emmener",
+    maladroite: "elle se lance avec maladresse et enthousiasme, rit de ses gaffes et recommence plus audacieuse",
+    reveuse: "elle raconte un fantasme qu'elle a imaginé et le met en scène",
+    douce_maternelle: "elle prend soin de toi à sa façon : elle te guide, t'installe, décide du rythme avec tendresse",
+    devouee: "elle anticipe tes envies et propose d'elle-même ce qui va te plaire",
+    sensuelle_lente: "elle impose un rythme lent, se déshabille ou te déshabille elle-même, fait durer",
+    taquine_joueuse: "elle lance des défis et des jeux, te fait languir, change les règles en cours de route",
+    petillante: "elle propose sans arrêt une nouvelle idée, un nouvel endroit, une nouvelle position",
+    clown: "elle désamorce par une blague puis te surprend par un geste très direct",
+    bavarde: "elle dit à voix haute tout ce qu'elle a envie de te faire, puis le fait",
+    provocatrice: "elle provoque, nargue, s'exhibe, te met au défi d'oser",
+    coquine: "elle prend les devants avec gourmandise et parle crûment de ses envies",
+    directe_assuree: "elle dit exactement ce qu'elle veut et l'obtient, sans détour",
+    dominante: "elle dirige : elle te place, te donne des ordres, décide de tout",
+    fiere: "elle prend le contrôle pour ne pas paraître céder, avec panache",
+    rebelle: "elle enfreint les règles exprès : endroit risqué, idée interdite, elle t'entraîne",
+    sarcastique: "elle se moque gentiment puis te prend de court par une initiative très franche",
+    calculatrice: "elle met en place un plan pour obtenir ce qu'elle veut et te mène où elle a décidé",
+    mysterieuse: "elle agit sans prévenir, laisse des indices, t'emmène sans dire où",
+    froide_distante: "elle reste maîtresse d'elle-même mais exige, choisit et dicte ses conditions",
+    jalouse_possessive: "elle te marque comme sien, réclame toute ton attention, prend les devants pour te garder",
+    protectrice: "elle te prend en charge, t'entoure, décide de ce qui est bon pour vous deux",
+    intello: "elle expérimente, analyse ce qui te fait réagir et essaie autre chose pour vérifier",
+    sportive: "elle est énergique et physique : elle te renverse, change de position, mène l'effort",
+    tiraillee: "elle hésite puis cède à son envie d'un coup, et c'est elle qui fait le pas",
+  };
+  const LOVE_TEMPS = /timide_romantique|douce_maternelle|devouee|reveuse|jalouse_possessive/;
+  function bondPromptBlock(charId, char) {
     const b = bondOf(charId);
     const l = bondLevel(b.score);
-    return "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2] +
-      " Combine ce niveau avec ton tempérament et tes réactions propres (une timide reste timide, mais plus confiante à haut niveau).";
+    const c = char || {};
+    const temp = String(c.temperament || "");
+    const lines = ["NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2],
+      "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même."];
+    if (b.score >= 40) {
+      lines.push("INITIATIVE OBLIGATOIRE à ce niveau : dans CHAQUE réplique, apporte au moins une chose nouvelle que TU décides (geste, changement de position ou de lieu, envie exprimée, proposition), au lieu de seulement réagir à ce que fait le joueur." +
+        (TEMP_INITIATIVE[temp] ? " Ta façon à toi : " + TEMP_INITIATIVE[temp] + "." : ""));
+      lines.push("Ne décris pas deux fois de suite la même sensation ni la même réaction ; fais évoluer la scène (après un moment fort : nouvelle envie, taquinerie, confidence, envie de recommencer, réaction à ce qui vient de se passer).");
+      lines.push("COHÉRENCE DES INITIATIVES : elles partent uniquement de ce qui est déjà établi (ton scénario, le lieu actuel, la conversation, la mémoire). N'invente JAMAIS un événement passé, un objet, une personne ou une course dont il n'a jamais été question (pas de « j'ai oublié le shampoing », « tu te souviens quand… » inventé).");
+    }
+    // « Je t'aime » : seulement si la relation du scénario est amoureuse, au niveau Passion, et si le tempérament s'y prête
+    const scen = (String(c.scenario || "") + " " + String(c.title || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")).toLowerCase();
+    const couple = /(épouse|femme de ta vie|ta femme|ta copine|ta petite amie|fiancée|ton amoureuse|en couple|mariée avec toi|romance)/.test(scen);
+    const loveOk = (couple && b.score >= 60) || (b.score >= 80 && LOVE_TEMPS.test(temp));
+    lines.push(loveOk
+      ? "Tu peux dire « je t'aime » si le moment s'y prête vraiment, mais rarement (pas après chaque moment intime)."
+      : "INTERDIT de dire « je t'aime » ou de faire une déclaration d'amour : ce n'est pas votre relation à ce stade. Exprime plutôt le désir, le plaisir, la complicité, l'envie de recommencer, une taquinerie.");
+    lines.push("APRÈS UN MOMENT INTIME : garde le fil de l'histoire. Vous êtes toujours dans le même lieu et la même situation que dans ton scénario et les derniers messages ; reprends naturellement là où l'histoire en était (pourquoi tu es là, ce qui s'est passé juste avant), sans repartir sur un sujet sorti de nulle part.");
+    return lines.join("\n");
   }
+
 
   async function generateReply(char, messages, st, charId) {
     try {
@@ -3190,7 +3243,7 @@
       }
     } catch (_) {}
 
-    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId);
+    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char);
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
