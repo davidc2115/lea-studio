@@ -1138,6 +1138,14 @@ async function runKeyTest() {
     const r = await xGet("https://api.openai.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
     line((r && r.data ? "✅" : "❌") + " OpenAI " + mask(k) + (r && r.data ? " · clé valide" : " · " + errText(r)));
   }
+  const cfLines = String(s.cfKeys || s.cfToken || "").split(/[\n;]+/).map((x) => x.trim()).filter((x) => x && !x.startsWith("#"));
+  for (const l of cfLines.slice(0, 8)) {
+    const parts = l.indexOf("|") >= 0 ? l.split("|") : [String(s.cfAccount || ""), l];
+    const acc = parts[0].trim(), tok = parts.slice(1).join("|").trim();
+    const r = await xGet("https://api.cloudflare.com/client/v4/user/tokens/verify", "Accept: application/json\nAuthorization: Bearer " + tok);
+    const ok = r && r.success && r.result && r.result.status === "active";
+    line((ok ? "✅" : "❌") + " Cloudflare " + escapeHtml(acc.slice(0, 6) + "…") + " · " + mask(tok) + (ok ? " · token actif" : " · " + errText(r)));
+  }
   const hk = (typeof resolveHordeApiKey === "function" && resolveHordeApiKey()) || "";
   if (hk && hk !== "0000000000") {
     const u = await xGet("https://aihorde.net/api/v2/find_user", "Accept: application/json\napikey: " + hk + "\nClient-Agent: LeaStudio:1.2:android");
@@ -1329,6 +1337,8 @@ function imageSpeedHtml() {
         <button type="button" class="dsc-chip${eng === "cloudflare" ? " is-on" : ""}" data-imgengine="cloudflare">☁️ Cloudflare (FLUX)</button>
         <button type="button" class="dsc-chip${eng === "horde" ? " is-on" : ""}" data-imgengine="horde">🐎 AI Horde</button>
       </div>
+      <label class="hint gen-check"><input type="checkbox" id="horde-hd"${(localStorage.getItem("lea.hordeHd") || "1") === "1" ? " checked" : ""} /> AI Horde en HD (modèles SDXL, 832×1216 : rendu proche de Cloudflare ; plus de kudos, repli automatique en standard si refusé)</label>
+      <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="cf-add">➕ Ajouter un compte Cloudflare</button></div>
       <p class="hint">Cloudflare : visage et silhouette bien plus fidèles à la photo de référence ; AI Horde prend le relais si Cloudflare échoue. ${nCf ? "<strong>" + nCf + " clé(s) Cloudflare</strong> : quand le quota du jour d’une clé est épuisé, l’appli passe automatiquement à la suivante." : "<strong>Aucune clé Cloudflare</strong> : ajoute-les dans l’onglet Clés (une par ligne, format <code>accountId|token</code> pour des comptes différents)."}</p>
     </div>
     <div class="section">
@@ -1502,6 +1512,7 @@ document.addEventListener("click", (e) => {
   if (x === "lb-upscale") { const k = currentLbKey(); if (k) upscaleImage(k); return; }
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
+  if (x === "cf-add") { addCloudflareAccount(); return; }
   if (x === "recover-backups") { recoverFromBackups(true); return; }
   if (x === "bond-info") { openBondInfo(); return; }
   if (x === "tastes-reset") { xSave("lea.tastes", { outfit: {}, pose: {}, place: {}, on: tastes().on }); toast("Goûts oubliés."); if (state.view === "settings") renderSettings(); return; }
@@ -1548,3 +1559,23 @@ document.addEventListener("visibilitychange", () => {
 document.addEventListener("change", (e) => {
   if (e.target && e.target.id === "tastes-on") { const t = tastes(); t.on = !!e.target.checked; xSave("lea.tastes", t); }
 });
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "horde-hd") localStorage.setItem("lea.hordeHd", e.target.checked ? "1" : "0");
+});
+/** Ajoute un compte Cloudflare (Account ID + token) à la liste des clés, au format accountId|token. */
+function addCloudflareAccount() {
+  const acc = (prompt("Account ID Cloudflare (32 caractères, tableau de bord › Workers AI) :") || "").trim().replace(/\s+/g, "");
+  if (!acc) return;
+  if (!/^[0-9a-f]{32}$/i.test(acc)) { toast("Account ID invalide : 32 caractères hexadécimaux attendus.", 5000); return; }
+  const tok = (prompt("Token API de ce compte (droit « Workers AI ») :") || "").trim();
+  if (tok.length < 20) { toast("Token trop court.", 4000); return; }
+  const s = loadSettings() || {};
+  const lines = String(s.cfKeys || "").split(/\n+/).map((x) => x.trim()).filter(Boolean);
+  if (lines.some((l) => l.indexOf(acc + "|") === 0 && l.slice(acc.length + 1) === tok)) { toast("Ce compte est déjà enregistré."); return; }
+  lines.push(acc + "|" + tok);
+  s.cfKeys = lines.join("\n");
+  saveSettings(s);
+  toast("☁️ Compte ajouté (" + lines.length + " clé(s)). Teste-le dans Clés IA › Tester mes clés.", 5000);
+  if (state.view === "settings") renderSettings();
+}

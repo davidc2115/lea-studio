@@ -2091,6 +2091,8 @@
       prompt2: ("[[denoise:" + HORDE_FACE_DETAIL_DENOISE + "]] " + (o.facePrompt || base)).slice(0, 2048),
       strength2: HORDE_FACE_DETAIL_DENOISE,
       faceDetail: true,
+      // AI Horde HD (SDXL) : activé par défaut, désactivable dans Réglages › Images
+      hd: !o.baseKey && (localStorage.getItem("lea.hordeHd") || "1") === "1",
     };
     // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
     try {
