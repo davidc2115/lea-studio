@@ -167,6 +167,7 @@ function adoptBackgroundResults() {
       const c = r.galleryKey ? findCharacterById(r.charId) : null;
       if (c) {
         persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" });
+        try { if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, r.meta); } catch (_) {}
         if (r.kind === "scene") appendSceneImageToChat(String(r.charId), r.galleryKey);
         adopted++;
       }
@@ -1236,12 +1237,13 @@ function renderProfile() {
     ` : ""))}
     ${P("galerie", `<div class="section">
       <h2>🖼️ Galerie (${gallery.length})</h2>
-      <p class="hint">★ = photo de profil · 🗑️ = supprimer</p>
+      <p class="hint">★ = photo de profil · ♥ = favori · 🗑️ = supprimer · touche une image pour Refaire ou Retoucher le visage</p>
+      <div id="gal-tools"></div>
       <div class="gallery-grid">
         ${gallery.filter(Boolean).map((src, i) => {
           const isCover = (c.cover === src) || (!c.cover && i === 0);
           const resolved = resolveImgSrc(src) || "";
-          return `<div class="gal-card">
+          return `<div class="gal-card" data-key="${escapeHtml(String(src))}" data-i="${i}">
             <button type="button" class="gal-img-btn" data-i="${i}">
               ${resolved
                 ? `<img src="${escapeHtml(resolved)}" alt="${escapeHtml(c.name || "Personnage")} ${i+1}" loading="lazy" onerror="this.style.opacity=0.3" />`
@@ -1250,6 +1252,7 @@ function renderProfile() {
             </button>
             <div class="gal-actions">
               <button type="button" class="gal-btn gal-cover" data-i="${i}" title="Photo de profil">★</button>
+              <button type="button" class="gal-btn gal-fav" data-x="img-fav" data-key="${escapeHtml(String(src))}" title="Favori">♡</button>
               <button type="button" class="gal-btn gal-del" data-i="${i}" title="Supprimer">🗑️</button>
             </div>
           </div>`;
@@ -1395,6 +1398,7 @@ function renderProfile() {
       renderProfile();
     };
   });
+  if (typeof enhanceGallery === "function") { try { enhanceGallery(root); } catch (_) {} }
   if ($("btn-gen-img")) {
     $("btn-gen-img").onclick = () => generateProfileImage();
     if (state.genRunning) {
@@ -1601,12 +1605,13 @@ function renderChat() {
         </button>
         <div class="info" id="chat-open-profile-info" role="button" tabindex="0" title="Voir le profil">
            <strong>${escapeHtml(c.name)}</strong>
-           <small>${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
+           <small>${(() => { const b = window.leaBond ? window.leaBond(String(c.id)) : null; return b ? `<span class="bond-pill" title="Complicité">💞 ${escapeHtml(b.label)} · ${b.score}</span> ` : ""; })()}${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
         </div>
-        <button type="button" class="icon-btn" data-x="stories" title="Histoires" aria-label="Histoires">📚</button>
+        <button type="button" class="icon-btn" data-x="surprise" title="Surprends-moi" aria-label="Surprends-moi">🎲</button>
+        <button type="button" class="icon-btn" data-x="stories" title="Histoires, voix, mains libres" aria-label="Histoires">📚</button>
         <button type="button" class="icon-btn" id="chat-photo" title="Image de la scène" aria-label="Image de la scène">📷</button>
         <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation" aria-label="Nouvelle conversation">↺</button>
-        <button type="button" class="icon-btn" id="chat-delete" title="Supprimer la conversation">🗑️</button>
+        <button type="button" class="icon-btn hidden" id="chat-delete" title="Supprimer la conversation">🗑️</button>
       </div>
       <div class="chat-update hidden" id="chat-update">📖 ${escapeHtml(String(c.name || "").split(/\s+/)[0])} a un nouveau scénario. <button type="button" id="chat-update-btn">↺ Recommencer</button></div>
       <div class="chat-msgs" id="chat-msgs"></div>
@@ -1730,7 +1735,7 @@ function paintMessages() {
         : who === "them"
           ? formatMessageHtml(m.content, { bubbleTurns: true })
           : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
-      const speak = who === "them" && m.content ? `<button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}" aria-label="Écouter">🔊</button>` : "";
+      const speak = who === "them" && m.content ? `<span class="msg-tools"><button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}" aria-label="Écouter">🔊</button></span>` : "";
       const spont = m.spont ? '<div class="msg-spont">💌 Message spontané</div>' : "";
       return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${spont + img + text + speak}</div>`;
     })
@@ -1939,10 +1944,14 @@ function renderSuggestions() {
 async function sendMessage(opts) {
   if (state.sending) return;
   const regenerate = !!(opts && opts.regenerate);
+  const surprise = !!(opts && opts.surprise);
   const input = $("chat-input");
   let text = "";
   state.chat.messages = state.chat.messages || [];
-  if (regenerate) {
+  if (surprise) {
+    // Rebondissement : aucun message du joueur, le personnage prend l'initiative
+    if (!state.chat.messages.length) return;
+  } else if (regenerate) {
     // Retirer la dernière réponse et redemander à partir du dernier message utilisateur
     const msgs = state.chat.messages;
     while (msgs.length && msgs[msgs.length - 1].role === "assistant" && msgs.length > 1) msgs.pop();
@@ -1978,6 +1987,7 @@ async function sendMessage(opts) {
         messages: state.chat.messages,
         character: promptCharacterPayload(state.character),
         settings: loadSettings(),
+        surprise,
       }),
     });
     let reply = (res && (res.reply || res.content || res.message)) || (res && res.messages && res.messages.slice(-1)[0]?.content);
@@ -2141,6 +2151,8 @@ async function generateProfileImage() {
     pose: poseChoice,
     faceFix: state.genFaceFix !== false,
     kind: "profile",
+    // Graine variable (parmi 8) : une série ou « Refaire » ne donne pas deux fois la même image
+    seedVariant: 1 + Math.floor(Math.random() * 8), // 8 graines par personnage : variété sans perdre la cohérence
   });
   (async () => {
    let done = 0, failed = 0, lastError = "";
@@ -2328,6 +2340,7 @@ function renderSettings() {
     </div>
 
     ${P("general", `
+      ${typeof privacyHtml === "function" ? privacyHtml() : ""}
       <div class="section">
         <h2>👤 Toi</h2>
         <p class="hint">Ce que les personnages savent de toi.</p>
@@ -2365,6 +2378,7 @@ function renderSettings() {
     `)}
 
     ${P("ia", `
+      ${typeof llmTraceHtml === "function" ? llmTraceHtml() : ""}
       <div class="section">
         <h2>🔑 Clés de dialogue</h2>
         <p class="hint">Une clé par ligne. En cas de quota dépassé (429), l’app passe automatiquement à la clé suivante. Les clés restent sur cet appareil.</p>
@@ -2375,6 +2389,8 @@ function renderSettings() {
     `)}
 
     ${P("images", `
+      ${typeof imageSpeedHtml === "function" ? imageSpeedHtml() : ""}
+      ${typeof hordeStatusHtml === "function" ? hordeStatusHtml() : ""}
       ${bgGenerationHint()}
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">
@@ -2702,6 +2718,7 @@ function openLightbox(i) {
   const isCover = state.character && state.character.cover === g[state.lbIndex];
   if ($("lb-cover")) { $("lb-cover").textContent = isCover ? "★ Photo de profil" : "☆ Mettre en profil"; $("lb-cover").disabled = !!isCover; }
   if ($("lb-count")) $("lb-count").textContent = (state.lbIndex + 1) + " / " + g.length;
+  if (typeof lightboxExtras === "function") { try { lightboxExtras(g[state.lbIndex]); } catch (_) {} }
 }
 function closeLightbox() {
   $("lightbox").classList.add("hidden");
