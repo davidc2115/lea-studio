@@ -2337,6 +2337,18 @@
     return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse/i.test(s);
   }
 
+  /**
+   * Les modèles Gemini 2.5 « réfléchissent » avant de répondre (plusieurs secondes, et des jetons
+   * pris sur la réponse, d'où des réponses coupées puis relancées). Pour un dialogue de roleplay,
+   * on coupe la réflexion (2.5) ou on la met au minimum (3.x).
+   */
+  function geminiThinkingConfig(model) {
+    try { if (localStorage.getItem("lea.noThink." + model)) return null; } catch (_) {}
+    if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+    if (/^gemini-3/.test(model)) return { thinkingLevel: "low" };
+    return null;
+  }
+
   async function callGemini(keys, system, messages) {
     // Modèles Gemini actifs (v1beta) ; ignorer les anciens identifiants 404/invalides
     let preferred = "";
@@ -2372,6 +2384,7 @@
       let keyQuota = false;
 
       for (const model of modelsToTry) {
+        let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
           try {
             const url =
@@ -2392,10 +2405,10 @@
             const body = {
               systemInstruction: { parts: [{ text: system }] },
               contents,
-              generationConfig: {
+              generationConfig: Object.assign({
                 temperature: 0.9,
                 maxOutputTokens: 2048,
-              },
+              }, thinkCfg ? { thinkingConfig: thinkCfg } : {}),
               safetySettings: [
                 { category: "HARM_CATEGORY_HARASSMENT", threshold },
                 { category: "HARM_CATEGORY_HATE_SPEECH", threshold },
@@ -2412,6 +2425,12 @@
                 "gemini error";
               const full = String(msg);
               lastErr = model + ": " + full.slice(0, 160);
+              if (thinkCfg && /thinking/i.test(full)) {
+                // Ce modèle refuse le réglage de réflexion : on le retire et on réessaie
+                thinkCfg = null;
+                try { localStorage.setItem("lea.noThink." + model, "1"); } catch (_) {}
+                if (threshold === "BLOCK_NONE") continue;
+              }
               if (/safety|threshold|invalid.?argument/i.test(full) && threshold === "BLOCK_NONE") {
                 continue; // réessayer ce modèle avec threshold=OFF
               }
@@ -2754,12 +2773,12 @@
           );
           const r = await httpPostJson(
             "https://api.groq.com/openai/v1/chat/completions",
-            {
+            Object.assign({
               model: model,
               messages: msgs,
               temperature: 0.9,
               max_tokens: 2048,
-            },
+            }, /qwen3/i.test(model) ? { reasoning_effort: "none" } : {}), // pas de <think> (lent et visible)
             { Authorization: "Bearer " + key }
           );
           const data = r.json || {};
