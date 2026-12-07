@@ -45,31 +45,64 @@ function leaStorageUsage() {
 }
 window.leaStorageUsage = leaStorageUsage;
 const rawSetItem = Storage.prototype.setItem;
-/** Libère de la place : images inline → fichiers, caches jetables supprimés. */
+const rawGetItem = Storage.prototype.getItem;
+const rawRemoveItem = Storage.prototype.removeItem;
+// Stockage « presque illimité » : les grosses valeurs (discussions, galeries, fiches modifiées,
+// histoires…) sont écrites dans des fichiers privés de l'appli ; le stockage de la WebView
+// (~5 Mo) ne garde qu'un repère. Limité seulement par l'espace libre du téléphone.
+const KV_STUB = "⁣lea-native⁣";
+const KV_MIN = 4000;
+const kvCache = new Map();
+function kvOk() { const a = window.LeaAndroid; return !!(a && typeof a.kvWrite === "function" && typeof a.kvRead === "function"); }
+function isLS(st) { try { return st === window.localStorage; } catch (_) { return false; } }
+function kvPut(key, v) {
+  try { if (window.LeaAndroid.kvWrite(key, v)) { kvCache.set(key, v); rawSetItem.call(localStorage, key, KV_STUB); return true; } } catch (_) {}
+  return false;
+}
+Storage.prototype.getItem = function (key) {
+  const v = rawGetItem.call(this, key);
+  if (v !== KV_STUB || !isLS(this)) return v;
+  if (kvCache.has(key)) return kvCache.get(key);
+  let r = null;
+  try { r = String(window.LeaAndroid.kvRead(key)); } catch (_) { r = null; }
+  if (r === "\u0000none") r = null;
+  if (r != null) { if (kvCache.size > 40) kvCache.delete(kvCache.keys().next().value); kvCache.set(key, r); }
+  return r;
+};
+Storage.prototype.removeItem = function (key) {
+  if (isLS(this) && rawGetItem.call(this, key) === KV_STUB) { kvCache.delete(key); try { window.LeaAndroid.kvDelete(key); } catch (_) {} }
+  return rawRemoveItem.call(this, key);
+};
+/** Libère de la place : images inline → fichiers, caches jetables supprimés, gros contenus → fichiers. */
 function leaFreeStorage() {
   let freed = 0;
   const keys = [];
   try { for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (_) {}
   for (const k of keys) {
     if (!/^lea\./.test(k)) continue;
-    if (/^lea\.(cfModelsCache|llmTrace|profileImage\.|groqBad\.|geminiModels)/.test(k)) {
-      freed += String(localStorage.getItem(k) || "").length; localStorage.removeItem(k); continue;
+    if (/^lea\.(cfModelsCache|llmTrace|profileImage\.|groqBad\.)/.test(k)) {
+      freed += String(rawGetItem.call(localStorage, k) || "").length; localStorage.removeItem(k); continue;
     }
-    const v = localStorage.getItem(k);
-    if (!v || v.indexOf("data:image") < 0) continue;
-    const nv = moveDataImagesToFiles(k, v);
-    if (nv.length < v.length) { try { rawSetItem.call(localStorage, k, nv); freed += v.length - nv.length; } catch (_) {} }
+    const raw = rawGetItem.call(localStorage, k);
+    if (!raw || raw === KV_STUB) continue;
+    let nv = raw.indexOf("data:image") >= 0 ? moveDataImagesToFiles(k, raw) : raw;
+    if (kvOk() && nv.length >= KV_MIN && kvPut(k, nv)) { freed += raw.length; continue; }
+    if (nv.length < raw.length) { try { rawSetItem.call(localStorage, k, nv); freed += raw.length - nv.length; } catch (_) {} }
   }
   return freed;
 }
 window.leaFreeStorage = leaFreeStorage;
 let storageWarned = 0;
 Storage.prototype.setItem = function (key, value) {
+  if (!isLS(this)) return rawSetItem.call(this, key, value);
   let v = String(value);
-  if (this === window.localStorage && v.length > 2000 && v.indexOf("data:image") >= 0) v = moveDataImagesToFiles(key, v);
+  if (v.length > 2000 && v.indexOf("data:image") >= 0) v = moveDataImagesToFiles(key, v);
+  const wasNative = rawGetItem.call(this, key) === KV_STUB;
+  if (kvOk() && String(key).indexOf("lea.") === 0 && (v.length >= KV_MIN || wasNative) && kvPut(key, v)) return;
+  if (wasNative) { kvCache.delete(key); try { window.LeaAndroid.kvDelete(key); } catch (_) {} }
   try { return rawSetItem.call(this, key, v); } catch (e) {
-    if (this !== window.localStorage) throw e;
     leaFreeStorage();
+    if (kvOk() && kvPut(key, v)) return;
     try { return rawSetItem.call(this, key, v); } catch (e2) {
       if (Date.now() - storageWarned > 60000) {
         storageWarned = Date.now();
@@ -79,8 +112,62 @@ Storage.prototype.setItem = function (key, value) {
     }
   }
 };
-// Au démarrage : déplacer en fichiers les images restées dans le stockage local
-setTimeout(() => { try { if (window.LeaAndroid) leaFreeStorage(); } catch (_) {} }, 4000);
+// Au démarrage : grosses données et images inline → fichiers (libère le stockage de la WebView)
+try { if (window.LeaAndroid) leaFreeStorage(); } catch (_) {}
+
+// ---------- Récupération automatique des images perdues ----------
+// Une image enregistrée en fichier mais absente de toute galerie / discussion (perdue quand le
+// stockage était plein) est rattachée à son personnage, en tête de galerie.
+function recoverOrphanImages() {
+  const a = window.LeaAndroid;
+  if (!a || typeof a.listGalleryFiles !== "function" || typeof findCharacterById !== "function") return 0;
+  let files = [];
+  try { files = JSON.parse(String(a.listGalleryFiles() || "[]")); } catch (_) { return 0; }
+  if (!files.length) return 0;
+  const known = new Set();
+  const re = /gallery:[A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-]+/g;
+  const keys = [];
+  try { for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (_) {}
+  for (const k of keys) {
+    if (!/^lea\./.test(k) || k === "lea.backup") continue;
+    const v = localStorage.getItem(k);
+    if (v && v.indexOf("gallery:") >= 0) (v.match(re) || []).forEach((g) => known.add(g));
+  }
+  [state.character, state.leaCharacter].forEach((c) => { if (c) [c.cover].concat(c.gallery || [], c.deletedGallery || []).forEach((g) => g && known.add(String(g))); });
+  const cutoff = Date.now() - 3 * 60 * 1000; // ne pas toucher aux images en train d'être rattachées
+  const byChar = {};
+  for (const f of files) {
+    if (!f || !f.k || known.has(f.k) || f.t > cutoff) continue;
+    const id = f.k.slice(8).split("/")[0];
+    if (!id || id === "misc") continue;
+    (byChar[id] = byChar[id] || []).push(f.k);
+  }
+  let total = 0;
+  for (const id of Object.keys(byChar)) {
+    const c = findCharacterById(id);
+    if (!c) continue;
+    const add = byChar[id].reverse(); // les plus récentes d'abord
+    const next = Object.assign({}, c, { gallery: add.concat((c.gallery || []).filter((g) => add.indexOf(g) < 0)) });
+    if (!next.cover) next.cover = (c.gallery || [])[0] || add[0];
+    try {
+      if (id === "lea") { saveCharOverrides(next); state.leaCharacter = next; }
+      else {
+        const idx = (state.importedCharacters || []).findIndex((x) => String(x.id) === id);
+        if (idx >= 0) { state.importedCharacters[idx] = next; localStorage.setItem("lea.imported.characters", JSON.stringify(state.importedCharacters)); }
+        else saveCastOverride(next);
+      }
+      if (state.character && String(state.character.id) === id) state.character = next;
+      total += add.length;
+    } catch (_) {}
+  }
+  if (total) {
+    try { toast("🖼️ " + total + " image(s) retrouvée(s) et remise(s) dans les galeries", 5000); } catch (_) {}
+    try { if (state.view === "profile" && typeof renderProfile === "function") renderProfile(); } catch (_) {}
+  }
+  return total;
+}
+window.leaRecoverImages = recoverOrphanImages;
+setTimeout(() => { try { recoverOrphanImages(); } catch (_) {} }, 9000);
 
 function toast(text, ms) {
   let el = document.getElementById("xs-toast");
