@@ -937,7 +937,9 @@ public class LeaBridge {
 
     // ---------- Génération en arrière-plan (file série + service au premier plan) ----------
 
-    private static final ExecutorService GEN_QUEUE = Executors.newSingleThreadExecutor();
+    // Deux images en parallèle avec une clé AI Horde ; une seule en anonyme (sinon refus « too many prompts »)
+    private static final ExecutorService GEN_QUEUE = Executors.newFixedThreadPool(2);
+    private static final java.util.concurrent.Semaphore GEN_ANON = new java.util.concurrent.Semaphore(1, true);
     private static final java.util.Set<String> GEN_QUEUED = ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> GEN_CANCELLED = ConcurrentHashMap.newKeySet();
     private static final Object INBOX_LOCK = new Object();
@@ -979,28 +981,55 @@ public class LeaBridge {
         final boolean faceFix = spec.optBoolean("faceFix", false) && cover.length() > 100 && prompt2.length() > 3;
         final double strength1 = spec.optDouble("strength", -1);
         final double strength2 = spec.optDouble("strength2", 0.32);
+        final boolean faceDetail = spec.optBoolean("faceDetail", false);
         final String keyRaw = spec.optString("apiKey", "").trim();
         final String hordeKey = (keyRaw.isEmpty() || "0000000000".equals(keyRaw)) ? "0000000000" : keyRaw;
         final boolean registered = !"0000000000".equals(hordeKey);
+        final JSONObject cfFallback = spec.optJSONObject("cf");
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
         GEN_QUEUE.execute(new Runnable() {
             @Override public void run() {
-                GEN_QUEUED.remove(id);
                 String key = null;
+                boolean anonHeld = false;
                 try {
+                    if (!registered) { GEN_ANON.acquireUninterruptibly(); anonHeld = true; }
+                    GEN_QUEUED.remove(id);
                     if (GEN_CANCELLED.remove(id)) throw new java.io.IOException("Retirée de la file.");
                     GenService.current(ctx, label);
                     HordeProgress prog = (queue, wait) -> {
                         HTTP_JOBS.put(id, "pending:queue=" + queue + ",wait=" + wait + "s");
                         GenService.progress(ctx, queue, wait);
                     };
-                    key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
-                    boolean faceFixed = false;
-                    if (faceFix) {
+                    String provider = "AI Horde";
+                    try {
+                        key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
+                    } catch (Exception hordeErr) {
+                        // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
+                        if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
+                        GenService.status(ctx, "AI Horde indisponible → Cloudflare…");
                         try {
-                            String composite = composeFaceOnto(loadGalleryImage(key), cover);
+                            key = cloudflareBlocking(cfFallback, charId);
+                            provider = "Cloudflare";
+                        } catch (Exception cfErr) {
+                            throw new java.io.IOException(String.valueOf(hordeErr.getMessage()) + " | Cloudflare : " + cfErr.getMessage());
+                        }
+                    }
+                    boolean faceFixed = false;
+                    if (faceFix && "AI Horde".equals(provider)) {
+                        try {
+                            String detailed = null;
+                            if (faceDetail) {
+                                GenService.status(ctx, "Visage fidèle (gros plan)…");
+                                detailed = faceDetailPass(key, cover, prompt2, charId, hordeKey, registered, strength2, prog);
+                            }
+                            if (detailed != null) {
+                                deleteGalleryImage(key);
+                                key = detailed;
+                                faceFixed = true;
+                            }
+                            String composite = (detailed == null && !faceDetail) ? composeFaceOnto(loadGalleryImage(key), cover) : null;
                             if (composite != null) {
                                 GenService.status(ctx, "Visage fidèle (2e passe)…");
                                 String second = hordeGenerateBlocking(prompt2, charId, charId, composite, hordeKey, registered, strength2, prog);
@@ -1016,21 +1045,79 @@ public class LeaBridge {
                     res.put("galleryKey", key);
                     res.put("faceFixed", faceFixed);
                     res.put("success", true);
-                    res.put("provider", "AI Horde");
+                    res.put("provider", provider);
                     HTTP_JOBS.put(id, "done:" + res.toString());
-                    inboxAdd(id, charId, kind, key, faceFixed);
-                    GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
+                    if ("spont".equals(kind)) {
+                        Spont.onImageDone(ctx, id, key); // photo gardée pour le message spontané
+                    } else {
+                        inboxAdd(id, charId, kind, key, faceFixed);
+                        GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
+                    }
                 } catch (Exception e) {
                     String message = String.valueOf(e.getMessage());
                     if (message.length() > 280) message = message.substring(0, 280);
                     HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(message) + "}");
-                    if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
+                    if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
+                    else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
                 } finally {
+                    if (anonHeld) GEN_ANON.release();
                     GenService.end(ctx);
                 }
             }
         });
         return id;
+    }
+
+    /** Image Cloudflare complète (bloquante, depuis la file). Renvoie la clé gallery:… */
+    private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
+        String jid = cloudflareImageStart(cf.optString("account"), cf.optString("token"), cf.optString("model"),
+            cf.optString("prompt"), charId, cf.optString("ref"));
+        if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
+        long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(1500);
+            String v = httpPostJsonPoll(jid);
+            if (v.equals("pending") || v.startsWith("pending:")) continue;
+            if (v.equals("missing")) throw new java.io.IOException("travail perdu");
+            if (v.startsWith("error:")) {
+                String raw = v.substring(6);
+                try { raw = new JSONObject(raw).optString("error", raw); } catch (Exception ignored) {}
+                throw new java.io.IOException(raw.length() > 160 ? raw.substring(0, 160) : raw);
+            }
+            String raw = v.startsWith("done:") ? v.substring(5) : v;
+            String key = "";
+            try { key = new JSONObject(raw).optString("galleryKey", ""); } catch (Exception ignored) {
+                if (raw.startsWith("gallery:")) key = raw;
+            }
+            if (key.startsWith("gallery:")) return key;
+            throw new java.io.IOException("réponse sans image");
+        }
+        throw new java.io.IOException("délai dépassé");
+    }
+
+    /** Modèle photo attitré : choisi une fois (ordre de préférence fixe), gardé tant qu'il a des workers. */
+    private String pinnedModelFor(String charId, JSONArray available) {
+        try {
+            if (available == null || available.length() == 0) return null;
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
+            String key = "m_" + charId;
+            String saved = sp.getString(key, "");
+            for (int i = 0; i < available.length(); i++) if (available.getString(i).equals(saved)) return saved;
+            String[] order = new String[] { "ICBINP - I Can't Believe It's Not Photography", "Realistic Vision", "Photon", "AbsoluteReality" };
+            for (String m : order) {
+                for (int i = 0; i < available.length(); i++) {
+                    if (available.getString(i).equalsIgnoreCase(m)) {
+                        sp.edit().putString(key, available.getString(i)).apply();
+                        return available.getString(i);
+                    }
+                }
+            }
+            String first = available.getString(0);
+            sp.edit().putString(key, first).apply();
+            return first;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private File galleryFile(String key) {
@@ -1096,6 +1183,36 @@ public class LeaBridge {
         return v == null ? "" : v;
     }
 
+    /** L'appli est-elle exemptée de l'optimisation de batterie (génération fiable écran verrouillé) ? */
+    @JavascriptInterface
+    public boolean batteryUnrestricted() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 23) return true;
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            return pm == null || pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
+        } catch (Throwable e) { return true; }
+    }
+
+    /** Ouvre la demande Android « Ne pas optimiser la batterie » pour Léa Studio. */
+    @JavascriptInterface
+    public boolean requestBatteryUnrestricted() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 23) return true;
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + ctx.getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(i);
+            return true;
+        } catch (Throwable e) {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(i);
+                return true;
+            } catch (Throwable e2) { return false; }
+        }
+    }
+
     @JavascriptInterface
     public boolean notificationsAllowed() {
         try {
@@ -1122,7 +1239,8 @@ public class LeaBridge {
     private static android.graphics.RectF detectFaceRect(android.graphics.Bitmap src) {
         android.graphics.Bitmap rgb = null;
         try {
-            double scale = Math.min(1.0, 1024.0 / Math.max(src.getWidth(), src.getHeight()));
+            // Agrandit les petites images (visage minuscule dans un plein pied) : détection bien plus fiable
+            double scale = Math.min(2.0, 1024.0 / Math.max(src.getWidth(), src.getHeight()));
             int w = ((int) Math.round(src.getWidth() * scale)) & ~1;
             int h = (int) Math.round(src.getHeight() * scale);
             if (w < 40 || h < 40) return null;
@@ -1147,9 +1265,101 @@ public class LeaBridge {
         }
     }
 
+    private static final android.graphics.Paint FILTER = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+
+    private static String jpegB64(android.graphics.Bitmap b, int q) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        b.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out);
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+    }
+
+    /** Ajuste les couleurs du patch (moyenne / contraste par canal) sur la zone cible : raccord de teint invisible. */
+    private static void colorMatch(android.graphics.Bitmap patch, android.graphics.Bitmap target, int tx, int ty) {
+        int pw = patch.getWidth(), ph = patch.getHeight();
+        int[] p = new int[pw * ph];
+        patch.getPixels(p, 0, pw, 0, 0, pw, ph);
+        int x0 = Math.max(0, tx), y0 = Math.max(0, ty);
+        int x1 = Math.min(target.getWidth(), tx + pw), y1 = Math.min(target.getHeight(), ty + ph);
+        if (x1 - x0 < 4 || y1 - y0 < 4) return;
+        int[] t = new int[(x1 - x0) * (y1 - y0)];
+        target.getPixels(t, 0, x1 - x0, x0, y0, x1 - x0, y1 - y0);
+        double[] mp = new double[3], sp = new double[3], mt = new double[3], st = new double[3];
+        int np = 0;
+        // Centre seulement (le visage), pas les bords/fond
+        for (int y = ph / 4; y < ph * 3 / 4; y++) for (int x = pw / 4; x < pw * 3 / 4; x++) {
+            int c = p[y * pw + x];
+            if ((c >>> 24) < 200) continue;
+            np++;
+            for (int k = 0; k < 3; k++) { int v = (c >> (16 - 8 * k)) & 255; mp[k] += v; sp[k] += v * v; }
+        }
+        int tw = x1 - x0, th = y1 - y0, nt = 0;
+        for (int y = th / 4; y < th * 3 / 4; y++) for (int x = tw / 4; x < tw * 3 / 4; x++) {
+            int c = t[y * tw + x];
+            nt++;
+            for (int k = 0; k < 3; k++) { int v = (c >> (16 - 8 * k)) & 255; mt[k] += v; st[k] += v * v; }
+        }
+        if (np < 16 || nt < 16) return;
+        double[] gain = new double[3];
+        for (int k = 0; k < 3; k++) {
+            mp[k] /= np; mt[k] /= nt;
+            double sdp = Math.sqrt(Math.max(1, sp[k] / np - mp[k] * mp[k]));
+            double sdt = Math.sqrt(Math.max(1, st[k] / nt - mt[k] * mt[k]));
+            gain[k] = Math.max(0.7, Math.min(1.4, sdt / sdp));
+        }
+        for (int i = 0; i < p.length; i++) {
+            int c = p[i];
+            int a = c >>> 24;
+            if (a == 0) continue;
+            int[] ch = new int[3];
+            for (int k = 0; k < 3; k++) {
+                int v = (c >> (16 - 8 * k)) & 255;
+                double nv = (v - mp[k]) * gain[k] + mt[k];
+                ch[k] = (int) Math.max(0, Math.min(255, Math.round(v * 0.25 + nv * 0.75)));
+            }
+            p[i] = (a << 24) | (ch[0] << 16) | (ch[1] << 8) | ch[2];
+        }
+        patch.setPixels(p, 0, pw, 0, 0, pw, ph);
+    }
+
+    /** Colle le visage de ref (rBox) sur target (tBox), mêmes proportions, teint raccordé, bords fondus. */
+    private static boolean pasteFace(android.graphics.Bitmap target, android.graphics.RectF tBox,
+                                     android.graphics.Bitmap ref, android.graphics.RectF rBox) {
+        int W = target.getWidth(), H = target.getHeight();
+        float gcx = tBox.centerX(), gcy = tBox.centerY();
+        float gw = tBox.width() * 1.15f, gh = tBox.height() * 1.15f;
+        float gx = Math.max(0, gcx - gw / 2), gy = Math.max(0, gcy - gh / 2);
+        gw = Math.min(gw, W - gx); gh = Math.min(gh, H - gy);
+        int pw = Math.max(8, Math.round(gw)), ph = Math.max(8, Math.round(gh));
+        float rW = rBox.width() * 1.15f, rH = rW * (gh / gw);
+        float rx = rBox.centerX() - rW / 2, ry = rBox.centerY() - rH / 2;
+        float sx0 = Math.max(0, rx), sy0 = Math.max(0, ry);
+        float sx1 = Math.min(ref.getWidth(), rx + rW), sy1 = Math.min(ref.getHeight(), ry + rH);
+        if (sx1 - sx0 < 4 || sy1 - sy0 < 4) return false;
+        android.graphics.Bitmap patch = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
+            float kx = pw / rW, ky = ph / rH;
+            pc.drawBitmap(ref, new android.graphics.Rect(Math.round(sx0), Math.round(sy0), Math.round(sx1), Math.round(sy1)),
+                new android.graphics.RectF((sx0 - rx) * kx, (sy0 - ry) * ky, (sx1 - rx) * kx, (sy1 - ry) * ky), FILTER);
+            colorMatch(patch, target, Math.round(gx), Math.round(gy));
+            float m = Math.min(pw, ph);
+            float inner = m * 0.26f, outer = m * 0.46f;
+            android.graphics.Paint mask = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            mask.setShader(new android.graphics.RadialGradient(pw / 2f, ph * 0.52f, outer,
+                new int[] { 0xFF000000, 0xFF000000, 0x00000000 }, new float[] { 0f, inner / outer, 1f },
+                android.graphics.Shader.TileMode.CLAMP));
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            pc.drawRect(0, 0, pw, ph, mask);
+            new android.graphics.Canvas(target).drawBitmap(patch, gx, gy, null);
+            return true;
+        } finally {
+            patch.recycle();
+        }
+    }
+
     /** Colle le visage de la photo de profil sur l'image générée (bords fondus) → base64 JPEG brut, ou null. */
     private static String composeFaceOnto(String generatedDataUrl, String coverDataUrl) {
-        android.graphics.Bitmap gen = null, ref = null, patch = null;
+        android.graphics.Bitmap gen = null, ref = null;
         try {
             gen = decodeDataUrl(generatedDataUrl, true);
             ref = decodeDataUrl(coverDataUrl, false);
@@ -1157,46 +1367,339 @@ public class LeaBridge {
             android.graphics.RectF gBox = detectFaceRect(gen);
             android.graphics.RectF rBox = detectFaceRect(ref);
             if (gBox == null || rBox == null) return null;
-            int W = gen.getWidth(), H = gen.getHeight();
-            // Zone cible élargie (×1,15), bornée à l'image
-            float gcx = gBox.centerX(), gcy = gBox.centerY();
-            float gw = gBox.width() * 1.15f, gh = gBox.height() * 1.15f;
-            float gx = Math.max(0, gcx - gw / 2), gy = Math.max(0, gcy - gh / 2);
-            gw = Math.min(gw, W - gx); gh = Math.min(gh, H - gy);
-            int pw = Math.max(8, Math.round(gw)), ph = Math.max(8, Math.round(gh));
-            // Zone source : mêmes proportions que la cible, sans recadrage au bord
-            float rW = rBox.width() * 1.15f, rH = rW * (gh / gw);
-            float rx = rBox.centerX() - rW / 2, ry = rBox.centerY() - rH / 2;
-            patch = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
-            // Partie de la zone source réellement dans la photo, projetée au bon endroit du patch
-            float sx0 = Math.max(0, rx), sy0 = Math.max(0, ry);
-            float sx1 = Math.min(ref.getWidth(), rx + rW), sy1 = Math.min(ref.getHeight(), ry + rH);
-            if (sx1 - sx0 < 4 || sy1 - sy0 < 4) return null;
-            float kx = pw / rW, ky = ph / rH;
-            android.graphics.Rect srcR = new android.graphics.Rect(Math.round(sx0), Math.round(sy0), Math.round(sx1), Math.round(sy1));
-            android.graphics.RectF dstR = new android.graphics.RectF((sx0 - rx) * kx, (sy0 - ry) * ky, (sx1 - rx) * kx, (sy1 - ry) * ky);
-            pc.drawBitmap(ref, srcR, dstR, new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
-            // Masque radial (opaque au centre, transparent sur les bords)
-            float m = Math.min(pw, ph);
-            float inner = m * 0.24f, outer = m * 0.44f;
-            android.graphics.Paint mask = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            mask.setShader(new android.graphics.RadialGradient(pw / 2f, ph * 0.52f, outer,
-                new int[] { 0xFF000000, 0xFF000000, 0x00000000 }, new float[] { 0f, inner / outer, 1f },
-                android.graphics.Shader.TileMode.CLAMP));
-            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
-            pc.drawRect(0, 0, pw, ph, mask);
-            new android.graphics.Canvas(gen).drawBitmap(patch, gx, gy, null);
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            gen.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out);
-            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+            return pasteFace(gen, gBox, ref, rBox) ? jpegB64(gen, 92) : null;
         } catch (Throwable e) {
             return null;
         } finally {
-            if (patch != null) patch.recycle();
             if (gen != null) gen.recycle();
             if (ref != null) ref.recycle();
         }
+    }
+
+    /**
+     * « Visage fidèle » façon ADetailer : recadre le visage de l'image générée, l'agrandit en 512×512,
+     * y colle le visage de la photo de profil, le fait retravailler par AI Horde (img2img léger),
+     * puis le recolle en fondu. Le corps de la 1re passe reste intact ; le visage est net et ressemblant.
+     */
+    private String faceDetailPass(String genKey, String coverDataUrl, String prompt, String charId, String hordeKey,
+                                  boolean registered, double strength, HordeProgress prog) throws Exception {
+        android.graphics.Bitmap gen = null, ref = null, crop = null, res = null, patch = null;
+        try {
+            gen = decodeDataUrl(loadGalleryImage(genKey), true);
+            ref = decodeDataUrl(coverDataUrl, false);
+            if (gen == null || ref == null) return null;
+            android.graphics.RectF g = detectFaceRect(gen);
+            android.graphics.RectF r = detectFaceRect(ref);
+            if (g == null || r == null) return null;
+            int W = gen.getWidth(), H = gen.getHeight();
+            int side = Math.round(Math.min(Math.max(g.width(), g.height()) * 2.2f, Math.min(W, H)));
+            side = Math.max(48, side);
+            int cx = Math.round(g.centerX() - side / 2f), cy = Math.round(g.centerY() - side / 2f);
+            cx = Math.max(0, Math.min(W - side, cx));
+            cy = Math.max(0, Math.min(H - side, cy));
+            crop = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888);
+            new android.graphics.Canvas(crop).drawBitmap(gen, new android.graphics.Rect(cx, cy, cx + side, cy + side),
+                new android.graphics.RectF(0, 0, 512, 512), FILTER);
+            float k = 512f / side;
+            android.graphics.RectF gIn = new android.graphics.RectF((g.left - cx) * k, (g.top - cy) * k, (g.right - cx) * k, (g.bottom - cy) * k);
+            if (!pasteFace(crop, gIn, ref, r)) return null;
+            String key2 = hordeGenerateBlocking("[[mode:face]] " + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered, strength, prog);
+            res = decodeDataUrl(loadGalleryImage(key2), false);
+            deleteGalleryImage(key2);
+            if (res == null) return null;
+            patch = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
+            pc.drawBitmap(res, null, new android.graphics.RectF(0, 0, side, side), FILTER);
+            android.graphics.Paint mask = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            mask.setShader(new android.graphics.RadialGradient(side / 2f, side / 2f, side * 0.5f,
+                new int[] { 0xFF000000, 0xFF000000, 0x00000000 }, new float[] { 0f, 0.62f, 1f },
+                android.graphics.Shader.TileMode.CLAMP));
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            pc.drawRect(0, 0, side, side, mask);
+            new android.graphics.Canvas(gen).drawBitmap(patch, cx, cy, null);
+            String key = saveGalleryImage(charId, "data:image/jpeg;base64," + jpegB64(gen, 92));
+            return key != null && key.startsWith("gallery:") ? key : null;
+        } finally {
+            if (patch != null) patch.recycle();
+            if (res != null) res.recycle();
+            if (crop != null) crop.recycle();
+            if (ref != null) ref.recycle();
+            if (gen != null) gen.recycle();
+        }
+    }
+
+    // ---------- Chat en arrière-plan ----------
+
+    @JavascriptInterface
+    public void bgTaskBegin(String title) { GenService.beginTask(ctx, title); }
+
+    @JavascriptInterface
+    public void bgTaskEnd() { GenService.endTask(ctx); }
+
+    @JavascriptInterface
+    public boolean appVisible() { return MainActivity.visible; }
+
+    /** Notifie un message du personnage si l'appli n'est pas à l'écran. */
+    @JavascriptInterface
+    public boolean notifyChatMessage(String charId, String name, String text, String imageKey) {
+        if (MainActivity.visible) return false;
+        GenService.notifyMessage(ctx, charId, name, text, galleryFile(imageKey), "chat");
+        return true;
+    }
+
+    // ---------- Messages spontanés ----------
+
+    @JavascriptInterface
+    public boolean spontSchedule(String entryJson) {
+        try { Spont.schedule(ctx, new JSONObject(entryJson)); return true; } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public String spontCancel(String charId) { return Spont.cancel(ctx, charId); }
+
+    @JavascriptInterface
+    public String spontPending() { return Spont.pendingJson(ctx); }
+
+    @JavascriptInterface
+    public String spontDelivered() { return Spont.deliveredJson(ctx); }
+
+    @JavascriptInterface
+    public void spontAck(String id) { Spont.ack(ctx, id); }
+
+    /** Test : livre tout de suite les messages prévus (si leur photo est prête). */
+    @JavascriptInterface
+    public void spontFireNow() {
+        try {
+            JSONArray a = new JSONArray(Spont.pendingJson(ctx));
+            for (int i = 0; i < a.length(); i++) a.getJSONObject(i).put("fireAt", 0);
+            for (int i = 0; i < a.length(); i++) Spont.schedule(ctx, a.getJSONObject(i));
+        } catch (Exception ignored) {}
+        Spont.fireDue(ctx);
+    }
+
+    // ---------- Voix : lecture (TextToSpeech) et dictée ----------
+
+    private static android.speech.tts.TextToSpeech TTS;
+    private static volatile boolean TTS_READY = false;
+    private static volatile boolean TTS_SPEAKING = false;
+
+    private void ensureTts() {
+        if (TTS != null) return;
+        TTS = new android.speech.tts.TextToSpeech(ctx, status -> {
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                try { TTS.setLanguage(java.util.Locale.FRANCE); } catch (Throwable ignored) {}
+                TTS.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String id) { TTS_SPEAKING = true; }
+                    @Override public void onDone(String id) { TTS_SPEAKING = false; }
+                    @Override public void onError(String id) { TTS_SPEAKING = false; }
+                });
+                TTS_READY = true;
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public boolean ttsAvailable() { ensureTts(); return true; }
+
+    /** Lit un texte ; seed choisit une voix française installée, pitch/rate personnalisent le personnage. */
+    @JavascriptInterface
+    public boolean ttsSpeak(String text, int seed, float pitch, float rate) {
+        ensureTts();
+        if (!TTS_READY || text == null || text.trim().isEmpty()) return false;
+        try {
+            java.util.Set<android.speech.tts.Voice> voices = TTS.getVoices();
+            java.util.List<android.speech.tts.Voice> fr = new java.util.ArrayList<>();
+            if (voices != null) for (android.speech.tts.Voice v : voices) {
+                if (v.getLocale() != null && "fr".equals(v.getLocale().getLanguage()) && !v.isNetworkConnectionRequired()
+                    && (v.getFeatures() == null || !v.getFeatures().contains("notInstalled"))) fr.add(v);
+            }
+            java.util.Collections.sort(fr, (a, b) -> a.getName().compareTo(b.getName()));
+            if (!fr.isEmpty()) TTS.setVoice(fr.get(Math.abs(seed) % fr.size()));
+            else TTS.setLanguage(java.util.Locale.FRANCE);
+        } catch (Throwable ignored) {}
+        TTS.setPitch(Math.max(0.5f, Math.min(2f, pitch)));
+        TTS.setSpeechRate(Math.max(0.5f, Math.min(2f, rate)));
+        TTS_SPEAKING = true;
+        TTS.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "lea" + System.currentTimeMillis());
+        return true;
+    }
+
+    @JavascriptInterface
+    public void ttsStop() { if (TTS != null) TTS.stop(); TTS_SPEAKING = false; }
+
+    @JavascriptInterface
+    public boolean ttsSpeaking() { return TTS_SPEAKING; }
+
+    /** Dictée : ouvre la reconnaissance vocale d'Android ; le texte revient par window.leaOnDictation(text). */
+    @JavascriptInterface
+    public boolean startDictation() {
+        MainActivity a = MainActivity.instance;
+        if (a == null) return false;
+        a.runOnUiThread(a::startDictation);
+        return true;
+    }
+
+    // ---------- Sauvegarde automatique (données + images) ----------
+
+    private static volatile String BACKUP_STATUS = "";
+    private static volatile String RESTORED_JSON = "";
+
+    /** Écrit Téléchargements/LeaStudio/lea-studio-AAAA-MM-JJ-HHmm.zip (data.json + images), garde les 5 dernières. */
+    @JavascriptInterface
+    public String backupWrite(final String dataJson, final boolean withImages) {
+        BACKUP_STATUS = "pending";
+        GenService.beginTask(ctx, "💾 Sauvegarde en cours");
+        HTTP_POOL.execute(() -> {
+            try {
+                String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT).format(new java.util.Date());
+                String name = "lea-studio-" + stamp + ".zip";
+                OutputStream raw;
+                android.net.Uri uri = null;
+                File legacy = null;
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/zip");
+                    v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/LeaStudio");
+                    v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    uri = ctx.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new java.io.IOException("Téléchargements inaccessible");
+                    raw = ctx.getContentResolver().openOutputStream(uri);
+                } else {
+                    File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "LeaStudio");
+                    dir.mkdirs();
+                    legacy = new File(dir, name);
+                    raw = new FileOutputStream(legacy);
+                }
+                int images = 0;
+                try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(raw))) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry("data.json"));
+                    zip.write(dataJson.getBytes(StandardCharsets.UTF_8));
+                    zip.closeEntry();
+                    if (withImages) {
+                        File root = new File(ctx.getFilesDir(), "gallery");
+                        File[] chars = root.listFiles();
+                        if (chars != null) for (File d : chars) {
+                            File[] files = d.isDirectory() ? d.listFiles() : null;
+                            if (files == null) continue;
+                            for (File f : files) {
+                                if (!f.isFile()) continue;
+                                zip.putNextEntry(new java.util.zip.ZipEntry("gallery/" + d.getName() + "/" + f.getName()));
+                                try (FileInputStream in = new FileInputStream(f)) {
+                                    byte[] buf = new byte[65536];
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) zip.write(buf, 0, n);
+                                }
+                                zip.closeEntry();
+                                images++;
+                            }
+                        }
+                    }
+                }
+                if (uri != null) {
+                    android.content.ContentValues done = new android.content.ContentValues();
+                    done.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                    ctx.getContentResolver().update(uri, done, null, null);
+                    pruneBackups(5);
+                }
+                BACKUP_STATUS = "done:" + new JSONObject().put("name", name).put("images", images).toString();
+            } catch (Exception e) {
+                BACKUP_STATUS = "error:" + JSONObject.quote(String.valueOf(e.getMessage()));
+            } finally {
+                GenService.endTask(ctx);
+            }
+        });
+        return "started";
+    }
+
+    private void pruneBackups(int keep) {
+        try {
+            android.net.Uri col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            String[] proj = { android.provider.MediaStore.Downloads._ID, android.provider.MediaStore.Downloads.DISPLAY_NAME };
+            try (android.database.Cursor cur = ctx.getContentResolver().query(col, proj,
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?", new String[] { "lea-studio-%.zip" },
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + " DESC")) {
+                if (cur == null) return;
+                int i = 0;
+                while (cur.moveToNext()) {
+                    if (i++ < keep) continue;
+                    long id = cur.getLong(0);
+                    try { ctx.getContentResolver().delete(android.content.ContentUris.withAppendedId(col, id), null, null); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String backupStatus() { return BACKUP_STATUS; }
+
+    /** Restauration : sélecteur de fichier Android ; le résultat revient par window.leaOnBackupRestored(). */
+    @JavascriptInterface
+    public boolean backupPickRestore() {
+        MainActivity a = MainActivity.instance;
+        if (a == null) return false;
+        a.runOnUiThread(a::pickBackupFile);
+        return true;
+    }
+
+    /** Appelé par MainActivity avec le fichier choisi (zip ou ancien .json). */
+    static void restoreFromUri(final Context c, final android.net.Uri uri, final Runnable then) {
+        HTTP_POOL.execute(() -> {
+            try {
+                byte[] head = new byte[2];
+                try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                    if (in == null || in.read(head) < 2) throw new java.io.IOException("fichier vide");
+                }
+                String json = null;
+                int images = 0;
+                if (head[0] == 'P' && head[1] == 'K') {
+                    try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(c.getContentResolver().openInputStream(uri))) {
+                        java.util.zip.ZipEntry e;
+                        File galleryRoot = new File(c.getFilesDir(), "gallery");
+                        String rootPath = galleryRoot.getCanonicalPath();
+                        while ((e = zip.getNextEntry()) != null) {
+                            String n = e.getName();
+                            if (e.isDirectory()) continue;
+                            if (n.equals("data.json")) {
+                                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                                byte[] buf = new byte[65536]; int k;
+                                while ((k = zip.read(buf)) > 0) b.write(buf, 0, k);
+                                json = b.toString("UTF-8");
+                            } else if (n.startsWith("gallery/")) {
+                                File out = new File(galleryRoot, n.substring(8));
+                                if (!out.getCanonicalPath().startsWith(rootPath + File.separator)) continue; // chemin piégé
+                                out.getParentFile().mkdirs();
+                                try (FileOutputStream fo = new FileOutputStream(out)) {
+                                    byte[] buf = new byte[65536]; int k;
+                                    while ((k = zip.read(buf)) > 0) fo.write(buf, 0, k);
+                                }
+                                images++;
+                            }
+                        }
+                    }
+                } else {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                        byte[] buf = new byte[65536]; int k;
+                        while ((k = in.read(buf)) > 0) b.write(buf, 0, k);
+                    }
+                    json = b.toString("UTF-8");
+                }
+                if (json == null) throw new java.io.IOException("data.json absent de la sauvegarde");
+                RESTORED_JSON = new JSONObject().put("ok", true).put("images", images).put("json", json).toString();
+            } catch (Exception e) {
+                try { RESTORED_JSON = new JSONObject().put("ok", false).put("error", String.valueOf(e.getMessage())).toString(); }
+                catch (Exception ignored) {}
+            }
+            then.run();
+        });
+    }
+
+    @JavascriptInterface
+    public String consumeRestoredBackup() {
+        String v = RESTORED_JSON;
+        RESTORED_JSON = "";
+        return v;
     }
 
     interface HordeProgress { void update(int queue, int wait); }
@@ -1238,11 +1741,16 @@ public class LeaBridge {
                     promptWork = sm.replaceAll("").trim();
                 }
             } catch (Exception ignored) {}
+            // Gros plan visage (2e passe « visage fidèle ») : [[mode:face]] → 512×512, sans consignes « plein pied »
+            final boolean faceMode = promptWork.contains("[[mode:face]]");
+            promptWork = promptWork.replace("[[mode:face]]", "").trim();
+            if (faceMode) { params.put("width", 512); params.put("height", 512); }
             if (strengthOverride > 0.15 && strengthOverride <= 1.0) denoise = strengthOverride;
             else if (!hasRef) denoise = 1.0;
             // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
             double cfg = hasRef ? 6.5 : 7.0;
-            int steps = registered ? 35 : 28;
+            // dpmpp_2m karras converge vers 25 pas : plus rapide et moins cher en kudos, même qualité
+            int steps = faceMode ? 24 : (registered ? 28 : 25);
             params.put("cfg_scale", cfg);
             params.put("steps", steps);
             params.put("sampler_name", "k_dpmpp_2m");
@@ -1262,10 +1770,14 @@ public class LeaBridge {
                 positivePart = promptWork.substring(0, negIdx).trim();
                 extraNegative = promptWork.substring(negIdx + 3).replace("###", " ").trim();
             }
-            String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs";
+            String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs, nude, topless, nipples, genitals";
+            if (faceMode) baseNegative = "painting, illustration, anime, cartoon, 3d render, cgi, doll, plastic skin, airbrushed, blurry, deformed, nude, nipples";
             // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
             if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
-            payload.put("prompt", "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), full length head to feet, shoes visible, natural lighting, natural skin texture, film grain, sharp focus ### "
+            payload.put("prompt", faceMode
+                ? "RAW photo, photorealistic close-up portrait photograph, " + positivePart + ", detailed eyes, natural skin texture, sharp focus ### "
+                + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative
+                : "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), full length head to feet, shoes visible, natural lighting, natural skin texture, film grain, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
             payload.put("params", params);
             final String sourceB64;
@@ -1289,136 +1801,188 @@ public class LeaBridge {
             payload.put("replacement_filter", true);
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
             final JSONArray photoModels = hordePhotoModels(hordeKey);
+            // Modèle attitré, mémorisé par personnage : même rendu de corps et de poitrine d'une image à l'autre
             JSONArray charModel = new JSONArray();
-            if (photoModels.length() > 0) {
-                int pool = Math.min(2, photoModels.length());
-                charModel.put(photoModels.getString((String.valueOf(charId).hashCode() & 0x7fffffff) % pool));
-            }
+            String pinned = pinnedModelFor(charId, photoModels);
+            if (pinned != null) charModel.put(pinned);
             payload.put("models", charModel.length() > 0 ? charModel : photoModels);
 
-            String acceptedRaw = null;
-            JSONObject accepted = null;
-            Exception lastSubmit = null;
-            for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
-                try {
-                    if (attemptSubmit == 1) {
-                        params.put("steps", registered ? 26 : 22);
-                        params.put("width", registered ? 512 : 448);
-                        params.put("height", registered ? 640 : 560);
-                        params.put("denoising_strength", Math.min(denoise, 0.80));
-                        params.put("sampler_name", "k_dpmpp_2m");
-                        payload.put("params", params);
-                        payload.put("shared", false);
-                        Thread.sleep(3000);
-                    } else if (attemptSubmit == 2) {
-                        payload.put("models", photoModels);
-                        params.put("steps", registered ? 24 : 20);
-                        params.put("width", 448);
-                        params.put("height", registered ? 576 : 512);
-                        payload.put("params", params);
-                        Thread.sleep(4000);
-                    } else if (attemptSubmit == 3) {
-                        // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
-                        params.put("steps", registered ? 22 : 18);
-                        params.put("width", 448);
-                        params.put("height", registered ? 576 : 512);
-                        payload.put("params", params);
-                        Thread.sleep(5000);
-                    }
-                    // Réinjecter la ref à chaque essai (au cas où)
-                    if (sourceB64 != null && sourceB64.length() >= 100) {
-                        payload.put("source_image", sourceB64);
-                        payload.put("source_processing", "img2img");
-                    }
-                    acceptedRaw = hordeRequest("POST", "/api/v2/generate/async", payload.toString(), hordeKey);
-                    accepted = new JSONObject(acceptedRaw);
-                    if (accepted.has("id") && accepted.optString("id", "").length() > 0) break;
-                    String hm = accepted.optString("message", "refus");
-                    lastSubmit = new java.io.IOException("AI Horde: " + hm);
-                    String hml = hm.toLowerCase();
-                    if (hml.contains("abuse") || hml.contains("timeout") || hml.contains("ip address")) {
-                        throw new java.io.IOException(
-                            "Horde IP en pause (trop de requêtes). Attends sans relancer, ou passe sur Cloudflare. " + hm
-                        );
-                    }
-                    if (hml.contains("anonymous") && !registered) {
-                        throw new java.io.IOException("AI Horde saturé sans clé. Ajoute une clé gratuite (aihorde.net) dans Réglages.");
-                    }
-                } catch (HordeHttpException he) {
-                    lastSubmit = he;
-                    String msg = String.valueOf(he.getMessage()).toLowerCase();
-                    // Ban IP / abuse : ne pas réessayer (aggrave le timeout)
-                    if (msg.contains("abuse") || msg.contains("timeout") || msg.contains("ip address")) {
-                        String em = String.valueOf(he.getMessage());
-                        try {
-                            int jb = em.indexOf("{");
-                            if (jb >= 0) {
-                                org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
-                                String mj = ej.optString("message", "");
-                                if (mj.length() > 0) em = mj;
-                            }
-                        } catch (Exception ignoredParse) {}
-                        // Extraire secondes si présentes
-                        String waitHint = "quelques minutes";
-                        java.util.regex.Matcher wm = java.util.regex.Pattern
-                            .compile("(\\d+)\\s*more\\s*seconds", java.util.regex.Pattern.CASE_INSENSITIVE)
-                            .matcher(em);
-                        if (wm.find()) {
-                            int sec = Integer.parseInt(wm.group(1));
-                            waitHint = (sec / 60 + 1) + " min";
+            // Itinéraires : d'abord le modèle attitré (cohérence), puis tous les modèles photo si sa file
+            // est bloquée ou impossible. Le gros plan visage passe directement par tous les modèles (plus rapide).
+            java.util.List<JSONArray> routes = new java.util.ArrayList<>();
+            if (!faceMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
+            routes.add(photoModels);
+            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : 25) * 60 * 1000L;
+            String requestId = null;
+            boolean done = false;
+            for (int route = 0; route < routes.size() && !done; route++) {
+                final boolean lastRoute = route == routes.size() - 1;
+                payload.put("models", routes.get(route));
+                String acceptedRaw = null;
+                JSONObject accepted = null;
+                Exception lastSubmit = null;
+                for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
+                    try {
+                        if (attemptSubmit == 1) {
+                            params.put("steps", registered ? 26 : 22);
+                            // Même proportions que la toile de départ (2:3), sinon la silhouette est écrasée
+                            params.put("width", faceMode ? 448 : 512);
+                            params.put("height", faceMode ? 448 : 768);
+                            params.put("denoising_strength", Math.min(denoise, 0.80));
+                            params.put("sampler_name", "k_dpmpp_2m");
+                            payload.put("params", params);
+                            payload.put("shared", false);
+                            Thread.sleep(3000);
+                        } else if (attemptSubmit == 2) {
+                            payload.put("models", photoModels);
+                            params.put("steps", registered ? 24 : 20);
+                            params.put("width", faceMode ? 384 : 384);
+                            params.put("height", faceMode ? 384 : 576);
+                            payload.put("params", params);
+                            Thread.sleep(4000);
+                        } else if (attemptSubmit == 3) {
+                            // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
+                            params.put("steps", registered ? 22 : 18);
+                            params.put("width", faceMode ? 384 : 384);
+                            params.put("height", faceMode ? 384 : 576);
+                            payload.put("params", params);
+                            Thread.sleep(5000);
                         }
+                        // Réinjecter la ref à chaque essai (au cas où)
+                        if (sourceB64 != null && sourceB64.length() >= 100) {
+                            payload.put("source_image", sourceB64);
+                            payload.put("source_processing", "img2img");
+                        }
+                        acceptedRaw = hordeRequest("POST", "/api/v2/generate/async", payload.toString(), hordeKey);
+                        accepted = new JSONObject(acceptedRaw);
+                        if (accepted.has("id") && accepted.optString("id", "").length() > 0) break;
+                        String hm = accepted.optString("message", "refus");
+                        lastSubmit = new java.io.IOException("AI Horde: " + hm);
+                        String hml = hm.toLowerCase();
+                        if (hml.contains("abuse") || hml.contains("timeout") || hml.contains("ip address")) {
+                            throw new java.io.IOException(
+                                "Horde IP en pause (trop de requêtes). Attends sans relancer, ou passe sur Cloudflare. " + hm
+                            );
+                        }
+                        if (hml.contains("anonymous") && !registered) {
+                            throw new java.io.IOException("AI Horde saturé sans clé. Ajoute une clé gratuite (aihorde.net) dans Réglages.");
+                        }
+                    } catch (HordeHttpException he) {
+                        lastSubmit = he;
+                        String msg = String.valueOf(he.getMessage()).toLowerCase();
+                        // Ban IP / abuse : ne pas réessayer (aggrave le timeout)
+                        if (msg.contains("abuse") || msg.contains("timeout") || msg.contains("ip address")) {
+                            String em = String.valueOf(he.getMessage());
+                            try {
+                                int jb = em.indexOf("{");
+                                if (jb >= 0) {
+                                    org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
+                                    String mj = ej.optString("message", "");
+                                    if (mj.length() > 0) em = mj;
+                                }
+                            } catch (Exception ignoredParse) {}
+                            // Extraire secondes si présentes
+                            String waitHint = "quelques minutes";
+                            java.util.regex.Matcher wm = java.util.regex.Pattern
+                                .compile("(\\d+)\\s*more\\s*seconds", java.util.regex.Pattern.CASE_INSENSITIVE)
+                                .matcher(em);
+                            if (wm.find()) {
+                                int sec = Integer.parseInt(wm.group(1));
+                                waitHint = (sec / 60 + 1) + " min";
+                            }
+                            throw new java.io.IOException(
+                                "Horde a mis ton IP en pause (~" + waitHint + ") après trop de tentatives. " +
+                                "Attends sans relancer, ou utilise Cloudflare en attendant. " +
+                                em.substring(0, Math.min(120, em.length()))
+                            );
+                        }
+                        boolean heavy = he.statusCode == 403 || he.statusCode == 429
+                            || msg.contains("heavy demand") || msg.contains("1024")
+                            || msg.contains("kudos") || msg.contains("too many");
+                        if (!heavy && he.statusCode != 429) throw he;
+                        continue;
+                    } catch (java.io.IOException netSubmit) {
+                        // Réseau indisponible au moment d'envoyer (écran verrouillé, Wi-Fi qui se reconnecte) : on patiente
+                        String nm = String.valueOf(netSubmit.getMessage());
+                        if (nm.startsWith("Horde") || nm.startsWith("AI Horde")) throw netSubmit;
+                        lastSubmit = netSubmit;
+                        Thread.sleep(15000);
+                        continue;
+                    }
+                }
+                if (accepted == null || !accepted.has("id") || accepted.optString("id", "").isEmpty()) {
+                    String em = lastSubmit != null ? String.valueOf(lastSubmit.getMessage()) : "échec submit";
+                    // Extraire message JSON si présent
+                    try {
+                        int jb = em.indexOf('{');
+                        if (jb >= 0) {
+                            org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
+                            String mj = ej.optString("message", "");
+                            if (mj.length() > 0) em = mj;
+                        }
+                    } catch (Exception ignoredMsg) {}
+                    String low = em.toLowerCase();
+                    if (low.contains("heavy") || low.contains("demand") || low.contains("403")) {
                         throw new java.io.IOException(
-                            "Horde a mis ton IP en pause (~" + waitHint + ") après trop de tentatives. " +
-                            "Attends sans relancer, ou utilise Cloudflare en attendant. " +
-                            em.substring(0, Math.min(120, em.length()))
+                            "Horde refuse la requête (charge serveur / image trop lourde). Réessaie dans 1–2 min. Si ça continue: Réglages → vérifie ta clé Horde. " + em.substring(0, Math.min(100, em.length()))
                         );
                     }
-                    boolean heavy = he.statusCode == 403 || he.statusCode == 429
-                        || msg.contains("heavy demand") || msg.contains("1024")
-                        || msg.contains("kudos") || msg.contains("too many");
-                    if (!heavy && he.statusCode != 429) throw he;
+                    if (low.contains("kudos") || low.contains("anonymous")) {
+                        throw new java.io.IOException(
+                            "Horde: kudos insuffisants ou mode anonyme limité. Ajoute/vérifie ta clé gratuite sur aihorde.net dans Réglages. " + em.substring(0, Math.min(80, em.length()))
+                        );
+                    }
+                    throw new java.io.IOException("AI Horde: " + em.substring(0, Math.min(160, em.length())));
+                }
+                requestId = accepted.optString("id", "");
+                if (requestId.isEmpty()) throw new java.io.IOException("AI Horde n’a pas retourné d’identifiant: " + acceptedRaw.substring(0, Math.min(200, acceptedRaw.length())));
+                long routeStart = System.currentTimeMillis();
+                long lastProgress = routeStart;
+                int bestQueue = Integer.MAX_VALUE;
+                int netFailures = 0;
+                boolean reroute = false;
+                while (System.currentTimeMillis() < overallDeadline) {
+                    Thread.sleep(8000);
+                    JSONObject check;
+                    try {
+                        check = new JSONObject(hordeRequest("GET", "/api/v2/generate/check/" + requestId, null, hordeKey));
+                        netFailures = 0;
+                    } catch (Exception netErr) {
+                        // Réseau coupé un moment (écran verrouillé, changement Wi-Fi/4G) : on attend au lieu d'échouer
+                        if (++netFailures >= 30) throw new java.io.IOException("Connexion perdue avec AI Horde pendant plus de 4 min.");
+                        continue;
+                    }
+                    if (check.optBoolean("faulted", false)) {
+                        if (!lastRoute) { reroute = true; break; }
+                        throw new java.io.IOException("Le worker AI Horde a échoué.");
+                    }
+                    if (!check.optBoolean("is_possible", true)) {
+                        if (!lastRoute) { reroute = true; break; }
+                        throw new java.io.IOException("Aucun worker AI Horde ne peut faire cette image pour l’instant. Réessaie plus tard.");
+                    }
+                    if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
+                    int wait = check.optInt("wait_time", 0);
+                    int queue = check.optInt("queue_position", 0);
+                    boolean processing = check.optInt("processing", 0) > 0;
+                    if (progress != null) progress.update(queue, wait);
+                    long now = System.currentTimeMillis();
+                    if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
+                    // Modèle attitré bloqué (pas d'avancée depuis 3 min, ou attente annoncée > 8 min) : autre itinéraire
+                    boolean stuck = !processing && (now - lastProgress > 3 * 60 * 1000L || (wait > 480 && now - routeStart > 60 * 1000L));
+                    if (stuck && !lastRoute) { reroute = true; break; }
+                }
+                if (reroute) {
+                    try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
                     continue;
                 }
+                if (!done) break;
             }
-            if (accepted == null || !accepted.has("id") || accepted.optString("id", "").isEmpty()) {
-                String em = lastSubmit != null ? String.valueOf(lastSubmit.getMessage()) : "échec submit";
-                // Extraire message JSON si présent
-                try {
-                    int jb = em.indexOf('{');
-                    if (jb >= 0) {
-                        org.json.JSONObject ej = new org.json.JSONObject(em.substring(jb));
-                        String mj = ej.optString("message", "");
-                        if (mj.length() > 0) em = mj;
-                    }
-                } catch (Exception ignoredMsg) {}
-                String low = em.toLowerCase();
-                if (low.contains("heavy") || low.contains("demand") || low.contains("403")) {
-                    throw new java.io.IOException(
-                        "Horde refuse la requête (charge serveur / image trop lourde). Réessaie dans 1–2 min. Si ça continue: Réglages → vérifie ta clé Horde. " + em.substring(0, Math.min(100, em.length()))
-                    );
-                }
-                if (low.contains("kudos") || low.contains("anonymous")) {
-                    throw new java.io.IOException(
-                        "Horde: kudos insuffisants ou mode anonyme limité. Ajoute/vérifie ta clé gratuite sur aihorde.net dans Réglages. " + em.substring(0, Math.min(80, em.length()))
-                    );
-                }
-                throw new java.io.IOException("AI Horde: " + em.substring(0, Math.min(160, em.length())));
+            if (!done) {
+                if (requestId != null) { try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {} }
+                throw new java.io.IOException(registered
+                    ? "AI Horde est saturé en ce moment (délai dépassé). Réessaie un peu plus tard."
+                    : "File AI Horde anonyme saturée (délai dépassé). Une clé AI Horde gratuite (aihorde.net) rend la file bien plus rapide.");
             }
-            String requestId = accepted.optString("id", "");
-            if (requestId.isEmpty()) throw new java.io.IOException("AI Horde n’a pas retourné d’identifiant: " + acceptedRaw.substring(0, Math.min(200, acceptedRaw.length())));
-            long deadline = System.currentTimeMillis() + 12 * 60 * 1000;
-            boolean done = false;
-            while (System.currentTimeMillis() < deadline) {
-                Thread.sleep(10000);
-                JSONObject check = new JSONObject(hordeRequest("GET", "/api/v2/generate/check/" + requestId, null, hordeKey));
-                if (check.optBoolean("faulted", false)) throw new java.io.IOException("Le worker AI Horde a échoué.");
-                if (!check.optBoolean("is_possible", true)) throw new java.io.IOException("Aucun worker AI Horde disponible (is_possible=false). Réessaie ou Cloudflare.");
-                if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
-                int wait = check.optInt("wait_time", 0);
-                int queue = check.optInt("queue_position", 0);
-                if (progress != null) progress.update(queue, wait);
-            }
-            if (!done) throw new java.io.IOException("Délai AI Horde dépassé (12 min); la file est saturée.");
             JSONObject status = new JSONObject(hordeRequest("GET", "/api/v2/generate/status/" + requestId, null, hordeKey));
             JSONArray generations = status.optJSONArray("generations");
             if (generations == null || generations.length() == 0) throw new java.io.IOException("AI Horde a terminé sans image.");

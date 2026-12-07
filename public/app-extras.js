@@ -1,0 +1,726 @@
+/*
+ * Léa Studio — fonctions ajoutées :
+ * chat en arrière-plan, messages spontanés (texte + photo), voix (lecture + dictée),
+ * plusieurs histoires par personnage, créateur de personnage guidé, sauvegarde automatique.
+ * Chargé avant app.js : n'utilise l'état de l'appli (state, api…) qu'à l'exécution.
+ */
+/* global state, api, loadSettings, findCharacterById, persistImageToCharacter, promptCharacterPayload,
+   hordeEnqueue, activateCharacter, showView, renderChat, renderProfile, paintMessages, escapeHtml,
+   generatePortraitChoices, resolveHordeApiKey */
+
+function LA() { return window.LeaAndroid || null; }
+function xHash(str) {
+  let h = 2166136261;
+  const s = String(str || "");
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function xLoad(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; } catch (_) { return fallback; }
+}
+function xSave(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} }
+
+function toast(text, ms) {
+  let el = document.getElementById("xs-toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "xs-toast";
+    el.className = "xs-toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+  el.classList.add("is-on");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("is-on"), ms || 2800);
+}
+
+function openSheet(id, html) {
+  closeSheet(id);
+  const wrap = document.createElement("div");
+  wrap.id = id;
+  wrap.className = "xs-sheet";
+  wrap.innerHTML = `<div class="xs-card">${html}</div>`;
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeSheet(id); });
+  document.body.appendChild(wrap);
+  return wrap;
+}
+function closeSheet(id) { const el = document.getElementById(id); if (el) el.remove(); }
+
+// ===================== 1. Chat en arrière-plan =====================
+
+function bgBegin(title) { try { const a = LA(); if (a && a.bgTaskBegin) a.bgTaskBegin(String(title || "")); } catch (_) {} }
+function bgEnd() { try { const a = LA(); if (a && a.bgTaskEnd) a.bgTaskEnd(); } catch (_) {} }
+function plainPreview(text) {
+  return String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\*[^*]*\*/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
+}
+function appHidden() {
+  const a = LA();
+  if (document.visibilityState === "hidden") return true;
+  try { if (a && a.appVisible && !a.appVisible()) return true; } catch (_) {}
+  return false;
+}
+/** Réponse reçue : notification si l'appli n'est pas à l'écran, sinon lecture auto si activée. */
+function replyArrived(c, reply) {
+  if (!c) return;
+  const a = LA();
+  if (appHidden()) {
+    try { if (a && a.notifyChatMessage) a.notifyChatMessage(String(c.id), String(c.name || ""), plainPreview(reply) || "…", ""); } catch (_) {}
+  } else if (voicePrefs().auto) {
+    setTimeout(() => speakText(reply, c), 1700); // après l'affichage progressif
+  }
+}
+
+// ===================== 3. Voix =====================
+
+function voicePrefs() { return Object.assign({ auto: false, actions: false }, xLoad("lea.voice", {})); }
+function voiceFor(c) {
+  const h = xHash(c && c.id);
+  const age = Number(c && c.age) || 28;
+  let pitch = 1.05 + ((h % 11) - 5) / 50;
+  if (age < 25) pitch += 0.07;
+  if (age >= 45) pitch -= 0.1;
+  const morph = String((c && c.physique && c.physique.morph) || "");
+  if (/ronde|genereuse/.test(morph)) pitch -= 0.04;
+  const rate = 0.96 + ((h >>> 5) % 8) / 100;
+  return { seed: h % 997, pitch: Math.max(0.75, Math.min(1.35, pitch)), rate };
+}
+function speechText(text, withActions) {
+  let t = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "");
+  t = withActions ? t.replace(/\*/g, "") : t.replace(/\*[^*]*\*/g, " ").replace(/\([^)]*\)/g, " ");
+  t = t.replace(/\[[^\]]{1,40}\]\s*:/g, "").replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "");
+  return t.replace(/\s+/g, " ").trim();
+}
+function speakText(text, c) {
+  const t = speechText(text, voicePrefs().actions);
+  if (!t) { toast("Rien à lire dans ce message (que des actions)."); return false; }
+  const v = voiceFor(c || state.character || {});
+  const a = LA();
+  if (a && a.ttsSpeak) {
+    try { if (a.ttsSpeak(t, v.seed, v.pitch, v.rate)) return true; } catch (_) {}
+    toast("🔊 La voix se prépare… réessaie dans une seconde.");
+    return false;
+  }
+  if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = "fr-FR"; u.pitch = v.pitch; u.rate = v.rate;
+    window.speechSynthesis.speak(u);
+    return true;
+  }
+  toast("Lecture vocale indisponible ici.");
+  return false;
+}
+function isSpeaking() {
+  const a = LA();
+  try { if (a && a.ttsSpeaking) return !!a.ttsSpeaking(); } catch (_) {}
+  return !!(window.speechSynthesis && window.speechSynthesis.speaking);
+}
+function stopSpeaking() {
+  const a = LA();
+  try { if (a && a.ttsStop) a.ttsStop(); } catch (_) {}
+  try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+}
+try { const a = LA(); if (a && a.ttsAvailable) a.ttsAvailable(); } catch (_) {} // préchauffe la voix
+
+window.leaOnDictation = function (text, error) {
+  if (error) { toast(error); return; }
+  if (!text) return;
+  const input = document.getElementById("chat-input");
+  if (!input) return;
+  input.value = (input.value.trim() ? input.value.trim() + " " : "") + text;
+  input.dispatchEvent(new Event("input"));
+  input.focus();
+};
+function startDictation() {
+  const a = LA();
+  if (a && a.startDictation) { if (!a.startDictation()) toast("Dictée indisponible."); return; }
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) { toast("Dictée indisponible ici."); return; }
+  const r = new R();
+  r.lang = "fr-FR";
+  r.onresult = (e) => window.leaOnDictation(e.results[0][0].transcript);
+  r.onerror = () => toast("Dictée interrompue.");
+  r.start();
+}
+
+// ===================== 4. Plusieurs histoires par personnage =====================
+
+function storiesOf(id) {
+  const s = xLoad("lea.stories." + id, null);
+  if (s && Array.isArray(s.list) && s.list.length && s.active) return s;
+  return { active: "s1", list: [{ id: "s1", title: "Histoire 1", created: Date.now() }] };
+}
+function saveStories(id, s) { xSave("lea.stories." + id, s); }
+function flushActiveChat(id) {
+  if (state.character && String(state.character.id) === String(id) && state.chat && Array.isArray(state.chat.messages)) {
+    try { localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages })); } catch (_) {}
+  }
+}
+/** L'histoire active vit dans lea.chat.<id> / lea.memory.<id> ; les autres sont rangées à part. */
+function archiveActiveStory(id, s) {
+  flushActiveChat(id);
+  xSave("lea.storydata." + id + "." + s.active, {
+    chat: localStorage.getItem("lea.chat." + id), memory: localStorage.getItem("lea.memory." + id),
+  });
+}
+function restoreStory(id, sid) {
+  const d = xLoad("lea.storydata." + id + "." + sid, null);
+  if (d && d.chat) localStorage.setItem("lea.chat." + id, d.chat); else localStorage.removeItem("lea.chat." + id);
+  if (d && d.memory) localStorage.setItem("lea.memory." + id, d.memory); else localStorage.removeItem("lea.memory." + id);
+  localStorage.removeItem("lea.storydata." + id + "." + sid);
+}
+function reopenChat() {
+  state.chat = { messages: [] };
+  state.chatListMode = false;
+  if (state.view === "chat") renderChat(); else showView("chat");
+}
+function switchStory(c, sid) {
+  const id = String(c.id);
+  const s = storiesOf(id);
+  if (sid === s.active) return;
+  archiveActiveStory(id, s);
+  restoreStory(id, sid);
+  s.active = sid;
+  saveStories(id, s);
+  cancelSpontFor(id);
+  reopenChat();
+}
+function newStory(c) {
+  const id = String(c.id);
+  const s = storiesOf(id);
+  archiveActiveStory(id, s);
+  localStorage.removeItem("lea.chat." + id);
+  localStorage.removeItem("lea.memory." + id);
+  const sid = "s" + Date.now().toString(36);
+  s.list.push({ id: sid, title: "Histoire " + (s.list.length + 1), created: Date.now() });
+  s.active = sid;
+  saveStories(id, s);
+  cancelSpontFor(id);
+  reopenChat();
+}
+function deleteStory(c, sid) {
+  const id = String(c.id);
+  const s = storiesOf(id);
+  if (s.list.length <= 1) { toast("C’est ta seule histoire : utilise ↺ pour la recommencer."); return; }
+  const item = s.list.find((x) => x.id === sid);
+  if (!confirm("Supprimer « " + (item ? item.title : "cette histoire") + " » ? La conversation et sa mémoire seront effacées.")) return;
+  if (sid === s.active) {
+    const other = s.list.find((x) => x.id !== sid);
+    restoreStory(id, other.id);
+    s.active = other.id;
+    state.chat = { messages: [] };
+  } else {
+    localStorage.removeItem("lea.storydata." + id + "." + sid);
+  }
+  s.list = s.list.filter((x) => x.id !== sid);
+  saveStories(id, s);
+  if (state.view === "chat") renderChat();
+  openStoriesSheet(c);
+}
+function storyPreview(id, s, item) {
+  let msgs = [];
+  if (item.id === s.active) msgs = (state.chat && state.chat.messages) || xLoad("lea.chat." + id, { messages: [] }).messages || [];
+  else {
+    const d = xLoad("lea.storydata." + id + "." + item.id, null);
+    try { msgs = (d && d.chat ? JSON.parse(d.chat).messages : []) || []; } catch (_) { msgs = []; }
+  }
+  const last = msgs[msgs.length - 1];
+  return { count: msgs.length, text: last ? plainPreview(last.content).slice(0, 80) : "Pas encore commencée" };
+}
+function openStoriesSheet(c) {
+  const id = String(c.id);
+  const s = storiesOf(id);
+  const vp = voicePrefs();
+  const rows = s.list.map((item) => {
+    const p = storyPreview(id, s, item);
+    const on = item.id === s.active;
+    return `<div class="xs-story${on ? " is-on" : ""}">
+      <button type="button" class="xs-story-main" data-x="story-open" data-sid="${escapeHtml(item.id)}">
+        <strong>${on ? "▶ " : ""}${escapeHtml(item.title)}</strong>
+        <span>${p.count} message${p.count > 1 ? "s" : ""} · ${escapeHtml(p.text)}</span>
+      </button>
+      <button type="button" class="xs-icon" data-x="story-rename" data-sid="${escapeHtml(item.id)}" aria-label="Renommer">✏️</button>
+      <button type="button" class="xs-icon" data-x="story-del" data-sid="${escapeHtml(item.id)}" aria-label="Supprimer">🗑️</button>
+    </div>`;
+  }).join("");
+  openSheet("xs-stories", `
+    <h2>📚 Histoires avec ${escapeHtml(String(c.name || "").split(/\s+/)[0])}</h2>
+    <p class="hint">Chaque histoire a sa propre conversation et sa propre mémoire.</p>
+    <div class="xs-list">${rows}</div>
+    <button type="button" class="btn btn-primary" data-x="story-new">＋ Nouvelle histoire</button>
+    <h2 style="margin-top:18px">🔊 Voix</h2>
+    <label class="xs-switch"><input type="checkbox" id="xs-voice-auto"${vp.auto ? " checked" : ""} /> Lire les réponses à voix haute automatiquement</label>
+    <label class="xs-switch"><input type="checkbox" id="xs-voice-actions"${vp.actions ? " checked" : ""} /> Lire aussi les actions et les pensées</label>
+    <p class="hint">Chaque personnage a sa voix (hauteur et débit selon son âge et sa fiche). Touche 🔊 sous un message pour l’écouter, 🎤 pour dicter.</p>
+    <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-stories">Fermer</button>`);
+  const save = () => xSave("lea.voice", {
+    auto: document.getElementById("xs-voice-auto").checked,
+    actions: document.getElementById("xs-voice-actions").checked,
+  });
+  document.getElementById("xs-voice-auto").onchange = save;
+  document.getElementById("xs-voice-actions").onchange = save;
+}
+
+// ===================== 2. Messages spontanés =====================
+
+const SPONT_FREQ = {
+  rare: { h: 20, label: "Rare (~1 par jour)" },
+  normal: { h: 6, label: "Normal (~toutes les 6 h)" },
+  souvent: { h: 2, label: "Souvent (~toutes les 2 h)" },
+};
+const SPONT_OUTFITS = ["lingerie", "nuit", "soiree", "plage", "decontracte"];
+const SPONT_PLACES = ["chambre", "hotel", "salon", "chambre"];
+const SPONT_EXTRA = "mirror selfie taken with a smartphone, teasing smile, playful pose, looking at the camera";
+
+function spontPrefs(id) { return Object.assign({ on: false, freq: "normal", photo: true }, xLoad("lea.spont." + id, {})); }
+function spontEnabledIds() {
+  const ids = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.indexOf("lea.spont.") === 0 && spontPrefs(k.slice(10)).on) ids.push(k.slice(10));
+  }
+  return ids;
+}
+function spontPending() {
+  const a = LA();
+  try { return a && a.spontPending ? JSON.parse(String(a.spontPending() || "[]")) : []; } catch (_) { return []; }
+}
+function cancelSpontFor(id) {
+  const a = LA();
+  if (!a || !a.spontCancel) return;
+  try {
+    const img = String(a.spontCancel(String(id)) || "");
+    if (img.indexOf("gallery:") === 0 && a.deleteGalleryImage) a.deleteGalleryImage(img);
+  } catch (_) {}
+}
+function quietHours(ts) {
+  const d = new Date(ts);
+  if (d.getHours() < 8) { d.setHours(8, Math.floor(Math.random() * 50), 0, 0); return d.getTime(); }
+  return ts;
+}
+function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+function chatOf(id) {
+  if (state.character && String(state.character.id) === String(id) && state.chat && Array.isArray(state.chat.messages)) return state.chat.messages;
+  return (xLoad("lea.chat." + id, { messages: [] }).messages) || [];
+}
+function hordePipelineOk() { const a = LA(); return !!(a && a.hordePipelineStart); }
+
+/** Prépare (texte + photo) puis programme un message spontané pour ce personnage. */
+async function prepareSpontFor(id, opts) {
+  const o = opts || {};
+  const a = LA();
+  if (!a || !a.spontSchedule) throw new Error("Disponible seulement dans l’appli Android.");
+  const c = findCharacterById(id);
+  if (!c) throw new Error("Personnage introuvable.");
+  if (!(Number(c.age) >= 18)) throw new Error("Réservé aux personnages majeurs.");
+  const prefs = spontPrefs(id);
+  const msgs = chatOf(id);
+  const basisTs = msgs.reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0);
+  const hours = SPONT_FREQ[prefs.freq] ? SPONT_FREQ[prefs.freq].h : 6;
+  const jitter = 0.7 + Math.random() * 0.6;
+  const fireAt = o.soon ? Date.now() + 45 * 1000 : quietHours(Date.now() + hours * jitter * 3600 * 1000);
+  const st = Object.assign({}, loadSettings() || {});
+  const res = await api("/api/spontaneous/compose", {
+    method: "POST",
+    body: JSON.stringify({ character: promptCharacterPayload(c), settings: st, messages: msgs, hours: Math.round(hours * jitter) }),
+  });
+  if (!res || !res.text) throw new Error("Pas de texte généré.");
+  let imageJobId = "";
+  if (prefs.photo && hordePipelineOk()) {
+    const key = resolveHordeApiKey ? resolveHordeApiKey() : "";
+    if (key) st.hordeApiKey = key;
+    try {
+      const q = await hordeEnqueue({
+        character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+        settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES),
+        pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit"]), faceFix: true, kind: "spont",
+      });
+      imageJobId = (q && q.jobId) || "";
+    } catch (_) { imageJobId = ""; }
+  }
+  cancelSpontFor(id);
+  a.spontSchedule(JSON.stringify({
+    id: "sp" + Date.now().toString(36) + "_" + id, charId: String(id), name: String(c.name || ""),
+    text: res.text, imageJobId, imageKey: "", fireAt, basisTs, createdAt: Date.now(),
+  }));
+  return { fireAt, withPhoto: !!imageJobId };
+}
+
+/** Quand tu quittes l'appli : prépare les messages des personnages activés (sans gaspiller la file d'images). */
+async function prepareSpontaneous() {
+  const ids = spontEnabledIds();
+  if (!ids.length || !LA() || !LA().spontSchedule) return;
+  const pending = spontPending();
+  const todo = ids.filter((id) => {
+    if (chatOf(id).length < 2) return false; // il faut une conversation commencée
+    const p = pending.find((x) => String(x.charId) === String(id));
+    if (!p) return true;
+    const basis = chatOf(id).reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0);
+    // Conversation inchangée : on garde. Changée : on refait, au plus toutes les 15 min.
+    return Number(p.basisTs) !== basis && Date.now() - Number(p.createdAt || 0) > 15 * 60 * 1000;
+  });
+  if (!todo.length) return;
+  bgBegin("💌 Préparation d’un message…");
+  try {
+    for (const id of todo) { try { await prepareSpontFor(id); } catch (_) {} }
+  } finally { bgEnd(); }
+}
+
+/** Messages livrés pendant ton absence → ajoutés à la conversation (et la photo à la galerie). */
+function adoptSpontaneous() {
+  const a = LA();
+  if (!a || !a.spontDelivered) return 0;
+  let list = [];
+  try { list = JSON.parse(String(a.spontDelivered() || "[]")); } catch (_) { list = []; }
+  let n = 0;
+  for (const d of list) {
+    try {
+      const id = String(d.charId);
+      const c = findCharacterById(id);
+      const img = String(d.imageKey || "");
+      if (c && img.indexOf("gallery:") === 0) persistImageToCharacter(id, img, c, { noAutoCover: true });
+      const msg = { role: "assistant", content: String(d.text || ""), ts: Number(d.firedAt) || Date.now(), spont: true };
+      if (img.indexOf("gallery:") === 0) msg.image = img;
+      if (state.character && String(state.character.id) === id && state.chat) {
+        state.chat.messages = state.chat.messages || [];
+        state.chat.messages.push(msg);
+        localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages }));
+        if (state.view === "chat") paintMessages();
+      } else {
+        const saved = xLoad("lea.chat." + id, { messages: [] });
+        saved.messages = Array.isArray(saved.messages) ? saved.messages : [];
+        saved.messages.push(msg);
+        xSave("lea.chat." + id, saved);
+      }
+      n++;
+    } catch (_) {}
+    try { a.spontAck(d.id); } catch (_) {}
+  }
+  return n;
+}
+
+function openSpontSheet(c) {
+  const id = String(c.id);
+  const p = spontPrefs(id);
+  const pending = spontPending().find((x) => String(x.charId) === id);
+  const first = String(c.name || "").split(/\s+/)[0];
+  const android = !!(LA() && LA().spontSchedule);
+  openSheet("xs-spont", `
+    <h2>💌 Messages spontanés de ${escapeHtml(first)}</h2>
+    <p class="hint">Quand tu quittes l’appli, ${escapeHtml(first)} prépare un SMS dans la suite de votre histoire, avec une photo sexy mais jamais explicite, et te l’envoie plus tard en notification. Rien entre minuit et 8 h.</p>
+    ${android ? "" : '<p class="hint"><strong>Disponible seulement dans l’appli Android.</strong></p>'}
+    <label class="xs-switch"><input type="checkbox" id="xs-spont-on"${p.on ? " checked" : ""} /> Activer</label>
+    <div class="xs-chips" id="xs-spont-freq">${Object.keys(SPONT_FREQ).map((k) =>
+      `<button type="button" class="dsc-chip${p.freq === k ? " is-on" : ""}" data-freq="${k}">${escapeHtml(SPONT_FREQ[k].label)}</button>`).join("")}</div>
+    <label class="xs-switch"><input type="checkbox" id="xs-spont-photo"${p.photo ? " checked" : ""} /> Avec une photo (AI Horde)</label>
+    <p class="hint">${pending ? "📬 Prochain message prévu vers " + new Date(Number(pending.fireAt)).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) + (pending.imageJobId ? (pending.imageKey ? " · photo prête" : " · photo en préparation") : "") + "." : "Aucun message prévu pour l’instant : il sera préparé quand tu quitteras l’appli (conversation déjà commencée)."}</p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-secondary" data-x="spont-test"${android ? "" : " disabled"}>⚡ Essai (dans ~1 min)</button>
+      <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-spont">Fermer</button>
+    </div>
+    <div class="hint" id="xs-spont-status"></div>`);
+  const save = () => {
+    const freqBtn = document.querySelector("#xs-spont-freq .is-on");
+    const next = {
+      on: document.getElementById("xs-spont-on").checked,
+      freq: freqBtn ? freqBtn.dataset.freq : "normal",
+      photo: document.getElementById("xs-spont-photo").checked,
+    };
+    xSave("lea.spont." + id, next);
+    if (!next.on) cancelSpontFor(id);
+  };
+  document.getElementById("xs-spont-on").onchange = save;
+  document.getElementById("xs-spont-photo").onchange = save;
+  document.querySelectorAll("#xs-spont-freq .dsc-chip").forEach((b) => {
+    b.onclick = () => {
+      document.querySelectorAll("#xs-spont-freq .dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+      save();
+      cancelSpontFor(id); // nouvelle fréquence : sera reprogrammé à la sortie
+    };
+  });
+}
+
+// ===================== 7. Sauvegarde automatique =====================
+
+function backupPrefs() { return Object.assign({ freq: "day", last: 0 }, xLoad("lea.backup", {})); }
+function autoBackupHtml() {
+  const p = backupPrefs();
+  if (!(LA() && LA().backupWrite)) return "";
+  const last = p.last ? new Date(p.last).toLocaleString("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "jamais";
+  return `<div class="settings-block">
+      <label for="backup-freq">Sauvegarde automatique</label>
+      <select class="dsc-sort" id="backup-freq">
+        <option value="day"${p.freq === "day" ? " selected" : ""}>Chaque jour</option>
+        <option value="week"${p.freq === "week" ? " selected" : ""}>Chaque semaine</option>
+        <option value="off"${p.freq === "off" ? " selected" : ""}>Désactivée</option>
+      </select>
+      <p class="hint" id="backup-last">Dernière sauvegarde : ${escapeHtml(last)}</p>
+    </div>`;
+}
+function collectBackupJson() {
+  const data = {};
+  for (let k = 0; k < localStorage.length; k++) {
+    const key = localStorage.key(k);
+    if (key && key.indexOf("lea.") === 0 && key !== "lea.backup") data[key] = localStorage.getItem(key);
+  }
+  return JSON.stringify({ app: "lea-studio", version: 2, date: new Date().toISOString(), data });
+}
+async function runBackup(silent) {
+  const a = LA();
+  if (!a || !a.backupWrite) { if (!silent) toast("Sauvegarde complète disponible dans l’appli Android."); return false; }
+  const p = backupPrefs();
+  p.last = Date.now();
+  xSave("lea.backup", p);
+  a.backupWrite(collectBackupJson(), true);
+  if (silent) return true;
+  toast("💾 Sauvegarde en cours…", 6000);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 10 * 60 * 1000) {
+    await new Promise((r) => setTimeout(r, 800));
+    const st = String(a.backupStatus() || "");
+    if (st.indexOf("done:") === 0) {
+      let info = {};
+      try { info = JSON.parse(st.slice(5)); } catch (_) {}
+      toast("✓ Sauvegardé : Téléchargements › LeaStudio › " + (info.name || "") + " (" + (info.images || 0) + " images)", 5000);
+      const el = document.getElementById("backup-last");
+      if (el) el.textContent = "Dernière sauvegarde : à l’instant";
+      return true;
+    }
+    if (st.indexOf("error:") === 0) { toast("✗ Sauvegarde : " + st.slice(6, 160), 6000); return false; }
+  }
+  return false;
+}
+function maybeAutoBackup() {
+  const p = backupPrefs();
+  if (p.freq === "off") return;
+  const period = p.freq === "week" ? 7 * 24 * 3600 * 1000 : 24 * 3600 * 1000;
+  if (Date.now() - Number(p.last || 0) > period) runBackup(true);
+}
+window.leaOnBackupRestored = function () {
+  const a = LA();
+  let res = null;
+  try { res = JSON.parse(String((a && a.consumeRestoredBackup && a.consumeRestoredBackup()) || "null")); } catch (_) { res = null; }
+  if (!res) return;
+  if (!res.ok) { toast("✗ " + String(res.error || "Restauration impossible"), 6000); return; }
+  let parsed = null;
+  try { parsed = JSON.parse(res.json); } catch (_) { parsed = null; }
+  if (!parsed || parsed.app !== "lea-studio" || !parsed.data) { toast("✗ Ce fichier n’est pas une sauvegarde Léa Studio.", 6000); return; }
+  const n = Object.keys(parsed.data).length;
+  if (!confirm("Restaurer " + n + " éléments" + (res.images ? " et " + res.images + " images" : "") + " ? Les données actuelles du même type seront remplacées.")) return;
+  for (const [k, v] of Object.entries(parsed.data)) {
+    if (k.indexOf("lea.") === 0 && typeof v === "string") localStorage.setItem(k, v);
+  }
+  toast("✓ Restauré — redémarrage…");
+  setTimeout(() => location.reload(), 900);
+};
+
+// ===================== 5. Créateur de personnage guidé =====================
+
+const CREATOR_ROLES = ["Ta voisine", "Ta collègue", "Ta patronne", "Une amie", "Ta belle-sœur", "Ta belle-mère", "Ta belle-fille",
+  "L’amie de ta fille", "Ton ex", "Une inconnue", "Ta coloc", "Ta prof de sport"];
+const CREATOR_IDEAS = ["Erreur de chambre (lucide)", "Panne d’ascenseur", "Coincés par l’orage", "Week-end au chalet",
+  "Séminaire d’entreprise", "Elle a besoin d’un service", "Retrouvailles inattendues", "Voyage en train de nuit"];
+const CREATOR_TRAITS = ["taquine", "timide", "dominante", "douce", "jalouse", "mystérieuse", "drôle", "romantique", "provocante", "réservée", "maternelle", "sportive"];
+const CREATOR_ORIGINS = ["européenne", "méditerranéenne", "latine", "afro", "maghrébine", "est-asiatique", "métisse", "slave"];
+
+function creatorChips(group, items, multi, selected) {
+  return `<div class="xs-chips" data-group="${group}" data-multi="${multi ? 1 : 0}">${items.map(([v, l]) =>
+    `<button type="button" class="dsc-chip${(selected || []).indexOf(v) >= 0 ? " is-on" : ""}" data-v="${escapeHtml(String(v))}">${escapeHtml(l)}</button>`).join("")}</div>`;
+}
+function openCreator() {
+  const P = window.LeaPhysique;
+  const rand = [["", "🎲 Au hasard"]];
+  openSheet("xs-creator", `
+    <h2>＋ Créer un personnage</h2>
+    <p class="hint">Réponds à ce que tu veux, le reste est inventé. Fiche, scénario, message d’accueil et physique sont générés, puis 3 propositions de visage.</p>
+    <div class="xs-form">
+      <label>Prénom <input type="text" id="cr-name" placeholder="Au hasard" maxlength="40" /></label>
+      <label>Âge (18 ans minimum) <input type="number" id="cr-age" min="18" max="75" value="27" /></label>
+      <label>Lien avec toi</label>
+      ${creatorChips("role", CREATOR_ROLES.map((r) => [r, r]), false, [])}
+      <input type="text" id="cr-role-free" placeholder="…ou écris le tien" maxlength="60" />
+      <label>Idée de scénario</label>
+      ${creatorChips("idea", CREATOR_IDEAS.map((r) => [r, r]), false, [])}
+      <textarea id="cr-idea" rows="2" placeholder="Décris la situation de départ (facultatif)" maxlength="500"></textarea>
+      <label>Caractère (plusieurs choix)</label>
+      ${creatorChips("traits", CREATOR_TRAITS.map((r) => [r, r]), true, [])}
+      <label>Silhouette</label>
+      ${creatorChips("morph", rand.concat((P ? P.morphs : []).map((m) => [m.key, m.label])), false, [""])}
+      <label>Cheveux</label>
+      ${creatorChips("hair", rand.concat((P ? P.hair : []).map((m) => [m.key, m.label])), false, [""])}
+      <label>Yeux</label>
+      ${creatorChips("eyes", rand.concat((P ? P.eyes : []).map((m) => [m.key, m.label])), false, [""])}
+      <label>Bonnet</label>
+      ${creatorChips("cup", rand.concat((P ? P.cups : []).map((c) => [c, c])), false, [""])}
+      <label>Origine</label>
+      ${creatorChips("origin", rand.concat(CREATOR_ORIGINS.map((o) => [o, o])), false, [""])}
+    </div>
+    <div class="hint" id="cr-status"></div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" data-x="creator-go">✨ Créer</button>
+      <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-creator">Annuler</button>
+    </div>`);
+  document.querySelectorAll("#xs-creator .xs-chips").forEach((box) => {
+    box.onclick = (e) => {
+      const b = e.target.closest(".dsc-chip");
+      if (!b) return;
+      if (box.dataset.multi === "1") b.classList.toggle("is-on");
+      else box.querySelectorAll(".dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
+    };
+  });
+}
+function creatorValue(group, multi) {
+  const on = Array.from(document.querySelectorAll('#xs-creator .xs-chips[data-group="' + group + '"] .dsc-chip.is-on')).map((b) => b.dataset.v);
+  return multi ? on : (on[0] || "");
+}
+async function runCreator() {
+  const status = document.getElementById("cr-status");
+  const go = document.querySelector('[data-x="creator-go"]');
+  const age = Math.round(Number(document.getElementById("cr-age").value));
+  if (!(age >= 18)) { status.textContent = "Le personnage doit avoir 18 ans ou plus."; return; }
+  const P = window.LeaPhysique;
+  if (!P) { status.textContent = "Module physique absent."; return; }
+  const answers = {
+    name: document.getElementById("cr-name").value.trim(),
+    role: document.getElementById("cr-role-free").value.trim() || creatorValue("role") || pick(CREATOR_ROLES),
+    idea: [creatorValue("idea"), document.getElementById("cr-idea").value.trim()].filter(Boolean).join(" — "),
+    traits: creatorValue("traits", true),
+    origin: creatorValue("origin") || pick(CREATOR_ORIGINS),
+  };
+  if (!answers.traits.length) answers.traits = [pick(CREATOR_TRAITS), pick(CREATOR_TRAITS)].filter((v, i, a) => a.indexOf(v) === i);
+  const id = "cree_" + Date.now().toString(36);
+  const draft = P.make({ id, name: answers.name || "Elle", age, ethnicity: answers.origin, morph: creatorValue("morph"),
+    hairFamily: creatorValue("hair"), eyes: creatorValue("eyes"), cup: creatorValue("cup") });
+  status.textContent = "✨ Écriture de la fiche…";
+  if (go) go.disabled = true;
+  try {
+    const system = "Tu écris des fiches de personnages pour une application de roleplay romantique et sensuel entre adultes (18+), en français. " +
+      "Tous les personnages sont des adultes majeurs, lucides et consentants ; jamais de mineur, jamais de contrainte ni d’intoxication. " +
+      "Tu réponds uniquement avec un objet JSON valide, sans texte autour.";
+    const prompt = "Crée une femme adulte de " + age + " ans pour l’utilisateur (qui joue « toi »).\n" +
+      (answers.name ? "Prénom imposé : " + answers.name + " (invente un nom de famille).\n" : "Invente prénom et nom.\n") +
+      "Lien avec l’utilisateur : " + answers.role + " (adulte, majeure).\n" +
+      "Origine : " + answers.origin + ".\nCaractère : " + answers.traits.join(", ") + ".\n" +
+      (answers.idea ? "Idée de scénario : " + answers.idea + ".\n" : "Invente une situation de départ originale et crédible.\n") +
+      "Physique (à respecter, ne pas le réécrire) : " + draft.physique.morphologie + ", cheveux " + draft.physique.cheveux + ", yeux " + draft.physique.yeux + ".\n\n" +
+      "Réponds avec ce JSON :\n" +
+      '{"name":"Prénom Nom","title":"titre du scénario, 3 à 6 mots","role":"ex. Ta voisine","lien":"1 à 2 phrases sur votre lien",' +
+      '"depart":"situation de départ, 4 à 6 phrases, au présent, à la 2e personne pour l’utilisateur","dynamique":"2 à 3 phrases sur ce qui peut se passer selon ses choix",' +
+      '"nature":"2 ou 3 adjectifs","traits":["3 phrases courtes sur son comportement"],' +
+      '"greeting":"premier message du personnage, 2 à 4 lignes, format *action* puis dialogue",' +
+      '"outfits":["2 tenues en anglais"],"places":["2 lieux en anglais"]}';
+    const res = await api("/api/llm/json", { method: "POST", body: JSON.stringify({ system, prompt, settings: loadSettings() }) });
+    const d = (res && res.data) || {};
+    const name = String(d.name || answers.name || "Inconnue").slice(0, 60);
+    const role = String(d.role || answers.role).slice(0, 60);
+    const title = String(d.title || "Nouvelle rencontre").slice(0, 80);
+    const nature = String(d.nature || answers.traits.join(", ")).slice(0, 80);
+    const final = P.make({ id, name, age, ethnicity: answers.origin, morph: draft.physique.morph,
+      hairFamily: creatorValue("hair"), eyes: creatorValue("eyes"), cup: creatorValue("cup") });
+    const traits = (Array.isArray(d.traits) ? d.traits : []).slice(0, 4).map((t) => "- " + String(t).slice(0, 160));
+    const c = {
+      id, name, age, title,
+      tags: Array.from(new Set(answers.traits.concat([role.replace(/^(ta|ton|une|l’|l')\s*/i, "").toLowerCase(), "nsfw", "créée"]).concat(final.tags))),
+      cover: "", gallery: [],
+      greeting: String(d.greeting || "*Elle te sourit*\nSalut… tu tombes bien.").slice(0, 1200),
+      scenario: "💜 Scénario : " + title + "\n\nPersonnage : " + name + ", " + age + " ans\nRôle : " + role +
+        "\n\n🔗 Lien avec toi\n" + String(d.lien || role + " (majeure, adulte).") +
+        "\n\n🏠 Scénario de départ\n\n" + String(d.depart || answers.idea || "") +
+        "\n\n💬 Dynamique\n\n" + String(d.dynamique || "Selon tes réponses, elle peut rester, repartir ou prendre les devants.") +
+        " Cadre adulte consensuel 18+.",
+      personality: "🌸 Nature et tempérament : " + name + ", " + age + " ans. " + nature + ".\n\nRôle : " + role + ".\n" +
+        (traits.length ? traits.join("\n") + "\n" : "") + "\nElle est lucide et libre de ses choix. Cadre adulte 18+.",
+      appearance: final.appearance, body: final.body, looks_en: final.looks_en, Poitrine: final.poitrine,
+      physique: final.physique, ethnicity: answers.origin,
+      outfits: Array.isArray(d.outfits) ? d.outfits.slice(0, 3) : [], places: Array.isArray(d.places) ? d.places.slice(0, 3) : [],
+      system_extra: "Tu es UNIQUEMENT " + name + ", " + age + " ans (" + role + "). Garde ce rôle et ton tempérament (" + nature + "). INTERDIT de te faire passer pour quelqu'un d'autre.",
+      created: true,
+    };
+    state.importedCharacters = state.importedCharacters || [];
+    state.importedCharacters.unshift(c);
+    localStorage.setItem("lea.imported.characters", JSON.stringify(state.importedCharacters));
+    closeSheet("xs-creator");
+    activateCharacter(c);
+    state.profileTab = "images";
+    showView("profile");
+    toast("✓ " + name.split(/\s+/)[0] + " est créée. Choisis son visage parmi les 3 propositions.", 4000);
+    setTimeout(() => { try { generatePortraitChoices(state.character); } catch (_) {} }, 400);
+  } catch (e) {
+    status.textContent = "✗ " + String(e.message || e).slice(0, 200);
+  } finally {
+    if (go) go.disabled = false;
+  }
+}
+
+// ===================== Événements =====================
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-x]");
+  if (!b) return;
+  const x = b.dataset.x;
+  const c = state && state.character;
+  if (x === "sheet-close") { closeSheet(b.dataset.target); return; }
+  if (x === "stories" && c) { openStoriesSheet(c); return; }
+  if (x === "story-open" && c) { closeSheet("xs-stories"); switchStory(c, b.dataset.sid); return; }
+  if (x === "story-new" && c) { closeSheet("xs-stories"); newStory(c); return; }
+  if (x === "story-del" && c) { deleteStory(c, b.dataset.sid); return; }
+  if (x === "story-rename" && c) {
+    const s = storiesOf(String(c.id));
+    const item = s.list.find((i) => i.id === b.dataset.sid);
+    const t = item && prompt("Nom de l’histoire :", item.title);
+    if (t && t.trim()) { item.title = t.trim().slice(0, 50); saveStories(String(c.id), s); openStoriesSheet(c); }
+    return;
+  }
+  if (x === "dictate") { startDictation(); return; }
+  if (x === "speak") {
+    if (isSpeaking()) { stopSpeaking(); return; }
+    const m = ((state.chat && state.chat.messages) || []).find((mm) => String(Number(mm.ts) || 0) === b.dataset.ts);
+    if (m) speakText(m.content, c);
+    return;
+  }
+  if (x === "spont-sheet" && c) { openSpontSheet(c); return; }
+  if (x === "spont-test" && c) {
+    const el = document.getElementById("xs-spont-status");
+    const prefs = spontPrefs(String(c.id));
+    if (!prefs.on) { prefs.on = true; xSave("lea.spont." + c.id, prefs); const on = document.getElementById("xs-spont-on"); if (on) on.checked = true; }
+    if (el) el.textContent = "⏳ Préparation du message" + (prefs.photo ? " et de la photo" : "") + "…";
+    b.disabled = true;
+    prepareSpontFor(String(c.id), { soon: true }).then((r) => {
+      if (el) el.textContent = "✓ Prêt. Quitte l’appli : la notification arrive dans ~1 min" + (r.withPhoto ? ", ou dès que la photo est faite (quelques minutes avec AI Horde)." : ".");
+    }).catch((err) => { if (el) el.textContent = "✗ " + String(err.message || err).slice(0, 160); })
+      .finally(() => { b.disabled = false; });
+    return;
+  }
+  if (x === "creator") { openCreator(); return; }
+  if (x === "creator-go") { runCreator(); return; }
+  if (x === "backup-now") { runBackup(false); return; }
+  if (x === "backup-restore") {
+    const a = LA();
+    if (a && a.backupPickRestore) a.backupPickRestore();
+    else { const f = document.getElementById("backup-file"); if (f) f.click(); }
+    return;
+  }
+});
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "bg-battery") {
+    const a = LA();
+    if (a && a.requestBatteryUnrestricted) a.requestBatteryUnrestricted();
+  }
+});
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "backup-freq") {
+    const p = backupPrefs();
+    p.freq = e.target.value;
+    xSave("lea.backup", p);
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    try { stopSpeaking(); } catch (_) {}
+    try { flushActiveChat(state.character && state.character.id); } catch (_) {}
+    prepareSpontaneous();
+    try { maybeAutoBackup(); } catch (_) {}
+  } else if (document.visibilityState === "visible") {
+    try { if (window.__leaBooted && adoptSpontaneous() && state.view === "chat") paintMessages(); } catch (_) {}
+  }
+});

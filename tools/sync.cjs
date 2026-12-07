@@ -17,7 +17,7 @@ const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const SRC = path.join(ROOT, "android/app/src/main/assets/www");
 const WEB = path.join(ROOT, "public");
-const APP_FILES = ["app.js", "native-api.js", "styles.css", "index.html", "importer.js", "scenario-legacy.js"];
+const APP_FILES = ["app.js", "native-api.js", "styles.css", "index.html", "importer.js", "scenario-legacy.js", "physique-gen.js", "app-extras.js"];
 
 const catalogs = fs.readdirSync(SRC).filter((f) => /^characters.*\.js$/.test(f)).sort();
 const byId = new Map();

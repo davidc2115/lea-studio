@@ -692,6 +692,8 @@
   const HORDE_LAYOUT_DENOISE = 0.78;
   // Seconde passe : fondre le visage collé sans le redessiner.
   const HORDE_FACE_BLEND_DENOISE = 0.32;
+  // Gros plan visage : assez pour fondre le visage collé, assez peu pour garder l'identité
+  const HORDE_FACE_DETAIL_DENOISE = 0.38;
 
   function pickPromptVariant(values, historyKey, historySize) {
     const list = Array.isArray(values) ? values.filter(Boolean) : [];
@@ -726,6 +728,23 @@
     decontracte: ["denim micro shorts and knotted crop top", "tight ribbed knit mini dress, ankle boots", "oversized hoodie and bare legs", "ripped jeans and off-shoulder top"],
     nuit: ["pink satin babydoll nightie", "silk camisole and tiny shorts pyjama set", "white silk slip nightie with thin straps", "oversized boyfriend shirt as nightdress"],
     sport: ["sports bra and tight yoga leggings", "cropped tank top and running shorts", "fitted gym bodysuit and sneakers", "tennis skirt and fitted polo"],
+  };
+  // Poses suggestives mais habillées (jamais de nudité : les négatifs l'interdisent aussi)
+  const POSE_CHOICES = {
+    bretelle: ["one lingerie strap slipping off her shoulder, looking over her bare shoulder at the camera, full body",
+      "pulling one thin strap down her shoulder with a teasing smile, standing full body"],
+    penchee: ["leaning forward toward the camera, hands on her knees, playful smile, full body",
+      "bending forward slightly over the bed, looking up at the camera, full body"],
+    cambree: ["standing with arched back, rear three-quarter view, looking back over her shoulder, full body",
+      "hands on the wall, back arched, looking back over her shoulder, full body side view"],
+    lit: ["lying on her stomach on the bed, legs bent up crossed at the ankles, chin on her hands, full body",
+      "lying on her side on the bed, head propped on her hand, full body"],
+    miroir: ["mirror selfie with a smartphone, hip cocked, full body reflection",
+      "mirror selfie from a slightly high angle, one knee bent, full body reflection"],
+    assise: ["sitting on the edge of the bed, legs crossed, leaning back on her hands, full body",
+      "sitting on a bar stool, legs crossed, full body"],
+    mur: ["leaning back against the wall, one knee bent, hands behind her back, full body",
+      "leaning against a doorframe, one leg raised slightly, full body"],
   };
   const PLACE_CHOICES = {
     chambre: ["cozy bedroom with soft lamp light", "hotel bedroom at night", "bedroom with morning sunlight"],
@@ -852,7 +871,9 @@
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
-    const pose = pickPromptVariant(poses, variantKey + ".pose", 4);
+    const pose = ch.pose && POSE_CHOICES[ch.pose]
+      ? pickPromptVariant(POSE_CHOICES[ch.pose], variantKey + ".po." + ch.pose, 2)
+      : pickPromptVariant(poses, variantKey + ".pose", 4);
     const ownPlaces = Array.isArray(c.places) ? c.places.filter(Boolean).map(String) : [];
     let scene;
     const memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
@@ -949,7 +970,12 @@
     const ageRaw = parseInt(c.age, 10);
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
     const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
-    const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim();
+    // Poitrine plus fortement pondérée : c'est le trait qui variait le plus d'une image à l'autre
+    const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
+      .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, "($1:1.35)");
+    const cup = String(ph.bonnet || "").toUpperCase();
+    // Tenues à décolleté plongeant : adoucies pour les petites poitrines (sinon le modèle grossit la poitrine)
+    if (/^[AB]$/.test(cup)) o.outfit = String(o.outfit || "").replace(/plunging neckline|deep cleavage|extreme cleavage|deep neckline/gi, "v-neckline");
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
     pos += "(" + ageWords + ", " + age + " years old:1.3), mature adult facial features, " + identity + ", ";
@@ -958,8 +984,14 @@
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
+    const BUST_NEG = {
+      A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
+      C: "huge breasts, flat chest", D: "flat chest, small breasts, huge breasts",
+    };
+    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, petite bust" : "");
     const neg = [
       String(ph.negative_en || ""),
+      bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "baby face, doll face",
       "nude, naked, nipples, topless, genitals, explicit sex",
@@ -967,6 +999,27 @@
       "wrong body type, different hairstyle, different hair color",
     ].filter(Boolean).join(", ");
     return pos + " ### " + neg;
+  }
+
+  /** Prompt du gros plan visage (2e passe « visage fidèle ») : uniquement les traits du visage. */
+  function buildHordeFacePrompt(c) {
+    const ph = (c && c.physique) || {};
+    const ageRaw = parseInt(c && c.age, 10);
+    const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
+    // Découpe par virgules hors parenthèses : « (cheveux…, ondulés:1.3) » reste un seul élément
+    const items = [];
+    let depth = 0, cur = "";
+    for (const ch of String(ph.prompt_en || c.looks_en || "")) {
+      if (ch === "(") depth++;
+      if (ch === ")") depth = Math.max(0, depth - 1);
+      if (ch === "," && depth === 0) { items.push(cur.trim()); cur = ""; } else cur += ch;
+    }
+    if (cur.trim()) items.push(cur.trim());
+    const parts = items.filter((x) => /hair|eyes/i.test(x) ||
+      (/woman|skin|face|freckle|mark|dimple|glasses|piercing|eyebrow|eyeliner|lips|nose|scar|gap/i.test(x) &&
+        !/body|breast|bust|cup|hips|legs|waist|thigh|tall|height|arms|shoulder|belly|figure|tattoo|nails/i.test(x)));
+    return ("same face as reference photo, identical eyes nose lips, (adult woman, " + age + " years old:1.3), " + parts.join(", ") +
+      ", natural expression, soft light ### deformed face, asymmetric eyes, extra eyes, blurry, cartoon, painting, doll face").slice(0, 900);
   }
 
   /** Prompt Cloudflare encore plus soft après un rejet « flagged » */
@@ -1701,9 +1754,26 @@
       strength: ref ? HORDE_LAYOUT_DENOISE : 1.0,
       faceFix: !!cover,
       cover: cover,
-      prompt2: ("[[denoise:" + HORDE_FACE_BLEND_DENOISE + "]] " + base).slice(0, 2048),
-      strength2: HORDE_FACE_BLEND_DENOISE,
+      // 2e passe = gros plan du visage seul (512×512), recollé ensuite : le corps de la 1re passe ne bouge plus
+      prompt2: ("[[denoise:" + HORDE_FACE_DETAIL_DENOISE + "]] " + (o.facePrompt || base)).slice(0, 2048),
+      strength2: HORDE_FACE_DETAIL_DENOISE,
+      faceDetail: true,
     };
+    // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
+    try {
+      const merged = Object.assign({}, settings(), st || {});
+      const creds = parseCloudflareCreds(merged);
+      if (creds.length && o.cfPrompt) {
+        const prepared = await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
+        let idx = 0;
+        try { idx = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+        const cred = creds[idx % creds.length];
+        spec.cf = {
+          account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
+          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "",
+        };
+      }
+    } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer la génération AI Horde.");
     window.__leaAwaitedJobs.add(jobId);
@@ -1873,11 +1943,8 @@
     return s.replace(/\s+/g, " ").slice(0, 220) || "erreur Cloudflare";
   }
 
-  async function generateCloudflareImage(prompt, st, character, options) {
-    const creds = parseCloudflareCreds(st);
-    if (!creds.length) throw new Error("Configure Cloudflare (Account ID + token) dans Réglages");
-    let start = 0;
-    try { start = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+  /** Prompt (avec verrou visage) et référence pour Cloudflare — partagé avec le repli de la file Android. */
+  async function cloudflarePromptAndRef(prompt, character, options) {
     let referenceB64 = null;
     try {
       // Plus-size: full-body ref so FLUX keeps chubby proportions (face-only → often slim body)
@@ -1912,6 +1979,17 @@
         String(prompt || "");
     }
     // Utilise le modèle choisi dans Réglages ☁️ (par défaut flux-2-klein-4b, actif pour txt2img & img2img)
+    return { prompt: String(prompt || ""), referenceB64 };
+  }
+
+  async function generateCloudflareImage(prompt, st, character, options) {
+    const creds = parseCloudflareCreds(st);
+    if (!creds.length) throw new Error("Configure Cloudflare (Account ID + token) dans Réglages");
+    let start = 0;
+    try { start = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+    const prepared = await cloudflarePromptAndRef(prompt, character, options);
+    prompt = prepared.prompt;
+    const referenceB64 = prepared.referenceB64;
     const model = sanitizeCloudflareModel(st && st.cfModel);
 
     if (window.LeaAndroid && typeof window.LeaAndroid.cloudflareImageStart === "function"
@@ -2958,6 +3036,49 @@
       };
     }
 
+    if (path === "/api/spontaneous/compose" && method === "POST") {
+      const char = body.character || LEA;
+      const st = Object.assign({}, settings(), body.settings || {});
+      const charId = String(char.id || "lea");
+      const msgs = (Array.isArray(body.messages) ? body.messages : load("lea.chat." + charId, { messages: [] }).messages || []).slice(-20);
+      const hours = Math.max(1, Math.round(Number(body.hours) || 6));
+      const cue = {
+        role: "user",
+        content: "(Hors scène — consigne de mise en scène, ne pas y répondre directement : environ " + hours +
+          " heure(s) ont passé sans nouvelles. Tu lui envoies spontanément un SMS, de toi-même, en restant dans ton rôle et dans la suite logique de votre histoire. " +
+          "1 à 3 phrases courtes, ton naturel et taquin, tu peux évoquer une photo que tu lui envoies avec. Pas d'actions entre astérisques, pas de narration : uniquement le texte du SMS.)",
+      };
+      const generated = await generateReply(char, msgs.concat([cue]), st, charId);
+      let text = String(generated.reply || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\*[^*]{0,200}\*/g, "").trim();
+      if (!text) throw new Error("Message vide.");
+      return { ok: true, text: text.slice(0, 600) };
+    }
+
+    if (path === "/api/llm/json" && method === "POST") {
+      // Appel unique au modèle de texte configuré, réponse JSON (créateur de personnage)
+      const st = Object.assign({}, settings(), body.settings || {});
+      const engine = st.chatEngine || "gemini";
+      const order = engine === "openai" ? ["openai", "gemini", "groq"] : engine === "groq" ? ["groq", "gemini", "openai"] : ["gemini", "groq", "openai"];
+      const hist = [{ role: "user", content: String(body.prompt || "") }];
+      const errors = [];
+      for (const eng of order) {
+        try {
+          let out = null;
+          if (eng === "gemini" && splitKeys(st.geminiKeys || st.GEMINI_API_KEYS).length) out = await callGemini(splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), String(body.system || ""), hist);
+          else if (eng === "openai" && splitKeys(st.openaiKeys).length) out = await callOpenAI(splitKeys(st.openaiKeys), String(body.system || ""), hist);
+          else if (eng === "groq" && splitKeys(st.groqKeys).length) out = await callGroq(splitKeys(st.groqKeys), String(body.system || ""), hist);
+          if (out == null) continue;
+          const txt = typeof out === "string" ? out : String(out.reply || out.text || out.content || "");
+          const m = txt.replace(/```json|```/g, "").match(/\{[\s\S]*\}/);
+          if (!m) throw new Error("réponse sans JSON");
+          return { ok: true, data: JSON.parse(m[0]) };
+        } catch (e) {
+          errors.push(eng + ": " + String(e.message || e).slice(0, 120));
+        }
+      }
+      throw new Error(errors.length ? errors.join(" | ") : "Ajoute une clé de dialogue (Gemini, OpenAI ou Groq) dans Réglages.");
+    }
+
     if (path === "/api/image/horde/wait" && method === "POST") {
       if (!hordePipelineAvailable()) throw new Error("Génération en arrière-plan indisponible.");
       const r = await waitHordeJob(String(body.jobId || ""));
@@ -2971,7 +3092,7 @@
       const isHorde = path === "/api/image/horde";
       let prompt = body.prompt;
       if (!prompt) {
-        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, outfitText: body.outfitText, placeText: body.placeText });
+        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText });
       }
       if (isHorde) {
         try {
@@ -2987,6 +3108,8 @@
               kind: body.kind || "profile",
               seedVariant: seedVariant > 0 ? seedVariant : 0,
               faceFix: hasCoverPipe && body.faceFix !== false,
+              facePrompt: buildHordeFacePrompt(char),
+              cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText }),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
@@ -3042,7 +3165,7 @@
           const queueFail = /429|TooManyPrompts|Too many anonymous|file saturée|anonyme satur/i.test(he);
           if (queueFail && !hasKey) {
             try {
-              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, outfitText: body.outfitText, placeText: body.placeText });
+              const cfPrompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText });
               const dataUrl = await generateCloudflareImage(cfPrompt, st, char, { faceOnlyRef: true, strength: 0.48 });
               return {
                 ok: true,

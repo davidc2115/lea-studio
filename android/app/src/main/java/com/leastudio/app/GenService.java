@@ -32,10 +32,18 @@ public class GenService extends Service {
     private static final int NOTIF_RUN = 4100;
 
     private static final AtomicInteger ACTIVE = new AtomicInteger();
+    /** Tâches non-image (réponse du chat, préparation d'un message spontané, sauvegarde). */
+    private static final AtomicInteger TASKS = new AtomicInteger();
+    private static volatile String taskTitle = "";
     private static volatile boolean running = false;
     private static volatile String label = "";
     private static volatile String detail = "En attente d’AI Horde…";
     private static volatile int doneCount = 0;
+
+    // Le service reste ~30 s après la dernière tâche : une nouvelle génération lancée appli
+    // en arrière-plan n'a pas besoin de redémarrer le service (Android l'interdirait).
+    private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static Runnable pendingStop;
 
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
@@ -47,6 +55,7 @@ public class GenService extends Service {
         Context app = c.getApplicationContext();
         if (lbl != null && !lbl.isEmpty() && ACTIVE.get() == 0) label = lbl;
         if (ACTIVE.incrementAndGet() == 1) doneCount = 0;
+        if (pendingStop != null) { MAIN.removeCallbacks(pendingStop); pendingStop = null; }
         if (!running) {
             try {
                 Intent i = new Intent(app, GenService.class);
@@ -66,10 +75,31 @@ public class GenService extends Service {
         doneCount++;
         if (ACTIVE.decrementAndGet() <= 0) {
             ACTIVE.set(0);
-            try { app.stopService(new Intent(app, GenService.class)); } catch (Throwable ignored) {}
+            detail = "Terminé";
+            refresh(app);
+            if (pendingStop != null) MAIN.removeCallbacks(pendingStop);
+            pendingStop = () -> {
+                pendingStop = null;
+                if (ACTIVE.get() <= 0) {
+                    try { app.stopService(new Intent(app, GenService.class)); } catch (Throwable ignored) {}
+                }
+            };
+            MAIN.postDelayed(pendingStop, 30000);
         } else {
             refresh(app);
         }
+    }
+
+    /** Tâche courte (réponse de chat…) : garde l'appli active écran verrouillé. */
+    static void beginTask(Context c, String title) {
+        taskTitle = title == null ? "" : title;
+        TASKS.incrementAndGet();
+        begin(c, "");
+    }
+
+    static void endTask(Context c) {
+        if (TASKS.decrementAndGet() < 0) TASKS.set(0);
+        end(c);
     }
 
     /** Génération en cours : nom du personnage. */
@@ -143,10 +173,21 @@ public class GenService extends Service {
     }
 
     private static Notification buildRunning(Context c) {
-        int total = ACTIVE.get();
-        String title = "🎨 Création d’image" + (label.isEmpty() ? "" : " · " + label);
-        String text = detail;
-        if (total > 1) text += " · " + (total - 1) + " en attente";
+        int tasks = Math.max(0, TASKS.get());
+        int total = Math.max(0, ACTIVE.get() - tasks); // images
+        String title;
+        String text;
+        if (total == 0 && tasks == 0) {
+            title = "Léa Studio";
+            text = "Génération terminée";
+        } else if (total == 0) {
+            title = taskTitle.isEmpty() ? "💬 Léa Studio travaille…" : taskTitle;
+            text = "Continue même écran verrouillé.";
+        } else {
+            title = "🎨 Création d’image" + (label.isEmpty() ? "" : " · " + label);
+            text = detail;
+            if (total > 1) text += " · " + (total - 1) + " en attente";
+        }
         Notification.Builder b = builder(c, CH_RUN)
             .setSmallIcon(R.drawable.ic_notif)
             .setContentTitle(title)
@@ -179,6 +220,7 @@ public class GenService extends Service {
             String text;
             if (!ok) text = error.length() > 160 ? error.substring(0, 160) + "…" : error;
             else if ("scene".equals(kind)) text = "La scène a été ajoutée à la conversation.";
+            else if ("spont".equals(kind)) text = "Photo prête pour un message.";
             else if ("portrait".equals(kind)) text = "Proposition de visage prête : ouvre l’appli pour choisir.";
             else text = "Ajoutée à la galerie du profil.";
             int nid = 5000 + ((jobId == null ? 0 : jobId.hashCode()) & 0x3fff);
@@ -198,6 +240,35 @@ public class GenService extends Service {
             }
             // Dans une série, seules la dernière image et les erreurs sonnent.
             if (ACTIVE.get() > 1 && ok) b.setOnlyAlertOnce(true).setPriority(Notification.PRIORITY_LOW);
+            nm.notify(nid, b.build());
+        } catch (Throwable ignored) {}
+    }
+
+    /** Message d'un personnage (réponse arrivée appli en arrière-plan, ou message spontané). */
+    static void notifyMessage(Context ctx, String charId, String name, String text, File image, String kind) {
+        Context c = ctx.getApplicationContext();
+        try {
+            ensureChannels(c);
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String who = (name == null || name.isEmpty()) ? "Ton personnage" : name;
+            String body = text == null ? "" : text.trim();
+            if (body.isEmpty()) body = image != null ? "📷 Photo" : "Nouveau message";
+            int nid = 7000 + ((charId == null ? 0 : charId.hashCode()) & 0x3fff);
+            Notification.Builder b = builder(c, CH_DONE)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(("spont".equals(kind) ? "💌 " : "💬 ") + who)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_MESSAGE)
+                .setContentIntent(openAppIntent(c, charId, "spont".equals(kind) ? "spont" : "chat", nid));
+            Bitmap thumb = (image != null && image.isFile()) ? decodeThumb(image, 720) : null;
+            if (thumb != null) {
+                b.setLargeIcon(thumb);
+                b.setStyle(new Notification.BigPictureStyle().bigPicture(thumb).bigLargeIcon((Bitmap) null).setSummaryText(body));
+            } else {
+                b.setStyle(new Notification.BigTextStyle().bigText(body));
+            }
             nm.notify(nid, b.build());
         } catch (Throwable ignored) {}
     }

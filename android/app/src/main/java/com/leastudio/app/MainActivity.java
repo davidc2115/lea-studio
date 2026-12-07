@@ -18,6 +18,10 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int PERMISSION_REQUEST = 1002;
     private static final int NOTIF_REQUEST = 1003;
+    private static final int DICTATION_REQUEST = 1004;
+    private static final int RESTORE_REQUEST = 1005;
+    static volatile MainActivity instance;
+    static volatile boolean visible = false;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -25,6 +29,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instance = this;
         web = new WebView(this);
         setContentView(web);
         WebSettings s = web.getSettings();
@@ -102,8 +107,53 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        visible = false;
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (instance == this) instance = null;
+        visible = false;
+        super.onDestroy();
+    }
+
+    /** Dictée : reconnaissance vocale d'Android (Google), texte renvoyé au JS. */
+    void startDictation() {
+        try {
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Parle, je t’écoute…");
+            startActivityForResult(i, DICTATION_REQUEST);
+        } catch (Exception e) {
+            sendJs("window.leaOnDictation&&window.leaOnDictation(null,'Reconnaissance vocale indisponible sur ce téléphone.')");
+        }
+    }
+
+    /** Restauration : choisir une sauvegarde (.zip ou ancien .json). */
+    void pickBackupFile() {
+        try {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/json", "application/octet-stream", "text/plain"});
+            startActivityForResult(i, RESTORE_REQUEST);
+        } catch (Exception e) {
+            sendJs("window.leaOnBackupRestored&&window.leaOnBackupRestored()");
+        }
+    }
+
+    private void sendJs(String js) {
+        if (web == null) return;
+        web.post(() -> web.evaluateJavascript("(function(){try{" + js + "}catch(e){}})();", null));
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
         // Import auto uniquement si une carte FRAÎCHE est en attente (JS décide)
         if (web != null) web.postDelayed(this::checkPendingChubImport, 900);
         // Rattache les images terminées pendant que l'appli était en arrière-plan
@@ -138,6 +188,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == DICTATION_REQUEST) {
+            String text = null;
+            if (resultCode == Activity.RESULT_OK && data != null) {
+                java.util.ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+                if (r != null && !r.isEmpty()) text = r.get(0);
+            }
+            sendJs("window.leaOnDictation&&window.leaOnDictation(" + (text == null ? "null" : org.json.JSONObject.quote(text)) + ")");
+            return;
+        }
+        if (requestCode == RESTORE_REQUEST) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                LeaBridge.restoreFromUri(this, data.getData(),
+                    () -> sendJs("window.leaOnBackupRestored&&window.leaOnBackupRestored()"));
+            }
+            return;
+        }
         if (requestCode != FILE_CHOOSER_REQUEST || filePathCallback == null) {
             return;
         }

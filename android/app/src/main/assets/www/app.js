@@ -181,6 +181,7 @@ window.leaOnAppResume = function () {
   if (!window.__leaBooted) return; // personnages pas encore chargés : le démarrage rappellera
   let adopted = 0;
   try { adopted = adoptBackgroundResults(); } catch (_) {}
+  try { if (typeof adoptSpontaneous === "function") adopted += adoptSpontaneous(); } catch (_) {}
   let req = null;
   try {
     const raw = window.LeaAndroid && window.LeaAndroid.consumeOpenRequest ? String(window.LeaAndroid.consumeOpenRequest() || "") : "";
@@ -190,7 +191,7 @@ window.leaOnAppResume = function () {
     const c = findCharacterById(req.charId);
     if (c) {
       if (!state.character || String(state.character.id) !== String(c.id)) activateCharacter(c);
-      if (req.kind === "scene") { state.chatListMode = false; showView("chat"); }
+      if (req.kind === "scene" || req.kind === "spont" || req.kind === "chat") { state.chatListMode = false; showView("chat"); }
       else { state.profileTab = "galerie"; showView("profile"); }
       return;
     }
@@ -905,6 +906,7 @@ function formatMessageHtml(text, options) {
     </div>
     <div class="dsc-head">
       <div class="dsc-chips dsc-roles">
+        <button type="button" class="dsc-chip dsc-create" data-x="creator">＋ Créer</button>
         ${chip("role", "", "Tous", !f.role)}
         ${chip("fav", "1", "⭐ Favoris", f.fav)}
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
@@ -1280,6 +1282,11 @@ function renderProfile() {
           .concat(Array.isArray(c.places) && c.places.length ? [["perso", "📍 Ses lieux"]] : [])
           .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPlace || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
       </div>
+      <div class="dsc-label">Pose</div>
+      <div class="dsc-chips dsc-wrap gen-chips" data-gen="pose">
+        ${[["", "🎲 Au hasard"], ["bretelle", "Bretelle qui glisse"], ["penchee", "Penchée en avant"], ["cambree", "Cambrée, de dos"], ["lit", "Allongée sur le lit"], ["miroir", "Selfie miroir"], ["assise", "Assise, jambes croisées"], ["mur", "Contre le mur"]]
+          .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPose || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+      </div>
       <label class="hint gen-check"><input type="checkbox" id="gen-facefix"${state.genFaceFix === false ? "" : " checked"} /> Visage fidèle à la photo de profil (AI Horde, 2 passes : plus lent)</label>
       <div class="gen-row">
         <label class="hint" for="gen-count">Images</label>
@@ -1304,6 +1311,7 @@ function renderProfile() {
       <div class="prof-spacer"></div>
       <div class="prof-actionbar">
         <button type="button" class="btn btn-primary" id="prof-chat">💬 Discuter avec ${escapeHtml(firstName)}</button>
+        <button type="button" class="btn btn-secondary prof-edit-btn" data-x="spont-sheet" aria-label="Messages spontanés" title="Messages spontanés">💌</button>
         <button type="button" class="btn btn-secondary prof-edit-btn" id="prof-edit" aria-label="Modifier">✏️</button>
       </div>
     `}
@@ -1321,7 +1329,7 @@ function renderProfile() {
   root.querySelectorAll(".gen-chips").forEach((group) => {
     group.querySelectorAll(".dsc-chip").forEach((b) => {
       b.onclick = () => {
-        const key = group.dataset.gen === "outfit" ? "genOutfit" : "genPlace";
+        const key = { outfit: "genOutfit", place: "genPlace", pose: "genPose" }[group.dataset.gen] || "genPlace";
         state[key] = b.dataset.value;
         group.querySelectorAll(".dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
       };
@@ -1592,6 +1600,7 @@ function renderChat() {
            <strong>${escapeHtml(c.name)}</strong>
            <small>${c.age ? escapeHtml(String(c.age)) + " ans" : ""} · ${escapeHtml(c.title || "")}</small>
         </div>
+        <button type="button" class="icon-btn" data-x="stories" title="Histoires" aria-label="Histoires">📚</button>
         <button type="button" class="icon-btn" id="chat-photo" title="Image de la scène" aria-label="Image de la scène">📷</button>
         <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation" aria-label="Nouvelle conversation">↺</button>
         <button type="button" class="icon-btn" id="chat-delete" title="Supprimer la conversation">🗑️</button>
@@ -1609,6 +1618,7 @@ function renderChat() {
         <button type="button" class="chat-bg-btn" id="chat-bg-clear">Aucun fond</button>
       </div>
       <div class="chat-input-row">
+        <button type="button" class="chat-mic" data-x="dictate" title="Dicter" aria-label="Dicter">🎤</button>
         <textarea id="chat-input" rows="1" placeholder="Écris…  *geste*  (ressenti)"></textarea>
         <button type="button" class="send" id="chat-send">➤</button>
       </div>
@@ -1717,7 +1727,9 @@ function paintMessages() {
         : who === "them"
           ? formatMessageHtml(m.content, { bubbleTurns: true })
           : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
-      return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${img + text}</div>`;
+      const speak = who === "them" && m.content ? `<button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}" aria-label="Écouter">🔊</button>` : "";
+      const spont = m.spont ? '<div class="msg-spont">💌 Message spontané</div>' : "";
+      return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${spont + img + text + speak}</div>`;
     })
     .join("");
   const last = msgs[msgs.length - 1];
@@ -1945,6 +1957,8 @@ async function sendMessage(opts) {
   try { localStorage.removeItem("lea.chatDraft." + state.character.id); } catch (_) {}
   paintMessages();
   state.sending = true;
+  const replyChar = state.character;
+  bgBegin("💬 " + String((replyChar && replyChar.name) || "Ton personnage").split(/\s+/)[0] + " écrit…");
   const typing = $("chat-typing");
   if (typing) {
     const who = (state.character && state.character.name) ? state.character.name : "Personnage";
@@ -1969,6 +1983,7 @@ async function sendMessage(opts) {
       const replyTs = Date.now();
       state.chat.messages.push({ role: "assistant", content: reply, ts: replyTs });
       state.revealTs = replyTs;
+      replyArrived(replyChar, reply);
     } else if (res && Array.isArray(res.messages)) {
       state.chat.messages = res.messages.map((m) =>
         m && m.role === "assistant" ? Object.assign({}, m, { content: stripLeaMemory(m.content) }) : m
@@ -1989,6 +2004,7 @@ async function sendMessage(opts) {
     });
   }
   try { localStorage.setItem("lea.chat." + state.character.id, JSON.stringify(state.chat)); } catch (_) {}
+  bgEnd();
   state.sending = false;
   if (typing) {
     typing.classList.remove("is-on");
@@ -2111,6 +2127,7 @@ async function generateProfileImage() {
   const total = Math.max(1, Math.min(4, Number(state.genCount) || 1));
   const outfitChoice = state.genOutfit || "";
   const placeChoice = state.genPlace || "";
+  const poseChoice = state.genPose || "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
   const genBody = () => ({
     character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
@@ -2118,6 +2135,7 @@ async function generateProfileImage() {
     extra,
     outfit: outfitChoice,
     place: placeChoice,
+    pose: poseChoice,
     faceFix: state.genFaceFix !== false,
     kind: "profile",
   });
@@ -2259,10 +2277,15 @@ function bgGenerationHint() {
   if (!A || typeof A.hordePipelineStart !== "function") return "";
   let notif = true;
   try { notif = A.notificationsAllowed ? !!A.notificationsAllowed() : true; } catch (_) {}
+  let battery = true;
+  try { battery = A.batteryUnrestricted ? !!A.batteryUnrestricted() : true; } catch (_) {}
   return `<div class="section">
       <h2>🔔 Génération en arrière-plan</h2>
       <p class="hint">Les images AI Horde continuent écran verrouillé ou appli en arrière-plan. Une notification suit la file, puis montre l’image terminée ; touche-la pour ouvrir le personnage.</p>
       <p class="hint">${notif ? "✓ Notifications autorisées." : "<strong>✗ Notifications bloquées :</strong> autorise-les pour Léa Studio dans les réglages Android (Applications › Léa Studio › Notifications). La génération continue quand même."}</p>
+      <p class="hint">${battery ? "✓ Batterie : Léa Studio n’est pas restreinte en arrière-plan." : "<strong>⚠ Batterie optimisée :</strong> Android peut ralentir ou couper la génération écran verrouillé."}</p>
+      ${battery ? "" : '<button type="button" class="btn btn-secondary" id="bg-battery">🔋 Autoriser en arrière-plan</button>'}
+      <p class="hint">Sur Xiaomi, Samsung, Huawei, Oppo… mets aussi Léa Studio sur « Aucune restriction » (Batterie) et active le démarrage automatique si l’option existe.${resolveHordeApiKey() ? "" : " <strong>Sans clé AI Horde, la file anonyme est la plus lente</strong> : une clé gratuite (aihorde.net) change tout."}</p>
     </div>`;
 }
 
@@ -2411,10 +2434,15 @@ function renderSettings() {
     ${P("donnees", `
       <div class="section">
         <h2>💾 Sauvegarde</h2>
-        <p class="hint">Un fichier avec tes réglages, clés, conversations, favoris, mémoires et modifs de personnages (sans les images). Utile avant de réinstaller l’app ou de changer de téléphone.</p>
+        <p class="hint">Réglages, clés, conversations, histoires, favoris, mémoires, personnages créés <strong>et images</strong>, dans Téléchargements › LeaStudio. Les 5 dernières sont gardées.</p>
+        ${autoBackupHtml()}
         <div class="btn-row">
-          <button type="button" class="btn btn-primary" id="backup-export">⬇️ Exporter</button>
-          <button type="button" class="btn btn-secondary" id="backup-import">⬆️ Restaurer</button>
+          <button type="button" class="btn btn-primary" data-x="backup-now">💾 Sauvegarder maintenant</button>
+          <button type="button" class="btn btn-secondary" data-x="backup-restore">⬆️ Restaurer</button>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn-secondary" id="backup-export">⬇️ Exporter sans images (.json)</button>
+          <button type="button" class="btn btn-secondary" id="backup-import">⬆️ Restaurer un .json</button>
         </div>
         <input type="file" id="backup-file" accept="application/json,.json" class="hidden" />
         <div id="backup-status" class="hint"></div>
