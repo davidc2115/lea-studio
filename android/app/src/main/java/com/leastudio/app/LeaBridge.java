@@ -1887,7 +1887,8 @@ public class LeaBridge {
             // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
             double cfg = hasRef ? 6.5 : 7.0;
             // dpmpp_2m karras converge vers 25 pas : plus rapide et moins cher en kudos, même qualité
-            int steps = fastMode ? 18 : faceMode ? 24 : (registered ? 28 : 25);
+            // ControlNet au-delà de 20 pas = kudos d'avance obligatoires : on reste à 20
+            int steps = fastMode ? 18 : controlMode ? 20 : faceMode ? 24 : (registered ? 28 : 25);
             params.put("cfg_scale", cfg);
             params.put("steps", steps);
             params.put("sampler_name", "k_dpmpp_2m");
@@ -1932,9 +1933,9 @@ public class LeaBridge {
             payload.put("nsfw", true);
             payload.put("censor_nsfw", false);
             payload.put("trusted_workers", false);
-            // Avec une clé (kudos), on évite les workers lents : file plus courte et images plus rapides.
-            // En anonyme, il faut les accepter, sinon presque personne ne prend la demande.
-            payload.put("slow_workers", !registered);
+            // Toujours accepter les workers lents : sinon AI Horde exige des kudos d'avance pour CHAQUE image
+            // (« Due to heavy demand… ») et refuse la demande dès que le compte n'en a pas assez.
+            payload.put("slow_workers", true);
             payload.put("r2", true);
             payload.put("shared", false);
             payload.put("replacement_filter", true);
@@ -1964,10 +1965,11 @@ public class LeaBridge {
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
                     try {
                         if (attemptSubmit == 1) {
-                            params.put("steps", registered ? 26 : 22);
-                            // Même proportions que la toile de départ (2:3), sinon la silhouette est écrasée
-                            params.put("width", faceMode ? 448 : 512);
-                            params.put("height", faceMode ? 448 : 768);
+                            params.put("steps", controlMode ? 18 : (registered ? 24 : 22));
+                            // Plus petit : quand la file est longue, AI Horde exige des kudos d'avance au-delà
+                            // d'environ 576×576 pixels. 448×640 reste proche du 2:3 (silhouette non écrasée).
+                            params.put("width", faceMode ? 448 : 448);
+                            params.put("height", faceMode ? 448 : 640);
                             params.put("denoising_strength", Math.min(denoise, 0.80));
                             params.put("sampler_name", "k_dpmpp_2m");
                             payload.put("params", params);
@@ -2062,9 +2064,15 @@ public class LeaBridge {
                         }
                     } catch (Exception ignoredMsg) {}
                     String low = em.toLowerCase();
+                    if (low.contains("upfront") || (low.contains("kudos") && low.contains("demand"))) {
+                        throw new java.io.IOException(
+                            "AI Horde est très chargé : il demande des kudos d’avance pour cette image et ton compte n’en a pas assez. " +
+                            "Réessaie dans quelques minutes, ou gagne des kudos (aihorde.net). Message : " + em.substring(0, Math.min(140, em.length()))
+                        );
+                    }
                     if (low.contains("heavy") || low.contains("demand") || low.contains("403")) {
                         throw new java.io.IOException(
-                            "Horde refuse la requête (charge serveur / image trop lourde). Réessaie dans 1–2 min. Si ça continue: Réglages → vérifie ta clé Horde. " + em.substring(0, Math.min(100, em.length()))
+                            "AI Horde refuse la demande pour l’instant (serveurs saturés). Réessaie dans quelques minutes. Message : " + em.substring(0, Math.min(140, em.length()))
                         );
                     }
                     if (low.contains("kudos") || low.contains("anonymous")) {
