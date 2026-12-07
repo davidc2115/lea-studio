@@ -979,6 +979,7 @@ public class LeaBridge {
         final boolean faceFix = spec.optBoolean("faceFix", false) && cover.length() > 100 && prompt2.length() > 3;
         final double strength1 = spec.optDouble("strength", -1);
         final double strength2 = spec.optDouble("strength2", 0.32);
+        final boolean faceDetail = spec.optBoolean("faceDetail", false);
         final String keyRaw = spec.optString("apiKey", "").trim();
         final String hordeKey = (keyRaw.isEmpty() || "0000000000".equals(keyRaw)) ? "0000000000" : keyRaw;
         final boolean registered = !"0000000000".equals(hordeKey);
@@ -1014,7 +1015,17 @@ public class LeaBridge {
                     boolean faceFixed = false;
                     if (faceFix && "AI Horde".equals(provider)) {
                         try {
-                            String composite = composeFaceOnto(loadGalleryImage(key), cover);
+                            String detailed = null;
+                            if (faceDetail) {
+                                GenService.status(ctx, "Visage fidèle (gros plan)…");
+                                detailed = faceDetailPass(key, cover, prompt2, charId, hordeKey, registered, strength2, prog);
+                            }
+                            if (detailed != null) {
+                                deleteGalleryImage(key);
+                                key = detailed;
+                                faceFixed = true;
+                            }
+                            String composite = (detailed == null && !faceDetail) ? composeFaceOnto(loadGalleryImage(key), cover) : null;
                             if (composite != null) {
                                 GenService.status(ctx, "Visage fidèle (2e passe)…");
                                 String second = hordeGenerateBlocking(prompt2, charId, charId, composite, hordeKey, registered, strength2, prog);
@@ -1077,6 +1088,31 @@ public class LeaBridge {
             throw new java.io.IOException("réponse sans image");
         }
         throw new java.io.IOException("délai dépassé");
+    }
+
+    /** Modèle photo attitré : choisi une fois (ordre de préférence fixe), gardé tant qu'il a des workers. */
+    private String pinnedModelFor(String charId, JSONArray available) {
+        try {
+            if (available == null || available.length() == 0) return null;
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
+            String key = "m_" + charId;
+            String saved = sp.getString(key, "");
+            for (int i = 0; i < available.length(); i++) if (available.getString(i).equals(saved)) return saved;
+            String[] order = new String[] { "ICBINP - I Can't Believe It's Not Photography", "Realistic Vision", "Photon", "AbsoluteReality" };
+            for (String m : order) {
+                for (int i = 0; i < available.length(); i++) {
+                    if (available.getString(i).equalsIgnoreCase(m)) {
+                        sp.edit().putString(key, available.getString(i)).apply();
+                        return available.getString(i);
+                    }
+                }
+            }
+            String first = available.getString(0);
+            sp.edit().putString(key, first).apply();
+            return first;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private File galleryFile(String key) {
@@ -1168,7 +1204,8 @@ public class LeaBridge {
     private static android.graphics.RectF detectFaceRect(android.graphics.Bitmap src) {
         android.graphics.Bitmap rgb = null;
         try {
-            double scale = Math.min(1.0, 1024.0 / Math.max(src.getWidth(), src.getHeight()));
+            // Agrandit les petites images (visage minuscule dans un plein pied) : détection bien plus fiable
+            double scale = Math.min(2.0, 1024.0 / Math.max(src.getWidth(), src.getHeight()));
             int w = ((int) Math.round(src.getWidth() * scale)) & ~1;
             int h = (int) Math.round(src.getHeight() * scale);
             if (w < 40 || h < 40) return null;
@@ -1193,9 +1230,101 @@ public class LeaBridge {
         }
     }
 
+    private static final android.graphics.Paint FILTER = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+
+    private static String jpegB64(android.graphics.Bitmap b, int q) {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        b.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out);
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+    }
+
+    /** Ajuste les couleurs du patch (moyenne / contraste par canal) sur la zone cible : raccord de teint invisible. */
+    private static void colorMatch(android.graphics.Bitmap patch, android.graphics.Bitmap target, int tx, int ty) {
+        int pw = patch.getWidth(), ph = patch.getHeight();
+        int[] p = new int[pw * ph];
+        patch.getPixels(p, 0, pw, 0, 0, pw, ph);
+        int x0 = Math.max(0, tx), y0 = Math.max(0, ty);
+        int x1 = Math.min(target.getWidth(), tx + pw), y1 = Math.min(target.getHeight(), ty + ph);
+        if (x1 - x0 < 4 || y1 - y0 < 4) return;
+        int[] t = new int[(x1 - x0) * (y1 - y0)];
+        target.getPixels(t, 0, x1 - x0, x0, y0, x1 - x0, y1 - y0);
+        double[] mp = new double[3], sp = new double[3], mt = new double[3], st = new double[3];
+        int np = 0;
+        // Centre seulement (le visage), pas les bords/fond
+        for (int y = ph / 4; y < ph * 3 / 4; y++) for (int x = pw / 4; x < pw * 3 / 4; x++) {
+            int c = p[y * pw + x];
+            if ((c >>> 24) < 200) continue;
+            np++;
+            for (int k = 0; k < 3; k++) { int v = (c >> (16 - 8 * k)) & 255; mp[k] += v; sp[k] += v * v; }
+        }
+        int tw = x1 - x0, th = y1 - y0, nt = 0;
+        for (int y = th / 4; y < th * 3 / 4; y++) for (int x = tw / 4; x < tw * 3 / 4; x++) {
+            int c = t[y * tw + x];
+            nt++;
+            for (int k = 0; k < 3; k++) { int v = (c >> (16 - 8 * k)) & 255; mt[k] += v; st[k] += v * v; }
+        }
+        if (np < 16 || nt < 16) return;
+        double[] gain = new double[3];
+        for (int k = 0; k < 3; k++) {
+            mp[k] /= np; mt[k] /= nt;
+            double sdp = Math.sqrt(Math.max(1, sp[k] / np - mp[k] * mp[k]));
+            double sdt = Math.sqrt(Math.max(1, st[k] / nt - mt[k] * mt[k]));
+            gain[k] = Math.max(0.7, Math.min(1.4, sdt / sdp));
+        }
+        for (int i = 0; i < p.length; i++) {
+            int c = p[i];
+            int a = c >>> 24;
+            if (a == 0) continue;
+            int[] ch = new int[3];
+            for (int k = 0; k < 3; k++) {
+                int v = (c >> (16 - 8 * k)) & 255;
+                double nv = (v - mp[k]) * gain[k] + mt[k];
+                ch[k] = (int) Math.max(0, Math.min(255, Math.round(v * 0.25 + nv * 0.75)));
+            }
+            p[i] = (a << 24) | (ch[0] << 16) | (ch[1] << 8) | ch[2];
+        }
+        patch.setPixels(p, 0, pw, 0, 0, pw, ph);
+    }
+
+    /** Colle le visage de ref (rBox) sur target (tBox), mêmes proportions, teint raccordé, bords fondus. */
+    private static boolean pasteFace(android.graphics.Bitmap target, android.graphics.RectF tBox,
+                                     android.graphics.Bitmap ref, android.graphics.RectF rBox) {
+        int W = target.getWidth(), H = target.getHeight();
+        float gcx = tBox.centerX(), gcy = tBox.centerY();
+        float gw = tBox.width() * 1.15f, gh = tBox.height() * 1.15f;
+        float gx = Math.max(0, gcx - gw / 2), gy = Math.max(0, gcy - gh / 2);
+        gw = Math.min(gw, W - gx); gh = Math.min(gh, H - gy);
+        int pw = Math.max(8, Math.round(gw)), ph = Math.max(8, Math.round(gh));
+        float rW = rBox.width() * 1.15f, rH = rW * (gh / gw);
+        float rx = rBox.centerX() - rW / 2, ry = rBox.centerY() - rH / 2;
+        float sx0 = Math.max(0, rx), sy0 = Math.max(0, ry);
+        float sx1 = Math.min(ref.getWidth(), rx + rW), sy1 = Math.min(ref.getHeight(), ry + rH);
+        if (sx1 - sx0 < 4 || sy1 - sy0 < 4) return false;
+        android.graphics.Bitmap patch = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
+        try {
+            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
+            float kx = pw / rW, ky = ph / rH;
+            pc.drawBitmap(ref, new android.graphics.Rect(Math.round(sx0), Math.round(sy0), Math.round(sx1), Math.round(sy1)),
+                new android.graphics.RectF((sx0 - rx) * kx, (sy0 - ry) * ky, (sx1 - rx) * kx, (sy1 - ry) * ky), FILTER);
+            colorMatch(patch, target, Math.round(gx), Math.round(gy));
+            float m = Math.min(pw, ph);
+            float inner = m * 0.26f, outer = m * 0.46f;
+            android.graphics.Paint mask = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            mask.setShader(new android.graphics.RadialGradient(pw / 2f, ph * 0.52f, outer,
+                new int[] { 0xFF000000, 0xFF000000, 0x00000000 }, new float[] { 0f, inner / outer, 1f },
+                android.graphics.Shader.TileMode.CLAMP));
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            pc.drawRect(0, 0, pw, ph, mask);
+            new android.graphics.Canvas(target).drawBitmap(patch, gx, gy, null);
+            return true;
+        } finally {
+            patch.recycle();
+        }
+    }
+
     /** Colle le visage de la photo de profil sur l'image générée (bords fondus) → base64 JPEG brut, ou null. */
     private static String composeFaceOnto(String generatedDataUrl, String coverDataUrl) {
-        android.graphics.Bitmap gen = null, ref = null, patch = null;
+        android.graphics.Bitmap gen = null, ref = null;
         try {
             gen = decodeDataUrl(generatedDataUrl, true);
             ref = decodeDataUrl(coverDataUrl, false);
@@ -1203,45 +1332,64 @@ public class LeaBridge {
             android.graphics.RectF gBox = detectFaceRect(gen);
             android.graphics.RectF rBox = detectFaceRect(ref);
             if (gBox == null || rBox == null) return null;
-            int W = gen.getWidth(), H = gen.getHeight();
-            // Zone cible élargie (×1,15), bornée à l'image
-            float gcx = gBox.centerX(), gcy = gBox.centerY();
-            float gw = gBox.width() * 1.15f, gh = gBox.height() * 1.15f;
-            float gx = Math.max(0, gcx - gw / 2), gy = Math.max(0, gcy - gh / 2);
-            gw = Math.min(gw, W - gx); gh = Math.min(gh, H - gy);
-            int pw = Math.max(8, Math.round(gw)), ph = Math.max(8, Math.round(gh));
-            // Zone source : mêmes proportions que la cible, sans recadrage au bord
-            float rW = rBox.width() * 1.15f, rH = rW * (gh / gw);
-            float rx = rBox.centerX() - rW / 2, ry = rBox.centerY() - rH / 2;
-            patch = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
-            // Partie de la zone source réellement dans la photo, projetée au bon endroit du patch
-            float sx0 = Math.max(0, rx), sy0 = Math.max(0, ry);
-            float sx1 = Math.min(ref.getWidth(), rx + rW), sy1 = Math.min(ref.getHeight(), ry + rH);
-            if (sx1 - sx0 < 4 || sy1 - sy0 < 4) return null;
-            float kx = pw / rW, ky = ph / rH;
-            android.graphics.Rect srcR = new android.graphics.Rect(Math.round(sx0), Math.round(sy0), Math.round(sx1), Math.round(sy1));
-            android.graphics.RectF dstR = new android.graphics.RectF((sx0 - rx) * kx, (sy0 - ry) * ky, (sx1 - rx) * kx, (sy1 - ry) * ky);
-            pc.drawBitmap(ref, srcR, dstR, new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
-            // Masque radial (opaque au centre, transparent sur les bords)
-            float m = Math.min(pw, ph);
-            float inner = m * 0.24f, outer = m * 0.44f;
-            android.graphics.Paint mask = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            mask.setShader(new android.graphics.RadialGradient(pw / 2f, ph * 0.52f, outer,
-                new int[] { 0xFF000000, 0xFF000000, 0x00000000 }, new float[] { 0f, inner / outer, 1f },
-                android.graphics.Shader.TileMode.CLAMP));
-            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
-            pc.drawRect(0, 0, pw, ph, mask);
-            new android.graphics.Canvas(gen).drawBitmap(patch, gx, gy, null);
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            gen.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, out);
-            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+            return pasteFace(gen, gBox, ref, rBox) ? jpegB64(gen, 92) : null;
         } catch (Throwable e) {
             return null;
         } finally {
-            if (patch != null) patch.recycle();
             if (gen != null) gen.recycle();
             if (ref != null) ref.recycle();
+        }
+    }
+
+    /**
+     * « Visage fidèle » façon ADetailer : recadre le visage de l'image générée, l'agrandit en 512×512,
+     * y colle le visage de la photo de profil, le fait retravailler par AI Horde (img2img léger),
+     * puis le recolle en fondu. Le corps de la 1re passe reste intact ; le visage est net et ressemblant.
+     */
+    private String faceDetailPass(String genKey, String coverDataUrl, String prompt, String charId, String hordeKey,
+                                  boolean registered, double strength, HordeProgress prog) throws Exception {
+        android.graphics.Bitmap gen = null, ref = null, crop = null, res = null, patch = null;
+        try {
+            gen = decodeDataUrl(loadGalleryImage(genKey), true);
+            ref = decodeDataUrl(coverDataUrl, false);
+            if (gen == null || ref == null) return null;
+            android.graphics.RectF g = detectFaceRect(gen);
+            android.graphics.RectF r = detectFaceRect(ref);
+            if (g == null || r == null) return null;
+            int W = gen.getWidth(), H = gen.getHeight();
+            int side = Math.round(Math.min(Math.max(g.width(), g.height()) * 2.2f, Math.min(W, H)));
+            side = Math.max(48, side);
+            int cx = Math.round(g.centerX() - side / 2f), cy = Math.round(g.centerY() - side / 2f);
+            cx = Math.max(0, Math.min(W - side, cx));
+            cy = Math.max(0, Math.min(H - side, cy));
+            crop = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888);
+            new android.graphics.Canvas(crop).drawBitmap(gen, new android.graphics.Rect(cx, cy, cx + side, cy + side),
+                new android.graphics.RectF(0, 0, 512, 512), FILTER);
+            float k = 512f / side;
+            android.graphics.RectF gIn = new android.graphics.RectF((g.left - cx) * k, (g.top - cy) * k, (g.right - cx) * k, (g.bottom - cy) * k);
+            if (!pasteFace(crop, gIn, ref, r)) return null;
+            String key2 = hordeGenerateBlocking("[[mode:face]] " + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered, strength, prog);
+            res = decodeDataUrl(loadGalleryImage(key2), false);
+            deleteGalleryImage(key2);
+            if (res == null) return null;
+            patch = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
+            pc.drawBitmap(res, null, new android.graphics.RectF(0, 0, side, side), FILTER);
+            android.graphics.Paint mask = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            mask.setShader(new android.graphics.RadialGradient(side / 2f, side / 2f, side * 0.5f,
+                new int[] { 0xFF000000, 0xFF000000, 0x00000000 }, new float[] { 0f, 0.62f, 1f },
+                android.graphics.Shader.TileMode.CLAMP));
+            mask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+            pc.drawRect(0, 0, side, side, mask);
+            new android.graphics.Canvas(gen).drawBitmap(patch, cx, cy, null);
+            String key = saveGalleryImage(charId, "data:image/jpeg;base64," + jpegB64(gen, 92));
+            return key != null && key.startsWith("gallery:") ? key : null;
+        } finally {
+            if (patch != null) patch.recycle();
+            if (res != null) res.recycle();
+            if (crop != null) crop.recycle();
+            if (ref != null) ref.recycle();
+            if (gen != null) gen.recycle();
         }
     }
 
@@ -1558,6 +1706,10 @@ public class LeaBridge {
                     promptWork = sm.replaceAll("").trim();
                 }
             } catch (Exception ignored) {}
+            // Gros plan visage (2e passe « visage fidèle ») : [[mode:face]] → 512×512, sans consignes « plein pied »
+            final boolean faceMode = promptWork.contains("[[mode:face]]");
+            promptWork = promptWork.replace("[[mode:face]]", "").trim();
+            if (faceMode) { params.put("width", 512); params.put("height", 512); }
             if (strengthOverride > 0.15 && strengthOverride <= 1.0) denoise = strengthOverride;
             else if (!hasRef) denoise = 1.0;
             // Denoise bas avec référence: meilleure fidélité visage, mais composition/tenue plus conservées.
@@ -1582,10 +1734,14 @@ public class LeaBridge {
                 positivePart = promptWork.substring(0, negIdx).trim();
                 extraNegative = promptWork.substring(negIdx + 3).replace("###", " ").trim();
             }
-            String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs";
+            String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs, nude, topless, nipples, genitals";
+            if (faceMode) baseNegative = "painting, illustration, anime, cartoon, 3d render, cgi, doll, plastic skin, airbrushed, blurry, deformed, nude, nipples";
             // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
             if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
-            payload.put("prompt", "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), full length head to feet, shoes visible, natural lighting, natural skin texture, film grain, sharp focus ### "
+            payload.put("prompt", faceMode
+                ? "RAW photo, photorealistic close-up portrait photograph, " + positivePart + ", detailed eyes, natural skin texture, sharp focus ### "
+                + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative
+                : "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), full length head to feet, shoes visible, natural lighting, natural skin texture, film grain, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
             payload.put("params", params);
             final String sourceB64;
@@ -1609,11 +1765,10 @@ public class LeaBridge {
             payload.put("replacement_filter", true);
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
             final JSONArray photoModels = hordePhotoModels(hordeKey);
+            // Modèle attitré, mémorisé par personnage : même rendu de corps et de poitrine d'une image à l'autre
             JSONArray charModel = new JSONArray();
-            if (photoModels.length() > 0) {
-                int pool = Math.min(2, photoModels.length());
-                charModel.put(photoModels.getString((String.valueOf(charId).hashCode() & 0x7fffffff) % pool));
-            }
+            String pinned = pinnedModelFor(charId, photoModels);
+            if (pinned != null) charModel.put(pinned);
             payload.put("models", charModel.length() > 0 ? charModel : photoModels);
 
             String acceptedRaw = null;
@@ -1623,8 +1778,9 @@ public class LeaBridge {
                 try {
                     if (attemptSubmit == 1) {
                         params.put("steps", registered ? 26 : 22);
-                        params.put("width", registered ? 512 : 448);
-                        params.put("height", registered ? 640 : 560);
+                        // Même proportions que la toile de départ (2:3), sinon la silhouette est écrasée
+                        params.put("width", faceMode ? 448 : 512);
+                        params.put("height", faceMode ? 448 : 768);
                         params.put("denoising_strength", Math.min(denoise, 0.80));
                         params.put("sampler_name", "k_dpmpp_2m");
                         payload.put("params", params);
@@ -1633,15 +1789,15 @@ public class LeaBridge {
                     } else if (attemptSubmit == 2) {
                         payload.put("models", photoModels);
                         params.put("steps", registered ? 24 : 20);
-                        params.put("width", 448);
-                        params.put("height", registered ? 576 : 512);
+                        params.put("width", faceMode ? 384 : 384);
+                        params.put("height", faceMode ? 384 : 576);
                         payload.put("params", params);
                         Thread.sleep(4000);
                     } else if (attemptSubmit == 3) {
                         // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
                         params.put("steps", registered ? 22 : 18);
-                        params.put("width", 448);
-                        params.put("height", registered ? 576 : 512);
+                        params.put("width", faceMode ? 384 : 384);
+                        params.put("height", faceMode ? 384 : 576);
                         payload.put("params", params);
                         Thread.sleep(5000);
                     }

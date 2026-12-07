@@ -1282,6 +1282,11 @@ function renderProfile() {
           .concat(Array.isArray(c.places) && c.places.length ? [["perso", "📍 Ses lieux"]] : [])
           .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPlace || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
       </div>
+      <div class="dsc-label">Pose</div>
+      <div class="dsc-chips dsc-wrap gen-chips" data-gen="pose">
+        ${[["", "🎲 Au hasard"], ["bretelle", "Bretelle qui glisse"], ["penchee", "Penchée en avant"], ["cambree", "Cambrée, de dos"], ["lit", "Allongée sur le lit"], ["miroir", "Selfie miroir"], ["assise", "Assise, jambes croisées"], ["mur", "Contre le mur"]]
+          .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPose || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+      </div>
       <label class="hint gen-check"><input type="checkbox" id="gen-facefix"${state.genFaceFix === false ? "" : " checked"} /> Visage fidèle à la photo de profil (AI Horde, 2 passes : plus lent)</label>
       <div class="gen-row">
         <label class="hint" for="gen-count">Images</label>
@@ -1324,7 +1329,7 @@ function renderProfile() {
   root.querySelectorAll(".gen-chips").forEach((group) => {
     group.querySelectorAll(".dsc-chip").forEach((b) => {
       b.onclick = () => {
-        const key = group.dataset.gen === "outfit" ? "genOutfit" : "genPlace";
+        const key = { outfit: "genOutfit", place: "genPlace", pose: "genPose" }[group.dataset.gen] || "genPlace";
         state[key] = b.dataset.value;
         group.querySelectorAll(".dsc-chip").forEach((x) => x.classList.toggle("is-on", x === b));
       };
@@ -2122,6 +2127,7 @@ async function generateProfileImage() {
   const total = Math.max(1, Math.min(4, Number(state.genCount) || 1));
   const outfitChoice = state.genOutfit || "";
   const placeChoice = state.genPlace || "";
+  const poseChoice = state.genPose || "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
   const genBody = () => ({
     character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
@@ -2129,6 +2135,7 @@ async function generateProfileImage() {
     extra,
     outfit: outfitChoice,
     place: placeChoice,
+    pose: poseChoice,
     faceFix: state.genFaceFix !== false,
     kind: "profile",
   });

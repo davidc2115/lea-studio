@@ -332,7 +332,8 @@ async function prepareSpontFor(id, opts) {
     try {
       const q = await hordeEnqueue({
         character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
-        settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES), faceFix: true, kind: "spont",
+        settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES),
+        pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit"]), faceFix: true, kind: "spont",
       });
       imageJobId = (q && q.jobId) || "";
     } catch (_) { imageJobId = ""; }
