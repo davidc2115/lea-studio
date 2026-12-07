@@ -122,6 +122,82 @@ function persistGeneratedImage(charId, dataUrl) {
   return dataUrl;
 }
 
+// ---------- Images en arrière-plan (Android) ----------
+/** Met une image AI Horde en file côté Android ; renvoie {jobId} (ou le résultat complet sur une ancienne appli). */
+async function hordeEnqueue(body) {
+  return api("/api/image/horde", { method: "POST", body: JSON.stringify(Object.assign({}, body, { enqueueOnly: true })) });
+}
+async function hordeAwait(queued) {
+  if (queued && queued.jobId) return api("/api/image/horde/wait", { method: "POST", body: JSON.stringify({ jobId: queued.jobId }) });
+  return queued;
+}
+function hordeCancelQueued() {
+  try { if (window.LeaAndroid && window.LeaAndroid.hordePipelineCancelQueued) return Number(window.LeaAndroid.hordePipelineCancelQueued()) || 0; } catch (_) {}
+  return 0;
+}
+const BG_HINT = "Tu peux verrouiller le téléphone : une notification te prévient.";
+
+function appendSceneImageToChat(charId, stored) {
+  const msg = { role: "assistant", content: "", image: stored, ts: Date.now() };
+  if (state.character && String(state.character.id) === String(charId) && state.chat) {
+    state.chat.messages = state.chat.messages || [];
+    if (!state.chat.messages.some((m) => m.image === stored)) state.chat.messages.push(msg);
+    try { localStorage.setItem("lea.chat." + charId, JSON.stringify({ messages: state.chat.messages })); } catch (_) {}
+    if (state.view === "chat") { try { paintMessages(); } catch (_) {} }
+    return;
+  }
+  try {
+    const saved = JSON.parse(localStorage.getItem("lea.chat." + charId) || '{"messages":[]}');
+    saved.messages = Array.isArray(saved.messages) ? saved.messages : [];
+    if (!saved.messages.some((m) => m.image === stored)) saved.messages.push(msg);
+    localStorage.setItem("lea.chat." + charId, JSON.stringify(saved));
+  } catch (_) {}
+}
+
+/** Images terminées pendant que l'appli était fermée : on les rattache à leur profil. */
+function adoptBackgroundResults() {
+  if (!window.LeaAndroid || typeof window.LeaAndroid.bgResults !== "function") return 0;
+  let list = [];
+  try { list = JSON.parse(String(window.LeaAndroid.bgResults() || "[]")); } catch (_) { list = []; }
+  const awaited = window.__leaAwaitedJobs || new Set();
+  let adopted = 0;
+  for (const r of list) {
+    if (!r || !r.jobId || awaited.has(r.jobId)) continue; // encore suivie par l'écran en cours
+    try {
+      const c = r.galleryKey ? findCharacterById(r.charId) : null;
+      if (c) {
+        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" });
+        if (r.kind === "scene") appendSceneImageToChat(String(r.charId), r.galleryKey);
+        adopted++;
+      }
+    } catch (_) {}
+    try { window.LeaAndroid.bgAck(r.jobId); } catch (_) {}
+  }
+  return adopted;
+}
+
+/** Retour au premier plan ou tap sur la notification « image prête ». */
+window.leaOnAppResume = function () {
+  if (!window.__leaBooted) return; // personnages pas encore chargés : le démarrage rappellera
+  let adopted = 0;
+  try { adopted = adoptBackgroundResults(); } catch (_) {}
+  let req = null;
+  try {
+    const raw = window.LeaAndroid && window.LeaAndroid.consumeOpenRequest ? String(window.LeaAndroid.consumeOpenRequest() || "") : "";
+    req = raw ? JSON.parse(raw) : null;
+  } catch (_) { req = null; }
+  if (req && req.charId) {
+    const c = findCharacterById(req.charId);
+    if (c) {
+      if (!state.character || String(state.character.id) !== String(c.id)) activateCharacter(c);
+      if (req.kind === "scene") { state.chatListMode = false; showView("chat"); }
+      else { state.profileTab = "galerie"; showView("profile"); }
+      return;
+    }
+  }
+  if (adopted && state.view === "profile") { try { renderProfile(); } catch (_) {} }
+};
+
 function escapeHtml(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;")
@@ -1700,15 +1776,24 @@ async function generatePortraitChoices(c) {
   const outfits = ["decontracte", "soiree", "bureau"];
   // Sans photo de profil : on part de zéro (pas de visage existant à reprendre)
   const base = Object.assign({}, c, { cover: "", gallery: [] });
+  const bodyFor = (i) => ({
+    character: Object.assign(promptCharacterPayload(base, provider), { adultConfirmed: true }),
+    settings: st, extra: "", outfit: outfits[i], place: "", faceFix: false, seedVariant: i + 1, kind: "portrait",
+  });
+  // AI Horde : les 3 propositions partent tout de suite dans la file Android (continue écran verrouillé).
+  const queued = [];
+  if (provider === "horde") {
+    for (let i = 0; i < 3; i++) {
+      try { queued.push(await hordeEnqueue(bodyFor(i))); } catch (e) { queued.push({ enqueueError: e }); }
+    }
+  }
   for (let i = 0; i < 3; i++) {
-    if (status) status.textContent = "⏳ Proposition " + (i + 1) + "/3…";
+    if (status) status.textContent = "⏳ Proposition " + (i + 1) + "/3…" + (provider === "horde" ? " " + BG_HINT : "");
     try {
-      const res = await api(provider === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
+      if (queued[i] && queued[i].enqueueError) throw queued[i].enqueueError;
+      const res = provider === "horde" ? await hordeAwait(queued[i]) : await api("/api/image/cloudflare", {
         method: "POST",
-        body: JSON.stringify({
-          character: Object.assign(promptCharacterPayload(base, provider), { adultConfirmed: true }),
-          settings: st, extra: "", outfit: outfits[i], place: "", faceFix: false, seedVariant: i + 1,
-        }),
+        body: JSON.stringify(bodyFor(i)),
       });
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image");
       const stored = persistGeneratedImage(charId, res.image);
@@ -1778,25 +1863,21 @@ async function generateSceneImage(c) {
   state.sceneImageRunning = true;
   if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
   const typing = $("chat-typing");
-  if (typing) { typing.classList.remove("hidden"); typing.textContent = "📷 Image de la scène en cours… (AI Horde peut attendre en file)"; }
+  if (typing) { typing.classList.remove("hidden"); typing.textContent = "📷 Image de la scène en cours… " + BG_HINT; }
   try {
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
         character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
         settings: st, extra: "", outfit: "", place: "",
-        outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true,
+        outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
     });
     if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
     const stored = persistGeneratedImage(charId, res.image);
     persistImageToCharacter(charId, stored, c);
-    if (state.character && String(state.character.id) === charId) {
-      state.chat.messages = state.chat.messages || [];
-      state.chat.messages.push({ role: "assistant", content: "", image: stored, ts: Date.now() });
-      await api(activeChatPath(), { method: "POST", body: JSON.stringify({ init: true, messages: state.chat.messages }) });
-      if (state.view === "chat") paintMessages();
-    }
+    // Ajoutée à la bonne conversation, même si tu as changé de personnage entre-temps
+    appendSceneImageToChat(charId, stored);
   } catch (e) {
     if (typing) typing.textContent = "✗ " + String(e.message || e).slice(0, 140);
     setTimeout(() => { if (typing && !state.sending) typing.classList.add("hidden"); }, 4000);
@@ -2031,21 +2112,32 @@ async function generateProfileImage() {
   const outfitChoice = state.genOutfit || "";
   const placeChoice = state.genPlace || "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
+  const genBody = () => ({
+    character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
+    settings: st,
+    extra,
+    outfit: outfitChoice,
+    place: placeChoice,
+    faceFix: state.genFaceFix !== false,
+    kind: "profile",
+  });
   (async () => {
    let done = 0, failed = 0, lastError = "";
+   // AI Horde : toutes les images partent dans la file Android, qui continue écran verrouillé.
+   const queued = [];
+   if (provider === "horde") {
+     for (let n = 0; n < total; n++) {
+       try { queued.push(await hordeEnqueue(genBody())); } catch (e) { queued.push({ enqueueError: e }); }
+     }
+     setGenBanner("⏳ " + (total > 1 ? total + " images en file. " : "Image en file. ") + BG_HINT, "");
+   }
    for (let n = 0; n < total; n++) {
-    if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…", "");
+    if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…" + (provider === "horde" ? " " + BG_HINT : ""), "");
     try {
-      const res = await api(provider === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
+      if (queued[n] && queued[n].enqueueError) throw queued[n].enqueueError;
+      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api("/api/image/cloudflare", {
         method: "POST",
-        body: JSON.stringify({
-          character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
-          settings: st,
-          extra,
-          outfit: outfitChoice,
-          place: placeChoice,
-          faceFix: state.genFaceFix !== false,
-        }),
+        body: JSON.stringify(genBody()),
       });
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
       const dataUrl = res.image;
@@ -2089,7 +2181,7 @@ function batchSectionHtml() {
   const hasKey = !!resolveHordeApiKey();
   return `
     <h2>📸 Photos de profil manquantes</h2>
-    <p class="hint">${missing} personnage(s) sans photo. Une image en pied par personnage, fidèle à sa fiche physique, devient sa photo de profil. ${hasKey ? "" : "Sans clé AI Horde, la file est très lente : ajoute ta clé plus bas."} Tu peux changer d’onglet pendant la génération.</p>
+    <p class="hint">${missing} personnage(s) sans photo. Une image en pied par personnage, fidèle à sa fiche physique, devient sa photo de profil. ${hasKey ? "" : "Sans clé AI Horde, la file est très lente : ajoute ta clé plus bas."} Avec AI Horde, la série continue même téléphone verrouillé ou appli fermée en arrière-plan, avec une notification par image.</p>
     ${b.running ? `
       <div class="batch-progress"><div class="batch-bar" style="width:${b.total ? Math.round((b.done + b.failed) / b.total * 100) : 0}%"></div></div>
       <p class="hint">${b.done + b.failed}/${b.total} — ✓ ${b.done} · ✗ ${b.failed}${b.current ? " · en cours : " + escapeHtml(b.current) : ""}</p>
@@ -2112,7 +2204,7 @@ function refreshBatchUi() {
     const count = Number($("batch-count") ? $("batch-count").value : 10);
     runPhotoBatch(engine, count);
   };
-  if ($("batch-stop")) $("batch-stop").onclick = () => { if (state.batch) state.batch.stop = true; $("batch-stop").disabled = true; };
+  if ($("batch-stop")) $("batch-stop").onclick = () => { if (state.batch) state.batch.stop = true; hordeCancelQueued(); $("batch-stop").disabled = true; };
 }
 async function runPhotoBatch(engine, count) {
   if (state.batch && state.batch.running) return;
@@ -2123,22 +2215,36 @@ async function runPhotoBatch(engine, count) {
   if (key) st.hordeApiKey = key;
   state.batch = { running: true, stop: false, total: list.length, done: 0, failed: 0, current: "", lastError: "" };
   refreshBatchUi();
+  const batchBody = (c) => ({ character: Object.assign(promptCharacterPayload(c, engine), { adultConfirmed: true }), settings: st, extra: "", outfit: "", place: "", kind: "profile" });
+  // AI Horde : toute la série part dans la file Android (continue écran verrouillé, notification par image).
+  const queued = new Map();
+  if (engine === "horde") {
+    for (const c of list) {
+      state.batch.current = "mise en file de " + (c.name || c.id);
+      refreshBatchUi();
+      try { queued.set(c, await hordeEnqueue(batchBody(c))); } catch (e) { queued.set(c, { enqueueError: e }); }
+    }
+  }
   for (const c of list) {
-    if (state.batch.stop) break;
+    if (state.batch.stop && !queued.size) break;
     state.batch.current = c.name || c.id;
     refreshBatchUi();
     try {
-      const res = await api(engine === "horde" ? "/api/image/horde" : "/api/image/cloudflare", {
+      const q = queued.get(c);
+      if (q && q.enqueueError) throw q.enqueueError;
+      const res = engine === "horde" ? await hordeAwait(q) : await api("/api/image/cloudflare", {
         method: "POST",
-        body: JSON.stringify({ character: Object.assign(promptCharacterPayload(c, engine), { adultConfirmed: true }), settings: st, extra: "", outfit: "", place: "" }),
+        body: JSON.stringify(batchBody(c)),
       });
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
       const stored = persistGeneratedImage(String(c.id), res.image);
       persistImageToCharacter(String(c.id), stored, c);
       state.batch.done++;
     } catch (e) {
+      const msg = String(e.message || e);
+      if (/Retirée de la file/.test(msg)) { state.batch.total--; continue; }
       state.batch.failed++;
-      state.batch.lastError = String(e.message || e);
+      state.batch.lastError = msg;
     }
     refreshBatchUi();
   }
@@ -2146,6 +2252,18 @@ async function runPhotoBatch(engine, count) {
   state.batch.current = "";
   refreshBatchUi();
   if (state.view === "discover") renderDiscover();
+}
+
+function bgGenerationHint() {
+  const A = window.LeaAndroid;
+  if (!A || typeof A.hordePipelineStart !== "function") return "";
+  let notif = true;
+  try { notif = A.notificationsAllowed ? !!A.notificationsAllowed() : true; } catch (_) {}
+  return `<div class="section">
+      <h2>🔔 Génération en arrière-plan</h2>
+      <p class="hint">Les images AI Horde continuent écran verrouillé ou appli en arrière-plan. Une notification suit la file, puis montre l’image terminée ; touche-la pour ouvrir le personnage.</p>
+      <p class="hint">${notif ? "✓ Notifications autorisées." : "<strong>✗ Notifications bloquées :</strong> autorise-les pour Léa Studio dans les réglages Android (Applications › Léa Studio › Notifications). La génération continue quand même."}</p>
+    </div>`;
 }
 
 function renderSettings() {
@@ -2231,6 +2349,7 @@ function renderSettings() {
     `)}
 
     ${P("images", `
+      ${bgGenerationHint()}
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">
         <h2>🎨 AI Horde</h2>
@@ -2887,6 +3006,9 @@ function applyUiPrefs() {
     await initCharacter();
     // Toujours rouvrir sur Découvrir (pas Import)
     showView("discover");
+    // Images terminées en arrière-plan pendant que l'appli était fermée
+    window.__leaBooted = true;
+    try { window.leaOnAppResume(); } catch (_) {}
     // Double-sécurité: si quelque chose bascule vers Import juste après le boot, revenir
     setTimeout(() => {
       try {

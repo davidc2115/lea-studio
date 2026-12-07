@@ -1654,6 +1654,93 @@
   }
 
 
+  // ---------- Génération en arrière-plan (file Java + service au premier plan) ----------
+  function hordePipelineAvailable() {
+    return !!(window.LeaAndroid && typeof window.LeaAndroid.hordePipelineStart === "function"
+      && typeof window.LeaAndroid.httpPostJsonPoll === "function");
+  }
+  window.__leaAwaitedJobs = window.__leaAwaitedJobs || new Set();
+
+  /** Photo de profil en data URL (pour le collage du visage côté Java). */
+  async function coverAsDataUrl(char) {
+    const src = await characterCoverDataUrl(char);
+    if (!src) return "";
+    if (String(src).indexOf("data:") === 0) return String(src);
+    try {
+      const img = await loadImageEl(src);
+      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.naturalWidth * scale);
+      cv.height = Math.round(img.naturalHeight * scale);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL("image/jpeg", 0.92);
+    } catch (_) {
+      return "";
+    }
+  }
+
+  /**
+   * Lance une image entière côté Android (passe 1, visage fidèle, passe 2) : elle continue
+   * écran verrouillé ou appli en arrière-plan, avec notification. Renvoie l'identifiant du travail.
+   */
+  async function startHordePipeline(prompt, char, st, opts) {
+    const o = opts || {};
+    const base = String(prompt || "");
+    const seedPart = o.seedVariant > 0 ? "[[seed:" + o.seedVariant + "]] " : "";
+    let ref = null;
+    try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base)); } catch (_) { ref = null; }
+    let cover = "";
+    if (ref && o.faceFix) cover = await coverAsDataUrl(char);
+    const spec = {
+      charId: String(char && char.id || "lea"),
+      label: String(char && char.name || ""),
+      kind: String(o.kind || "profile"),
+      prompt: ("[[denoise:" + HORDE_LAYOUT_DENOISE + "]] " + seedPart + base).slice(0, 2048),
+      ref: ref || "",
+      apiKey: resolveHordeKeyFromSt(Object.assign({}, settings(), st || {})),
+      strength: ref ? HORDE_LAYOUT_DENOISE : 1.0,
+      faceFix: !!cover,
+      cover: cover,
+      prompt2: ("[[denoise:" + HORDE_FACE_BLEND_DENOISE + "]] " + base).slice(0, 2048),
+      strength2: HORDE_FACE_BLEND_DENOISE,
+    };
+    const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
+    if (!jobId) throw new Error("Impossible de démarrer la génération AI Horde.");
+    window.__leaAwaitedJobs.add(jobId);
+    return jobId;
+  }
+
+  /** Attend la fin d'un travail Android (la file peut contenir plusieurs images). */
+  async function waitHordeJob(jobId) {
+    window.__leaAwaitedJobs.add(jobId);
+    try {
+      const started = Date.now();
+      while (Date.now() - started < 6 * 3600 * 1000) {
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        let result = "";
+        try { result = String(window.LeaAndroid.httpPostJsonPoll(jobId) || ""); }
+        catch (error) { throw new Error("AI Horde : " + String(error.message || error)); }
+        if (result === "pending" || result.indexOf("pending:") === 0) continue;
+        if (result === "missing") throw new Error("Le travail AI Horde n’est plus disponible.");
+        if (result.indexOf("error:") === 0) {
+          const raw = result.slice(6);
+          let detail = raw;
+          try { detail = String(JSON.parse(raw).error || raw); } catch (_) {}
+          throw new Error(detail.slice(0, 220));
+        }
+        const raw = result.indexOf("done:") === 0 ? result.slice(5) : result;
+        let data = null;
+        try { data = JSON.parse(raw); } catch (_) {}
+        if (!data || !data.galleryKey) throw new Error("Réponse AI Horde sans image enregistrée.");
+        try { if (window.LeaAndroid.bgAck) window.LeaAndroid.bgAck(jobId); } catch (_) {}
+        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed };
+      }
+      throw new Error("La file AI Horde est toujours en attente.");
+    } finally {
+      window.__leaAwaitedJobs.delete(jobId);
+    }
+  }
+
   const LONG_TERM_MEMORY_KEY = "lea.memory.";
   const LONG_TERM_MEMORY_FIELDS = {
     scene: 900,
@@ -2871,6 +2958,12 @@
       };
     }
 
+    if (path === "/api/image/horde/wait" && method === "POST") {
+      if (!hordePipelineAvailable()) throw new Error("Génération en arrière-plan indisponible.");
+      const r = await waitHordeJob(String(body.jobId || ""));
+      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, background: true };
+    }
+
     if ((path === "/api/image/cloudflare" || path === "/api/image/horde") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});
@@ -2887,6 +2980,21 @@
           // Référence plein pied (visage en petit en haut d'une toile verticale) : fini les gros plans.
           const denoise = HORDE_LAYOUT_DENOISE;
           const seedVariant = parseInt(body.seedVariant, 10);
+          const hasCoverPipe = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery[0])));
+          // Appli Android récente : tout se fait côté Java (continue écran verrouillé, notification).
+          if (hordePipelineAvailable()) {
+            const jobId = await startHordePipeline(String(prompt || ""), char, st, {
+              kind: body.kind || "profile",
+              seedVariant: seedVariant > 0 ? seedVariant : 0,
+              faceFix: hasCoverPipe && body.faceFix !== false,
+            });
+            if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
+            const r = await waitHordeJob(jobId);
+            return {
+              ok: true, image: r.galleryKey, prompt: String(prompt).slice(0, 400), engine: "horde",
+              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, background: true,
+            };
+          }
           const promptWithDenoise = "[[denoise:" + denoise + "]] " + (seedVariant > 0 ? "[[seed:" + seedVariant + "]] " : "") + String(prompt || "");
           const hasCover = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery[0])));
           let dataUrl = await generateHordeImage(promptWithDenoise, char, st, {

@@ -17,6 +17,7 @@ import android.Manifest;
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQUEST = 1001;
     private static final int PERMISSION_REQUEST = 1002;
+    private static final int NOTIF_REQUEST = 1003;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -65,6 +66,39 @@ public class MainActivity extends Activity {
             }
         });
         web.loadUrl("file:///android_asset/www/index.html");
+        handleOpenIntent(getIntent());
+        askNotificationPermission();
+    }
+
+    /** Android 13+ : autorisation d'afficher la notification de génération / d'image prête. */
+    private void askNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        if (getSharedPreferences("lea_bg", MODE_PRIVATE).getBoolean("notifAsked", false)) return;
+        getSharedPreferences("lea_bg", MODE_PRIVATE).edit().putBoolean("notifAsked", true).apply();
+        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF_REQUEST);
+    }
+
+    /** Ouverture depuis la notification « image prête » : le JS ouvre le bon personnage. */
+    private void handleOpenIntent(Intent intent) {
+        if (intent == null) return;
+        String charId = intent.getStringExtra(GenService.EXTRA_CHAR);
+        if (charId == null || charId.isEmpty()) return;
+        LeaBridge.setPendingOpen(charId, intent.getStringExtra(GenService.EXTRA_KIND));
+        intent.removeExtra(GenService.EXTRA_CHAR);
+        if (web != null) web.postDelayed(this::notifyJsOpen, 300);
+    }
+
+    private void notifyJsOpen() {
+        if (web == null) return;
+        web.evaluateJavascript("(function(){try{if(window.leaOnAppResume)window.leaOnAppResume();}catch(e){}})();", null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenIntent(intent);
     }
 
     @Override
@@ -72,6 +106,8 @@ public class MainActivity extends Activity {
         super.onResume();
         // Import auto uniquement si une carte FRAÎCHE est en attente (JS décide)
         if (web != null) web.postDelayed(this::checkPendingChubImport, 900);
+        // Rattache les images terminées pendant que l'appli était en arrière-plan
+        if (web != null) web.postDelayed(this::notifyJsOpen, 400);
     }
 
     private void checkPendingChubImport() {
