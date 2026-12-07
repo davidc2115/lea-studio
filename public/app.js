@@ -1759,7 +1759,7 @@ function revealText(el, scroller) {
   const total = texts.reduce((a, t) => a + t.length, 0);
   if (!total) return;
   nodes.forEach((n) => { n.nodeValue = ""; });
-  const step = Math.max(2, Math.ceil(total / 90)); // ~1,5 s quelle que soit la longueur
+  const step = Math.max(3, Math.ceil(total / 40)); // ~0,7 s quelle que soit la longueur
   let shown = 0;
   const tick = () => {
     shown = Math.min(total, shown + step);
