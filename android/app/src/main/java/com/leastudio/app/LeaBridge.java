@@ -1001,6 +1001,7 @@ public class LeaBridge {
         final String meta = spec.optString("meta", "");
         final String baseKey = spec.optString("baseKey", ""); // retouche du visage d'une image existante
         final String controlMap = spec.optString("control", ""); // squelette OpenPose de la pose choisie
+        final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1021,7 +1022,10 @@ public class LeaBridge {
                     try {
                         if (baseKey.startsWith("gallery:")) {
                             // Pas de 1re passe : on repart d'une copie de l'image choisie
-                            key = saveGalleryImage(charId, loadGalleryImage(baseKey));
+                            if (upscale) {
+                                GenService.status(ctx, "Amélioration (×2)…");
+                                key = hordeGenerateBlocking("[[upscale]] " + prompt1, charId, charId, loadGalleryImage(baseKey), hordeKey, registered, 0.2, prog);
+                            } else key = saveGalleryImage(charId, loadGalleryImage(baseKey));
                             if (key == null || !key.startsWith("gallery:")) throw new java.io.IOException("Image introuvable.");
                         } else {
                             key = null;
@@ -1049,7 +1053,12 @@ public class LeaBridge {
                         }
                     }
                     boolean faceFixed = false;
-                    if (faceFix && "AI Horde".equals(provider)) {
+                    final String usedModel = key != null ? MODEL_OF.getOrDefault(key, "") : "";
+                    String metaOut = meta;
+                    if (!usedModel.isEmpty()) {
+                        try { JSONObject mo = meta.isEmpty() ? new JSONObject() : new JSONObject(meta); mo.put("model", usedModel); metaOut = mo.toString(); } catch (Exception ignoredMeta) {}
+                    }
+                    if (faceFix && !upscale && "AI Horde".equals(provider)) {
                         try {
                             String detailed = null;
                             if (faceDetail) {
@@ -1078,12 +1087,12 @@ public class LeaBridge {
                     res.put("faceFixed", faceFixed);
                     res.put("success", true);
                     res.put("provider", provider);
-                    res.put("meta", meta);
+                    res.put("meta", metaOut);
                     HTTP_JOBS.put(id, "done:" + res.toString());
                     if ("spont".equals(kind)) {
                         Spont.onImageDone(ctx, id, key); // photo gardée pour le message spontané
                     } else {
-                        inboxAdd(id, charId, kind, key, faceFixed, meta);
+                        inboxAdd(id, charId, kind, key, faceFixed, metaOut);
                         GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
                     }
                 } catch (Exception e) {
@@ -1136,6 +1145,11 @@ public class LeaBridge {
             String key = "m_" + charId;
             String saved = sp.getString(key, "");
             for (int i = 0; i < available.length(); i++) if (available.getString(i).equals(saved)) return saved;
+            // Modèles notés 👎 pour ce personnage : écartés tant qu'il en reste d'autres
+            String bad = "|" + sp.getString("bad_" + charId, "") + "|";
+            JSONArray ok = new JSONArray();
+            for (int i = 0; i < available.length(); i++) if (!bad.contains("|" + available.getString(i) + "|")) ok.put(available.getString(i));
+            if (ok.length() > 0) available = ok;
             String[] order = new String[] { "ICBINP - I Can't Believe It's Not Photography", "Realistic Vision", "Photon", "AbsoluteReality" };
             for (String m : order) {
                 for (int i = 0; i < available.length(); i++) {
@@ -1269,11 +1283,31 @@ public class LeaBridge {
     }
 
     /** Boîte du visage (coordonnées de l'image), un seul visage net, sinon null. */
+    /**
+     * Détection plus tenace pour les plein pied : si le visage (petit) n'est pas trouvé sur l'image
+     * entière, on cherche dans la moitié haute agrandie. Sans ça la passe « visage net » était
+     * sautée et le visage restait flou.
+     */
+    private static android.graphics.RectF detectFaceRectDeep(android.graphics.Bitmap src) {
+        android.graphics.RectF r = detectFaceRect(src);
+        if (r != null || src == null) return r;
+        android.graphics.Bitmap top = null;
+        try {
+            int h = Math.round(src.getHeight() * 0.55f);
+            top = android.graphics.Bitmap.createBitmap(src, 0, 0, src.getWidth(), h);
+            return detectFaceRect(top); // mêmes coordonnées (crop en haut à gauche)
+        } catch (Throwable e) {
+            return null;
+        } finally {
+            if (top != null && top != src) top.recycle();
+        }
+    }
+
     private static android.graphics.RectF detectFaceRect(android.graphics.Bitmap src) {
         android.graphics.Bitmap rgb = null;
         try {
             // Agrandit les petites images (visage minuscule dans un plein pied) : détection bien plus fiable
-            double scale = Math.min(2.0, 1024.0 / Math.max(src.getWidth(), src.getHeight()));
+            double scale = Math.min(3.0, 1280.0 / Math.max(src.getWidth(), src.getHeight()));
             int w = ((int) Math.round(src.getWidth() * scale)) & ~1;
             int h = (int) Math.round(src.getHeight() * scale);
             if (w < 40 || h < 40) return null;
@@ -1452,8 +1486,8 @@ public class LeaBridge {
             gen = decodeDataUrl(loadGalleryImage(genKey), true);
             ref = decodeDataUrl(coverDataUrl, false);
             if (gen == null || ref == null) return null;
-            android.graphics.RectF g = detectFaceRect(gen);
-            android.graphics.RectF r = detectFaceRect(ref);
+            android.graphics.RectF g = detectFaceRectDeep(gen);
+            android.graphics.RectF r = detectFaceRectDeep(ref);
             if (g == null || r == null) return null;
             int W = gen.getWidth(), H = gen.getHeight();
             int side = Math.round(Math.min(Math.max(g.width(), g.height()) * 2.2f, Math.min(W, H)));
@@ -1480,7 +1514,7 @@ public class LeaBridge {
             // (un fondu circulaire large superposait deux chevelures et créait des traces).
             squareFeather(patch, 0.14f);
             new android.graphics.Canvas(gen).drawBitmap(patch, cx, cy, null);
-            if (detectFaceRect(gen) == null) return null; // visage abîmé ou dédoublé : on garde la 1re image
+            if (detectFaceRectDeep(gen) == null) return null; // visage abîmé ou dédoublé : on garde la 1re image
             String key = saveGalleryImage(charId, "data:image/jpeg;base64," + jpegB64(gen, 92));
             return key != null && key.startsWith("gallery:") ? key : null;
         } finally {
@@ -1668,6 +1702,8 @@ public class LeaBridge {
     // ---------- Sauvegarde automatique (données + images) ----------
 
     private static volatile String BACKUP_STATUS = "";
+    /** Modèle AI Horde qui a produit chaque image (pour 👍/👎 et le modèle attitré). */
+    private static final ConcurrentHashMap<String, String> MODEL_OF = new ConcurrentHashMap<>();
     private static volatile String RESTORED_JSON = "";
 
     /** Écrit Téléchargements/LeaStudio/lea-studio-AAAA-MM-JJ-HHmm.zip (data.json + images), garde les 5 dernières. */
@@ -1870,6 +1906,8 @@ public class LeaBridge {
             // Gros plan visage (2e passe « visage fidèle ») : [[mode:face]] → 512×512, sans consignes « plein pied »
             final boolean faceMode = promptWork.contains("[[mode:face]]");
             promptWork = promptWork.replace("[[mode:face]]", "").trim();
+            final boolean upscaleMode = promptWork.contains("[[upscale]]");
+            promptWork = promptWork.replace("[[upscale]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
             final boolean controlMode = promptWork.contains("[[control:openpose]]");
             promptWork = promptWork.replace("[[control:openpose]]", "").trim();
@@ -1902,7 +1940,15 @@ public class LeaBridge {
             params.put("clip_skip", 1);
             // Restauration légère des visages (CodeFormer) sur l'image entière : visages nets, et la passe
             // « visage fidèle » détecte mieux le visage à remplacer. Retirée si la demande est refusée.
-            if (!faceMode) {
+            if (upscaleMode && hasRef) {
+                // Même image, très légèrement retravaillée, puis agrandie ×2 (RealESRGAN) : plus nette
+                int[] wh = dataUrlSize(refForHorde);
+                params.put("width", Math.max(256, Math.min(768, (wh[0] / 64) * 64)));
+                params.put("height", Math.max(256, Math.min(1024, (wh[1] / 64) * 64)));
+                params.put("steps", 14);
+                params.put("denoising_strength", 0.2);
+                params.put("post_processing", new JSONArray().put("RealESRGAN_x2plus"));
+            } else if (!faceMode) {
                 params.put("post_processing", new JSONArray().put("CodeFormers"));
                 params.put("facefixer_strength", 0.45);
             }
@@ -1971,7 +2017,7 @@ public class LeaBridge {
                 Exception lastSubmit = null;
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
                     try {
-                        if (attemptSubmit >= 1) { params.remove("post_processing"); params.remove("facefixer_strength"); }
+                        if (attemptSubmit >= 2 && !upscaleMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
                         if (attemptSubmit == 1) {
                             params.put("steps", controlMode ? 18 : (registered ? 24 : 22));
                             // Plus petit : quand la file est longue, AI Horde exige des kudos d'avance au-delà
@@ -1984,17 +2030,18 @@ public class LeaBridge {
                             payload.put("shared", false);
                             Thread.sleep(3000);
                         } else if (attemptSubmit == 2) {
-                            payload.put("models", photoModels);
+                            // On garde le modèle de la route (attitré = même corps) ; l'itinéraire suivant élargit si besoin
                             params.put("steps", registered ? 24 : 20);
-                            params.put("width", faceMode ? 384 : 384);
-                            params.put("height", faceMode ? 384 : 576);
+                            // Pas en dessous de 448×640 : plus petit, le visage devenait flou et la silhouette approximative
+                            params.put("width", faceMode ? 448 : 448);
+                            params.put("height", faceMode ? 448 : 640);
                             payload.put("params", params);
                             Thread.sleep(4000);
                         } else if (attemptSubmit == 3) {
                             // Dernier essai: encore plus léger MAIS garde toujours img2img si on a une ref
                             params.put("steps", registered ? 22 : 18);
-                            params.put("width", faceMode ? 384 : 384);
-                            params.put("height", faceMode ? 384 : 576);
+                            params.put("width", faceMode ? 448 : 448);
+                            params.put("height", faceMode ? 448 : 640);
                             payload.put("params", params);
                             Thread.sleep(5000);
                         }
@@ -2124,7 +2171,8 @@ public class LeaBridge {
                     long now = System.currentTimeMillis();
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
                     // Modèle attitré bloqué (pas d'avancée depuis 3 min, ou attente annoncée > 8 min) : autre itinéraire
-                    boolean stuck = !processing && (now - lastProgress > 3 * 60 * 1000L || (wait > 480 && now - routeStart > 60 * 1000L));
+                    // Plus patient sur le modèle attitré : changer de modèle change aussi le rendu du corps
+                    boolean stuck = !processing && (now - lastProgress > 5 * 60 * 1000L || (wait > 900 && now - routeStart > 2 * 60 * 1000L));
                     if (stuck && !lastRoute) { reroute = true; break; }
                 }
                 if (reroute) {
@@ -2201,6 +2249,8 @@ public class LeaBridge {
             finally { bitmap.recycle(); }
             String key = saveGalleryImage(cid, "data:image/jpeg;base64," + android.util.Base64.encodeToString(jpeg.toByteArray(), android.util.Base64.NO_WRAP));
             if (key == null || !key.startsWith("gallery:")) throw new java.io.IOException("Échec de l’enregistrement dans la galerie.");
+            String gm = generation.optString("model", "");
+            if (!gm.isEmpty()) MODEL_OF.put(key, gm);
         return key;
     }
 
@@ -2469,6 +2519,43 @@ public class LeaBridge {
         File[] fs = d.listFiles();
         if (fs != null) for (File f : fs) n += f.isDirectory() ? dirSize(f) : f.length();
         return n;
+    }
+
+    /** Modèle attitré d'un personnage : 👍 le fixe, 👎 le retire (un autre sera choisi). */
+    @JavascriptInterface
+    public void setPinnedModel(String charId, String model) {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
+        if (model == null || model.isEmpty()) sp.edit().remove("m_" + charId).apply();
+        else sp.edit().putString("m_" + charId, model).putLong("lock_" + charId, System.currentTimeMillis()).apply();
+    }
+
+    @JavascriptInterface
+    public void dislikeModel(String charId, String model) {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
+        String bad = sp.getString("bad_" + charId, "");
+        if (model != null && !model.isEmpty() && !("|" + bad + "|").contains("|" + model + "|")) bad = bad.isEmpty() ? model : bad + "|" + model;
+        android.content.SharedPreferences.Editor ed = sp.edit().putString("bad_" + charId, bad);
+        if (model != null && model.equals(sp.getString("m_" + charId, ""))) ed.remove("m_" + charId);
+        ed.apply();
+    }
+
+    @JavascriptInterface
+    public String getPinnedModel(String charId) {
+        return ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE).getString("m_" + charId, "");
+    }
+
+    private int[] dataUrlSize(String data) {
+        try {
+            String b = data;
+            int comma = b.indexOf(',');
+            if (b.startsWith("data:") && comma >= 0) b = b.substring(comma + 1);
+            byte[] bytes = android.util.Base64.decode(b, android.util.Base64.DEFAULT);
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
+            if (o.outWidth > 0) return new int[] { o.outWidth, o.outHeight };
+        } catch (Exception ignored) {}
+        return new int[] { 512, 768 };
     }
 
     @JavascriptInterface

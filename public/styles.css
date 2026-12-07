@@ -1242,6 +1242,9 @@ button:disabled { opacity: .6; cursor: wait; }
 .gal-card.is-selected::after { content: "✓"; position: absolute; top: 6px; left: 8px; background: var(--pink); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-weight: 700; }
 .gal-card { position: relative; }
 .lightbox .lb-bar2 { bottom: calc(64px + var(--safe-b)); }
+.lightbox .lb-bar3 { bottom: calc(114px + var(--safe-b)); }
+.lb-bar3 .lb-btn { padding: 7px 12px; font-size: .8rem; }
+.lb-btn.is-on { background: rgba(236,72,153,.55); }
 .xs-lock { position: fixed; inset: 0; z-index: 500; background: radial-gradient(circle at 50% 30%, #2a1145, #0b0614 70%); display: grid; place-items: center; }
 .xs-lock-box { text-align: center; width: min(320px, 86vw); }
 .xs-lock-title { font-size: 1.3rem; font-weight: 700; color: var(--pink2); margin-bottom: 14px; }
