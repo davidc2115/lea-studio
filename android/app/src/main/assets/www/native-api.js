@@ -313,6 +313,53 @@
    * L'img2img garde la place et les traits du visage mais doit inventer un corps
    * entier, au lieu de recopier le gros plan d'un recadrage carré (portraits).
    */
+  // ---------- Squelettes OpenPose (ControlNet) : la pose choisie est imposée au modèle ----------
+  // Points (512×768) : nez, cou, épaule D, coude D, poignet D, épaule G, coude G, poignet G,
+  // hanche D, genou D, cheville D, hanche G, genou G, cheville G, œil D, œil G, oreille D, oreille G (null = invisible)
+  const STAND = [[256,120],[256,175],[206,180],[188,265],[182,345],[306,180],[324,265],[330,345],[226,370],[222,520],[220,680],[286,370],[290,520],[292,680],[244,110],[268,110],[230,118],[282,118]];
+  const OPENPOSE = {
+    bretelle: STAND.map((p, i) => i === 6 ? [332, 250] : i === 7 ? [300, 192] : p),
+    miroir: STAND.map((p, i) => i === 3 ? [160, 232] : i === 4 ? [204, 150] : p),
+    mur: STAND.map((p, i) => i === 12 ? [312, 512] : i === 13 ? [284, 664] : i === 3 ? [170, 300] : i === 4 ? [214, 372] : p),
+    // Penchée en avant, de trois quarts : buste incliné vers l'avant, hanches en arrière, mains sur les genoux, regard vers l'objectif
+    penchee: [[176,262],[214,296],[226,300],[214,400],[250,478],[196,292],[182,396],[226,474],[336,404],[318,540],[306,690],[352,412],[338,548],[330,692],[168,250],[186,250],[null],[198,258]],
+    cambree: [[236,128],[256,178],[306,184],[322,272],[316,352],[206,184],[190,272],[196,352],[286,382],[282,530],[280,690],[230,382],[226,530],[224,690],[null],[232,116],[null],[214,124]],
+    lit: [[135,335],[172,382],[160,360],[110,420],[120,345],[186,402],[232,430],[282,452],[330,452],[420,472],[496,520],[346,482],[430,512],[490,560],[128,322],[146,326],[152,312],[null]],
+    assise: [[256,140],[256,195],[206,200],[180,290],[190,380],[306,200],[332,290],[322,380],[226,400],[300,452],[272,640],[286,400],[332,462],[322,650],[244,130],[268,130],[230,138],[282,138]],
+  };
+  const OP_COLORS = [[255,0,0],[255,85,0],[255,170,0],[255,255,0],[170,255,0],[85,255,0],[0,255,0],[0,255,85],[0,255,170],[0,255,255],[0,170,255],[0,85,255],[0,0,255],[85,0,255],[170,0,255],[255,0,255],[255,0,170],[255,0,85]];
+  const OP_LIMBS = [[1,2],[1,5],[2,3],[3,4],[5,6],[6,7],[1,8],[8,9],[9,10],[1,11],[11,12],[12,13],[1,0],[0,14],[14,16],[0,15],[15,17]];
+  function openposeB64(poseKey) {
+    const pts = OPENPOSE[poseKey];
+    if (!pts) return "";
+    const W = 512, H = 768;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    const ok = (p) => p && p.length === 2;
+    OP_LIMBS.forEach(([a, b], i) => {
+      const A = pts[a], B = pts[b];
+      if (!ok(A) || !ok(B)) return;
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const ang = Math.atan2(B[1] - A[1], B[0] - A[0]);
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = "rgb(" + OP_COLORS[i].join(",") + ")";
+      ctx.beginPath();
+      ctx.ellipse((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, len / 2, 4, ang, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    pts.forEach((p, i) => {
+      if (!ok(p)) return;
+      ctx.fillStyle = "rgb(" + OP_COLORS[i].join(",") + ")";
+      ctx.beginPath(); ctx.arc(p[0], p[1], 4, 0, Math.PI * 2); ctx.fill();
+    });
+    const url = cv.toDataURL("image/png");
+    return url.slice(url.indexOf(",") + 1);
+  }
+
   // Silhouette de départ selon la pose choisie (la 1re passe img2img suit cette composition)
   const LAYOUT_POSE = { lit: "lying", assise: "sitting", penchee: "leaning", cambree: "back", bretelle: "standing",
     miroir: "standing", mur: "standing" };
@@ -1041,13 +1088,26 @@
       .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, BUST_EN[cup] || "($1:1.35)");
     // Tenues à décolleté plongeant : adoucies pour les petites poitrines (sinon le modèle grossit la poitrine)
     if (/^[AB]$/.test(cup)) o.outfit = String(o.outfit || "").replace(/plunging neckline|deep cleavage|extreme cleavage|deep neckline/gi, "v-neckline");
+    // La morphologie passe AVANT les choix (tenue/pose/lieu) : sinon le corps change d'une image à l'autre
+    const items = [];
+    { let depth = 0, cur = "";
+      for (const chr of identity) {
+        if (chr === "(") depth++;
+        if (chr === ")") depth = Math.max(0, depth - 1);
+        if (chr === "," && depth === 0) { if (cur.trim()) items.push(cur.trim()); cur = ""; } else cur += chr;
+      }
+      if (cur.trim()) items.push(cur.trim()); }
+    const BODY_RE = /body|figure|hips|thigh|waist|belly|buttock|glute|abs\b|arms|legs|shoulder|bust|breast|curv|slim|slender|chubby|plump|toned|athletic|frame|proportion|tall|height|petite|stature|cheeks/i;
+    const bodyItems = items.filter((x) => BODY_RE.test(x) && !/hair|eyes/i.test(x))
+      .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.45)") : x);
+    const restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old:1.3), ";
+    pos += "(" + ageWords + ", " + age + " years old:1.3), " + bodyItems.join(", ") + ", ";
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     const wO = o.chosenOutfit ? 1.4 : 1.15, wP = o.chosenPose ? 1.35 : 1.1, wS = o.chosenPlace ? 1.3 : 1.1;
     pos += "(wearing " + o.outfit + ":" + wO + "), (" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
-    pos += "mature adult facial features, " + identity + ", ";
+    pos += "mature adult facial features, " + restItems.join(", ") + ", ";
     pos += "(full body shot:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
@@ -1057,8 +1117,17 @@
       C: "huge breasts, flat chest, small breasts", D: "flat chest, small breasts, medium breasts",
     };
     const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, medium breasts, petite bust, minimizer bra" : "");
+    const MORPH_NEG = {
+      tres_mince: "curvy, plus-size, chubby, thick thighs", mince: "plus-size, chubby, thick thighs, fat",
+      elancee: "short, plus-size, chubby, thick", athletique: "chubby, fat, plus-size, soft belly",
+      musclee: "chubby, fat, skinny", sablier: "obese, fat belly, plus-size, chubby, thick waist",
+      pulpeuse: "obese, fat belly, plus-size, double chin, chubby arms", poire: "obese, big belly",
+      genereuse: "obese, morbidly obese, skinny", ronde: "skinny, slim, toned, athletic, flat stomach",
+      tres_ronde: "skinny, slim, toned, athletic, flat stomach", compacte: "tall, long legs, skinny",
+    };
     const neg = [
       String(ph.negative_en || ""),
+      MORPH_NEG[ph.morph] || "",
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "baby face, doll face",
@@ -1824,6 +1893,8 @@
       kind: String(o.kind || "profile"),
       prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
       meta: JSON.stringify({ outfit: o.outfit || "", pose: o.pose || "", place: o.place || "", ts: Date.now() }),
+      // Pose choisie : squelette OpenPose envoyé en ControlNet (repli automatique sur la silhouette sinon)
+      control: (!o.baseKey && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
       baseKey: o.baseKey || "",
       ref: ref || "",
       apiKey: resolveHordeKeyFromSt(Object.assign({}, settings(), st || {})),

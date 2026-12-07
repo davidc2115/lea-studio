@@ -1000,6 +1000,7 @@ public class LeaBridge {
         final JSONObject cfFallback = spec.optJSONObject("cf");
         final String meta = spec.optString("meta", "");
         final String baseKey = spec.optString("baseKey", ""); // retouche du visage d'une image existante
+        final String controlMap = spec.optString("control", ""); // squelette OpenPose de la pose choisie
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1022,8 +1023,20 @@ public class LeaBridge {
                             // Pas de 1re passe : on repart d'une copie de l'image choisie
                             key = saveGalleryImage(charId, loadGalleryImage(baseKey));
                             if (key == null || !key.startsWith("gallery:")) throw new java.io.IOException("Image introuvable.");
-                        } else
-                        key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
+                        } else {
+                            key = null;
+                            if (controlMap.length() > 100) {
+                                // Pose imposée par ControlNet OpenPose ; si aucun worker ne le permet, on repart de la silhouette
+                                try {
+                                    GenService.status(ctx, "Pose guidée (ControlNet)…");
+                                    key = hordeGenerateBlocking("[[control:openpose]] " + prompt1, charId, charId, controlMap, hordeKey, registered, 1.0, prog);
+                                } catch (Exception controlErr) {
+                                    if (String.valueOf(controlErr.getMessage()).startsWith("Retirée")) throw controlErr;
+                                    key = null;
+                                }
+                            }
+                            if (key == null) key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
+                        }
                     } catch (Exception hordeErr) {
                         // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
                         if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
@@ -1857,6 +1870,14 @@ public class LeaBridge {
             // Gros plan visage (2e passe « visage fidèle ») : [[mode:face]] → 512×512, sans consignes « plein pied »
             final boolean faceMode = promptWork.contains("[[mode:face]]");
             promptWork = promptWork.replace("[[mode:face]]", "").trim();
+            // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
+            final boolean controlMode = promptWork.contains("[[control:openpose]]");
+            promptWork = promptWork.replace("[[control:openpose]]", "").trim();
+            if (controlMode) {
+                params.put("control_type", "openpose");
+                params.put("image_is_control", true);
+                params.put("return_control_map", false);
+            }
             // Mode rapide (Réglages › Images) : moins de pas
             final boolean fastMode = promptWork.contains("[[fast]]");
             promptWork = promptWork.replace("[[fast]]", "").trim();
@@ -1930,7 +1951,8 @@ public class LeaBridge {
             java.util.List<JSONArray> routes = new java.util.ArrayList<>();
             if (!faceMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
             routes.add(photoModels);
-            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : 25) * 60 * 1000L;
+            // ControlNet : moins de workers compatibles, on n'attend pas plus de 8 min avant le repli
+            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : 25) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
             for (int route = 0; route < routes.size() && !done; route++) {
