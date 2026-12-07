@@ -570,7 +570,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
-        window.LEA_CAST_PARFAITES,
+        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -1300,7 +1300,7 @@ function renderProfile() {
       </div>
       <div class="dsc-label">Pose</div>
       <div class="dsc-chips dsc-wrap gen-chips" data-gen="pose">
-        ${[["", "🎲 Au hasard"], ["bretelle", "Bretelle qui glisse"], ["penchee", "Penchée en avant"], ["cambree", "Cambrée, de dos"], ["lit", "Allongée sur le lit"], ["miroir", "Selfie miroir"], ["assise", "Assise, jambes croisées"], ["mur", "Contre le mur"]]
+        ${[["", "🎲 Au hasard"], ["bretelle", "Bretelle qui glisse"], ["penchee", "Penchée en avant"], ["cambree", "Cambrée, de dos"], ["lit", "Allongée sur le lit"], ["miroir", "Selfie miroir"], ["assise", "Assise, jambes croisées"], ["mur", "Contre le mur"], ["decollete", "Décolleté (gros plan)"], ["fesses", "Fesses, de dos (gros plan)"]]
           .map(([k, l]) => `<button type="button" class="dsc-chip${(state.genPose || "") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
       </div>
       <label class="hint gen-check"><input type="checkbox" id="gen-facefix"${state.genFaceFix === false ? "" : " checked"} /> Visage fidèle à la photo de profil (AI Horde, 2 passes : plus lent)</label>
@@ -2152,7 +2152,7 @@ async function generateProfileImage() {
   const session = !!state.genSession;
   const total = session ? Math.max(3, Math.min(4, Number(state.genCount) || 4)) : Math.max(1, Math.min(4, Number(state.genCount) || 1));
   // Séance photo : une tenue et un lieu tirés une fois, des poses différentes, la même graine (même corps)
-  const SESSION_POSES = ["bretelle", "assise", "penchee", "mur", "lit", "miroir", "cambree"].sort(() => Math.random() - 0.5);
+  const SESSION_POSES = ["bretelle", "decollete", "penchee", "fesses", "assise", "mur", "lit", "miroir", "cambree"].sort(() => Math.random() - 0.5);
   const sessionSeed = 1 + Math.floor(Math.random() * 8);
   const SESSION_OUTFITS = ["lingerie", "nuit", "soiree"];
   const outfitChoice = state.genOutfit || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
@@ -2770,7 +2770,7 @@ function mergeAllCasts() {
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
-    window.LEA_CAST_PARFAITES,
+    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -2938,7 +2938,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);

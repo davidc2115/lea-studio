@@ -403,6 +403,10 @@
     penchee: [[176,262],[214,296],[226,300],[214,400],[250,478],[196,292],[182,396],[226,474],[336,404],[318,540],[306,690],[352,412],[338,548],[330,692],[168,250],[186,250],[null],[198,258]],
     // Cambrée de trois quarts dos : épaules vers l'avant (gauche), hanches très en arrière (droite), tête tournée vers l'objectif
     cambree: [[200,140],[226,188],[256,192],[290,270],[318,338],[198,186],[182,262],[214,326],[312,398],[290,544],[274,690],[288,404],[266,546],[250,690],[null],[192,128],[null],[214,134]],
+    // Cadrage mi-cuisses, face : bras serrés devant la poitrine
+    decollete: [[256,150],[256,250],[176,262],[200,400],[240,470],[336,262],[312,400],[272,470],[208,560],[204,740],[null],[304,560],[308,740],[null],[238,132],[274,132],[220,142],[292,142]],
+    // Cadrage mi-cuisses, de dos (gauche/droite inversés) : buste un peu penché, fesses au centre, tête tournée
+    fesses: [[214,150],[256,210],[336,226],[364,340],[338,450],[176,226],[148,340],[172,450],[302,480],[312,720],[null],[210,480],[200,720],[null],[null],[226,132],[270,140],[null]],
     lit: [[135,335],[172,382],[160,360],[110,420],[120,345],[186,402],[232,430],[282,452],[330,452],[420,472],[496,520],[346,482],[430,512],[490,560],[128,322],[146,326],[152,312],[null]],
     assise: [[256,140],[256,195],[206,200],[180,290],[190,380],[306,200],[332,290],[322,380],[226,400],[300,452],[272,640],[286,400],[332,462],[322,650],[244,130],[268,130],[230,138],[282,138]],
   };
@@ -912,8 +916,10 @@
   // Une seule formulation par pose : elle doit décrire EXACTEMENT le squelette OpenPose envoyé.
   const POSE_CHOICES = {
     bretelle: ["slowly sliding one lingerie strap off her shoulder with her fingers, head tilted, biting her lower lip, seductive gaze at the camera, standing full body"],
-    penchee: ["bending forward toward the camera, hands on her knees, strongly arched back, hips pushed back, cleavage emphasized, playful seductive smile, full body three-quarter view"],
-    cambree: ["rear three-quarter view from behind, strongly arched lower back, hips pushed back, curvy buttocks emphasized, looking back over her shoulder with a seductive smile, full body"],
+    penchee: ["bending far forward toward the camera, hands on her knees, deeply arched back, hips pushed back high, deep cleavage hanging toward the camera, breasts squeezed between her arms, playful seductive smile, full body three-quarter view"],
+    decollete: ["leaning toward the camera, arms pressed together squeezing her breasts, deep cleavage in the center of the frame, chest pushed forward, biting her lip, sultry gaze at the camera"],
+    fesses: ["seen from behind, slightly bent forward, deeply arched lower back, round buttocks pushed out toward the camera in the center of the frame, hands on her thighs, looking back over her shoulder with a teasing smile"],
+    cambree: ["rear three-quarter view from behind, extremely arched lower back, hips pushed back and up, round firm buttocks emphasized, looking back over her shoulder with a seductive smile, full body"],
     lit: ["lying on her side on the bed, head propped on her hand, hip raised, curves emphasized, legs slightly bent, sultry gaze at the camera, full body"],
     miroir: ["mirror selfie holding a smartphone, hip cocked to the side, other hand on her waist, seductive pout, full body reflection"],
     assise: ["sitting on the edge of the bed, legs crossed high, leaning back on her hands, chest pushed forward, teasing smile, full body"],
@@ -1119,7 +1125,7 @@
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
-      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef,
+      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef, poseKey: ch.pose || "",
         chosenOutfit: !!(ch.outfit || ch.outfitText), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
@@ -1190,10 +1196,13 @@
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
     pos += "(wearing " + o.outfit + ":" + wO + "), ";
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
-    if (/^[E-J]$/.test(cup)) pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts filling and straining the top, deep cleavage" : "her large breasts filling the top, cleavage") + ":1.25), ";
+    if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts filling and straining the top, deep cleavage" : "her large breasts filling the top, cleavage") + ":1.25), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
     pos += (age >= 30 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
-    pos += "(full body shot:1.3), head to feet, wide angle, ";
+    // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
+    const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
+    pos = (medium ? "[[frame:medium]] " : "") + pos;
+    pos += medium ? "(medium shot from mid-thigh up:1.3), face visible, " : "(full body shot:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
@@ -1218,7 +1227,7 @@
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "baby face, doll face",
       "nude, naked, nipples, topless, genitals, explicit sex",
-      "close-up, portrait crop, headshot, cropped legs",
+      medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
     ].filter(Boolean).join(", ");
@@ -2026,7 +2035,7 @@
     const layoutDenoise = /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
     let cover = "";
     // De dos / tête tournée : coller un visage de face déformerait le profil → pas de retouche visage
-    const backView = o.pose === "cambree";
+    const backView = o.pose === "cambree" || o.pose === "fesses";
     if ((ref || o.baseKey) && o.faceFix && !o.upscale && !backView && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
     const spec = {
       charId: String(char && char.id || "lea"),
@@ -2560,11 +2569,13 @@
       "- Pas d'inversion sujet/objet. Pas de réécriture du passé.",
       "- INTERDIT d'inventer ce que le joueur pense, dit ou veut (« tu te dis… », « tu veux que… »).",
       "- INTERDIT de parler à sa place ou de décrire SES pensées.",
-      "Format STRICT (sans écrire les mots action, dialogue, pensée):",
-      "1) Gestes/corps entre * * (1-2 phrases max).",
-      "2) Paroles à voix haute: texte normal, sans * ni ( ), SANS préfixe 'dialogue:'.",
-      "3) Ressenti interne entre ( ) : 1 phrase, SANS préfixe 'pensée:'.",
-      "LONGUEUR: 3 à 6 phrases utiles, style oral et humain (pas de roman).",
+      "Format (sans écrire les mots action, dialogue, pensée) : gestes entre * *, paroles en texte normal, ressenti intérieur entre ( ).",
+      "NATUREL AVANT TOUT : écris comme une vraie personne qui parle, pas comme un roman.",
+      "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; le ressenti ( ) seulement de temps en temps, pas à chaque réplique.",
+      "- Français oral et vivant : phrases courtes, « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
+      "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
+      "- Varie l'ordre et la forme : parfois une réplique d'une seule phrase, parfois parole puis geste, parfois geste seul ; jamais le même moule deux fois de suite.",
+      "LONGUEUR : adapte-toi au joueur — message court = réponse courte et vive (1 à 3 phrases) ; scène intense ou message long = jusqu'à 6 phrases. Jamais de roman.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
       "UN SEUL LOCUTEUR — TOI SEULE:",
