@@ -1006,9 +1006,18 @@
     const ph = (c && c.physique) || {};
     const ageRaw = parseInt(c && c.age, 10);
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
-    const parts = String(ph.prompt_en || c.looks_en || "").split(",").map((x) => x.trim())
-      .filter((x) => /woman|skin|hair|eyes|face|freckle|mark|dimple|glasses|piercing|eyebrow|eyeliner|lips|nose|scar|gap/i.test(x) &&
-        !/body|breast|bust|cup|hips|legs|waist|thigh|tall|height|arms|shoulder|belly|figure/i.test(x));
+    // Découpe par virgules hors parenthèses : « (cheveux…, ondulés:1.3) » reste un seul élément
+    const items = [];
+    let depth = 0, cur = "";
+    for (const ch of String(ph.prompt_en || c.looks_en || "")) {
+      if (ch === "(") depth++;
+      if (ch === ")") depth = Math.max(0, depth - 1);
+      if (ch === "," && depth === 0) { items.push(cur.trim()); cur = ""; } else cur += ch;
+    }
+    if (cur.trim()) items.push(cur.trim());
+    const parts = items.filter((x) => /hair|eyes/i.test(x) ||
+      (/woman|skin|face|freckle|mark|dimple|glasses|piercing|eyebrow|eyeliner|lips|nose|scar|gap/i.test(x) &&
+        !/body|breast|bust|cup|hips|legs|waist|thigh|tall|height|arms|shoulder|belly|figure|tattoo|nails/i.test(x)));
     return ("same face as reference photo, identical eyes nose lips, (adult woman, " + age + " years old:1.3), " + parts.join(", ") +
       ", natural expression, soft light ### deformed face, asymmetric eyes, extra eyes, blurry, cartoon, painting, doll face").slice(0, 900);
   }
