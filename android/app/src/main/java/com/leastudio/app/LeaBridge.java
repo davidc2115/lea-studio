@@ -982,6 +982,7 @@ public class LeaBridge {
         final String keyRaw = spec.optString("apiKey", "").trim();
         final String hordeKey = (keyRaw.isEmpty() || "0000000000".equals(keyRaw)) ? "0000000000" : keyRaw;
         final boolean registered = !"0000000000".equals(hordeKey);
+        final JSONObject cfFallback = spec.optJSONObject("cf");
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -996,9 +997,22 @@ public class LeaBridge {
                         HTTP_JOBS.put(id, "pending:queue=" + queue + ",wait=" + wait + "s");
                         GenService.progress(ctx, queue, wait);
                     };
-                    key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
+                    String provider = "AI Horde";
+                    try {
+                        key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
+                    } catch (Exception hordeErr) {
+                        // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
+                        if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
+                        GenService.status(ctx, "AI Horde indisponible → Cloudflare…");
+                        try {
+                            key = cloudflareBlocking(cfFallback, charId);
+                            provider = "Cloudflare";
+                        } catch (Exception cfErr) {
+                            throw new java.io.IOException(String.valueOf(hordeErr.getMessage()) + " | Cloudflare : " + cfErr.getMessage());
+                        }
+                    }
                     boolean faceFixed = false;
-                    if (faceFix) {
+                    if (faceFix && "AI Horde".equals(provider)) {
                         try {
                             String composite = composeFaceOnto(loadGalleryImage(key), cover);
                             if (composite != null) {
@@ -1016,21 +1030,53 @@ public class LeaBridge {
                     res.put("galleryKey", key);
                     res.put("faceFixed", faceFixed);
                     res.put("success", true);
-                    res.put("provider", "AI Horde");
+                    res.put("provider", provider);
                     HTTP_JOBS.put(id, "done:" + res.toString());
-                    inboxAdd(id, charId, kind, key, faceFixed);
-                    GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
+                    if ("spont".equals(kind)) {
+                        Spont.onImageDone(ctx, id, key); // photo gardée pour le message spontané
+                    } else {
+                        inboxAdd(id, charId, kind, key, faceFixed);
+                        GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
+                    }
                 } catch (Exception e) {
                     String message = String.valueOf(e.getMessage());
                     if (message.length() > 280) message = message.substring(0, 280);
                     HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(message) + "}");
-                    if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
+                    if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
+                    else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
                 } finally {
                     GenService.end(ctx);
                 }
             }
         });
         return id;
+    }
+
+    /** Image Cloudflare complète (bloquante, depuis la file). Renvoie la clé gallery:… */
+    private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
+        String jid = cloudflareImageStart(cf.optString("account"), cf.optString("token"), cf.optString("model"),
+            cf.optString("prompt"), charId, cf.optString("ref"));
+        if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
+        long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(1500);
+            String v = httpPostJsonPoll(jid);
+            if (v.equals("pending") || v.startsWith("pending:")) continue;
+            if (v.equals("missing")) throw new java.io.IOException("travail perdu");
+            if (v.startsWith("error:")) {
+                String raw = v.substring(6);
+                try { raw = new JSONObject(raw).optString("error", raw); } catch (Exception ignored) {}
+                throw new java.io.IOException(raw.length() > 160 ? raw.substring(0, 160) : raw);
+            }
+            String raw = v.startsWith("done:") ? v.substring(5) : v;
+            String key = "";
+            try { key = new JSONObject(raw).optString("galleryKey", ""); } catch (Exception ignored) {
+                if (raw.startsWith("gallery:")) key = raw;
+            }
+            if (key.startsWith("gallery:")) return key;
+            throw new java.io.IOException("réponse sans image");
+        }
+        throw new java.io.IOException("délai dépassé");
     }
 
     private File galleryFile(String key) {
@@ -1197,6 +1243,280 @@ public class LeaBridge {
             if (gen != null) gen.recycle();
             if (ref != null) ref.recycle();
         }
+    }
+
+    // ---------- Chat en arrière-plan ----------
+
+    @JavascriptInterface
+    public void bgTaskBegin(String title) { GenService.beginTask(ctx, title); }
+
+    @JavascriptInterface
+    public void bgTaskEnd() { GenService.endTask(ctx); }
+
+    @JavascriptInterface
+    public boolean appVisible() { return MainActivity.visible; }
+
+    /** Notifie un message du personnage si l'appli n'est pas à l'écran. */
+    @JavascriptInterface
+    public boolean notifyChatMessage(String charId, String name, String text, String imageKey) {
+        if (MainActivity.visible) return false;
+        GenService.notifyMessage(ctx, charId, name, text, galleryFile(imageKey), "chat");
+        return true;
+    }
+
+    // ---------- Messages spontanés ----------
+
+    @JavascriptInterface
+    public boolean spontSchedule(String entryJson) {
+        try { Spont.schedule(ctx, new JSONObject(entryJson)); return true; } catch (Exception e) { return false; }
+    }
+
+    @JavascriptInterface
+    public String spontCancel(String charId) { return Spont.cancel(ctx, charId); }
+
+    @JavascriptInterface
+    public String spontPending() { return Spont.pendingJson(ctx); }
+
+    @JavascriptInterface
+    public String spontDelivered() { return Spont.deliveredJson(ctx); }
+
+    @JavascriptInterface
+    public void spontAck(String id) { Spont.ack(ctx, id); }
+
+    /** Test : livre tout de suite les messages prévus (si leur photo est prête). */
+    @JavascriptInterface
+    public void spontFireNow() {
+        try {
+            JSONArray a = new JSONArray(Spont.pendingJson(ctx));
+            for (int i = 0; i < a.length(); i++) a.getJSONObject(i).put("fireAt", 0);
+            for (int i = 0; i < a.length(); i++) Spont.schedule(ctx, a.getJSONObject(i));
+        } catch (Exception ignored) {}
+        Spont.fireDue(ctx);
+    }
+
+    // ---------- Voix : lecture (TextToSpeech) et dictée ----------
+
+    private static android.speech.tts.TextToSpeech TTS;
+    private static volatile boolean TTS_READY = false;
+    private static volatile boolean TTS_SPEAKING = false;
+
+    private void ensureTts() {
+        if (TTS != null) return;
+        TTS = new android.speech.tts.TextToSpeech(ctx, status -> {
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                try { TTS.setLanguage(java.util.Locale.FRANCE); } catch (Throwable ignored) {}
+                TTS.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String id) { TTS_SPEAKING = true; }
+                    @Override public void onDone(String id) { TTS_SPEAKING = false; }
+                    @Override public void onError(String id) { TTS_SPEAKING = false; }
+                });
+                TTS_READY = true;
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public boolean ttsAvailable() { ensureTts(); return true; }
+
+    /** Lit un texte ; seed choisit une voix française installée, pitch/rate personnalisent le personnage. */
+    @JavascriptInterface
+    public boolean ttsSpeak(String text, int seed, float pitch, float rate) {
+        ensureTts();
+        if (!TTS_READY || text == null || text.trim().isEmpty()) return false;
+        try {
+            java.util.Set<android.speech.tts.Voice> voices = TTS.getVoices();
+            java.util.List<android.speech.tts.Voice> fr = new java.util.ArrayList<>();
+            if (voices != null) for (android.speech.tts.Voice v : voices) {
+                if (v.getLocale() != null && "fr".equals(v.getLocale().getLanguage()) && !v.isNetworkConnectionRequired()
+                    && (v.getFeatures() == null || !v.getFeatures().contains("notInstalled"))) fr.add(v);
+            }
+            java.util.Collections.sort(fr, (a, b) -> a.getName().compareTo(b.getName()));
+            if (!fr.isEmpty()) TTS.setVoice(fr.get(Math.abs(seed) % fr.size()));
+            else TTS.setLanguage(java.util.Locale.FRANCE);
+        } catch (Throwable ignored) {}
+        TTS.setPitch(Math.max(0.5f, Math.min(2f, pitch)));
+        TTS.setSpeechRate(Math.max(0.5f, Math.min(2f, rate)));
+        TTS_SPEAKING = true;
+        TTS.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "lea" + System.currentTimeMillis());
+        return true;
+    }
+
+    @JavascriptInterface
+    public void ttsStop() { if (TTS != null) TTS.stop(); TTS_SPEAKING = false; }
+
+    @JavascriptInterface
+    public boolean ttsSpeaking() { return TTS_SPEAKING; }
+
+    /** Dictée : ouvre la reconnaissance vocale d'Android ; le texte revient par window.leaOnDictation(text). */
+    @JavascriptInterface
+    public boolean startDictation() {
+        MainActivity a = MainActivity.instance;
+        if (a == null) return false;
+        a.runOnUiThread(a::startDictation);
+        return true;
+    }
+
+    // ---------- Sauvegarde automatique (données + images) ----------
+
+    private static volatile String BACKUP_STATUS = "";
+    private static volatile String RESTORED_JSON = "";
+
+    /** Écrit Téléchargements/LeaStudio/lea-studio-AAAA-MM-JJ-HHmm.zip (data.json + images), garde les 5 dernières. */
+    @JavascriptInterface
+    public String backupWrite(final String dataJson, final boolean withImages) {
+        BACKUP_STATUS = "pending";
+        GenService.beginTask(ctx, "💾 Sauvegarde en cours");
+        HTTP_POOL.execute(() -> {
+            try {
+                String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT).format(new java.util.Date());
+                String name = "lea-studio-" + stamp + ".zip";
+                OutputStream raw;
+                android.net.Uri uri = null;
+                File legacy = null;
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/zip");
+                    v.put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/LeaStudio");
+                    v.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    uri = ctx.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new java.io.IOException("Téléchargements inaccessible");
+                    raw = ctx.getContentResolver().openOutputStream(uri);
+                } else {
+                    File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "LeaStudio");
+                    dir.mkdirs();
+                    legacy = new File(dir, name);
+                    raw = new FileOutputStream(legacy);
+                }
+                int images = 0;
+                try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(new java.io.BufferedOutputStream(raw))) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry("data.json"));
+                    zip.write(dataJson.getBytes(StandardCharsets.UTF_8));
+                    zip.closeEntry();
+                    if (withImages) {
+                        File root = new File(ctx.getFilesDir(), "gallery");
+                        File[] chars = root.listFiles();
+                        if (chars != null) for (File d : chars) {
+                            File[] files = d.isDirectory() ? d.listFiles() : null;
+                            if (files == null) continue;
+                            for (File f : files) {
+                                if (!f.isFile()) continue;
+                                zip.putNextEntry(new java.util.zip.ZipEntry("gallery/" + d.getName() + "/" + f.getName()));
+                                try (FileInputStream in = new FileInputStream(f)) {
+                                    byte[] buf = new byte[65536];
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) zip.write(buf, 0, n);
+                                }
+                                zip.closeEntry();
+                                images++;
+                            }
+                        }
+                    }
+                }
+                if (uri != null) {
+                    android.content.ContentValues done = new android.content.ContentValues();
+                    done.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                    ctx.getContentResolver().update(uri, done, null, null);
+                    pruneBackups(5);
+                }
+                BACKUP_STATUS = "done:" + new JSONObject().put("name", name).put("images", images).toString();
+            } catch (Exception e) {
+                BACKUP_STATUS = "error:" + JSONObject.quote(String.valueOf(e.getMessage()));
+            } finally {
+                GenService.endTask(ctx);
+            }
+        });
+        return "started";
+    }
+
+    private void pruneBackups(int keep) {
+        try {
+            android.net.Uri col = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI;
+            String[] proj = { android.provider.MediaStore.Downloads._ID, android.provider.MediaStore.Downloads.DISPLAY_NAME };
+            try (android.database.Cursor cur = ctx.getContentResolver().query(col, proj,
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + " LIKE ?", new String[] { "lea-studio-%.zip" },
+                    android.provider.MediaStore.Downloads.DISPLAY_NAME + " DESC")) {
+                if (cur == null) return;
+                int i = 0;
+                while (cur.moveToNext()) {
+                    if (i++ < keep) continue;
+                    long id = cur.getLong(0);
+                    try { ctx.getContentResolver().delete(android.content.ContentUris.withAppendedId(col, id), null, null); } catch (Exception ignored) {}
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public String backupStatus() { return BACKUP_STATUS; }
+
+    /** Restauration : sélecteur de fichier Android ; le résultat revient par window.leaOnBackupRestored(). */
+    @JavascriptInterface
+    public boolean backupPickRestore() {
+        MainActivity a = MainActivity.instance;
+        if (a == null) return false;
+        a.runOnUiThread(a::pickBackupFile);
+        return true;
+    }
+
+    /** Appelé par MainActivity avec le fichier choisi (zip ou ancien .json). */
+    static void restoreFromUri(final Context c, final android.net.Uri uri, final Runnable then) {
+        HTTP_POOL.execute(() -> {
+            try {
+                byte[] head = new byte[2];
+                try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                    if (in == null || in.read(head) < 2) throw new java.io.IOException("fichier vide");
+                }
+                String json = null;
+                int images = 0;
+                if (head[0] == 'P' && head[1] == 'K') {
+                    try (java.util.zip.ZipInputStream zip = new java.util.zip.ZipInputStream(c.getContentResolver().openInputStream(uri))) {
+                        java.util.zip.ZipEntry e;
+                        File galleryRoot = new File(c.getFilesDir(), "gallery");
+                        String rootPath = galleryRoot.getCanonicalPath();
+                        while ((e = zip.getNextEntry()) != null) {
+                            String n = e.getName();
+                            if (e.isDirectory()) continue;
+                            if (n.equals("data.json")) {
+                                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                                byte[] buf = new byte[65536]; int k;
+                                while ((k = zip.read(buf)) > 0) b.write(buf, 0, k);
+                                json = b.toString("UTF-8");
+                            } else if (n.startsWith("gallery/")) {
+                                File out = new File(galleryRoot, n.substring(8));
+                                if (!out.getCanonicalPath().startsWith(rootPath + File.separator)) continue; // chemin piégé
+                                out.getParentFile().mkdirs();
+                                try (FileOutputStream fo = new FileOutputStream(out)) {
+                                    byte[] buf = new byte[65536]; int k;
+                                    while ((k = zip.read(buf)) > 0) fo.write(buf, 0, k);
+                                }
+                                images++;
+                            }
+                        }
+                    }
+                } else {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    try (InputStream in = c.getContentResolver().openInputStream(uri)) {
+                        byte[] buf = new byte[65536]; int k;
+                        while ((k = in.read(buf)) > 0) b.write(buf, 0, k);
+                    }
+                    json = b.toString("UTF-8");
+                }
+                if (json == null) throw new java.io.IOException("data.json absent de la sauvegarde");
+                RESTORED_JSON = new JSONObject().put("ok", true).put("images", images).put("json", json).toString();
+            } catch (Exception e) {
+                try { RESTORED_JSON = new JSONObject().put("ok", false).put("error", String.valueOf(e.getMessage())).toString(); }
+                catch (Exception ignored) {}
+            }
+            then.run();
+        });
+    }
+
+    @JavascriptInterface
+    public String consumeRestoredBackup() {
+        String v = RESTORED_JSON;
+        RESTORED_JSON = "";
+        return v;
     }
 
     interface HordeProgress { void update(int queue, int wait); }
