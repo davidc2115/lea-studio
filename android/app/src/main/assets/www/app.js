@@ -98,6 +98,7 @@ window.leaAppApi = api;
 
 function resolveImgSrc(src) {
   if (!src) return "";
+  src = fixLegacyImgPath(src);
   if (String(src).indexOf("gallery:") === 0) {
     if (window.LeaAndroid && typeof window.LeaAndroid.loadGalleryImage === "function") {
       try {
@@ -378,13 +379,18 @@ function saveCharOverrides(c) {
   localStorage.setItem("lea.char.lea", JSON.stringify(c));
 }
 
+// Ancien dossier des photos de Léa (renommé lea-moreau) : chemins encore présents dans les données enregistrées
+function fixLegacyImgPath(src) {
+  return typeof src === "string" ? src.replace("meilleure-amie-de-ta-fille/lea/images/", "meilleure-amie-de-ta-fille/lea-moreau/images/") : src;
+}
 function mergeGalleries(baseGallery, overrideGallery, deletedGallery) {
   const base = Array.isArray(baseGallery) ? baseGallery.slice() : [];
   const over = Array.isArray(overrideGallery) ? overrideGallery.slice() : [];
-  const deleted = new Set((Array.isArray(deletedGallery) ? deletedGallery : []).map(String));
+  const deleted = new Set((Array.isArray(deletedGallery) ? deletedGallery : []).map((x) => String(fixLegacyImgPath(x))));
   const seen = new Set();
   const out = [];
   function push(src) {
+    src = fixLegacyImgPath(src);
     if (!src || seen.has(src)) return;
     if (deleted.has(String(src))) return; // volontairement supprimée
     seen.add(src);
@@ -402,6 +408,7 @@ function mergeChar(base) {
   const merged = Object.assign({}, base, o, {
     id: "lea",
     gallery: gallery,
+    cover: fixLegacyImgPath(o.cover || base.cover),
   });
   // Toujours réécrire si les assets d'origine manquent dans l'override
   try {
@@ -2965,8 +2972,8 @@ async function initCharacter() {
       age: 18,
       title: "Meilleure amie de ta fille · Orage",
       tags: ["timide", "amie", "orage"],
-      cover: "characters/meilleure-amie-de-ta-fille/lea/images/lea-orage-dentelle.jpg",
-      gallery: ["characters/meilleure-amie-de-ta-fille/lea/images/lea-orage-dentelle.jpg", "characters/meilleure-amie-de-ta-fille/lea/images/lea-portrait.jpg"],
+      cover: "characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-dentelle.jpg",
+      gallery: ["characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-dentelle.jpg", "characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-portrait.jpg"],
       greeting: "Euh… désolée de te déranger… L'orage m'a surprise… Je peux entrer ?",
       scenario: "Léa, trempée, frappe à ta porte.",
       personality: "Timide, douce.",
