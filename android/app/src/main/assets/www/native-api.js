@@ -33,6 +33,84 @@
     }
   }
 
+  /** GET JSON asynchrone (bridge Android si dispo, sinon fetch). */
+  async function httpGetJson(url, headerMap, timeoutMs) {
+    const headerLines = Object.keys(headerMap || {}).map((k) => k + ": " + headerMap[k]).join("\n");
+    const a = window.LeaAndroid;
+    if (a && typeof a.httpGetStart === "function" && typeof a.httpPostJsonPoll === "function") {
+      const id = String(a.httpGetStart(url, headerLines) || "");
+      const t0 = Date.now();
+      while (Date.now() - t0 < (timeoutMs || 15000)) {
+        await new Promise((r) => setTimeout(r, 120));
+        const st = String(a.httpPostJsonPoll(id) || "");
+        if (st === "pending") continue;
+        const raw = st.replace(/^(done|error):/, "");
+        let json = null; try { json = JSON.parse(raw); } catch (_) {}
+        return { ok: st.indexOf("done:") === 0 && !(json && json.error && !json.models && !json.data), json, error: st.indexOf("error:") === 0 ? raw.slice(0, 200) : "" };
+      }
+      return { ok: false, json: null, error: "timeout" };
+    }
+    try {
+      const res = await fetch(url, { headers: headerMap || {} });
+      const json = await res.json().catch(() => null);
+      return { ok: res.ok, json, error: res.ok ? "" : "HTTP " + res.status };
+    } catch (e) { return { ok: false, json: null, error: String(e.message || e) }; }
+  }
+
+  // ---------- Modèles disponibles (Google et Groq retirent régulièrement des modèles) ----------
+  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  function geminiRank(name) {
+    const v = parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
+    return v * 10 - (/lite/.test(name) ? 3 : 0) - (/preview|exp/.test(name) ? 1 : 0);
+  }
+  /** Liste les modèles Gemini « flash » réellement ouverts à cette clé (cache 12 h). */
+  async function geminiModelsFor(key) {
+    try {
+      const c = JSON.parse(localStorage.getItem("lea.geminiModels") || "null");
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
+    } catch (_) {}
+    try {
+      const r = await httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { "x-goog-api-key": key }, 12000);
+      const models = (r.json && r.json.models) || [];
+      const list = models
+        .filter((m) => (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0)
+        .map((m) => String(m.name || "").replace(/^models\//, ""))
+        .filter((n) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|embed|thinking|computer|robotics|native|-\d{2}-\d{2,4}$|-\d{3}$/.test(n))
+        .sort((a, b) => geminiRank(b) - geminiRank(a))
+        .slice(0, 6);
+      if (list.length) {
+        try { localStorage.setItem("lea.geminiModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
+        return list;
+      }
+    } catch (_) {}
+    return GEMINI_FALLBACK;
+  }
+  window.leaLlmModels = { gemini: geminiModelsFor, groq: groqModelsFor };
+  const GROQ_PREFERRED = ["llama-3.3-70b-versatile", "meta-llama/llama-4-maverick-17b-128e-instruct", "meta-llama/llama-4-scout-17b-16e-instruct",
+    "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct-0905", "moonshotai/kimi-k2-instruct", "openai/gpt-oss-120b", "llama-3.1-8b-instant"];
+  /** Modèles de chat Groq actifs pour cette clé (cache 12 h) : les préférés d'abord, puis les autres. */
+  async function groqModelsFor(key) {
+    try {
+      const c = JSON.parse(localStorage.getItem("lea.groqModels") || "null");
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
+    } catch (_) {}
+    try {
+      const r = await httpGetJson("https://api.groq.com/openai/v1/models", { Authorization: "Bearer " + key }, 12000);
+      const ids = ((r.json && r.json.data) || []).filter((m) => m.active !== false).map((m) => String(m.id || ""))
+        .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision/i.test(id));
+      if (ids.length) {
+        const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
+          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|gpt-oss|mistral|gemma|deepseek/i.test(m)))
+          .slice(0, 6);
+        if (list.length) {
+          try { localStorage.setItem("lea.groqModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
+          return list;
+        }
+      }
+    } catch (_) {}
+    return GROQ_PREFERRED.slice(0, 5);
+  }
+
   async function httpPostJson(url, bodyObj, headerMap, opts) {
     const body = JSON.stringify(bodyObj || {});
     const headerLines = Object.keys(headerMap || {})
@@ -2474,13 +2552,8 @@
     // Modèles Gemini actifs (v1beta) ; ignorer les anciens identifiants 404/invalides
     let preferred = "";
     try { preferred = String(localStorage.getItem("lea.geminiLastModel") || ""); } catch (_) {}
-    const baseModels = [
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
-      "gemini-3-flash-preview",
-      "gemini-3-flash",
-      "gemini-2.0-flash",
-    ];
+    const validKeys0 = (keys || []).map((k) => String(k || "").trim()).filter((k) => k.length >= 10);
+    const baseModels = validKeys0.length ? await geminiModelsFor(validKeys0[0]) : GEMINI_FALLBACK;
     if (!baseModels.includes(preferred)) preferred = "";
     const models = preferred
       ? [preferred].concat(baseModels.filter((m) => m !== preferred))
@@ -2498,7 +2571,7 @@
     const geminiT0 = Date.now();
 
     const maxKeys = Math.min(3, validKeys.length);
-    const modelsToTry = models.slice(0, 4);
+    const modelsToTry = models.slice(0, 5);
     for (let i = 0; i < maxKeys; i++) {
       const idx = (start + i) % validKeys.length;
       const k = validKeys[idx];
@@ -2547,6 +2620,10 @@
                 "gemini error";
               const full = String(msg);
               lastErr = model + ": " + full.slice(0, 160);
+              if (/not found|is not supported|404/i.test(full)) {
+                try { localStorage.removeItem("lea.geminiModels"); } catch (_) {}
+                break; // modèle retiré : suivant
+              }
               if (thinkCfg && /thinking/i.test(full)) {
                 // Ce modèle refuse le réglage de réflexion : on le retire et on réessaie
                 thinkCfg = null;
@@ -2643,11 +2720,7 @@
     let lastErr = "";
     let start = 0;
     try { start = Number(localStorage.getItem("lea.geminiKeyIndex") || 0) || 0; } catch (_) {}
-    const models = [
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
-      "gemini-2.0-flash",
-    ];
+    const models = (await geminiModelsFor(validKeys[0])).slice(0, 3);
     const safetySettings = [
       { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
       { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
@@ -2730,7 +2803,7 @@
       "Pour nonHumanTraits et l'apparence, utilise uniquement ce qui est écrit dans la fiche.";
     for (let i = 0; i < validKeys.length; i++) {
       const idx = (start + i) % validKeys.length;
-      for (const model of ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]) {
+      for (const model of models) {
         try {
           const response = await httpPostJson(
             "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
@@ -2894,20 +2967,16 @@
     let lastErr = "";
     let preferred = "";
     try { preferred = String(localStorage.getItem("lea.groqLastModel") || ""); } catch (_) {}
-    const baseGroqModels = [
-      "llama-3.3-70b-versatile",
-      "meta-llama/llama-4-scout-17b-16e-instruct",
-      "qwen/qwen3-32b",
-      "meta-llama/llama-4-maverick-17b-128e-instruct",
-      "llama-3.1-8b-instant",
-    ];
+    const baseGroqModels = keys && keys.length ? await groqModelsFor(String(keys[0]).trim()) : GROQ_PREFERRED;
     // Modèles retirés, trop petits pour la requête ou refusant : écartés 12 h
     const bad = (m) => { try { return Date.now() - Number(localStorage.getItem("lea.groqBad." + m) || 0) < 12 * 3600 * 1000; } catch (_) { return false; } };
     const markBad = (m) => { try { localStorage.setItem("lea.groqBad." + m, String(Date.now())); } catch (_) {} };
     if (!baseGroqModels.includes(preferred)) preferred = "";
-    const groqModels = (preferred ? [preferred].concat(baseGroqModels.filter((m) => m !== preferred)) : baseGroqModels)
+    let groqModels = (preferred ? [preferred].concat(baseGroqModels.filter((m) => m !== preferred)) : baseGroqModels)
       .filter((m) => !bad(m) || m === preferred);
-    const hist = compactHistory(messages, 16, 600, 1400);
+    // Tous écartés (ancienne erreur, liste périmée…) : on réessaie quand même plutôt que d'abandonner sans essai
+    if (!groqModels.length) groqModels = baseGroqModels.slice();
+    let hist = compactHistory(messages, 16, 600, 1400);
     const t0 = Date.now();
     const tries = [];
     for (const key of keys) {
@@ -2932,7 +3001,15 @@
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
               if (attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
-              if (/decommission|not.?found|does not exist|too large|context.?length|413|reduce the length/i.test(err)) markBad(model);
+              // Requête trop longue pour la limite par minute : on raccourcit l'historique et on réessaie
+              if (attempt === 0 && /too large|tokens per minute|TPM|413|reduce the length|context.?length/i.test(err)) {
+                hist = compactHistory(messages, 8, 400, 800);
+                continue;
+              }
+              if (/decommission|not.?found|does not exist/i.test(err)) {
+                markBad(model);
+                try { localStorage.removeItem("lea.groqModels"); } catch (_) {}
+              }
               break;
             }
             const text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
@@ -2954,7 +3031,8 @@
       }
     }
     llmTrace({ engine: "groq", model: "", ms: Date.now() - t0, tries, error: lastErr });
-    throw new Error(lastErr || "Groq indisponible");
+    if (!keys || !keys.length) throw new Error("aucune clé Groq");
+    throw new Error(lastErr || "Groq : aucun modèle n'a répondu");
   }
 
 

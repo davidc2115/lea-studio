@@ -20,6 +20,68 @@ function xLoad(key, fallback) {
 }
 function xSave(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} }
 
+// ---------- Stockage local : ne plus perdre d'images quand il est plein ----------
+// La WebView limite le stockage local (~5 Mo). Quand il était plein, l'enregistrement
+// échouait sans bruit : les nouvelles images n'étaient plus rattachées aux galeries et
+// disparaissaient au redémarrage. Les images (data:…) sont maintenant déplacées en
+// fichiers, et un échec réel est signalé.
+const DATA_IMG_RE = /data:image\/[a-zA-Z+.-]+;base64,[A-Za-z0-9+/=]{200,}/g;
+function storageCharIdFromKey(k) {
+  const m = String(k).match(/^lea\.(?:chat|memory|stories?)\.(.+)$/);
+  return m ? m[1].replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 60) : "misc";
+}
+function moveDataImagesToFiles(key, value) {
+  const a = window.LeaAndroid;
+  if (!a || typeof a.saveGalleryImage !== "function" || typeof value !== "string" || value.indexOf("data:image") < 0) return value;
+  const cid = storageCharIdFromKey(key);
+  return value.replace(DATA_IMG_RE, (url) => {
+    try { const k = String(a.saveGalleryImage(cid, url) || ""); return k.indexOf("gallery:") === 0 ? k : url; } catch (_) { return url; }
+  });
+}
+function leaStorageUsage() {
+  let n = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + String(localStorage.getItem(k) || "").length; } } catch (_) {}
+  return Math.round(n * 2 / 1024 / 102.4) / 10; // Mo (UTF-16)
+}
+window.leaStorageUsage = leaStorageUsage;
+const rawSetItem = Storage.prototype.setItem;
+/** Libère de la place : images inline → fichiers, caches jetables supprimés. */
+function leaFreeStorage() {
+  let freed = 0;
+  const keys = [];
+  try { for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (_) {}
+  for (const k of keys) {
+    if (!/^lea\./.test(k)) continue;
+    if (/^lea\.(cfModelsCache|llmTrace|profileImage\.|groqBad\.|geminiModels)/.test(k)) {
+      freed += String(localStorage.getItem(k) || "").length; localStorage.removeItem(k); continue;
+    }
+    const v = localStorage.getItem(k);
+    if (!v || v.indexOf("data:image") < 0) continue;
+    const nv = moveDataImagesToFiles(k, v);
+    if (nv.length < v.length) { try { rawSetItem.call(localStorage, k, nv); freed += v.length - nv.length; } catch (_) {} }
+  }
+  return freed;
+}
+window.leaFreeStorage = leaFreeStorage;
+let storageWarned = 0;
+Storage.prototype.setItem = function (key, value) {
+  let v = String(value);
+  if (this === window.localStorage && v.length > 2000 && v.indexOf("data:image") >= 0) v = moveDataImagesToFiles(key, v);
+  try { return rawSetItem.call(this, key, v); } catch (e) {
+    if (this !== window.localStorage) throw e;
+    leaFreeStorage();
+    try { return rawSetItem.call(this, key, v); } catch (e2) {
+      if (Date.now() - storageWarned > 60000) {
+        storageWarned = Date.now();
+        setTimeout(() => { try { toast("⚠️ Stockage de l'appli plein (" + leaStorageUsage() + " Mo) : supprime d'anciennes histoires ou discussions.", 7000); } catch (_) {} }, 0);
+      }
+      throw e2;
+    }
+  }
+};
+// Au démarrage : déplacer en fichiers les images restées dans le stockage local
+setTimeout(() => { try { if (window.LeaAndroid) leaFreeStorage(); } catch (_) {} }, 4000);
+
 function toast(text, ms) {
   let el = document.getElementById("xs-toast");
   if (!el) {
@@ -823,7 +885,7 @@ function enhanceGallery(root) {
       const g = (c.gallery || []).filter((k) => !galSelect.has(k));
       const a = LA();
       galSelect.forEach((k) => { if (String(k).indexOf("gallery:") === 0 && a && a.deleteGalleryImage) { try { a.deleteGalleryImage(k); } catch (_) {} } });
-      const next = Object.assign({}, c, { gallery: g, deletedGallery: (c.deletedGallery || []).concat(Array.from(galSelect)).slice(-200) });
+      const next = Object.assign({}, c, { gallery: g, deletedGallery: (c.deletedGallery || []).concat(Array.from(galSelect)).slice(-2000) });
       if (galSelect.has(next.cover)) next.cover = g[0] || "";
       galSelect = null;
       persistActiveCharacter(next);
