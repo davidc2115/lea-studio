@@ -1172,7 +1172,7 @@
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
     // avec des mots qu'ils connaissent, pondérés de plus en plus fort selon la taille.
     const BUST_EN = {
-      A: "(small flat chest, tiny breasts:1.25)", B: "(small perky breasts:1.2)", C: "(medium natural breasts:1.15)",
+      A: "(flat chest, small A-cup breasts:1.25)", B: "(small perky breasts:1.2)", C: "(medium natural breasts:1.15)",
       D: "(large full breasts, busty:1.3)", E: "(very large heavy breasts, very busty:1.35)", F: "(huge breasts, very busty:1.4)",
       G: "(huge heavy breasts, extremely busty:1.4)", H: "(gigantic heavy breasts:1.45)",
       I: "(gigantic heavy breasts:1.45)", J: "(gigantic heavy breasts:1.45)",
@@ -1193,7 +1193,7 @@
         if (chr === "," && depth === 0) { if (cur.trim()) items.push(cur.trim()); cur = ""; } else cur += chr;
       }
       if (cur.trim()) items.push(cur.trim()); }
-    const BODY_RE = /body|figure|hips|thigh|waist|belly|buttock|glute|abs\b|arms|legs|shoulder|bust|breast|curv|slim|slender|chubby|plump|toned|athletic|frame|proportion|tall|height|petite|stature|cheeks/i;
+    const BODY_RE = /body|figure|hips|thigh|waist|belly|buttock|glute|abs\b|arms|legs|shoulder|bust|breast|curv|slim|slender|chubby|plump|toned|athletic|muscular|biceps|fitness|sturdy|stocky|compact|willowy|bbw|voluptuous|pear|frame|proportion|tall|height|stature|cheeks/i;
     const bodyItems = items.filter((x) => BODY_RE.test(x) && !/hair|eyes/i.test(x))
       .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.3)") : x);
     const restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
