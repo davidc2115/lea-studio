@@ -819,6 +819,23 @@ public class LeaBridge {
         throw last != null ? last : new java.io.IOException("AI Horde inaccessible (aihorde.net). Vérifie la connexion réseau.");
     }
 
+    private static volatile String HORDE_XL_CACHE = "";
+    private static volatile long HORDE_XL_AT = 0;
+    /** Modèles photo SDXL (1024 px, rendu proche de FLUX) ayant des workers actifs. */
+    private JSONArray hordeXlModels(String apiKey) throws Exception {
+        long now = System.currentTimeMillis();
+        if (!HORDE_XL_CACHE.isEmpty() && now - HORDE_XL_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_XL_CACHE);
+        JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
+        String[] preferred = new String[] { "Juggernaut XL", "AlbedoBase XL (SDXL)", "ICBINP XL", "AlbedoBase XL 3.1", "SDXL 1.0" };
+        JSONArray out = new JSONArray();
+        for (String w : preferred) for (int i = 0; i < available.length(); i++) {
+            JSONObject m = available.optJSONObject(i);
+            if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
+        }
+        HORDE_XL_CACHE = out.toString(); HORDE_XL_AT = now;
+        return out;
+    }
+
     private JSONArray hordePhotoModels(String apiKey) throws Exception {
         long now = System.currentTimeMillis();
         String cached = HORDE_PHOTO_MODELS_CACHE;
@@ -1002,6 +1019,8 @@ public class LeaBridge {
         final String baseKey = spec.optString("baseKey", ""); // retouche du visage d'une image existante
         final String controlMap = spec.optString("control", ""); // squelette OpenPose de la pose choisie
         final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
+        final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
+        final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1019,7 +1038,20 @@ public class LeaBridge {
                         GenService.progress(ctx, queue, wait);
                     };
                     String provider = "AI Horde";
-                    try {
+                    // Moteur Cloudflare choisi : FLUX (visage et corps d'après la photo de référence),
+                    // AI Horde seulement si Cloudflare échoue (quota, réseau…)
+                    if (cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
+                        try {
+                            GenService.status(ctx, "Cloudflare (FLUX)…");
+                            key = cloudflareBlocking(cfFallback, charId);
+                            if (key != null && key.startsWith("gallery:")) provider = "Cloudflare";
+                            else key = null;
+                        } catch (Exception cfFirstErr) {
+                            key = null;
+                            GenService.status(ctx, "Cloudflare indisponible → AI Horde…");
+                        }
+                    }
+                    if (!"Cloudflare".equals(provider)) try {
                         if (baseKey.startsWith("gallery:")) {
                             // Pas de 1re passe : on repart d'une copie de l'image choisie
                             if (upscale) {
@@ -1029,7 +1061,18 @@ public class LeaBridge {
                             if (key == null || !key.startsWith("gallery:")) throw new java.io.IOException("Image introuvable.");
                         } else {
                             key = null;
-                            if (controlMap.length() > 100) {
+                            if (hd) {
+                                // HD (SDXL 832×1216) : rendu bien plus proche de FLUX ; la pose suit le texte.
+                                // En cas d'échec (kudos, file), on repasse sur la version SD 1.5 avec pose guidée.
+                                try {
+                                    GenService.status(ctx, "AI Horde HD (SDXL)…");
+                                    key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                                } catch (Exception xlErr) {
+                                    if (String.valueOf(xlErr.getMessage()).startsWith("Retirée")) throw xlErr;
+                                    key = null;
+                                }
+                            }
+                            if (key == null && controlMap.length() > 100) {
                                 // Pose imposée par ControlNet OpenPose ; si aucun worker ne le permet, on repart de la silhouette
                                 try {
                                     GenService.status(ctx, "Pose guidée (ControlNet)…");
@@ -1111,8 +1154,24 @@ public class LeaBridge {
     }
 
     /** Image Cloudflare complète (bloquante, depuis la file). Renvoie la clé gallery:… */
+    /** Multi-clés : essaie chaque compte Cloudflare (quota du jour épuisé, clé invalide…) jusqu'à réussir. */
     private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
-        String jid = cloudflareImageStart(cf.optString("account"), cf.optString("token"), cf.optString("model"),
+        JSONArray creds = cf.optJSONArray("creds");
+        if (creds == null || creds.length() == 0) return cloudflareBlockingOne(cf, charId, cf.optString("account"), cf.optString("token"));
+        Exception last = null;
+        for (int i = 0; i < creds.length(); i++) {
+            JSONObject c = creds.optJSONObject(i);
+            if (c == null) continue;
+            try {
+                if (i > 0) GenService.status(ctx, "Cloudflare : clé " + (i + 1) + "/" + creds.length() + "…");
+                return cloudflareBlockingOne(cf, charId, c.optString("account"), c.optString("token"));
+            } catch (Exception e) { last = e; }
+        }
+        throw last != null ? last : new java.io.IOException("aucune clé Cloudflare");
+    }
+
+    private String cloudflareBlockingOne(JSONObject cf, String charId, String account, String token) throws Exception {
+        String jid = cloudflareImageStart(account, token, cf.optString("model"),
             cf.optString("prompt"), charId, cf.optString("ref"));
         if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
         long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
@@ -1911,6 +1970,9 @@ public class LeaBridge {
             // Cadrage mi-cuisses (poses poitrine / fesses) : pas de consigne « plein pied »
             final boolean mediumFrame = promptWork.contains("[[frame:medium]]");
             promptWork = promptWork.replace("[[frame:medium]]", "").trim();
+            // HD (SDXL) : 832×1216, modèles XL, pas de ControlNet (réservé au SD 1.5 sur AI Horde)
+            final boolean xlMode = promptWork.contains("[[xl]]");
+            promptWork = promptWork.replace("[[xl]]", "").trim();
             final boolean upscaleMode = promptWork.contains("[[upscale]]");
             promptWork = promptWork.replace("[[upscale]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
@@ -2001,17 +2063,23 @@ public class LeaBridge {
             payload.put("shared", false);
             payload.put("replacement_filter", true);
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
-            final JSONArray photoModels = hordePhotoModels(hordeKey);
+            final JSONArray photoModels = xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
+            if (xlMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle HD (SDXL) disponible.");
+            if (xlMode) {
+                params.put("width", 832); params.put("height", 1216);
+                params.put("steps", 28); params.put("cfg_scale", 5.5);
+                params.put("clip_skip", 1);
+            }
             // Modèle attitré, mémorisé par personnage : même rendu de corps et de poitrine d'une image à l'autre
             JSONArray charModel = new JSONArray();
-            String pinned = pinnedModelFor(charId, photoModels);
+            String pinned = xlMode ? null : pinnedModelFor(charId, photoModels);
             if (pinned != null) charModel.put(pinned);
             payload.put("models", charModel.length() > 0 ? charModel : photoModels);
 
             // Itinéraires : d'abord le modèle attitré (cohérence), puis tous les modèles photo si sa file
             // est bloquée ou impossible. Le gros plan visage passe directement par tous les modèles (plus rapide).
             java.util.List<JSONArray> routes = new java.util.ArrayList<>();
-            if (!faceMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
+            if (!faceMode && !xlMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
             routes.add(photoModels);
             // ControlNet : moins de workers compatibles, on n'attend pas plus de 8 min avant le repli
             final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : 25) * 60 * 1000L;
@@ -2024,6 +2092,8 @@ public class LeaBridge {
                 JSONObject accepted = null;
                 Exception lastSubmit = null;
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
+                    // HD refusée (kudos d'avance, file) : pas de version réduite en XL, on laisse le pipeline repasser en SD 1.5
+                    if (xlMode && attemptSubmit >= 1) throw new java.io.IOException("HD indisponible : " + (lastSubmit != null ? lastSubmit.getMessage() : "refus"));
                     try {
                         if (attemptSubmit >= 2 && !upscaleMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
                         if (attemptSubmit == 1) {
