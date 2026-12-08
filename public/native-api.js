@@ -975,6 +975,23 @@
     return "";
   }
 
+  /**
+   * Phrase d'ouverture « poitrine » pour FLUX (Cloudflare). FLUX réduisait les gros bonnets à un C :
+   * une lettre de bonnet ne lui parle pas, il suit mieux les conséquences visibles (haut tendu,
+   * buste qui dépasse la largeur des côtes…). Placée tout en tête du prompt (rien n'est tronqué avant).
+   */
+  function cfBustLead(c) {
+    const cup = String((c && c.physique && c.physique.bonnet) || "").toUpperCase();
+    const L = {
+      D: "BUST: she has big full natural breasts (D cup), clearly larger than average, her top filled out with visible cleavage.",
+      E: "BUST: she has very big heavy natural breasts (E cup), noticeably busty, her bust projects well forward and stretches her top tight across the chest, deep cleavage.",
+      F: "BUST: she has huge heavy natural breasts (F cup), very busty, her bust is the most prominent part of her figure, the fabric strained across her chest, deep cleavage.",
+      G: "BUST: she has huge, very heavy natural breasts (G cup), extremely busty, a massive bust far wider than her ribcage that dominates her silhouette, the top straining to contain it.",
+    };
+    const t = L[cup] || (/^[H-J]$/.test(cup) ? "BUST: she has enormous, very heavy natural breasts (" + cup + " cup), extremely busty, a massive bust that dominates her whole silhouette, the top straining to contain it." : "");
+    return t ? t + " Realistic natural shape and weight, never reduced, never small. " : "";
+  }
+
   /** Fiche physique en langage naturel (sans pondérations) pour FLUX / Cloudflare. */
   function physiqueNaturalText(c) {
     const ph = c.physique || {};
@@ -995,8 +1012,7 @@
       .replace(/[^,]*\b(?:cup|bust)\b[^,]*,?/gi, "").replace(/\s+/g, " ").replace(/,\s*,/g, ",").replace(/,\s*$/, "").trim();
     const big = /^[D-J]$/.test(cup);
     return "Photorealistic full-body photo of a " + age + "-year-old adult woman with " + bust + ". " + body + "." +
-      (big ? " IMPORTANT: her breasts are " + bust.split(",")[0] + " — clearly large and realistic, never small or flat." : "") +
-      " Her body shape and breast size must exactly match this description. Same face as the reference photo when provided.";
+      " Body shape and bust size exactly as described.";
   }
 
 
@@ -1134,21 +1150,35 @@
         : ", slim slender figure NOT plus-size NOT chubby";
     }
 
-    const isPlusSize = /plus-size|chubby|BODY TYPE LOCK:|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
+    // Fiche physique : la morphologie déclarée décide (les mots « wide hips » / « slim waist » d'un sablier
+    // le faisaient passer pour « plus-size » ou « slim » à tort)
+    const morphDecl = String((c.physique && c.physique.morph) || "");
+    if (morphDecl) {
+      if (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(c.id || "") === "aya") {
+        if (!/plus-size/.test(bodyMorphLock)) bodyMorphLock = forCloudflare
+          ? " BODY TYPE LOCK: plus-size curvy soft woman, wide hips, thick thighs, heavy full bust, NEVER pregnant, NEVER slim."
+          : ", BODY LOCK soft plus-size curvy, NOT pregnant NOT thin";
+      } else if (/^(tres_mince|mince|elancee)$/.test(morphDecl)) {
+        bodyMorphLock = forCloudflare ? " BODY TYPE LOCK: slim slender figure, NOT plus-size, NOT chubby." : ", slim slender figure NOT plus-size NOT chubby";
+      } else bodyMorphLock = "";
+    }
+    const isPlusSize = /plus-size|chubby|BODY TYPE LOCK:\s*plus|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
     if (forCloudflare) {
       let out = "";
-      if (isPlusSize) {
+      if (isPlusSize && !phCf) {
         out = "CRITICAL BODY: plus-size curvy woman, wide hips, thick thighs, soft arms, full cheeks, heavy bust. "
           + "Stomach is soft but NOT a pregnancy bump. She is NOT pregnant, NOT maternity, NOT slim. ";
       }
-      out += sheetPrompt + bodyMorphLock
+      // Fiche physique présente : elle décrit déjà la silhouette → verrou court (le prompt était tronqué)
+      const lockCf = phCf && bodyMorphLock ? (isPlusSize ? " Plus-size soft curvy body, never slim, never pregnant." : " Slim slender figure.") : bodyMorphLock;
+      out += sheetPrompt + lockCf
         + " PRIORITY OUTFIT: " + outfit + "."
         + " PRIORITY POSE: " + pose + "."
         + " PRIORITY LOCATION: " + scene + "."
-        + " Full body sensual provocative fashion photo, alluring pose, tasteful lingerie or revealing outfit."
-        + " She stays dressed: no nudity, breasts and nipples fully covered by the outfit. Whole head and face visible in the frame.";
+        + " Sensual provocative full-body fashion photo."
+        + " She stays dressed (no nudity, nipples covered), the outfit hugging her real bust size. Whole head and face visible.";
       if (extraBit) out += " " + extraBit;
-      out = "Real DSLR photograph, natural skin pores, realistic photography, NOT illustration NOT digital painting NOT artstation NOT anime NOT 3d render. " + out;
+      out = cfBustLead(c) + "Real DSLR photograph, natural skin pores, realistic photography, NOT illustration NOT digital painting NOT anime NOT 3d render. " + out;
       if (c.cover || (Array.isArray(c.gallery) && c.gallery[0])) {
         out = (isPlusSize
           ? "[[cf_strength:0.48]] input_image_0 IDENTITY: same face AND same plus-size body proportions as reference — same eyes nose lips hair age, wide hips thick thighs heavy bust. Do NOT slim her down. Do NOT make her pregnant or give a baby bump. Do NOT invent a different face. New outfit and pose only. "
@@ -1157,10 +1187,17 @@
       } else {
         out = "[[cf_strength:0.70]] " + out;
       }
-      if (isPlusSize) {
-        out += " FINAL: plus-size curvy wide hips thick thighs heavy bust, non-pregnant stomach, NOT pregnant NOT baby bump, same face as reference.";
-      }
-      return out.slice(0, 1900);
+      let tail = "";
+      if (isPlusSize) tail += " FINAL: plus-size curvy, wide hips, thick thighs, heavy bust, NOT pregnant, same face as reference.";
+      { const cupF = String((c.physique && c.physique.bonnet) || "").toUpperCase();
+        if (/^[D-J]$/.test(cupF)) tail += " Her " + cupF + "-cup bust stays big and heavy."; }
+      // L'appli Android coupe le prompt FLUX à 1600 caractères (marqueur retiré) : on raccourcit le milieu
+      // pour que le rappel final (silhouette, poitrine) ne soit jamais perdu
+      const mk = (out.match(/^\[\[cf_strength:[0-9.]+\]\]\s*/) || [""])[0];
+      const room = 1590 - tail.length;
+      let body = out.slice(mk.length);
+      if (body.length > room) body = body.slice(0, room).replace(/\s+\S*$/, "") + ".";
+      return mk + body + tail;
     }
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
@@ -1197,7 +1234,8 @@
     const ageRaw = parseInt(c.age, 10);
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
     // « mature adult » vieillissait les 18-25 ans (visage de 35 ans) : formulation adaptée à l'âge
-    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
+    // « grown/mature » vieillissait les 30-44 ans de 10-15 ans (visage de 45 ans pour Hortense, 32 ans)
+    const ageWords = age >= 45 ? "mature adult woman" : "adult woman";
     // Poitrine plus fortement pondérée : c'est le trait qui variait le plus d'une image à l'autre
     const cup = String(ph.bonnet || "").toUpperCase();
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
@@ -1244,7 +1282,7 @@
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
     if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts fully covered by the top, deep cleavage" : "her large breasts covered by the top, cleavage") + ":1.25), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
-    pos += (age >= 30 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
+    pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
     const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
     pos = (medium ? "[[frame:medium]] " : "") + pos;
@@ -1272,6 +1310,7 @@
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
+      age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
@@ -2313,8 +2352,11 @@
         String(character && character.prompt_cloudflare || ""),
         Array.isArray(character && character.tags) ? character.tags.join(" ") : ""
       ].join(" ").toLowerCase();
-      const plusSizeChar = /plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
-        || String(character && character.id || "") === "aya";
+      const morphDecl = String((character && character.physique && character.physique.morph) || "");
+      const plusSizeChar = morphDecl
+        ? (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(character && character.id || "") === "aya")
+        : (/plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
+          || String(character && character.id || "") === "aya");
       // Référence = visage seul (sauf silhouettes rondes) : la photo entière transmettait aussi sa
       // poitrine et sa silhouette (une photo de profil à petite poitrine donnait toujours une petite poitrine)
       const useFaceOnly = plusSizeChar ? false : !(options && options.faceOnlyRef === false);

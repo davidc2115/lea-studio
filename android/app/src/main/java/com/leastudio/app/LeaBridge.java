@@ -1066,7 +1066,12 @@ public class LeaBridge {
                                 // En cas d'échec (kudos, file), on repasse sur la version SD 1.5 avec pose guidée.
                                 try {
                                     GenService.status(ctx, "AI Horde HD (SDXL)…");
-                                    key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                                    // Partir de la photo de profil (img2img, débruitage fort) : la silhouette, le teint
+                                    // et la coiffure du personnage sont conservés, la tenue et la pose suivent le texte.
+                                    // Sans elle, SDXL inventait une autre femme (corps, âge, visage).
+                                    final boolean xlRef = ref.length() > 100;
+                                    final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.88, strength1 > 0 ? strength1 : 0.84)) : 1.0;
+                                    key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (String.valueOf(xlErr.getMessage()).startsWith("Retirée")) throw xlErr;
                                     key = null;
@@ -1113,7 +1118,9 @@ public class LeaBridge {
                                 key = detailed;
                                 faceFixed = true;
                             }
-                            String composite = (detailed == null && !faceDetail) ? composeFaceOnto(loadGalleryImage(key), cover) : null;
+                            // Gros plan impossible (visage non détecté, contrôle qualité) : on tente quand même
+                            // le collage du visage de référence + 2e passe, plutôt que de garder un visage inconnu
+                            String composite = detailed == null ? composeFaceOnto(loadGalleryImage(key), cover) : null;
                             if (composite != null) {
                                 GenService.status(ctx, "Visage fidèle (2e passe)…");
                                 String second = hordeGenerateBlocking(prompt2, charId, charId, composite, hordeKey, registered, strength2, prog);
