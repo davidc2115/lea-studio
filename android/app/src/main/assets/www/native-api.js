@@ -984,8 +984,8 @@
     // simple lettre de bonnet : on les décrit visuellement, en tête, et on le rappelle à la fin.
     const BUST_NAT = {
       A: "a flat chest with small A-cup breasts", B: "small perky breasts (B cup)", C: "medium natural breasts (C cup)",
-      D: "large full natural breasts (D cup), visible cleavage",
-      E: "very large heavy natural breasts (E cup), very busty, deep prominent cleavage",
+      D: "large full natural breasts (D cup), bigger than average, visible cleavage",
+      E: "very large heavy natural breasts (E cup), much bigger than average, very busty, deep prominent cleavage",
       F: "huge heavy natural breasts (F cup), extremely busty, deep cleavage",
       G: "huge heavy natural breasts (G cup), extremely busty, very large bust that dominates her silhouette",
       H: "gigantic heavy natural breasts (H cup), enormous bust", I: "gigantic heavy natural breasts, enormous bust", J: "gigantic heavy natural breasts, enormous bust",
@@ -2187,8 +2187,8 @@
 
 
   const CLOUDFLARE_IMAGE_MODELS = [
-    "@cf/black-forest-labs/flux-2-klein-4b",
     "@cf/black-forest-labs/flux-2-klein-9b",
+    "@cf/black-forest-labs/flux-2-klein-4b",
     "@cf/black-forest-labs/flux-2-dev",
     "@cf/leonardo/lucid-origin",
     "@cf/leonardo/phoenix-1.0",

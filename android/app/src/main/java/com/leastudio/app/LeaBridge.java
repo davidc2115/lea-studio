@@ -489,15 +489,15 @@ public class LeaBridge {
         final String cid = (charId == null || charId.isEmpty()) ? "lea" : charId;
         final String acc = accountId == null ? "" : accountId.trim().replaceAll("\\s+", "");
         final String tok = token == null ? "" : token.trim();
-        final String rawModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-2-klein-4b";
-        final String selectedModel = isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-4b" : rawModel;
+        final String rawModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-2-klein-9b";
+        final String selectedModel = isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-9b" : rawModel;
         final String refRaw = referenceImageB64 == null ? "" : referenceImageB64.replaceFirst("^data:image/[^;]+;base64,", "").trim();
         final boolean hasReference = refRaw.length() > 80 && refRaw.length() <= 900000;
         // Modèles Cloudflare Workers AI actifs par ordre de priorité (les modèles retirés SDXL/Dreamshaper ont été retirés)
         final String[] models = new String[] {
             selectedModel,
-            "@cf/black-forest-labs/flux-2-klein-4b",
             "@cf/black-forest-labs/flux-2-klein-9b",
+            "@cf/black-forest-labs/flux-2-klein-4b",
             "@cf/black-forest-labs/flux-2-dev",
             "@cf/leonardo/lucid-origin",
             "@cf/leonardo/phoenix-1.0",
