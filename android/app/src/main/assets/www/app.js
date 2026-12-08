@@ -233,7 +233,7 @@ function renderTagChip(tag) {
 function resolveCfModel(st) {
   const raw = String((st && st.cfModel) || "").trim();
   if (!raw || /stable-diffusion-xl|dreamshaper-8-lcm|stable-diffusion-v1-5/i.test(raw)) {
-    return "@cf/black-forest-labs/flux-2-klein-4b";
+    return "@cf/black-forest-labs/flux-2-klein-9b";
   }
   return raw;
 }
@@ -241,8 +241,8 @@ function shortCfModelLabel(m) {
   return String(m || "").replace(/^@cf\/[^/]+\//, "") || "FLUX.2 Klein";
 }
 const DEFAULT_CF_IMAGE_MODELS = [
-  "@cf/black-forest-labs/flux-2-klein-4b",
   "@cf/black-forest-labs/flux-2-klein-9b",
+  "@cf/black-forest-labs/flux-2-klein-4b",
   "@cf/black-forest-labs/flux-2-dev",
   "@cf/leonardo/lucid-origin",
   "@cf/leonardo/phoenix-1.0",
@@ -2448,13 +2448,13 @@ function renderSettings() {
         <details class="set-adv">
           <summary>Modèle d’image Cloudflare · <span id="set-cf-model-label">${escapeHtml(shortCfModelLabel(resolveCfModel(s)))}</span></summary>
           <div class="settings-block">
-            <input class="edit-input" id="set-cf-model" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(resolveCfModel(s))}" placeholder="@cf/black-forest-labs/flux-2-klein-4b" />
+            <input class="edit-input" id="set-cf-model" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(resolveCfModel(s))}" placeholder="@cf/black-forest-labs/flux-2-klein-9b" />
             <div class="cf-models-toolbar">
               <button type="button" class="btn btn-secondary" id="btn-cf-models">🔄 Modèles disponibles</button>
               <span id="cf-models-status" class="hint"></span>
             </div>
             <div id="cf-models-picker" class="cf-models-picker"></div>
-            <p class="hint">Compatibles photo de profil : flux-2-klein-4b, flux-2-klein-9b, flux-2-dev.</p>
+            <p class="hint">Recommandé : flux-2-klein-9b (bien plus fidèle que le 4b, toujours rapide). flux-2-dev : le plus réaliste, plus lent et plus coûteux en quota.</p>
           </div>
         </details>
       </div>

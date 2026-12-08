@@ -1579,3 +1579,12 @@ function addCloudflareAccount() {
   toast("☁️ Compte ajouté (" + lines.length + " clé(s)). Teste-le dans Clés IA › Tester mes clés.", 5000);
   if (state.view === "settings") renderSettings();
 }
+
+// Migration unique : l'ancien modèle Cloudflare par défaut (FLUX.2 klein 4B, morphologie mal suivie) → klein 9B
+setTimeout(() => { try {
+  if (!localStorage.getItem("lea.cfModelMig9")) {
+    const st = loadSettings() || {};
+    if (!st.cfModel || /flux-2-klein-4b/.test(st.cfModel)) { st.cfModel = "@cf/black-forest-labs/flux-2-klein-9b"; saveSettings(st); }
+    localStorage.setItem("lea.cfModelMig9", "1");
+  }
+} catch (_) {} }, 1500);
