@@ -172,7 +172,7 @@ function adoptBackgroundResults() {
           let m = r.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
           if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, Object.assign({}, m || {}, { faceFixed: !!r.faceFixed }));
         } catch (_) {}
-        if (r.kind === "scene") appendSceneImageToChat(String(r.charId), r.galleryKey);
+        if (r.kind === "scene" || r.kind === "reward") appendSceneImageToChat(String(r.charId), r.galleryKey);
         adopted++;
       }
     } catch (_) {}
