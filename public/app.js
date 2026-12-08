@@ -1461,6 +1461,8 @@ async function ensureChatStarted() {
   if (!c) return;
   try {
     const data = await api(activeChatPath());
+    // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre
+    if (!state.character || String(state.character.id) !== String(c.id)) return;
     if (data && Array.isArray(data.messages)) {
       state.chat = data;
       localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
@@ -1475,18 +1477,17 @@ async function ensureChatStarted() {
   if (!state.chat.messages || !state.chat.messages.length) {
     // Inject greeting as first message
     const greet = c.greeting || "Salut…";
-    state.chat = {
-      messages: [{ role: "assistant", content: greet, ts: Date.now() }],
-    };
+    const greetChat = { messages: [{ role: "assistant", content: greet, ts: Date.now() }] };
+    state.chat = greetChat;
     try {
-      await api(activeChatPath(), {
+      await api("/api/chat/" + encodeURIComponent(c.id), {
         method: "POST",
-        body: JSON.stringify({ messages: state.chat.messages, init: true }),
+        body: JSON.stringify({ messages: greetChat.messages, init: true }),
       });
     } catch (_) {
       // Keep the local conversation available even when the server is offline.
     }
-    localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
+    localStorage.setItem("lea.chat." + c.id, JSON.stringify(greetChat));
   }
 }
 
@@ -1992,6 +1993,17 @@ async function sendMessage(opts) {
   paintMessages();
   state.sending = true;
   const replyChar = state.character;
+  // La réponse appartient à CETTE conversation, même si tu passes sur une autre pendant qu'elle écrit
+  // (avant : elle était ajoutée à la conversation ouverte au moment où elle arrivait → mélange)
+  const convId = String(replyChar && replyChar.id);
+  const sentMessages = state.chat.messages.slice();
+  const isHere = () => !!(state.character && String(state.character.id) === convId);
+  const convChat = () => {
+    if (isHere() && state.chat) { state.chat.messages = state.chat.messages || []; return state.chat; }
+    try { const c = JSON.parse(localStorage.getItem("lea.chat." + convId) || '{"messages":[]}'); c.messages = Array.isArray(c.messages) ? c.messages : []; return c; }
+    catch (_) { return { messages: [] }; }
+  };
+  const saveConv = (c) => { try { localStorage.setItem("lea.chat." + convId, JSON.stringify(c)); } catch (_) {} };
   bgBegin("💬 " + String((replyChar && replyChar.name) || "Ton personnage").split(/\s+/)[0] + " écrit…");
   const typing = $("chat-typing");
   if (typing) {
@@ -2006,42 +2018,44 @@ async function sendMessage(opts) {
       method: "POST",
       body: JSON.stringify({
         message: text,
-        messages: state.chat.messages,
-        character: promptCharacterPayload(state.character),
+        messages: sentMessages,
+        character: promptCharacterPayload(replyChar),
         settings: loadSettings(),
         surprise,
       }),
     });
     let reply = (res && (res.reply || res.content || res.message)) || (res && res.messages && res.messages.slice(-1)[0]?.content);
+    const conv = convChat();
     if (reply) {
       reply = stripLeaMemory(reply);
       const replyTs = Date.now();
       const lastSrv = res && Array.isArray(res.messages) ? res.messages[res.messages.length - 1] : null;
       const am = { role: "assistant", content: reply, ts: replyTs };
       if (lastSrv && Array.isArray(lastSrv.suggest)) am.suggest = lastSrv.suggest;
-      state.chat.messages.push(am);
-      state.revealTs = replyTs;
+      conv.messages.push(am);
+      if (isHere()) state.revealTs = replyTs;
       replyArrived(replyChar, reply);
     } else if (res && Array.isArray(res.messages)) {
-      state.chat.messages = res.messages.map((m) =>
+      conv.messages = res.messages.map((m) =>
         m && m.role === "assistant" ? Object.assign({}, m, { content: stripLeaMemory(m.content) }) : m
       );
     } else {
-      state.chat.messages.push({
+      conv.messages.push({
         role: "assistant",
         content: "(Je… je sais pas quoi dire.)\n*elle joue avec une mèche mouillée*\nTu peux répéter… ?",
         ts: Date.now(),
       });
     }
-    localStorage.setItem("lea.chat." + state.character.id, JSON.stringify(state.chat));
+    saveConv(conv);
   } catch (e) {
-    state.chat.messages.push({
+    const conv = convChat();
+    conv.messages.push({
       role: "assistant",
       content: `*elle regarde le sol*\nDésolée… j'ai un souci pour répondre (${String(e.message || e).slice(0, 220)}).\nVérifie tes clés API dans ⚙️ Réglages.`,
       ts: Date.now(),
     });
+    saveConv(conv);
   }
-  try { localStorage.setItem("lea.chat." + state.character.id, JSON.stringify(state.chat)); } catch (_) {}
   bgEnd();
   state.sending = false;
   if (typing) {
@@ -2050,7 +2064,7 @@ async function sendMessage(opts) {
     typing.style.display = "none";
     typing.textContent = "";
   }
-  paintMessages();
+  if (isHere()) paintMessages();
   renderChatHistory();
 }
 
