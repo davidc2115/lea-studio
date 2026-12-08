@@ -198,6 +198,39 @@
       .filter((s) => s.length >= 10 && !s.startsWith("#"));
   }
 
+  /**
+   * Comptes Cloudflare multiples : un token collé seul (sans « accountId| ») était associé à l'Account ID
+   * du 1er compte → refusé, et l'appli repassait sur AI Horde. On retrouve le vrai compte de chaque
+   * token (GET /accounts) et on le garde en cache.
+   */
+  function cfTokenKey(tok) { let h = 0; for (let i = 0; i < tok.length; i++) h = (h * 31 + tok.charCodeAt(i)) | 0; return "lea.cfAcct." + (h >>> 0).toString(36); }
+  function cachedCfAccount(tok) { try { return String(localStorage.getItem(cfTokenKey(tok)) || ""); } catch (_) { return ""; } }
+  async function resolveCloudflareAccounts(st) {
+    st = st || settings();
+    const toks = [];
+    String(st.cfKeys || "").split(/[\n;]+/).forEach((line) => {
+      line = String(line || "").trim();
+      if (line && !line.startsWith("#") && line.indexOf("|") < 0 && !(line.indexOf(":") >= 0 && !/\s/.test(line))) toks.push(line);
+    });
+    if (st.cfToken) toks.push(String(st.cfToken).trim());
+    const out = [];
+    for (const tok of toks) {
+      if (tok.length < 8) continue;
+      let acc = cachedCfAccount(tok);
+      if (!acc) {
+        const r = await httpGetJson("https://api.cloudflare.com/client/v4/accounts?per_page=5", { Accept: "application/json", Authorization: "Bearer " + tok }, 12000);
+        const list = r && r.json && Array.isArray(r.json.result) ? r.json.result : [];
+        if (list.length && /^[0-9a-f]{32}$/i.test(String(list[0].id || ""))) {
+          acc = String(list[0].id);
+          try { localStorage.setItem(cfTokenKey(tok), acc); } catch (_) {}
+        }
+      }
+      out.push({ token: tok, account: acc });
+    }
+    return out;
+  }
+  window.leaResolveCfAccounts = resolveCloudflareAccounts;
+
   function parseCloudflareCreds(st) {
     st = st || settings();
     const defaultAccount = String(st.cfAccount || "").trim();
@@ -223,10 +256,10 @@
         const parts = line.split(":");
         push(parts[0], parts.slice(1).join(":"));
       } else {
-        push(defaultAccount, line);
+        push(cachedCfAccount(line) || defaultAccount, line);
       }
     });
-    if (st.cfToken) push(defaultAccount, st.cfToken);
+    if (st.cfToken) push(cachedCfAccount(String(st.cfToken).trim()) || defaultAccount, st.cfToken);
     return creds;
   }
 
@@ -1002,6 +1035,59 @@
     return null;
   }
   window.leaSceneDescribe = sceneDescribe;
+
+  /**
+   * Illustration manga (récompenses des niveaux élevés) : style anime, sans photo ni visage de référence
+   * (personnage fictif uniquement décrit par sa fiche), toujours une femme adulte au corps adulte.
+   */
+  function buildAnimePrompt(c, stage) {
+    const ph = (c && c.physique) || {};
+    const age = Math.max(18, parseInt(c && c.age, 10) || 25);
+    const strip = (t) => String(t || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").replace(/[()]/g, "");
+    const desc = strip(ph.prompt_en || c.looks_en || "").replace(/\b(European|Latina|Asian|African|Arab|Indian)\s+woman,?\s*/i, "").slice(0, 420);
+    const cup = String(ph.bonnet || "").toUpperCase();
+    const bustTag = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "medium breasts";
+    const STAGES = {
+      lingerie: "lace lingerie, bra, panties, garter belt, thighhighs, seductive pose, lying on bed, bedroom, soft light, blush, looking at viewer, smile",
+      topless: "topless, nude, breasts, nipples, panties only, seductive pose, sitting on bed, silk sheets, bedroom, warm light, blush, looking at viewer",
+      nude: "completely nude, naked, full body, breasts, nipples, pussy, seductive pose, lying on bed, spread legs, bedroom, warm light, blush, lustful look, looking at viewer",
+    };
+    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, 1girl, solo, mature female, adult woman, " + age + " years old, womanly body, " +
+      bustTag + ", " + desc + ", " + (STAGES[stage] || STAGES.lingerie);
+    const neg = "child, loli, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
+      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male, multiple girls";
+    return pos + " ### " + neg;
+  }
+
+  async function startAnimeJob(char, stage, kind) {
+    if (!hordePipelineAvailable()) throw new Error("Illustrations manga : appli Android requise.");
+    const st = settings();
+    const spec = {
+      charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
+      prompt: buildAnimePrompt(char, stage).slice(0, 2048),
+      meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
+      apiKey: resolveHordeKeyFromSt(st), anime: true, faceFix: false,
+    };
+    const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
+    if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
+    window.__leaAwaitedJobs.add(jobId);
+    return jobId;
+  }
+
+  /** Récompense d'un nouveau niveau : photo de plus en plus osée, puis illustrations manga. */
+  const LEVEL_REWARDS = {
+    10: { outfitEn: "flirty short summer dress, bare shoulders", pose: "bretelle", caption: "un petit selfie pour toi 😊" },
+    20: { outfitEn: "tight cocktail dress with plunging neckline, high heels", pose: "decollete", caption: "je me suis faite belle… 😏" },
+    30: { outfitEn: "very short tight bodycon dress, deep cleavage, stockings", pose: "penchee", caption: "tu aimes ? 😉" },
+    40: { outfitEn: "black lace lingerie set, open silk kimono", pose: "lit", caption: "rien que pour tes yeux…" },
+    50: { outfitEn: "red lace bra and panties, garter belt, thigh-high stockings", pose: "cambree", caption: "j'ai pensé à toi toute la journée 🔥" },
+    60: { outfitEn: "sheer black babydoll over a lace bra and thong, stockings", pose: "lit", caption: "viens me rejoindre…" },
+    70: { anime: "lingerie", caption: "un petit dessin coquin de moi… 🔥" },
+    80: { anime: "topless", caption: "j'ose de plus en plus avec toi… 💋" },
+    92: { anime: "nude", caption: "plus aucun secret entre nous… 💞" },
+  };
+  window.leaLevelReward = (at) => LEVEL_REWARDS[at] || null;
+  window.leaAnimeJob = startAnimeJob;
 
   /** Pose déduite des derniers messages (pour l'image de la scène). */
   function poseFromText(fr) {
@@ -2206,6 +2292,7 @@
     // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
     try {
       const merged = Object.assign({}, settings(), st || {});
+      try { await resolveCloudflareAccounts(merged); } catch (_) {}
       const creds = parseCloudflareCreds(merged);
       if (creds.length && o.cfPrompt) {
         const prepared = await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
@@ -2444,6 +2531,7 @@
   }
 
   async function generateCloudflareImage(prompt, st, character, options) {
+    try { await resolveCloudflareAccounts(st); } catch (_) {}
     const creds = parseCloudflareCreds(st);
     if (!creds.length) throw new Error("Configure Cloudflare (Account ID + token) dans Réglages");
     let start = 0;
@@ -3353,19 +3441,26 @@
   }
 
   // ---------- Relation qui évolue (complicité 0-100 par personnage et par histoire) ----------
+  // 10 niveaux (les seuils 40 / 60 / 80 restent ceux qui débloquent initiatives et « je t'aime »)
   const BOND_LEVELS = [
     [0, "Inconnue", "Vous vous connaissez à peine : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise. Initiatives : regards, petites taquineries, elle décide si elle reste ou part."],
+    [10, "Curieuse", "Tu l'intrigues : elle pose des questions, sourit davantage, teste ton humour. Initiatives : elle relance la conversation, glisse un compliment ou une petite provocation."],
     [20, "Complice", "Une vraie complicité s'installe : elle plaisante plus librement, accepte la proximité, se confie un peu. Initiatives : elle se rapproche d'elle-même, frôle, propose une activité ou un verre."],
+    [30, "Attirée", "L'attirance est assumée : regards appuyés, sous-entendus, elle joue de son charme. Initiatives : elle flirte ouvertement, te touche le bras, laisse traîner un silence chargé."],
     [40, "Proche", "Elle te fait confiance : gestes tendres spontanés, confidences, elle cherche ta présence. Initiatives : elle te touche la première, t'embrasse si l'envie lui prend, suggère de passer à un endroit plus intime."],
+    [50, "Troublée", "Le désir monte : elle a du mal à le cacher, ses mots deviennent sensuels. Initiatives : baisers fougueux, mains qui s'égarent, elle t'attire contre elle et avoue ce qu'elle imagine."],
     [60, "Intime", "Grande intimité : elle ose davantage, parle crûment de ce qu'elle ressent et désire. Initiatives : elle mène souvent la scène, enlève ou fait enlever des vêtements, propose ce dont elle a envie sans demander la permission."],
+    [70, "Amante", "Vous êtes amants : elle connaît tes goûts et les siens, sans gêne. Initiatives : elle propose des jeux, des lieux, des tenues, te surprend en pleine journée avec un message brûlant."],
     [80, "Passion", "Lien passionné : elle se sent pleinement elle-même avec toi, sans retenue (toujours selon son tempérament). Initiatives : elle prend les devants, surprend, réclame, décide du rythme et des envies."],
+    [92, "Fusion", "Complicité totale : vous vous comprenez sans mots, elle partage ses fantasmes les plus secrets et les réalise avec toi. Initiatives : elle invente, ose tout ce qui lui ressemble, et le revendique."],
   ];
+  window.leaBondLevels = BOND_LEVELS.map((x) => ({ at: x[0], label: x[1] }));
   function bondOf(charId) {
     try { const b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); if (b && typeof b.score === "number") return b; } catch (_) {}
     return { score: 8, msgs: 0 };
   }
   function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
-  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0] }; };
+  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0 }; };
   /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */
   /**
    * Affinité : le personnage juge lui-même le dernier message (champ « affinite » de LEA_MEMORY,
@@ -3387,6 +3482,14 @@
     if (/connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0)) d = Math.min(d, -6);
     // Plus la relation est forte, plus elle progresse lentement (mais une blessure compte toujours)
     if (d > 0) d *= b.score > 80 ? 0.4 : b.score > 60 ? 0.6 : 1;
+    // Assiduité : 1er échange du jour = petit bonus, plus fort si vous vous parlez plusieurs jours d'affilée
+    const today = new Date().toISOString().slice(0, 10);
+    if (b.day !== today) {
+      const yest = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      b.streak = b.day === yest ? (b.streak || 1) + 1 : 1;
+      b.day = today;
+      if (d > -3) { b.streakBonus = Math.min(3, 0.5 + 0.5 * b.streak); d += b.streakBonus; } else b.streakBonus = 0;
+    } else b.streakBonus = 0;
     b.score = Math.max(0, Math.min(100, b.score + d));
     b.msgs = (b.msgs || 0) + 1;
     b.last = Math.round((b.score - before) * 10) / 10;
@@ -3394,6 +3497,7 @@
     b.at = Date.now();
     const lvB = bondLevel(before)[1], lvA = bondLevel(b.score)[1];
     b.levelChange = lvB !== lvA ? (b.score > before ? "up:" : "down:") + lvA : "";
+    b.levelAt = lvB !== lvA && b.score > before ? bondLevel(b.score)[0] : 0;
     const hist = Array.isArray(b.hist) ? b.hist : [];
     hist.push([Date.now(), Math.round(b.score)]);
     b.hist = hist.slice(-60);
@@ -3789,6 +3893,12 @@
       return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, meta: r.meta, background: true };
     }
 
+    if (path === "/api/image/anime" && method === "POST") {
+      const char = body.character || LEA;
+      const jobId = await startAnimeJob(char, String(body.stage || "lingerie"), body.kind || "reward");
+      const r = await waitHordeJob(jobId);
+      return { ok: true, image: r.galleryKey, engine: "horde", meta: r.meta, background: true };
+    }
     if ((path === "/api/image/cloudflare" || path === "/api/image/horde") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});

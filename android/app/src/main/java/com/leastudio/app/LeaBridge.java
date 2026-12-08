@@ -819,6 +819,27 @@ public class LeaBridge {
         throw last != null ? last : new java.io.IOException("AI Horde inaccessible (aihorde.net). Vérifie la connexion réseau.");
     }
 
+    /** Dernière raison d'échec Cloudflare (lisible depuis l'appli : Réglages › Tester mes clés). */
+    static volatile String LAST_CF_ERROR = "";
+    @JavascriptInterface public String lastCloudflareError() { return LAST_CF_ERROR; }
+
+    private static volatile String HORDE_ANIME_CACHE = "";
+    private static volatile long HORDE_ANIME_AT = 0;
+    /** Modèles anime SDXL (Illustrious) pour les illustrations manga, avec workers actifs. */
+    private JSONArray hordeAnimeModels(String apiKey) throws Exception {
+        long now = System.currentTimeMillis();
+        if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
+        JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
+        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
+        JSONArray out = new JSONArray();
+        for (String w : preferred) for (int i = 0; i < available.length(); i++) {
+            JSONObject m = available.optJSONObject(i);
+            if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
+        }
+        HORDE_ANIME_CACHE = out.toString(); HORDE_ANIME_AT = now;
+        return out;
+    }
+
     private static volatile String HORDE_XL_CACHE = "";
     private static volatile long HORDE_XL_AT = 0;
     /** Modèles photo SDXL (1024 px, rendu proche de FLUX) ayant des workers actifs. */
@@ -1021,6 +1042,7 @@ public class LeaBridge {
         final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
         final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
+        final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1040,7 +1062,12 @@ public class LeaBridge {
                     String provider = "AI Horde";
                     // Moteur Cloudflare choisi : FLUX (visage et corps d'après la photo de référence),
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
-                    if (cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
+                    if (anime) {
+                        GenService.status(ctx, "Illustration manga (AI Horde)…");
+                        key = hordeGenerateBlocking("[[anime]] [[xl]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                        provider = "AI Horde · manga";
+                    }
+                    if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
                         try {
                             GenService.status(ctx, "Cloudflare (FLUX)…");
                             key = cloudflareBlocking(cfFallback, charId);
@@ -1048,10 +1075,14 @@ public class LeaBridge {
                             else key = null;
                         } catch (Exception cfFirstErr) {
                             key = null;
-                            GenService.status(ctx, "Cloudflare indisponible → AI Horde…");
+                            // Raison affichée (quota épuisé sur toutes les clés, compte refusé…) au lieu d'un repli muet
+                            String why = String.valueOf(cfFirstErr.getMessage());
+                            if (why.length() > 90) why = why.substring(0, 90);
+                            LAST_CF_ERROR = why;
+                            GenService.status(ctx, "Cloudflare : " + why + " → AI Horde…");
                         }
                     }
-                    if (!"Cloudflare".equals(provider)) try {
+                    if (!anime && !"Cloudflare".equals(provider)) try {
                         if (baseKey.startsWith("gallery:")) {
                             // Pas de 1re passe : on repart d'une copie de l'image choisie
                             if (upscale) {
@@ -1172,7 +1203,10 @@ public class LeaBridge {
             try {
                 if (i > 0) GenService.status(ctx, "Cloudflare : clé " + (i + 1) + "/" + creds.length() + "…");
                 return cloudflareBlockingOne(cf, charId, c.optString("account"), c.optString("token"));
-            } catch (Exception e) { last = e; }
+            } catch (Exception e) {
+                String acc = c.optString("account");
+                last = new java.io.IOException("clé " + (i + 1) + "/" + creds.length() + " (" + (acc.length() > 6 ? acc.substring(0, 6) : acc) + "…) : " + e.getMessage());
+            }
         }
         throw last != null ? last : new java.io.IOException("aucune clé Cloudflare");
     }
@@ -1980,6 +2014,8 @@ public class LeaBridge {
             // HD (SDXL) : 832×1216, modèles XL, pas de ControlNet (réservé au SD 1.5 sur AI Horde)
             final boolean xlMode = promptWork.contains("[[xl]]");
             promptWork = promptWork.replace("[[xl]]", "").trim();
+            final boolean animeMode = promptWork.contains("[[anime]]");
+            promptWork = promptWork.replace("[[anime]]", "").trim();
             final boolean upscaleMode = promptWork.contains("[[upscale]]");
             promptWork = promptWork.replace("[[upscale]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
@@ -2070,12 +2106,14 @@ public class LeaBridge {
             payload.put("shared", false);
             payload.put("replacement_filter", true);
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
-            final JSONArray photoModels = xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
+            final JSONArray photoModels = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
+            if (animeMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle manga disponible sur AI Horde pour le moment.");
             if (xlMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle HD (SDXL) disponible.");
             if (xlMode) {
                 params.put("width", 832); params.put("height", 1216);
-                params.put("steps", 28); params.put("cfg_scale", 5.5);
-                params.put("clip_skip", 1);
+                params.put("steps", 28); params.put("cfg_scale", animeMode ? 6.0 : 5.5);
+                params.put("clip_skip", animeMode ? 2 : 1);
+                if (animeMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
             }
             // Modèle attitré, mémorisé par personnage : même rendu de corps et de poitrine d'une image à l'autre
             JSONArray charModel = new JSONArray();

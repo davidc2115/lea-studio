@@ -1139,12 +1139,20 @@ async function runKeyTest() {
     line((r && r.data ? "✅" : "❌") + " OpenAI " + mask(k) + (r && r.data ? " · clé valide" : " · " + errText(r)));
   }
   const cfLines = String(s.cfKeys || s.cfToken || "").split(/[\n;]+/).map((x) => x.trim()).filter((x) => x && !x.startsWith("#"));
-  for (const l of cfLines.slice(0, 8)) {
-    const parts = l.indexOf("|") >= 0 ? l.split("|") : [String(s.cfAccount || ""), l];
-    const acc = parts[0].trim(), tok = parts.slice(1).join("|").trim();
-    const r = await xGet("https://api.cloudflare.com/client/v4/user/tokens/verify", "Accept: application/json\nAuthorization: Bearer " + tok);
-    const ok = r && r.success && r.result && r.result.status === "active";
-    line((ok ? "✅" : "❌") + " Cloudflare " + escapeHtml(acc.slice(0, 6) + "…") + " · " + mask(tok) + (ok ? " · token actif" : " · " + errText(r)));
+  // Chaque token est associé à SON compte (retrouvé automatiquement), puis testé sur Workers AI :
+  // « token actif » ne prouvait pas que le couple compte/token marchait
+  let resolved = [];
+  try { resolved = window.leaResolveCfAccounts ? await window.leaResolveCfAccounts(s) : []; } catch (_) {}
+  let cfN = 0;
+  for (const l of cfLines.slice(0, 12)) {
+    let acc, tok;
+    if (l.indexOf("|") >= 0) { const p = l.split("|"); acc = p[0].trim(); tok = p.slice(1).join("|").trim(); }
+    else { tok = l; const f = resolved.find((x) => x.token === l); acc = (f && f.account) || String(s.cfAccount || ""); }
+    cfN++;
+    if (!acc) { line("❌ Cloudflare n°" + cfN + " · " + mask(tok) + " · compte introuvable : ajoute-le avec « ➕ Ajouter un compte Cloudflare »"); continue; }
+    const r = await xGet("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(acc) + "/ai/models/search?per_page=1", "Accept: application/json\nAuthorization: Bearer " + tok);
+    const ok = r && r.success;
+    line((ok ? "✅" : "❌") + " Cloudflare n°" + cfN + " · compte " + escapeHtml(acc.slice(0, 6) + "…") + " · " + mask(tok) + (ok ? " · Workers AI OK" : " · " + errText(r) + " (token et compte ne vont pas ensemble ?)"));
   }
   const hk = (typeof resolveHordeApiKey === "function" && resolveHordeApiKey()) || "";
   if (hk && hk !== "0000000000") {
@@ -1260,7 +1268,58 @@ function refreshBondPill(c) {
     el.dataset.shownAt = String(b.at);
     const up = b.levelChange.indexOf("up:") === 0;
     toast((up ? "💞 Nouveau niveau avec " : "💔 Votre relation se refroidit : ") + (up ? (c.name || "elle").split(" ")[0] + " : " : "") + b.levelChange.slice(b.levelChange.indexOf(":") + 1), 5000);
+    if (up && b.levelAt) levelReward(c, b.levelAt);
+  } else if (fresh && b.streakBonus && el.dataset.streakAt !== String(b.at)) {
+    el.dataset.streakAt = String(b.at);
+    if (b.streak > 1) toast("🔥 " + b.streak + " jours d’affilée avec " + (c.name || "elle").split(" ")[0] + " : +" + b.streakBonus + " de complicité", 3500);
   }
+}
+
+// ---------- Récompense de niveau : une photo (puis une illustration manga) à chaque palier ----------
+function rewardOn(k) { try { return localStorage.getItem(k) !== "0"; } catch (_) { return true; } }
+async function levelReward(c, at, force) {
+  if (!c || !window.leaLevelReward) return;
+  const r = window.leaLevelReward(at);
+  if (!r || !rewardOn("lea.rewardOn")) return;
+  if (r.anime && !rewardOn("lea.rewardManga")) return;
+  const flag = "lea.reward." + c.id + "." + at;
+  try { if (!force && localStorage.getItem(flag)) return; localStorage.setItem(flag, String(Date.now())); } catch (_) {}
+  const charId = String(c.id);
+  const first = String(c.name || "Elle").split(" ")[0];
+  toast("🎁 " + first + " te prépare une " + (r.anime ? "illustration" : "photo") + " pour fêter ça…", 4000);
+  try {
+    const st = Object.assign({}, loadSettings() || {});
+    const key = typeof resolveHordeApiKey === "function" ? resolveHordeApiKey() : "";
+    if (key) st.hordeApiKey = key;
+    const payload = Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true });
+    const res = r.anime
+      ? await api("/api/image/anime", { method: "POST", body: JSON.stringify({ character: payload, stage: r.anime, kind: "reward" }) })
+      : await api("/api/image/horde", { method: "POST", body: JSON.stringify({ character: payload, settings: st, extra: "", outfit: "", place: "",
+          outfitEn: r.outfitEn, pose: r.pose, faceFix: true, kind: "reward" }) });
+    if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
+    const stored = persistGeneratedImage(charId, res.image);
+    persistImageToCharacter(charId, stored, c);
+    appendSceneImageToChat(charId, stored);
+    rewardCaption(charId, "*" + first + " t’envoie une " + (r.anime ? "illustration" : "photo") + "* " + r.caption);
+    toast("🎁 Récompense de " + first + " ajoutée à la conversation et à sa galerie.", 4000);
+  } catch (e) {
+    try { localStorage.removeItem(flag); } catch (_) {}
+    toast("🎁 Récompense non générée : " + String(e.message || e).slice(0, 100) + " (réessaie depuis 💞)", 6000);
+  }
+}
+function rewardCaption(charId, text) {
+  const msg = { role: "assistant", content: text, ts: Date.now() };
+  try {
+    if (state.character && String(state.character.id) === charId && state.chat) {
+      state.chat.messages.push(msg);
+      localStorage.setItem("lea.chat." + charId, JSON.stringify({ messages: state.chat.messages }));
+      if (state.view === "chat") paintMessages();
+    } else {
+      const saved = JSON.parse(localStorage.getItem("lea.chat." + charId) || '{"messages":[]}');
+      saved.messages = saved.messages || []; saved.messages.push(msg);
+      localStorage.setItem("lea.chat." + charId, JSON.stringify(saved));
+    }
+  } catch (_) {}
 }
 // ---------- Profil de tes goûts (images) ----------
 function tastes() { return Object.assign({ outfit: {}, pose: {}, place: {}, on: true }, xLoad("lea.tastes", {})); }
@@ -1300,13 +1359,24 @@ function openBondInfo() {
   const hist = b.hist.length > 1 ? b.hist : [[0, b.score], [1, b.score]];
   const W = 280, H = 60;
   const pts = hist.map((h, i) => (i / (hist.length - 1) * W).toFixed(1) + "," + (H - h[1] / 100 * H).toFixed(1)).join(" ");
-  const levels = [[0, "Inconnue"], [20, "Complice"], [40, "Proche"], [60, "Intime"], [80, "Passion"]];
+  const levels = (window.leaBondLevels || []).map((x) => [x.at, x.label]);
   const reac = { accepte: "a accepté ta dernière proposition", refuse: "a refusé ta dernière proposition", hesite: "hésite encore" }[b.reaction] || "";
   const html = `<div class="xs-sheet-body">
     <h2>💞 ${escapeHtml(first)} et toi</h2>
     <p><strong>${escapeHtml(b.label)}</strong> · ${b.score}/100${b.next < 100 ? " · prochain niveau à " + b.next : ""}${window.leaMood ? " · humeur du jour : <strong>" + escapeHtml(window.leaMood(String(c.id), c.temperament || "")) + "</strong>" : ""}</p>
     <div class="bond-bar"><span style="width:${b.score}%"></span></div>
     <div class="xs-chips" style="margin:8px 0">${levels.map(([n, l]) => `<span class="dsc-chip${b.score >= n ? " is-on" : ""}">${l}</span>`).join("")}</div>
+    <p class="hint">${b.streak > 1 ? "🔥 " + b.streak + " jours d’affilée · " : ""}${b.msgs} échanges</p>
+    <h3>🎁 Récompenses de niveau</h3>
+    <ul class="bond-list">${levels.filter(([n]) => n > 0).map(([n, l]) => {
+      const r = window.leaLevelReward ? window.leaLevelReward(n) : null;
+      if (!r) return "";
+      const got = b.score >= n;
+      const what = r.anime ? ({ lingerie: "illustration manga en lingerie", topless: "illustration manga seins nus", nude: "illustration manga nue (explicite)" }[r.anime]) : "photo : " + r.outfitEn.split(",")[0];
+      return `<li>${got ? "🔓" : "🔒"} <strong>${l}</strong> — ${escapeHtml(what)}${got ? ` <button type="button" class="btn btn-secondary btn-mini" data-x="reward-again" data-at="${n}">Refaire</button>` : ""}</li>`;
+    }).join("")}</ul>
+    <label class="hint gen-check"><input type="checkbox" id="reward-on"${rewardOn("lea.rewardOn") ? " checked" : ""} /> Une image à chaque nouveau niveau</label>
+    <label class="hint gen-check"><input type="checkbox" id="reward-manga"${rewardOn("lea.rewardManga") ? " checked" : ""} /> Illustrations manga explicites (niveaux Amante, Passion, Fusion)</label>
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="70" preserveAspectRatio="none" style="background:rgba(255,255,255,.04);border-radius:10px"><polyline points="${pts}" fill="none" stroke="#ec4899" stroke-width="2"/></svg>
     ${b.last ? `<p class="hint">Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</p>` : ""}
     ${(() => {
@@ -1513,6 +1583,7 @@ document.addEventListener("click", (e) => {
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
   if (x === "cf-add") { addCloudflareAccount(); return; }
+  if (x === "reward-again") { const at = Number(b.dataset.at || 0); if (state.character && at) levelReward(state.character, at, true); return; }
   if (x === "recover-backups") { recoverFromBackups(true); return; }
   if (x === "bond-info") { openBondInfo(); return; }
   if (x === "tastes-reset") { xSave("lea.tastes", { outfit: {}, pose: {}, place: {}, on: tastes().on }); toast("Goûts oubliés."); if (state.view === "settings") renderSettings(); return; }
@@ -1562,6 +1633,8 @@ document.addEventListener("change", (e) => {
 
 document.addEventListener("change", (e) => {
   if (e.target && e.target.id === "horde-hd") localStorage.setItem("lea.hordeHd", e.target.checked ? "1" : "0");
+  if (e.target && e.target.id === "reward-on") localStorage.setItem("lea.rewardOn", e.target.checked ? "1" : "0");
+  if (e.target && e.target.id === "reward-manga") localStorage.setItem("lea.rewardManga", e.target.checked ? "1" : "0");
 });
 /** Ajoute un compte Cloudflare (Account ID + token) à la liste des clés, au format accountId|token. */
 function addCloudflareAccount() {
