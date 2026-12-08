@@ -1375,3 +1375,5 @@ button:disabled { opacity: .6; cursor: wait; }
   }
 }
 
+/* Préserver le masquage de la visionneuse lorsqu'elle est fermée. */
+#lightbox.hidden { display: none !important; }
