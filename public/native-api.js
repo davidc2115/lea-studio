@@ -1060,7 +1060,12 @@
     const body = String(ph.prompt_en || "").replace(/[()]/g, "").replace(/:\d+(\.\d+)?/g, "")
       .replace(/[^,]*\b(?:cup|bust)\b[^,]*,?/gi, "").replace(/\s+/g, " ").replace(/,\s*,/g, ",").replace(/,\s*$/, "").trim();
     const big = /^[D-J]$/.test(cup);
-    return "Photorealistic full-body photo of a " + age + "-year-old adult woman with " + bust + ". " + body + "." +
+    // FLUX rajeunissait les 40 ans et plus (Carmen, 51 ans, en trentenaire) : âge décrit visuellement,
+    // comme sur les photos de profil (femme mûre soignée, fines ridules)
+    const ageTxt = age >= 40
+      ? age + "-year-old mature adult woman (attractive, well-kept and glamorous for her age, mature face with natural fine expression lines around the eyes)"
+      : age + "-year-old adult woman";
+    return "Photorealistic full-body photo of a " + ageTxt + " with " + bust + ". " + body + "." +
       " Body shape and bust size exactly as described.";
   }
 
@@ -1203,7 +1208,7 @@
     // le faisaient passer pour « plus-size » ou « slim » à tort)
     const morphDecl = String((c.physique && c.physique.morph) || "");
     if (morphDecl) {
-      if (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(c.id || "") === "aya") {
+      if (/^(ronde|tres_ronde)$/.test(morphDecl) || String(c.id || "") === "aya") {
         if (!/plus-size/.test(bodyMorphLock)) bodyMorphLock = forCloudflare
           ? " BODY TYPE LOCK: plus-size curvy soft woman, wide hips, thick thighs, heavy full bust, NEVER pregnant, NEVER slim."
           : ", BODY LOCK soft plus-size curvy, NOT pregnant NOT thin";
@@ -1213,7 +1218,7 @@
     }
     // « NOT plus-size » du verrou mince était lu comme « plus-size » : les silhouettes minces recevaient le rappel rond
     const isPlusSize = morphDecl
-      ? (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(c.id || "") === "aya")
+      ? (/^(ronde|tres_ronde)$/.test(morphDecl) || String(c.id || "") === "aya")
       : /(?<!NOT )plus-size|chubby|BODY TYPE LOCK:\s*plus|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
     if (forCloudflare) {
       let out = "";
@@ -1294,7 +1299,7 @@
     // avec des mots qu'ils connaissent, pondérés de plus en plus fort selon la taille.
     const BUST_EN = {
       A: "(flat chest, small A-cup breasts:1.25)", B: "(small perky breasts:1.2)", C: "(medium natural breasts:1.15)",
-      D: "(large full breasts, busty:1.3)", E: "(very large heavy breasts, very busty:1.35)", F: "(huge breasts, very busty:1.4)",
+      D: "(large full breasts, busty:1.3)", E: "(very large heavy breasts, very busty:1.4)", F: "(huge heavy breasts, very busty, big bust:1.45)",
       G: "(huge heavy breasts, extremely busty:1.4)", H: "(gigantic heavy breasts:1.45)",
       I: "(gigantic heavy breasts:1.45)", J: "(gigantic heavy breasts:1.45)",
     };
@@ -1326,13 +1331,15 @@
     if (heavy && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.45)") + (/ronde/.test(String(ph.morph)) ? ", plus-size" : "");
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " : "");
+    pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " : "");
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
-    pos += "(wearing " + o.outfit + ":" + wO + "), (breasts fully covered, clothed:1.2), ";
+    // « breasts fully covered » faisait rétrécir les grosses poitrines (Carmen, bonnet F) : simple « clothed »,
+    // les négatifs anti-nudité restent forts
+    pos += "(wearing " + o.outfit + ":" + wO + "), (clothed:1.15), ";
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
-    if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts fully covered by the top, deep cleavage" : "her large breasts covered by the top, cleavage") + ":1.25), ";
+    if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[F-J]$/.test(cup) ? "her huge heavy breasts filling the top, very big bust, deep cleavage" : "her large heavy breasts filling the top, big bust, cleavage") + ":1.35), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
     pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
@@ -1346,7 +1353,7 @@
       A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
       C: "huge breasts, flat chest, small breasts", D: "flat chest, small breasts, medium breasts",
     };
-    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, medium breasts, small bust, minimizer bra" : "");
+    const bustNeg = BUST_NEG[cup] || (/^[E-J]$/.test(cup) ? "flat chest, small breasts, medium breasts, small bust, modest chest, minimizer bra" : "");
     const MORPH_NEG = {
       tres_mince: "curvy, plus-size, chubby, thick thighs", mince: "plus-size, chubby, thick thighs, fat",
       elancee: "short, plus-size, chubby, thick", athletique: "chubby, fat, plus-size, soft belly",
@@ -2406,7 +2413,7 @@
       ].join(" ").toLowerCase();
       const morphDecl = String((character && character.physique && character.physique.morph) || "");
       const plusSizeChar = morphDecl
-        ? (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(character && character.id || "") === "aya")
+        ? (/^(ronde|tres_ronde)$/.test(morphDecl) || String(character && character.id || "") === "aya")
         : (/plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
           || String(character && character.id || "") === "aya");
       // Référence = visage seul (sauf silhouettes rondes) : la photo entière transmettait aussi sa
