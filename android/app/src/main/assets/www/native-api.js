@@ -943,10 +943,21 @@
     let t = String(fr || "").toLowerCase();
     if (!t.trim()) return "";
     // Nudité / seins nus → tenue suggestive mais couverte
-    if (/nue|nu\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(t)) return "silk robe loosely tied, bare shoulders, bare legs";
+    // « dos nu », « épaules nues », « pieds nus »… ne sont pas de la nudité (une robe de bal dos nu
+    // donnait un peignoir). Seule une vraie nudité est remplacée par une tenue suggestive couverte.
+    const tBody = t.replace(/\b(dos|[ée]paules?|bras|jambes?|pieds?|cou|nuque|cuisses?|mains?|t[eê]te)\s+nu(e|s|es)?\b/g, "$1 bare");
+    if (/\bnue?s?\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(tBody)) return "black lace lingerie under a sheer open robe, bare legs";
+    t = tBody.replace(/\bdos bare\b/g, "backless").replace(/\b[ée]paules? bare\b/g, "bare shoulders").replace(/\bjambes? bare\b/g, "bare legs").replace(/\bpieds? bare\b/g, "barefoot");
     const pairs = [
+      [/robe de bal/g, "ball gown"], [/robe longue/g, "long gown"], [/robe fourreau/g, "sheath dress"], [/robe de cocktail/g, "cocktail dress"],
+      [/masque v[ée]nitien|loup|masque/g, "venetian masquerade mask"], [/costume|d[ée]guisement/g, "costume"], [/corset|bustier/g, "corset"],
+      [/gants?/g, "gloves"], [/escarpins?/g, "pumps"], [/fendue/g, "with a high slit"], [/d[ée]collet[ée]e?/g, "plunging neckline"],
+      [/velours/g, "velvet"], [/dentelle/g, "lace"], [/soie/g, "silk"], [/paillettes?/g, "sequin"], [/plumes?/g, "feathers"],
+      [/dor[ée]e?s?/g, "gold"], [/argent[ée]e?s?/g, "silver"], [/vertes?/g, "green"], [/violette?s?/g, "purple"], [/bordeaux/g, "burgundy"],
+      [/manteau/g, "coat"], [/veste/g, "jacket"], [/blouse/g, "blouse"], [/uniforme/g, "uniform"], [/tablier/g, "apron"], [/bottes?/g, "boots"],
+      [/longue/g, "long"], [/courte/g, "short"], [/moulante?/g, "tight"], [/[ée]l[ée]gante?/g, "elegant"],
       [/nuisette/g, "satin nightie"], [/lingerie/g, "lace lingerie set"], [/soutien[- ]?gorge/g, "bra"], [/culotte|string/g, "matching panties"],
-      [/peignoir/g, "bathrobe"], [/serviette/g, "bath towel wrapped around her body"], [/robe de soirée/g, "evening dress"], [/robe/g, "dress"],
+      [/peignoir/g, "bathrobe"], [/serviette/g, "bath towel wrapped around her body"], [/robe de soirée/g, "evening dress"], [/\brobe\b/g, "dress"], [/\b(en|de|du|des|avec|et)\b/g, " "],
       [/jupe/g, "skirt"], [/jean/g, "jeans"], [/short/g, "shorts"], [/débardeur|debardeur/g, "tank top"], [/chemise/g, "shirt"],
       [/pull/g, "sweater"], [/t-shirt|tee-shirt/g, "t-shirt"], [/pyjama/g, "pyjamas"], [/maillot de bain|bikini/g, "bikini"],
       [/talons?/g, "high heels"], [/bas\b|collants/g, "stockings"], [/tailleur/g, "skirt suit"], [/legging/g, "leggings"],
@@ -957,6 +968,41 @@
     out = out.replace(/[^a-z ,'-]/g, " ").replace(/\s+/g, " ").trim();
     return sanitizeForHordePrompt(out).slice(0, 120);
   }
+  /**
+   * Image de la scène : tenue et lieu ACTUELS lus par le modèle de dialogue (mémoire + derniers messages).
+   * Le dictionnaire mot à mot ratait les tenues inhabituelles (bal masqué → peignoir). Renvoie
+   * { outfitEn, placeEn } en anglais, toujours habillé ; null si aucun moteur ne répond.
+   */
+  async function sceneDescribe(mem, messages, stIn) {
+    const st = Object.assign({}, settings(), stIn || {});
+    const recent = (Array.isArray(messages) ? messages : []).slice(-8)
+      .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 600)).join("\n");
+    const sys = "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, " +
+      "for a photo. The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
+      "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
+      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\"}";
+    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
+    const msgs = [{ role: "user", content: user }];
+    const tries = [];
+    const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 200 }));
+    if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
+    for (const t of tries) {
+      try {
+        const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
+        const m = raw.match(/\{[\s\S]*\}/);
+        if (!m) continue;
+        const j = JSON.parse(m[0]);
+        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
+        const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
+        if (/\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
+        if (outfit || place) return { outfitEn: outfit, placeEn: place };
+      } catch (_) { /* moteur suivant */ }
+    }
+    return null;
+  }
+  window.leaSceneDescribe = sceneDescribe;
+
   /** Pose déduite des derniers messages (pour l'image de la scène). */
   function poseFromText(fr) {
     const t = String(fr || "").toLowerCase();
@@ -968,11 +1014,31 @@
   window.leaPoseFromText = poseFromText;
   function safeScenePlace(fr) {
     const t = String(fr || "").toLowerCase();
-    const map = [[/chambre|lit\b/, "bedroom"], [/salon|canap/, "living room"], [/cuisine/, "kitchen"], [/salle de bain|douche|baignoire/, "bathroom"],
+    const map = [[/bal masqu|mascarade|carnaval/, "opulent masquerade ball, candlelit ballroom, masked guests"], [/salle de bal|\bbal\b|gala|r[ée]ception/, "elegant ballroom gala"],
+      [/ch[aâ]teau|manoir/, "grand chateau hall"], [/bo[iî]te de nuit|discoth|club\b/, "nightclub with neon lights"], [/soir[ée]e|f[eê]te/, "evening party, warm lights"],
+      [/op[ée]ra|th[ée][aâ]tre/, "opera house"], [/mariage/, "wedding reception"], [/ascenseur/, "elevator"], [/for[eê]t|bois\b/, "forest"],
+      [/chambre|lit\b/, "bedroom"], [/salon|canap/, "living room"], [/cuisine/, "kitchen"], [/salle de bain|douche|baignoire/, "bathroom"],
       [/plage/, "beach"], [/piscine/, "swimming pool"], [/voiture/, "inside a car"], [/bureau/, "office"], [/hôtel|hotel/, "hotel room"],
       [/jardin|terrasse/, "garden terrace"], [/restaurant|bar\b/, "cozy bar"], [/chalet/, "mountain chalet"], [/couloir/, "hallway"], [/rue|dehors/, "city street"]];
     for (const [re, en] of map) if (re.test(t)) return en;
     return "";
+  }
+
+  /**
+   * Phrase d'ouverture « poitrine » pour FLUX (Cloudflare). FLUX réduisait les gros bonnets à un C :
+   * une lettre de bonnet ne lui parle pas, il suit mieux les conséquences visibles (haut tendu,
+   * buste qui dépasse la largeur des côtes…). Placée tout en tête du prompt (rien n'est tronqué avant).
+   */
+  function cfBustLead(c) {
+    const cup = String((c && c.physique && c.physique.bonnet) || "").toUpperCase();
+    const L = {
+      D: "BUST: she has big full natural breasts (D cup), clearly larger than average, her top filled out with visible cleavage.",
+      E: "BUST: she has very big heavy natural breasts (E cup), noticeably busty, her bust projects well forward and stretches her top tight across the chest, deep cleavage.",
+      F: "BUST: she has huge heavy natural breasts (F cup), very busty, her bust is the most prominent part of her figure, the fabric strained across her chest, deep cleavage.",
+      G: "BUST: she has huge, very heavy natural breasts (G cup), extremely busty, a massive bust far wider than her ribcage that dominates her silhouette, the top straining to contain it.",
+    };
+    const t = L[cup] || (/^[H-J]$/.test(cup) ? "BUST: she has enormous, very heavy natural breasts (" + cup + " cup), extremely busty, a massive bust that dominates her whole silhouette, the top straining to contain it." : "");
+    return t ? t + " Realistic natural shape and weight, never reduced, never small. " : "";
   }
 
   /** Fiche physique en langage naturel (sans pondérations) pour FLUX / Cloudflare. */
@@ -995,8 +1061,7 @@
       .replace(/[^,]*\b(?:cup|bust)\b[^,]*,?/gi, "").replace(/\s+/g, " ").replace(/,\s*,/g, ",").replace(/,\s*$/, "").trim();
     const big = /^[D-J]$/.test(cup);
     return "Photorealistic full-body photo of a " + age + "-year-old adult woman with " + bust + ". " + body + "." +
-      (big ? " IMPORTANT: her breasts are " + bust.split(",")[0] + " — clearly large and realistic, never small or flat." : "") +
-      " Her body shape and breast size must exactly match this description. Same face as the reference photo when provided.";
+      " Body shape and bust size exactly as described.";
   }
 
 
@@ -1134,21 +1199,38 @@
         : ", slim slender figure NOT plus-size NOT chubby";
     }
 
-    const isPlusSize = /plus-size|chubby|BODY TYPE LOCK:|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
+    // Fiche physique : la morphologie déclarée décide (les mots « wide hips » / « slim waist » d'un sablier
+    // le faisaient passer pour « plus-size » ou « slim » à tort)
+    const morphDecl = String((c.physique && c.physique.morph) || "");
+    if (morphDecl) {
+      if (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(c.id || "") === "aya") {
+        if (!/plus-size/.test(bodyMorphLock)) bodyMorphLock = forCloudflare
+          ? " BODY TYPE LOCK: plus-size curvy soft woman, wide hips, thick thighs, heavy full bust, NEVER pregnant, NEVER slim."
+          : ", BODY LOCK soft plus-size curvy, NOT pregnant NOT thin";
+      } else if (/^(tres_mince|mince|elancee)$/.test(morphDecl)) {
+        bodyMorphLock = forCloudflare ? " BODY TYPE LOCK: slim slender figure, NOT plus-size, NOT chubby." : ", slim slender figure NOT plus-size NOT chubby";
+      } else bodyMorphLock = "";
+    }
+    // « NOT plus-size » du verrou mince était lu comme « plus-size » : les silhouettes minces recevaient le rappel rond
+    const isPlusSize = morphDecl
+      ? (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(c.id || "") === "aya")
+      : /(?<!NOT )plus-size|chubby|BODY TYPE LOCK:\s*plus|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
     if (forCloudflare) {
       let out = "";
-      if (isPlusSize) {
+      if (isPlusSize && !phCf) {
         out = "CRITICAL BODY: plus-size curvy woman, wide hips, thick thighs, soft arms, full cheeks, heavy bust. "
           + "Stomach is soft but NOT a pregnancy bump. She is NOT pregnant, NOT maternity, NOT slim. ";
       }
-      out += sheetPrompt + bodyMorphLock
+      // Fiche physique présente : elle décrit déjà la silhouette → verrou court (le prompt était tronqué)
+      const lockCf = phCf && bodyMorphLock ? (isPlusSize ? " Plus-size soft curvy body, never slim, never pregnant." : " Slim slender figure.") : bodyMorphLock;
+      out += sheetPrompt + lockCf
         + " PRIORITY OUTFIT: " + outfit + "."
         + " PRIORITY POSE: " + pose + "."
         + " PRIORITY LOCATION: " + scene + "."
-        + " Full body sensual provocative fashion photo, alluring pose, tasteful lingerie or revealing outfit."
-        + " She stays dressed: no nudity, breasts and nipples fully covered by the outfit. Whole head and face visible in the frame.";
+        + " Sensual provocative full-body fashion photo."
+        + " She stays dressed (no nudity, nipples covered), the outfit hugging her real bust size. Whole head and face visible.";
       if (extraBit) out += " " + extraBit;
-      out = "Real DSLR photograph, natural skin pores, realistic photography, NOT illustration NOT digital painting NOT artstation NOT anime NOT 3d render. " + out;
+      out = cfBustLead(c) + "Real DSLR photograph, natural skin pores, realistic photography, NOT illustration NOT digital painting NOT anime NOT 3d render. " + out;
       if (c.cover || (Array.isArray(c.gallery) && c.gallery[0])) {
         out = (isPlusSize
           ? "[[cf_strength:0.48]] input_image_0 IDENTITY: same face AND same plus-size body proportions as reference — same eyes nose lips hair age, wide hips thick thighs heavy bust. Do NOT slim her down. Do NOT make her pregnant or give a baby bump. Do NOT invent a different face. New outfit and pose only. "
@@ -1157,16 +1239,23 @@
       } else {
         out = "[[cf_strength:0.70]] " + out;
       }
-      if (isPlusSize) {
-        out += " FINAL: plus-size curvy wide hips thick thighs heavy bust, non-pregnant stomach, NOT pregnant NOT baby bump, same face as reference.";
-      }
-      return out.slice(0, 1900);
+      let tail = "";
+      if (isPlusSize) tail += " FINAL: plus-size curvy, wide hips, thick thighs, heavy bust, NOT pregnant, same face as reference.";
+      { const cupF = String((c.physique && c.physique.bonnet) || "").toUpperCase();
+        if (/^[D-J]$/.test(cupF)) tail += " Her " + cupF + "-cup bust stays big and heavy."; }
+      // L'appli Android coupe le prompt FLUX à 1600 caractères (marqueur retiré) : on raccourcit le milieu
+      // pour que le rappel final (silhouette, poitrine) ne soit jamais perdu
+      const mk = (out.match(/^\[\[cf_strength:[0-9.]+\]\]\s*/) || [""])[0];
+      const room = 1590 - tail.length;
+      let body = out.slice(mk.length);
+      if (body.length > room) body = body.slice(0, room).replace(/\s+\S*$/, "") + ".";
+      return mk + body + tail;
     }
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
       return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef, poseKey: ch.pose || "",
-        chosenOutfit: !!(ch.outfit || ch.outfitText), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText) });
+        chosenOutfit: !!(ch.outfit || ch.outfitText || ch.outfitEn), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText || ch.placeEn) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
     let out = "";
@@ -1197,7 +1286,8 @@
     const ageRaw = parseInt(c.age, 10);
     const age = Number.isFinite(ageRaw) && ageRaw >= 18 ? ageRaw : 25;
     // « mature adult » vieillissait les 18-25 ans (visage de 35 ans) : formulation adaptée à l'âge
-    const ageWords = age >= 45 ? "mature adult woman" : age >= 30 ? "grown adult woman" : "adult woman";
+    // « grown/mature » vieillissait les 30-44 ans de 10-15 ans (visage de 45 ans pour Hortense, 32 ans)
+    const ageWords = age >= 45 ? "mature adult woman" : "adult woman";
     // Poitrine plus fortement pondérée : c'est le trait qui variait le plus d'une image à l'autre
     const cup = String(ph.bonnet || "").toUpperCase();
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
@@ -1244,7 +1334,7 @@
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
     if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[G-J]$/.test(cup) ? "her huge heavy breasts fully covered by the top, deep cleavage" : "her large breasts covered by the top, cleavage") + ":1.25), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
-    pos += (age >= 30 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
+    pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
     const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
     pos = (medium ? "[[frame:medium]] " : "") + pos;
@@ -1272,6 +1362,7 @@
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
+      age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
@@ -2313,8 +2404,11 @@
         String(character && character.prompt_cloudflare || ""),
         Array.isArray(character && character.tags) ? character.tags.join(" ") : ""
       ].join(" ").toLowerCase();
-      const plusSizeChar = /plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
-        || String(character && character.id || "") === "aya";
+      const morphDecl = String((character && character.physique && character.physique.morph) || "");
+      const plusSizeChar = morphDecl
+        ? (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(character && character.id || "") === "aya")
+        : (/plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
+          || String(character && character.id || "") === "aya");
       // Référence = visage seul (sauf silhouettes rondes) : la photo entière transmettait aussi sa
       // poitrine et sa silhouette (une photo de profil à petite poitrine donnait toujours une petite poitrine)
       const useFaceOnly = plusSizeChar ? false : !(options && options.faceOnlyRef === false);
@@ -3696,9 +3790,13 @@
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
       if (body.kind !== "portrait" && !body.retouchKey) {
-        const PROVOC = ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
+        // Image de la scène : poses compatibles avec n'importe quel lieu (pas de lit au milieu d'un bal),
+        // et jamais de tenue imposée (elle vient de la conversation)
+        const isScene = body.kind === "scene";
+        const PROVOC = isScene ? ["bretelle", "penchee", "decollete", "mur", "cambree"]
+          : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
         if (!body.pose) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
-        if (!body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
+        if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
         body.extra = String(body.extra || "") + (body.extra ? ", " : "") + "provocative sexy pose, seductive confident expression";
       }
       let prompt = body.prompt;

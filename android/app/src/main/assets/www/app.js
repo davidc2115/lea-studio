@@ -1900,11 +1900,15 @@ async function generateSceneImage(c) {
   const typing = $("chat-typing");
   if (typing) { typing.classList.remove("hidden"); typing.textContent = "📷 Image de la scène en cours… " + BG_HINT; }
   try {
+    // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
+    let desc = null;
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, (state.chat && state.chat.messages) || [], st) : null; } catch (_) { desc = null; }
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
         character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
         settings: st, extra: "", outfit: "", place: "",
+        outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
         pose: (window.leaPoseFromText && window.leaPoseFromText(((state.chat && state.chat.messages) || []).slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
