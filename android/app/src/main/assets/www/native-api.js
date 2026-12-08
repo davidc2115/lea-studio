@@ -979,15 +979,26 @@
   function physiqueNaturalText(c) {
     const ph = c.physique || {};
     const age = parseInt(c.age, 10) || 25;
-    const BUST_NAT = { A: "a flat chest with small A-cup breasts", B: "small perky B-cup breasts", C: "medium natural C-cup breasts",
-      D: "large full D-cup breasts", E: "very large heavy E-cup breasts", F: "huge heavy F-cup breasts", G: "huge heavy G-cup breasts, extremely busty",
-      H: "gigantic heavy H-cup breasts", I: "gigantic heavy breasts", J: "gigantic heavy breasts" };
+    const cup = String(ph.bonnet || "").toUpperCase();
+    // FLUX sous-estime les grosses poitrines si elles sont citées en fin de description par une
+    // simple lettre de bonnet : on les décrit visuellement, en tête, et on le rappelle à la fin.
+    const BUST_NAT = {
+      A: "a flat chest with small A-cup breasts", B: "small perky breasts (B cup)", C: "medium natural breasts (C cup)",
+      D: "large full natural breasts (D cup), visible cleavage",
+      E: "very large heavy natural breasts (E cup), very busty, deep prominent cleavage",
+      F: "huge heavy natural breasts (F cup), extremely busty, deep cleavage",
+      G: "huge heavy natural breasts (G cup), extremely busty, very large bust that dominates her silhouette",
+      H: "gigantic heavy natural breasts (H cup), enormous bust", I: "gigantic heavy natural breasts, enormous bust", J: "gigantic heavy natural breasts, enormous bust",
+    };
+    const bust = BUST_NAT[cup] || "natural breasts";
     const body = String(ph.prompt_en || "").replace(/[()]/g, "").replace(/:\d+(\.\d+)?/g, "")
-      .replace(/[^,]*\b(?:cup|bust)\b[^,]*,?/i, "").replace(/\s+/g, " ").replace(/,\s*,/g, ",").trim();
-    return "Photorealistic full-body photo of a " + age + "-year-old adult woman, " + body + ", " +
-      (BUST_NAT[String(ph.bonnet || "").toUpperCase()] || "natural breasts") +
-      ". Her body shape and breast size must exactly match this description. Same face as the reference photo when provided.";
+      .replace(/[^,]*\b(?:cup|bust)\b[^,]*,?/gi, "").replace(/\s+/g, " ").replace(/,\s*,/g, ",").replace(/,\s*$/, "").trim();
+    const big = /^[D-J]$/.test(cup);
+    return "Photorealistic full-body photo of a " + age + "-year-old adult woman with " + bust + ". " + body + "." +
+      (big ? " IMPORTANT: her breasts are " + bust.split(",")[0] + " — clearly large and realistic, never small or flat." : "") +
+      " Her body shape and breast size must exactly match this description. Same face as the reference photo when provided.";
   }
+
 
   function buildPhysicalImagePrompt(char, extra, engine, choice) {
     const ch = choice || {};
@@ -2304,7 +2315,9 @@
       ].join(" ").toLowerCase();
       const plusSizeChar = /plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
         || String(character && character.id || "") === "aya";
-      const useFaceOnly = plusSizeChar ? false : !!(options && options.faceOnlyRef);
+      // Référence = visage seul (sauf silhouettes rondes) : la photo entière transmettait aussi sa
+      // poitrine et sa silhouette (une photo de profil à petite poitrine donnait toujours une petite poitrine)
+      const useFaceOnly = plusSizeChar ? false : !(options && options.faceOnlyRef === false);
       referenceB64 = await profileReferenceJpegB64(character, useFaceOnly, !plusSizeChar);
     } catch (e) {
       referenceB64 = null;
