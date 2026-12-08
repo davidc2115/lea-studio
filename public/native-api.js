@@ -1162,7 +1162,10 @@
         bodyMorphLock = forCloudflare ? " BODY TYPE LOCK: slim slender figure, NOT plus-size, NOT chubby." : ", slim slender figure NOT plus-size NOT chubby";
       } else bodyMorphLock = "";
     }
-    const isPlusSize = /plus-size|chubby|BODY TYPE LOCK:\s*plus|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
+    // « NOT plus-size » du verrou mince était lu comme « plus-size » : les silhouettes minces recevaient le rappel rond
+    const isPlusSize = morphDecl
+      ? (/^(ronde|tres_ronde|genereuse)$/.test(morphDecl) || String(c.id || "") === "aya")
+      : /(?<!NOT )plus-size|chubby|BODY TYPE LOCK:\s*plus|BODY LOCK (?:soft )?plus-size/.test(bodyMorphLock);
     if (forCloudflare) {
       let out = "";
       if (isPlusSize && !phCf) {
