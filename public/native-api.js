@@ -943,10 +943,21 @@
     let t = String(fr || "").toLowerCase();
     if (!t.trim()) return "";
     // Nudité / seins nus → tenue suggestive mais couverte
-    if (/nue|nu\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(t)) return "silk robe loosely tied, bare shoulders, bare legs";
+    // « dos nu », « épaules nues », « pieds nus »… ne sont pas de la nudité (une robe de bal dos nu
+    // donnait un peignoir). Seule une vraie nudité est remplacée par une tenue suggestive couverte.
+    const tBody = t.replace(/\b(dos|[ée]paules?|bras|jambes?|pieds?|cou|nuque|cuisses?|mains?|t[eê]te)\s+nu(e|s|es)?\b/g, "$1 bare");
+    if (/\bnue?s?\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(tBody)) return "black lace lingerie under a sheer open robe, bare legs";
+    t = tBody.replace(/\bdos bare\b/g, "backless").replace(/\b[ée]paules? bare\b/g, "bare shoulders").replace(/\bjambes? bare\b/g, "bare legs").replace(/\bpieds? bare\b/g, "barefoot");
     const pairs = [
+      [/robe de bal/g, "ball gown"], [/robe longue/g, "long gown"], [/robe fourreau/g, "sheath dress"], [/robe de cocktail/g, "cocktail dress"],
+      [/masque v[ée]nitien|loup|masque/g, "venetian masquerade mask"], [/costume|d[ée]guisement/g, "costume"], [/corset|bustier/g, "corset"],
+      [/gants?/g, "gloves"], [/escarpins?/g, "pumps"], [/fendue/g, "with a high slit"], [/d[ée]collet[ée]e?/g, "plunging neckline"],
+      [/velours/g, "velvet"], [/dentelle/g, "lace"], [/soie/g, "silk"], [/paillettes?/g, "sequin"], [/plumes?/g, "feathers"],
+      [/dor[ée]e?s?/g, "gold"], [/argent[ée]e?s?/g, "silver"], [/vertes?/g, "green"], [/violette?s?/g, "purple"], [/bordeaux/g, "burgundy"],
+      [/manteau/g, "coat"], [/veste/g, "jacket"], [/blouse/g, "blouse"], [/uniforme/g, "uniform"], [/tablier/g, "apron"], [/bottes?/g, "boots"],
+      [/longue/g, "long"], [/courte/g, "short"], [/moulante?/g, "tight"], [/[ée]l[ée]gante?/g, "elegant"],
       [/nuisette/g, "satin nightie"], [/lingerie/g, "lace lingerie set"], [/soutien[- ]?gorge/g, "bra"], [/culotte|string/g, "matching panties"],
-      [/peignoir/g, "bathrobe"], [/serviette/g, "bath towel wrapped around her body"], [/robe de soirée/g, "evening dress"], [/robe/g, "dress"],
+      [/peignoir/g, "bathrobe"], [/serviette/g, "bath towel wrapped around her body"], [/robe de soirée/g, "evening dress"], [/\brobe\b/g, "dress"], [/\b(en|de|du|des|avec|et)\b/g, " "],
       [/jupe/g, "skirt"], [/jean/g, "jeans"], [/short/g, "shorts"], [/débardeur|debardeur/g, "tank top"], [/chemise/g, "shirt"],
       [/pull/g, "sweater"], [/t-shirt|tee-shirt/g, "t-shirt"], [/pyjama/g, "pyjamas"], [/maillot de bain|bikini/g, "bikini"],
       [/talons?/g, "high heels"], [/bas\b|collants/g, "stockings"], [/tailleur/g, "skirt suit"], [/legging/g, "leggings"],
@@ -957,6 +968,41 @@
     out = out.replace(/[^a-z ,'-]/g, " ").replace(/\s+/g, " ").trim();
     return sanitizeForHordePrompt(out).slice(0, 120);
   }
+  /**
+   * Image de la scène : tenue et lieu ACTUELS lus par le modèle de dialogue (mémoire + derniers messages).
+   * Le dictionnaire mot à mot ratait les tenues inhabituelles (bal masqué → peignoir). Renvoie
+   * { outfitEn, placeEn } en anglais, toujours habillé ; null si aucun moteur ne répond.
+   */
+  async function sceneDescribe(mem, messages, stIn) {
+    const st = Object.assign({}, settings(), stIn || {});
+    const recent = (Array.isArray(messages) ? messages : []).slice(-8)
+      .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 600)).join("\n");
+    const sys = "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, " +
+      "for a photo. The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
+      "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
+      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\"}";
+    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
+    const msgs = [{ role: "user", content: user }];
+    const tries = [];
+    const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 200 }));
+    if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
+    for (const t of tries) {
+      try {
+        const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
+        const m = raw.match(/\{[\s\S]*\}/);
+        if (!m) continue;
+        const j = JSON.parse(m[0]);
+        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
+        const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
+        if (/\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
+        if (outfit || place) return { outfitEn: outfit, placeEn: place };
+      } catch (_) { /* moteur suivant */ }
+    }
+    return null;
+  }
+  window.leaSceneDescribe = sceneDescribe;
+
   /** Pose déduite des derniers messages (pour l'image de la scène). */
   function poseFromText(fr) {
     const t = String(fr || "").toLowerCase();
@@ -968,7 +1014,10 @@
   window.leaPoseFromText = poseFromText;
   function safeScenePlace(fr) {
     const t = String(fr || "").toLowerCase();
-    const map = [[/chambre|lit\b/, "bedroom"], [/salon|canap/, "living room"], [/cuisine/, "kitchen"], [/salle de bain|douche|baignoire/, "bathroom"],
+    const map = [[/bal masqu|mascarade|carnaval/, "opulent masquerade ball, candlelit ballroom, masked guests"], [/salle de bal|\bbal\b|gala|r[ée]ception/, "elegant ballroom gala"],
+      [/ch[aâ]teau|manoir/, "grand chateau hall"], [/bo[iî]te de nuit|discoth|club\b/, "nightclub with neon lights"], [/soir[ée]e|f[eê]te/, "evening party, warm lights"],
+      [/op[ée]ra|th[ée][aâ]tre/, "opera house"], [/mariage/, "wedding reception"], [/ascenseur/, "elevator"], [/for[eê]t|bois\b/, "forest"],
+      [/chambre|lit\b/, "bedroom"], [/salon|canap/, "living room"], [/cuisine/, "kitchen"], [/salle de bain|douche|baignoire/, "bathroom"],
       [/plage/, "beach"], [/piscine/, "swimming pool"], [/voiture/, "inside a car"], [/bureau/, "office"], [/hôtel|hotel/, "hotel room"],
       [/jardin|terrasse/, "garden terrace"], [/restaurant|bar\b/, "cozy bar"], [/chalet/, "mountain chalet"], [/couloir/, "hallway"], [/rue|dehors/, "city street"]];
     for (const [re, en] of map) if (re.test(t)) return en;
@@ -1206,7 +1255,7 @@
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
       return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef, poseKey: ch.pose || "",
-        chosenOutfit: !!(ch.outfit || ch.outfitText), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText) });
+        chosenOutfit: !!(ch.outfit || ch.outfitText || ch.outfitEn), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText || ch.placeEn) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
     let out = "";
@@ -3741,9 +3790,13 @@
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
       if (body.kind !== "portrait" && !body.retouchKey) {
-        const PROVOC = ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
+        // Image de la scène : poses compatibles avec n'importe quel lieu (pas de lit au milieu d'un bal),
+        // et jamais de tenue imposée (elle vient de la conversation)
+        const isScene = body.kind === "scene";
+        const PROVOC = isScene ? ["bretelle", "penchee", "decollete", "mur", "cambree"]
+          : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
         if (!body.pose) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
-        if (!body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
+        if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
         body.extra = String(body.extra || "") + (body.extra ? ", " : "") + "provocative sexy pose, seductive confident expression";
       }
       let prompt = body.prompt;
