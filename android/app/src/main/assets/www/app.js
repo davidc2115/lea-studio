@@ -574,6 +574,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
         window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES,
+        window.LEA_CAST_MARRIED,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -2800,6 +2801,7 @@ function mergeAllCasts() {
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
     window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES,
+        window.LEA_CAST_MARRIED,
   ];
   const byId = new Map();
   for (const list of lists) {
