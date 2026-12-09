@@ -1228,7 +1228,7 @@ function renderProfile() {
         <input class="edit-input" data-field="cover" value="${escapeHtml(c.cover || "")}" />
       </div>
     ` : ""}
-    ${P("histoire", field("greeting", "Message d'accueil", "💌", true) + field("scenario", "Scénario", "📖", true))}
+    ${P("histoire", field("scenario", "Scénario", "📖", true) + field("greeting", "Message d'accueil", "💌", true))}
     ${edit ? field("personality", "Tempérament & caractère", "🎭", true) + field("reactions", "Réactions selon son tempérament", "🎬", true) : ""}
     ${P("physique", (edit ? "" : physiqueCard) + field("appearance", "Descriptif physique", "✨", true) + ((c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : "") + ((!ph && (c.Poitrine || c.bustEstimate)) ? `
       <div class="section">
