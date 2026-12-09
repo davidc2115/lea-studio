@@ -593,6 +593,14 @@ function findBundledCharacterForPrompt(id) {
         age: bundled.age != null && bundled.age !== "" ? bundled.age : c.age,
         title: bundled.title || c.title,
         tags: Array.isArray(bundled.tags) ? bundled.tags : c.tags,
+        // Built-in dialogue identities must use the current catalogue, not stale
+        // scenario/personality instructions retained in a localStorage character copy.
+        scenario: typeof bundled.scenario === "string" ? bundled.scenario : c.scenario,
+        personality: typeof bundled.personality === "string" ? bundled.personality : c.personality,
+        system_extra: typeof bundled.system_extra === "string" ? bundled.system_extra : c.system_extra,
+        temperament: typeof bundled.temperament === "string" ? bundled.temperament : c.temperament,
+        reactions: typeof bundled.reactions === "string" ? bundled.reactions : c.reactions,
+        role_hint: typeof bundled.role_hint === "string" ? bundled.role_hint : c.role_hint,
         appearance: typeof bundled.appearance === "string" ? bundled.appearance : c.appearance,
         looks_en: typeof bundled.looks_en === "string" ? bundled.looks_en : (c.looks_en || ""),
         ethnicity: typeof bundled.ethnicity === "string" ? bundled.ethnicity : (c.ethnicity || ""),
