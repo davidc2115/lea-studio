@@ -190,6 +190,10 @@ const appSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 for (const token of ['set-cf-model', 'btn-cf-models', 'cf-models-picker', 'cf-models-status', '/api/cloudflare/models', 'resolveCfModel']) {
   assert.ok(appSrc.includes(token), `public/app.js missing expected token: ${token}`);
 }
+assert.ok(appSrc.includes('scenario: typeof bundled.scenario === "string" ? bundled.scenario : c.scenario') &&
+  appSrc.includes('system_extra: typeof bundled.system_extra === "string" ? bundled.system_extra : c.system_extra') &&
+  appSrc.includes('reactions: typeof bundled.reactions === "string" ? bundled.reactions : c.reactions'),
+  'Built-in chat payloads must use the current bundled dialogue profile instead of stale localStorage copies');
 
 const providers = await import(new URL('../server/providers.js', import.meta.url).href);
 assert.ok('groq' in providers.keyStatus(), 'server keyStatus() must expose groq');
@@ -230,6 +234,8 @@ assert.ok(authorizedColleagues.every((c) => c.tags.includes('autorisation_initia
 assert.ok(addedSecretaries.every((c) => c.tags.includes('autorisation_initiatives_flirt_scenario') && c.system_extra.includes('AUTORISATION PRÉALABLE')), 'All 20 added audacious/teasing secretaries must carry the scoped authorization marker');
 const directInitiativeProfiles = [...addedSecretaries, ...authorizedColleagues];
 assert.equal(directInitiativeProfiles.length, 40, 'Exactly 40 new secretaries and colleagues must use the direct office-entry scenario');
+assert.ok(directInitiativeProfiles.every((c) => c.system_extra.includes("DIRECTIVE D'EXÉCUTION PRIORITAIRE")), 'All 40 profiles must explicitly require concrete action-first roleplay');
+assert.ok(directInitiativeProfiles.every((c) => !/demande avant un geste affectueux|Tout rapprochement physique attend un accord clair|aucune initiative physique sans accord clair|Toute proximité physique ou intimité doit être souhaitée|seulement si tu l'y invites|ne transforme pas automatiquement la conversation en séduction|demande avant tout geste/i.test([c.scenario,c.personality,c.reactions,c.system_extra].join("\\n"))), 'All 40 profiles must be free of old instructions that suppress the authorized non-intimate initiative');
 assert.ok(directInitiativeProfiles.every((c) => c.greeting.includes('entre directement dans ton bureau') && c.scenario.includes('🔥 Initiative physique et séduction') && c.scenario.includes('caresser doucement l\'avant-bras, l\'épaule et le torse') && c.system_extra.includes('PRIORITÉ NARRATIVE — INITIATIVE DIRECTE AUTORISÉE')), 'All 40 profiles must start in the office and explicitly direct the authorized affectionate physical initiative');
 assert.ok(directInitiativeProfiles.every((c) => c.reactions.includes('Initiative prioritaire dans le bureau')), 'All 40 profiles must reinforce the direct office initiative in their reactions');
 
