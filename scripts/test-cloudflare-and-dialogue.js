@@ -227,6 +227,11 @@ const authorizedColleagues = colleagues.filter((c) => /^married_collegue_(0[1-9]
 assert.equal(authorizedColleagues.length, 20, 'Exactly the 20 added colleagues must receive the scenario-specific authorization');
 assert.ok(authorizedColleagues.every((c) => c.tags.includes('autorisation_initiatives_flirt_scenario') && c.system_extra.includes('AUTORISATION PRÉALABLE')), 'All added colleagues must carry the scoped authorization marker');
 assert.ok(addedSecretaries.every((c) => c.tags.includes('autorisation_initiatives_flirt_scenario') && c.system_extra.includes('AUTORISATION PRÉALABLE')), 'All 20 added audacious/teasing secretaries must carry the scoped authorization marker');
+const directInitiativeProfiles = [...addedSecretaries, ...authorizedColleagues];
+assert.equal(directInitiativeProfiles.length, 40, 'Exactly 40 new secretaries and colleagues must use the direct office-entry scenario');
+assert.ok(directInitiativeProfiles.every((c) => c.greeting.includes('entre directement dans ton bureau') && c.scenario.includes('🔥 Initiative physique et séduction') && c.scenario.includes('caresser doucement son torse') && c.system_extra.includes('PRIORITÉ NARRATIVE — INITIATIVE DIRECTE AUTORISÉE')), 'All 40 profiles must start in the office and explicitly direct the authorized affectionate physical initiative');
+assert.ok(directInitiativeProfiles.every((c) => c.reactions.includes('Initiative prioritaire dans le bureau')), 'All 40 profiles must reinforce the direct office initiative in their reactions');
+
 assert.ok(!secretaries.filter((c) => !addedSecretaries.includes(c)).some((c) => c.tags.includes('autorisation_initiatives_flirt_scenario')), 'The original 20 secretaries must not receive the new authorization');
 assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization') && indexSrc.includes('autorisation_initiatives_flirt_scenario'), 'Server must gate the initiative authorization by the dedicated tag and character scope');
 
