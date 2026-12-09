@@ -765,16 +765,16 @@ function formatMessageHtml(text, options) {
     const DISCOVER_PAGE = 30;
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
-      ["belle-mere", "Femme de ton père", /femme de ton p[eè]re|belle-m[eè]re/],
-      ["belle-fille", "Belle-fille", /belle-fille/],
-      ["belle-soeur", "Belle-sœur", /belle-s[oœ]eur/],
-      ["tante", "Tante", /\btante\b/],
+      ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere|mere de ta compagne|mere de ma compagne/],
+      ["belle-fille", "Belle-fille", /belle fille/],
+      ["belle-soeur", "Belle-sœur", /belle soeur/],
+      ["tante", "Tante", /\\btante\\b/],
       ["voisine", "Voisine", /voisine/],
-      ["collegue", "Collègue", /coll[eè]gue/],
-      ["secretaire", "Secrétaire", /secr[eé]taire/],
+      ["collegue", "Collègue", /collegue/],
+      ["secretaire", "Secrétaire", /secretaire/],
       ["babysitter", "Babysitter", /babysitter/],
-      ["mere-ami", "Mère d’un ami", /m[eè]re d.un ami|mere d.ami/],
-      ["amie", "Amie", /^ton amie$/],
+      ["mere-ami", "Mère d’un ami", /mere d un ami|mere d ami/],
+      ["amie", "Amie", /^(?:ton )?amie$/],
     ];
     const DISCOVER_MORPHS = ["très mince", "mince", "élancée", "athlétique", "musclée", "silhouette naturelle", "sablier",
       "pulpeuse", "en poire", "généreuse", "ronde", "très ronde", "compacte"];
@@ -789,7 +789,7 @@ function formatMessageHtml(text, options) {
       flirteuse: ["flirt"], belle: ["belle"], secretaire: ["secretaire"], collegue: ["collegue"], marâtre: ["femme de ton pere"],
     };
     function normText(v) {
-      return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’']/g, " ");
+      return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " ");
     }
     function discoverRole(c) {
       const r = normText(((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1]) || String(c.title || "").split("·")[0]);
