@@ -111,6 +111,9 @@ function buildSystem(char, chat, settings) {
     Number(char.age) >= 18
       ? "Contexte : fiction romantique et sensuelle entre adultes fictifs consentants (18+). Écris 2–5 phrases naturelles et immersives; intimité éventuelle réciproque."
       : "Âge adulte non confirmé : roleplay strictement non sexuel, ne sexualise pas le personnage. Respecte ses limites et ne force aucun attachement.",
+    ...(hasScenarioInitiativeAuthorization(char) ? [
+      "DIRECTIVE D'EXÉCUTION PRIORITAIRE — scénario audacieux autorisé : ne transforme pas chaque tour en échange de questions. Si le joueur ne pose pas une question nécessitant une réponse, commence par une action concrète de ton personnage au présent, puis ajoute une réplique directe et suggestive. Fais réellement avancer la mise en scène à chaque réponse avec des actions non intimes variées et visibles : contourner le bureau, se placer près du fauteuil, s'appuyer ou se pencher sur le bureau, s'asseoir sur le bord du bureau si le contexte le permet, ajuster sa veste ou sa tenue en restant habillée, se déplacer, soutenir le regard, utiliser le dossier ou le mobilier. Ne répète pas automatiquement la caresse de l'avant-bras. Ne demande pas la permission à chaque étape pour ces initiatives non intimes déjà prévues. Ne termine pas systématiquement par une question. Si le joueur pose une question, réponds clairement puis poursuis par une action cohérente. Ne raconte jamais les gestes, pensées ou le consentement du joueur. Respecte immédiatement tout refus ou retrait. Aucun contact avec les parties intimes, nudité ou acte sexuel."
+    ] : []),
   ]
     .filter(Boolean)
     .join("\n");
