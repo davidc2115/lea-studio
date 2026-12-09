@@ -1178,11 +1178,12 @@ function renderProfile() {
   const tab = state.profileTab || "histoire";
   const P = (name, html) => edit ? html : `<div class="prof-panel${tab === name ? " is-active" : ""}" data-panel="${name}">${html}</div>`;
   const ph = c.physique || null;
+  const chestSize = String((ph && (ph.taille_poitrine || ph.poitrine || ph.breast_size)) || c.breast_size || c.Poitrine || c.poitrine || "").trim();
   const roleLabel = ((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1] || "").trim();
   const firstName = String(c.name || "").split(/\s+/)[0] || "elle";
   const summaryChips = ph ? [
     ["🧍", ph.morphologie], ["📏", ph.taille_cm ? (ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m" : ""],
-    ["💕", ph.poitrine ? "Bonnet " + ph.bonnet : ""], ["💇", String(ph.cheveux || "").split(",")[0]],
+    ["💕", chestSize ? "Poitrine " + chestSize : ""], ["💇", String(ph.cheveux || "").split(",")[0]],
     ["👁️", String(ph.yeux || "").split(",")[0]],
   ].filter((x) => x[1]).map((x) => `<span class="prof-chip"><span aria-hidden="true">${x[0]}</span>${escapeHtml(x[1])}</span>`).join("") : "";
   const physiqueCard = ph ? `
@@ -1191,7 +1192,7 @@ function renderProfile() {
       <dl class="prof-dl">
         <div><dt>Morphologie</dt><dd>${escapeHtml(ph.morphologie || "")}</dd></div>
         <div><dt>Taille</dt><dd>${ph.taille_cm ? escapeHtml((ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m") : "—"}</dd></div>
-        <div><dt>Poitrine</dt><dd>${escapeHtml(ph.poitrine || "")}</dd></div>
+        <div><dt>Poitrine</dt><dd>${escapeHtml(chestSize || "—")}</dd></div>
         <div><dt>Cheveux</dt><dd>${escapeHtml(ph.cheveux || "")}</dd></div>
         <div><dt>Yeux</dt><dd>${escapeHtml(ph.yeux || "")}</dd></div>
         <div><dt>Peau</dt><dd>${escapeHtml(ph.peau || "")}</dd></div>
