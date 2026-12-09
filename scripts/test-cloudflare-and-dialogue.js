@@ -217,6 +217,8 @@ assert.equal(addedSecretaries.filter((c) => c.temperament === 'entreprenante_aud
 assert.equal(addedSecretaries.filter((c) => c.temperament === 'taquine_joueuse').length, 10, '10 new secretaries must be playful and flirtatious');
 assert.ok(addedSecretaries.every((c) => c.scenario && c.greeting && c.personality && c.reactions && c.system_extra), 'Every new secretary must have a complete scenario and dialogue profile');
 assert.ok(addedSecretaries.every((c) => c.scenario.includes('pourquoi elle est venue') && c.reactions.includes('Question sur sa venue') && c.system_extra.includes('réponds précisément et sincèrement')), 'Every new secretary must answer direct questions about her motives coherently');
+assert.ok(addedSecretaries.every((c) => c.greeting && c.scenario.includes('Initiative et audace au quotidien') && c.personality.includes('Initiative professionnelle spontanée') && c.system_extra.includes('Ne reste pas en attente')), 'Every new secretary must initiate concrete professional and personal interactions');
+assert.ok(addedSecretaries.every((c) => /couloir|ascenseur|machine à café|réunion/i.test(c.greeting + c.scenario)), 'New secretary scenes must include spontaneous shared-workspace encounters');
 assert.ok(indexSrc.includes('Cohérence conversationnelle obligatoire') || fs.readFileSync(path.join(root, 'server/index.js'), 'utf8').includes('Cohérence conversationnelle obligatoire'), 'Server dialogue prompt must prioritize direct answers and scenario continuity');
 
 
