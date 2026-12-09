@@ -243,6 +243,7 @@ assert.ok(!secretaries.filter((c) => !addedSecretaries.includes(c)).some((c) => 
 assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization') && indexSrc.includes('autorisation_initiatives_flirt_scenario'), 'Server must gate the initiative authorization by the dedicated tag and character scope');
 
 assert.ok(indexSrc.includes('Cohérence conversationnelle obligatoire') || fs.readFileSync(path.join(root, 'server/index.js'), 'utf8').includes('Cohérence conversationnelle obligatoire'), 'Server dialogue prompt must prioritize direct answers and scenario continuity');
+assert.ok(indexSrc.includes("DIRECTIVE D'EXÉCUTION PRIORITAIRE") && indexSrc.includes("commence par une action concrète") && indexSrc.includes("Ne termine pas systématiquement par une question"), 'Server must prioritize action-first replies and avoid repetitive questions for the scoped profiles');
 
 
 
