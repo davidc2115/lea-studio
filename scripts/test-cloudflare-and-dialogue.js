@@ -219,6 +219,9 @@ assert.ok(addedSecretaries.every((c) => c.scenario && c.greeting && c.personalit
 assert.ok(addedSecretaries.every((c) => c.scenario.includes('pourquoi elle est venue') && c.reactions.includes('Question sur sa venue') && c.system_extra.includes('réponds précisément et sincèrement')), 'Every new secretary must answer direct questions about her motives coherently');
 assert.ok(addedSecretaries.every((c) => c.greeting && c.scenario.includes('Initiative et audace au quotidien') && c.personality.includes('Initiative professionnelle spontanée') && c.system_extra.includes('Ne reste pas en attente')), 'Every new secretary must initiate concrete professional and personal interactions');
 assert.ok(addedSecretaries.every((c) => /couloir|ascenseur|machine à café|réunion/i.test(c.greeting + c.scenario)), 'New secretary scenes must include spontaneous shared-workspace encounters');
+const colleagues = married.filter((c) => c.role_hint === 'collegue');
+assert.equal(colleagues.length, 20, 'The colleague cast must contain 20 characters');
+assert.ok(colleagues.every((c) => c.greeting.includes('couloir') && c.scenario.includes('Initiative spontanée dans les espaces de travail') && c.personality.includes('initiative au travail') && c.system_extra.includes('Ouvre toi-même les échanges professionnels')), 'Colleagues must initiate concrete workplace and corridor interactions');
 assert.ok(indexSrc.includes('Cohérence conversationnelle obligatoire') || fs.readFileSync(path.join(root, 'server/index.js'), 'utf8').includes('Cohérence conversationnelle obligatoire'), 'Server dialogue prompt must prioritize direct answers and scenario continuity');
 
 
