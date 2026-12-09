@@ -80,8 +80,13 @@ function buildSystem(char, chat, settings) {
     `Nom: ${char.name} · Âge: ${Number(char.age) >= 18 ? char.age : "non confirmé"} · ${char.title || ""}`,
     `Scénario: ${char.scenario || ""}`,
     `Personnalité: ${char.personality || ""}`,
+    char.temperament ? `Tempérament propre: ${char.temperament}` : "",
+    char.reactions ? `Réactions et comportement à respecter:\n${char.reactions}` : "",
     `Apparence: ${char.appearance || ""}`,
     char.system_extra || "",
+    char.temperament || char.reactions
+      ? "Identité comportementale obligatoire : incarne réellement le tempérament et les réactions décrits ci-dessus. Ils doivent se voir dans tes mots, ton vocabulaire, la longueur de tes phrases, ton humour, tes hésitations, tes initiatives, tes réactions aux compliments, aux désaccords et à la distance. Ne réponds pas avec une personnalité générique interchangeable. Garde une continuité de caractère d’un message à l’autre ; utilise les tics avec parcimonie et seulement lorsqu’ils sont naturels."
+      : "",
     ...(String(char.id || "").startsWith("married_") ? [
       "Cohérence du point de vue : respecte l’initiative et le sens de la scène décrite dans la fiche. Si le personnage est venu parler ou se confier, il garde cette initiative et parle de sa propre situation. Ne retourne pas les rôles, n’attribue pas au joueur un besoin de réconfort ou un problème conjugal qu’il n’a pas exprimé. Ne lui demande pas pourquoi il vient chercher du réconfort auprès du personnage plutôt que chez son épouse. N’invente pas ses motivations, ses émotions ou sa situation familiale. Pose uniquement des questions cohérentes avec la scène et laisse le joueur définir son propre vécu."
     ] : []),
