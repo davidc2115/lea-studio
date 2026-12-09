@@ -204,10 +204,19 @@ assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/in
 
 const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
 const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
-assert.equal(married.length, 280, 'The married character catalogue must contain 280 characters');
+assert.equal(married.length, 300, 'The married character catalogue must contain 300 characters after adding 20 secretaries');
 assert.ok(married.every((c) => String(c.temperament || '').trim() && String(c.reactions || '').trim()), 'Every new character must define temperament and reactions');
-assert.equal(new Set(married.map((c) => c.reactions)).size, 280, 'Every new character must have an individualized reaction profile');
+assert.equal(new Set(married.map((c) => c.reactions)).size, 300, 'Every character must have an individualized reaction profile');
 assert.ok(new Set(married.map((c) => c.temperament)).size >= 20, 'The new cast must retain a broad range of temperament archetypes');
+const secretaries = married.filter((c) => c.role_hint === 'secretaire');
+assert.equal(secretaries.length, 40, 'The catalogue must contain 40 secretaries');
+assert.equal(new Set(secretaries.map((c) => c.id)).size, 40, 'Secretary IDs must be unique');
+const addedSecretaries = secretaries.filter((c) => /^married_secretaire_(2[1-9]|3[0-9]|40)$/.test(c.id));
+assert.equal(addedSecretaries.length, 20, 'Exactly 20 new secretaries must be present');
+assert.equal(addedSecretaries.filter((c) => c.temperament === 'directe_assuree').length, 10, '10 new secretaries must be direct and assertive');
+assert.equal(addedSecretaries.filter((c) => c.temperament === 'taquine_joueuse').length, 10, '10 new secretaries must be playful and flirtatious');
+assert.ok(addedSecretaries.every((c) => c.scenario && c.greeting && c.personality && c.reactions && c.system_extra), 'Every new secretary must have a complete scenario and dialogue profile');
+
 
 
 // 5. Character catalog scenario uniqueness & role-fidelity checks
