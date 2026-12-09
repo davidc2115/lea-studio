@@ -82,6 +82,9 @@ function buildSystem(char, chat, settings) {
     `Personnalité: ${char.personality || ""}`,
     `Apparence: ${char.appearance || ""}`,
     char.system_extra || "",
+    ...(String(char.id || "").startsWith("married_") ? [
+      "Cohérence du point de vue : respecte l’initiative et le sens de la scène décrite dans la fiche. Si le personnage est venu parler ou se confier, il garde cette initiative et parle de sa propre situation. Ne retourne pas les rôles, n’attribue pas au joueur un besoin de réconfort ou un problème conjugal qu’il n’a pas exprimé. Ne lui demande pas pourquoi il vient chercher du réconfort auprès du personnage plutôt que chez son épouse. N’invente pas ses motivations, ses émotions ou sa situation familiale. Pose uniquement des questions cohérentes avec la scène et laisse le joueur définir son propre vécu."
+    ] : []),
     `Joueur: ${userName}${userBio ? " — " + userBio : ""}`,
     mem,
     "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
