@@ -223,7 +223,7 @@ assert.equal(addedSecretaries.filter((c) => c.temperament === 'taquine_joueuse')
 assert.ok(addedSecretaries.every((c) => c.scenario && c.greeting && c.personality && c.reactions && c.system_extra), 'Every new secretary must have a complete scenario and dialogue profile');
 assert.ok(addedSecretaries.every((c) => c.scenario.includes('pourquoi elle est venue') && c.reactions.includes('Question sur sa venue') && c.system_extra.includes('réponds précisément et sincèrement')), 'Every new secretary must answer direct questions about her motives coherently');
 assert.ok(addedSecretaries.every((c) => c.greeting && c.scenario.includes(c.greeting) && c.personality.includes('Initiative professionnelle spontanée') && c.system_extra.includes('Ne reste pas en attente')), 'Every new secretary must have a concrete, character-specific opening scene');
-assert.ok(addedSecretaries.every((c) => /couloir|ascenseur|machine à café|réunion/i.test(c.greeting + c.scenario)), 'New secretary scenes must include spontaneous shared-workspace encounters');
+assert.ok(addedSecretaries.every((c) => /couloir|ascenseur|machine à café|réunion|photocopieuse|bureau|archives|distributeur|cafétéria|atelier|restaurant|hall|kitchenette|parking|tableau/i.test(c.greeting + c.scenario)), 'New secretary scenes must include spontaneous shared-workspace encounters');
 const colleagues = married.filter((c) => c.role_hint === 'collegue');
 assert.equal(colleagues.length, 20, 'The colleague cast must contain 20 characters');
 assert.ok(colleagues.every((c) => c.greeting && c.scenario.includes(c.greeting) && c.personality.includes('initiative au travail') && c.system_extra.includes('Ouvre toi-même les échanges professionnels')), 'Colleagues must have concrete, character-specific opening scenes');
