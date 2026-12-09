@@ -201,6 +201,7 @@ assert.ok(indexSrc.includes('GROQ_API_KEYS'), 'server/index.js must reload GROQ_
 assert.ok(indexSrc.includes('Tempérament propre:'), 'server/index.js must inject the character temperament into the dialogue prompt');
 assert.ok(indexSrc.includes('Réactions et comportement à respecter:'), 'server/index.js must inject character-specific reactions into the dialogue prompt');
 assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/index.js must require consistent character-specific voice and behavior');
+assert.ok(indexSrc.includes('ne réduis pas automatiquement chaque initiative à poser la main sur un avant-bras') && indexSrc.includes('paroles clairement suggestives') && indexSrc.includes('ne génère pas ces actes'), 'Scoped adult flirt scenarios must vary bold non-sexual actions and suggestive dialogue without generating sexual acts');
 
 const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
 const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
