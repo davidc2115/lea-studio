@@ -792,15 +792,33 @@ function formatMessageHtml(text, options) {
       return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " ");
     }
     function discoverRole(c) {
-      const r = normText(((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1]) || String(c.title || "").split("·")[0]);
-      const t = normText((Array.isArray(c.tags) ? c.tags : []).join(" "));
-      for (const [key, label, re] of DISCOVER_ROLES) {
-        if (re.test(r)) return { key, label };
+      const character = c || {};
+      const scenario = String(character.scenario || "");
+      const explicitScenarioRole = (scenario.match(/R[oô]le : ([^\n]+)/) || [])[1] || "";
+      const sources = [
+        explicitScenarioRole,
+        character.role,
+        character.role_hint,
+        character.category,
+        character.sourceCategory,
+        character.folder,
+        character.relationship,
+        character.relation,
+        character.title,
+        character.personality,
+        (Array.isArray(character.tags) ? character.tags : []).join(" ")
+      ].map(normText).filter(Boolean);
+      for (const source of sources) {
+        for (const [key, label, re] of DISCOVER_ROLES) {
+          if (re.test(source)) return { key, label };
+        }
       }
-      for (const [key, label, re] of DISCOVER_ROLES) {
-        if (re.test(t)) return { key, label };
+      // Les profils décrits simplement comme « amie » ou « ami » ne doivent
+      // pas finir dans Autre lorsque leur rôle n'est pas répété dans le scénario.
+      if (sources.some((source) => /\b(?:ton amie|une amie|amie|ami)\b/.test(source))) {
+        return { key: "amie", label: "Amie" };
       }
-      return { key: "autre", label: c.sourceScenario != null ? "Importé" : "Autre" };
+      return { key: "autre", label: character.sourceScenario != null ? "Importé" : "Autre" };
     }
     function discoverMorph(c) {
       if (c.physique && c.physique.morphologie) return String(c.physique.morphologie);
