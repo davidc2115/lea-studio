@@ -222,6 +222,14 @@ assert.ok(addedSecretaries.every((c) => /couloir|ascenseur|machine à café|réu
 const colleagues = married.filter((c) => c.role_hint === 'collegue');
 assert.equal(colleagues.length, 20, 'The colleague cast must contain 20 characters');
 assert.ok(colleagues.every((c) => c.greeting.includes('couloir') && c.scenario.includes('Initiative spontanée dans les espaces de travail') && c.personality.includes('initiative au travail') && c.system_extra.includes('Ouvre toi-même les échanges professionnels')), 'Colleagues must initiate concrete workplace and corridor interactions');
+
+const authorizedColleagues = colleagues.filter((c) => /^married_collegue_(0[1-9]|1[0-9]|20)$/.test(c.id));
+assert.equal(authorizedColleagues.length, 20, 'Exactly the 20 added colleagues must receive the scenario-specific authorization');
+assert.ok(authorizedColleagues.every((c) => c.tags.includes('autorisation_initiatives_flirt_scenario') && c.system_extra.includes('AUTORISATION PRÉALABLE')), 'All added colleagues must carry the scoped authorization marker');
+assert.ok(addedSecretaries.every((c) => c.tags.includes('autorisation_initiatives_flirt_scenario') && c.system_extra.includes('AUTORISATION PRÉALABLE')), 'All 20 added audacious/teasing secretaries must carry the scoped authorization marker');
+assert.ok(!secretaries.filter((c) => !addedSecretaries.includes(c)).some((c) => c.tags.includes('autorisation_initiatives_flirt_scenario')), 'The original 20 secretaries must not receive the new authorization');
+assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization') && indexSrc.includes('autorisation_initiatives_flirt_scenario'), 'Server must gate the initiative authorization by the dedicated tag and character scope');
+
 assert.ok(indexSrc.includes('Cohérence conversationnelle obligatoire') || fs.readFileSync(path.join(root, 'server/index.js'), 'utf8').includes('Cohérence conversationnelle obligatoire'), 'Server dialogue prompt must prioritize direct answers and scenario continuity');
 
 
