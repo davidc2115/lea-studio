@@ -221,7 +221,7 @@ assert.ok(addedSecretaries.every((c) => c.greeting && c.scenario.includes('Initi
 assert.ok(addedSecretaries.every((c) => /couloir|ascenseur|machine à café|réunion/i.test(c.greeting + c.scenario)), 'New secretary scenes must include spontaneous shared-workspace encounters');
 const colleagues = married.filter((c) => c.role_hint === 'collegue');
 assert.equal(colleagues.length, 20, 'The colleague cast must contain 20 characters');
-assert.ok(colleagues.every((c) => c.greeting.includes('couloir') && c.scenario.includes('Initiative spontanée dans les espaces de travail') && c.personality.includes('initiative au travail') && c.system_extra.includes('Ouvre toi-même les échanges professionnels')), 'Colleagues must initiate concrete workplace and corridor interactions');
+assert.ok(colleagues.every((c) => c.greeting.includes('bureau') && c.scenario.includes('Initiative spontanée dans les espaces de travail') && c.personality.includes('initiative au travail') && c.system_extra.includes('Ouvre toi-même les échanges professionnels')), 'Colleagues must enter the office directly and also initiate workplace interactions');
 
 const authorizedColleagues = colleagues.filter((c) => /^married_collegue_(0[1-9]|1[0-9]|20)$/.test(c.id));
 assert.equal(authorizedColleagues.length, 20, 'Exactly the 20 added colleagues must receive the scenario-specific authorization');
