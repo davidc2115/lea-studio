@@ -235,6 +235,7 @@ assert.ok(addedSecretaries.every((c) => c.tags.includes('autorisation_initiative
 const directInitiativeProfiles = [...addedSecretaries, ...authorizedColleagues];
 assert.equal(directInitiativeProfiles.length, 40, 'Exactly 40 new secretaries and colleagues must use individualized opening scenes');
 assert.equal(new Set(directInitiativeProfiles.map((c) => c.greeting)).size, 40, 'All 40 new secretary and colleague opening scenes must be unique');
+assert.ok(directInitiativeProfiles.every((c) => /embrasse|baiser|masse|caresse/i.test(c.greeting)), 'All 40 opening scenes must begin with a concrete affectionate action');
 assert.ok(directInitiativeProfiles.every((c) => !c.system_extra.includes('La scène commence dans son bureau')), 'No profile may force the same generic office-entry scene');
 assert.ok(directInitiativeProfiles.every((c) => c.system_extra.includes("DIRECTIVE D'EXÉCUTION PRIORITAIRE")), 'All 40 profiles must explicitly require concrete action-first roleplay');
 assert.ok(directInitiativeProfiles.every((c) => !/demande avant un geste affectueux|Tout rapprochement physique attend un accord clair|aucune initiative physique sans accord clair|Toute proximité physique ou intimité doit être souhaitée|seulement si tu l'y invites|ne transforme pas automatiquement la conversation en séduction|demande avant tout geste/i.test([c.scenario,c.personality,c.reactions,c.system_extra].join("\\n"))), 'All 40 profiles must be free of old instructions that suppress the authorized non-intimate initiative');
