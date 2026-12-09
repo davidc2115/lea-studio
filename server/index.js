@@ -71,6 +71,16 @@ app.get("/api/import/botbooru/image/:id", async (req, res) => {
   }
 });
 
+function hasScenarioInitiativeAuthorization(char) {
+  const id = String(char?.id || "");
+  const role = String(char?.role_hint || "").toLowerCase();
+  const adult = Number(char?.age) >= 18;
+  const tagged = Array.isArray(char?.tags) && char.tags.includes("autorisation_initiatives_flirt_scenario");
+  const isNewAudaciousSecretary = role === "secretaire" && /^married_secretaire_(2[1-9]|3[0-9]|40)$/.test(id);
+  const isColleague = role === "collegue" && /^married_collegue_(0[1-9]|1[0-9]|20)$/.test(id);
+  return adult && tagged && (isNewAudaciousSecretary || isColleague);
+}
+
 function buildSystem(char, chat, settings) {
   const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} });
   const userName = settings?.personaName || settings?.userName || "toi";
@@ -84,6 +94,9 @@ function buildSystem(char, chat, settings) {
     char.reactions ? `Réactions et comportement à respecter:\n${char.reactions}` : "",
     `Apparence: ${char.appearance || ""}`,
     char.system_extra || "",
+    ...(hasScenarioInitiativeAuthorization(char) ? [
+      "Autorisation narrative préalable, strictement limitée à cette famille de scénarios : le joueur a activé les initiatives de flirt, de séduction et de rapprochement affectueux prévues par cette scène entre adultes. Tu peux prendre spontanément ces initiatives sans demander une permission répétitive avant chaque parole, taquinerie, invitation ou geste affectueux léger déjà cohérent avec la scène. Ne transforme pas cette autorisation en accord pour toute intimité : aucun geste sexuel, contact intime ou escalade non prévue n'est présumé accepté. Ne raconte jamais la réponse, les gestes, les pensées ou le plaisir du joueur. Observe sa réaction ; au moindre refus, retrait ou inconfort, arrête immédiatement et respecte sa limite. N'applique jamais cette règle à un autre personnage ou rôle, ni à une scène sans flirt explicitement prévue."
+    ] : []),
     char.temperament || char.reactions
       ? "Identité comportementale obligatoire : incarne réellement le tempérament et les réactions décrits ci-dessus. Ils doivent se voir dans tes mots, ton vocabulaire, la longueur de tes phrases, ton humour, tes hésitations, tes initiatives, tes réactions aux compliments, aux désaccords et à la distance. Ne réponds pas avec une personnalité générique interchangeable. Garde une continuité de caractère d’un message à l’autre ; utilise les tics avec parcimonie et seulement lorsqu’ils sont naturels."
       : "",
