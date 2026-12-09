@@ -198,6 +198,17 @@ assert.equal(providers.isRefusalReply("En tant qu'IA, je ne peux pas écrire ce 
 const indexSrc = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
 assert.ok(indexSrc.includes('/api/cloudflare/models'), 'server/index.js must expose /api/cloudflare/models');
 assert.ok(indexSrc.includes('GROQ_API_KEYS'), 'server/index.js must reload GROQ_API_KEYS on settings save');
+assert.ok(indexSrc.includes('Tempérament propre:'), 'server/index.js must inject the character temperament into the dialogue prompt');
+assert.ok(indexSrc.includes('Réactions et comportement à respecter:'), 'server/index.js must inject character-specific reactions into the dialogue prompt');
+assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/index.js must require consistent character-specific voice and behavior');
+
+const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
+const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
+assert.equal(married.length, 280, 'The married character catalogue must contain 280 characters');
+assert.ok(married.every((c) => String(c.temperament || '').trim() && String(c.reactions || '').trim()), 'Every new character must define temperament and reactions');
+assert.equal(new Set(married.map((c) => c.reactions)).size, 280, 'Every new character must have an individualized reaction profile');
+assert.ok(new Set(married.map((c) => c.temperament)).size >= 20, 'The new cast must retain a broad range of temperament archetypes');
+
 
 // 5. Character catalog scenario uniqueness & role-fidelity checks
 const charFiles = fs.readdirSync(path.join(root, 'public')).filter((f) => /^characters.*\.js$/.test(f)).sort();
