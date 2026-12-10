@@ -32,6 +32,10 @@ assert.ok(serverSrc.includes('chat.messages.sort((a, b) => (Number(a.ts) || 0) -
 const appClientSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const appExtrasSrc = fs.readFileSync(path.join(root, 'public/app-extras.js'), 'utf8');
 assert.ok(serverSrc.includes('sanitizeManualMemory(req.body.memory)') && appClientSrc.includes('memory: roleplayMemory.updatedAt ? roleplayMemory : null'), 'User-maintained memory must be synchronized to the server without overwriting it with empty defaults');
+
+assert.ok(serverSrc.includes('const combinedMemories = new Map()') && serverSrc.includes('previous.pinned || item.pinned'), 'Background memory updates must preserve concurrently pinned or edited memories');
+assert.ok(appClientSrc.includes('if (data.manualMemory && !localMemory.updatedAt) saveRoleplayMemory(data.manualMemory)'), 'Server-maintained manual memories must be restored on a device without a local copy');
+
 assert.ok(appClientSrc.includes('function mergeChatMessageLists(primary, secondary)') && appClientSrc.includes('mergeChatMessageLists(data.messages, localMessages)'), 'Chat startup must merge server and local messages rather than overwrite local events');
 assert.ok(appExtrasSrc.includes('id: "spont:" + eventId') && appExtrasSrc.includes('/events'), 'Delivered spontaneous messages must carry stable IDs and sync to the server');
 
