@@ -45,7 +45,7 @@ function scheduleMemoryExtraction(characterId, provider) {
     const combinedMemories = new Map();
     for (const item of [...(latest.memories || []), ...(extracted.memories || [])]) {
       if (!item || !item.text) continue;
-      const normalized = String(item.text).toLocaleLowerCase("fr").replace(/[\\s.,;:!?]+/g, " ").trim();
+      const normalized = String(item.text).toLocaleLowerCase("fr").replace(/[\s.,;:!?]+/g, " ").trim();
       const previous = combinedMemories.get(normalized);
       combinedMemories.set(normalized, previous
         ? { ...item, ...previous, pinned: !!(previous.pinned || item.pinned) }
@@ -154,8 +154,8 @@ function hasScenarioInitiativeAuthorization(char) {
   return adult && tagged && (isNewAudaciousSecretary || isColleague);
 }
 
-function buildSystem(char, chat, settings) {
-  const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} });
+function buildSystem(char, chat, settings, memoryQuery = "") {
+  const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} }, memoryQuery);
   const userName = settings?.personaName || settings?.userName || "toi";
   const userBio = settings?.personaBio || settings?.userBio || "";
   return [
@@ -237,6 +237,10 @@ app.post("/api/chat/:id/events", (req, res) => {
     chat.messages.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
     saveChat(id, chat);
     res.json({ ok: true, added, messages: chat.messages });
+    if (added > 0) {
+      const settings = loadSettings();
+      scheduleMemoryExtraction(id, settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER);
+    }
   } catch (error) {
     console.error("[chat/events] Sync failure:", error);
     res.status(500).json({ error: "Impossible d'enregistrer cet événement." });
@@ -261,7 +265,10 @@ app.post("/api/chat/:id", async (req, res) => {
       const chat = getChat(id);
       chat.messages = req.body.messages;
       saveChat(id, chat);
-      return res.json({ messages: chat.messages });
+      res.json({ messages: chat.messages });
+      const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
+      scheduleMemoryExtraction(id, provider);
+      return;
     }
 
     const chat = getChat(id);
@@ -283,7 +290,8 @@ app.post("/api/chat/:id", async (req, res) => {
     chat.messages = messages;
     saveChat(id, chat);
 
-    const system = buildSystem(char, chat, settings);
+    const memoryQuery = messages.slice(-6).map((m) => String(m.content || "")).join(" ");
+    const system = buildSystem(char, chat, settings, memoryQuery);
     const window = recentWindow(messages, 16);
     const apiMessages = [
       { role: "system", content: system },
