@@ -76,10 +76,10 @@ export function shouldRepairPositiveWithdrawal(char, messages = [], reply = "") 
   const previousAssistant = list.slice(0, userIndex).reverse()
     .find((message) => message?.role === "assistant");
   const priorAction = String(previousAssistant?.content || "");
-  if (!/\b(approch|rapproch|caress|caresse|embrass|baiser|pose sa main|prend ta main|glisse sa main|vient se placer|contourne|vient pres|se place pres|main sous|effleure)\b/i.test(normalizeFrench(priorAction))) return false;
+  if (!/\b(approch|rapproch|caresser|caressant|caresse|caressent|caress|embrasser|embrasse|embrass|baiser|pose sa main|prend ta main|glisse sa main|vient se placer|contourne|vient pres|se place pres|main sous|effleure)\b/i.test(normalizeFrench(priorAction))) return false;
 
   const output = normalizeFrench(reply);
-  const explicitBoundary = /\b(je ne suis pas a l'aise|je n'ai pas envie|je ne veux pas continuer|je prefere arreter|je prefere qu'on arrete|ne me touche pas|arrete, je ne veux pas)\b/i;
+  const explicitBoundary = /\b(je ne suis pas a l'aise|je ne suis pas pret|je ne suis pas prete|je n'ai pas envie|je ne veux pas continuer|je ne veux pas que tu continues|je ne veux pas que tu me touches|je prefere arreter|je prefere qu'on arrete|je prefere qu'on reste professionnels|je prefere qu'on reste professionnelles|je veux qu'on arrete|ne me touche pas|arrete, je ne veux pas)\b/i;
   if (explicitBoundary.test(output)) return false;
 
   const withdrawal = [
