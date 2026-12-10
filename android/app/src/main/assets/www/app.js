@@ -1559,39 +1559,50 @@ function mergeChatMessageLists(primary, secondary) {
 async function ensureChatStarted() {
   const c = state.character;
   if (!c) return;
+  const activeStoryId = getChatStoryState(c.id).active;
   let localMessages = [];
+  let localChat = {};
+  let localOnly = false;
   try {
-    const saved = JSON.parse(localStorage.getItem("lea.chat." + c.id) || '{"messages":[]}');
-    if (saved && Array.isArray(saved.messages)) localMessages = saved.messages;
+    localChat = JSON.parse(localStorage.getItem("lea.chat." + c.id) || '{"messages":[]}');
+    if (localChat && Array.isArray(localChat.messages)) localMessages = localChat.messages;
+    localOnly = !!(localChat && localChat.localOnly === true &&
+      String(localChat.storyId || activeStoryId) === String(activeStoryId));
   } catch (_) {}
-  try {
-    const data = await api("/api/chat/" + encodeURIComponent(c.id));
-    // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre
-    if (!state.character || String(state.character.id) !== String(c.id)) return;
-    if (data && Array.isArray(data.messages)) {
-      const liveMessages = state.character && String(state.character.id) === String(c.id) && state.chat && Array.isArray(state.chat.messages)
-        ? state.chat.messages : [];
-      const merged = mergeChatMessageLists(data.messages, mergeChatMessageLists(localMessages, liveMessages));
-      state.chat = Object.assign({}, data, { messages: merged });
-      // Restore server-side manual memories on a device that has no local copy yet.
-      const localMemory = loadRoleplayMemory();
-      const hasLocalMemory = Number(localMemory.updatedAt) > 0 ||
-        Object.entries(localMemory).some(([key, value]) => key !== "updatedAt" && typeof value === "string" && value.trim());
-      if (data.manualMemory && !hasLocalMemory) saveRoleplayMemory(data.manualMemory);
-      localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
-      // Réconcilie les événements présents localement mais absents du serveur.
-      const serverKeys = new Set(data.messages.map((m) => String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
-      const missing = merged.filter((m) => !serverKeys.has(String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
-      if (missing.length) {
-        api("/api/chat/" + encodeURIComponent(c.id) + "/events", {
-          method: "POST", body: JSON.stringify({ messages: missing }),
-        }).catch(() => {});
+  if (localOnly) {
+    // Une histoire restaurée ou nouvellement créée est isolée : le serveur ne stocke
+    // qu'un seul fil par personnage et son ancien fil mélangerait les histoires.
+    state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId, localOnly: true });
+  } else {
+    try {
+      const data = await api("/api/chat/" + encodeURIComponent(c.id));
+      // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre.
+      if (!state.character || String(state.character.id) !== String(c.id)) return;
+      if (data && Array.isArray(data.messages)) {
+        const liveMessages = state.character && String(state.character.id) === String(c.id) && state.chat && Array.isArray(state.chat.messages)
+          ? state.chat.messages : [];
+        const merged = mergeChatMessageLists(data.messages, mergeChatMessageLists(localMessages, liveMessages));
+        state.chat = Object.assign({}, data, { messages: merged, storyId: activeStoryId });
+        // Restore server-side manual memories on a device that has no local copy yet.
+        const localMemory = loadRoleplayMemory();
+        const hasLocalMemory = Number(localMemory.updatedAt) > 0 ||
+          Object.entries(localMemory).some(([key, value]) => key !== "updatedAt" && typeof value === "string" && value.trim());
+        if (data.manualMemory && !hasLocalMemory) saveRoleplayMemory(data.manualMemory);
+        localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
+        // Réconcilie les événements présents localement mais absents du serveur.
+        const serverKeys = new Set(data.messages.map((m) => String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
+        const missing = merged.filter((m) => !serverKeys.has(String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
+        if (missing.length) {
+          api("/api/chat/" + encodeURIComponent(c.id) + "/events", {
+            method: "POST", body: JSON.stringify({ messages: missing }),
+          }).catch(() => {});
+        }
+      } else if (localMessages.length) {
+        state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId });
       }
-    } else if (localMessages.length) {
-      state.chat = { messages: localMessages };
+    } catch (_) {
+      if (localMessages.length) state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId });
     }
-  } catch (_) {
-    if (localMessages.length) state.chat = { messages: localMessages };
   }
   // Conversation pas encore commencée (accueil seul) : reprendre l'accueil actuel de la fiche.
   const msgs0 = state.chat && state.chat.messages;
@@ -1600,9 +1611,13 @@ async function ensureChatStarted() {
     state.chat.messages = [];
   }
   if (!state.chat.messages || !state.chat.messages.length) {
-    // Inject greeting as first message
+    // Inject greeting as first message, en conservant l'identité de l'histoire active.
     const greet = c.greeting || "Salut…";
-    const greetChat = { messages: [{ role: "assistant", content: greet, ts: Date.now() }] };
+    const greetChat = {
+      messages: [{ role: "assistant", content: greet, ts: Date.now() }],
+      storyId: activeStoryId,
+      ...(localOnly ? { localOnly: true } : {}),
+    };
     state.chat = greetChat;
     try {
       await api("/api/chat/" + encodeURIComponent(c.id), {
@@ -1613,6 +1628,11 @@ async function ensureChatStarted() {
       // Keep the local conversation available even when the server is offline.
     }
     localStorage.setItem("lea.chat." + c.id, JSON.stringify(greetChat));
+  } else {
+    // Les métadonnées permettent de retrouver et de réouvrir le bon fil après rechargement.
+    state.chat.storyId = activeStoryId;
+    if (localOnly) state.chat.localOnly = true;
+    localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
   }
 }
 
