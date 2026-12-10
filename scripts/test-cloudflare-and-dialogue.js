@@ -157,8 +157,8 @@ assert.deepEqual(parsedModels, [
   '@cf/black-forest-labs/flux-1-schnell',
   '@cf/black-forest-labs/flux-2-pro-beta',
 ]);
-assert.equal(t.sanitizeCloudflareModel(''), '@cf/black-forest-labs/flux-2-klein-4b');
-assert.equal(t.sanitizeCloudflareModel('@cf/stabilityai/stable-diffusion-xl-base-1.0'), '@cf/black-forest-labs/flux-2-klein-4b');
+assert.equal(t.sanitizeCloudflareModel(''), '@cf/black-forest-labs/flux-2-klein-9b');
+assert.equal(t.sanitizeCloudflareModel('@cf/stabilityai/stable-diffusion-xl-base-1.0'), '@cf/black-forest-labs/flux-2-klein-9b');
 assert.equal(t.sanitizeCloudflareModel('@cf/leonardo/phoenix-1.0'), '@cf/leonardo/phoenix-1.0');
 
 // 3b. /api/cloudflare/models route & generateCloudflareImage model propagation
@@ -174,7 +174,7 @@ assert.ok(getCalls[0].url.includes('/accounts/acc1234567890/ai/models/search'));
 await t.generateCloudflareImage('portrait', { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890', cfModel: '@cf/black-forest-labs/flux-2-klein-9b' }, { id: 'lea', cover: '' });
 assert.equal(cfStartCalls[0].model, '@cf/black-forest-labs/flux-2-klein-9b');
 await t.generateCloudflareImage('portrait', { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890', cfModel: '@cf/lykon/dreamshaper-8-lcm' }, { id: 'lea', cover: '' });
-assert.equal(cfStartCalls[1].model, '@cf/black-forest-labs/flux-2-klein-4b');
+assert.equal(cfStartCalls[1].model, '@cf/black-forest-labs/flux-2-klein-9b');
 
 // 3c. System prompt hygiene & refusal detector
 const sysAdult = t.buildSystemPrompt({ id: 'lea', name: 'Léa', age: 18 }, { userName: 'Alex' }, {});
