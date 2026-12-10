@@ -12,6 +12,41 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
 const PORT = process.env.PORT || 3000;
 
+const memoryJobs = new Map();
+function scheduleMemoryExtraction(characterId, provider) {
+  const id = String(characterId || "");
+  if (!id || memoryJobs.has(id)) return;
+  const initial = getChat(id);
+  const meta = initial.memoryMeta || {};
+  if ((initial.messages || []).length < 8 ||
+      (initial.messages || []).length - (Number(meta.lastExtractedMessageCount) || 0) < 8) return;
+  const job = (async () => {
+    const snapshot = getChat(id);
+    const extracted = await maybeExtractMemory(snapshot, provider);
+    const latest = getChat(id);
+    // Merge only memory fields so a concurrent user turn can never be overwritten.
+    for (const key of ["memories", "summaries", "relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta"]) {
+      if (Object.prototype.hasOwnProperty.call(extracted, key)) latest[key] = extracted[key];
+    }
+    saveChat(id, latest);
+  })().catch((error) => {
+    console.warn("[memory] Background extraction failed:", String(error && error.message || error).slice(0, 180));
+  }).finally(() => {
+    memoryJobs.delete(id);
+  });
+  memoryJobs.set(id, job);
+}
+
+function sanitizeManualMemory(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const limits = { scene: 500, wardrobe: 500, clothesLocation: 500, relationship: 600, intimacy: 700, promises: 600, facts: 800, story: 1600 };
+  const clean = {};
+  for (const [key, max] of Object.entries(limits)) {
+    if (typeof value[key] === "string") clean[key] = value[key].trim().slice(0, max);
+  }
+  return clean;
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
@@ -192,6 +227,8 @@ app.post("/api/chat/:id", async (req, res) => {
     }
 
     const chat = getChat(id);
+    const manualMemory = sanitizeManualMemory(req.body.memory);
+    if (manualMemory) chat.manualMemory = manualMemory;
     let messages = Array.isArray(req.body.messages)
       ? req.body.messages.slice()
       : chat.messages.slice();
@@ -222,9 +259,10 @@ app.post("/api/chat/:id", async (req, res) => {
     const reply = await generate(apiMessages, provider);
     messages.push({ role: "assistant", content: reply, ts: Date.now() });
     chat.messages = messages;
-    await maybeExtractMemory(chat, provider);
     saveChat(id, chat);
+    // Long-term extraction runs after the reply is ready; it must not add latency to chat responses.
     res.json({ reply, messages: chat.messages });
+    scheduleMemoryExtraction(id, provider);
   } catch (e) {
     console.error("[chat] Provider failure:", e);
     res.status(503).json({
