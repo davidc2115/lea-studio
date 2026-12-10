@@ -257,7 +257,8 @@ assert.equal(loadedProfessional.length, 60);
 for (const c of loadedProfessional) {
   const spouse = (c.scenario.split('Conjoint : ')[1] || '').split('\n')[0].trim();
   assert.ok(spouse && c.spouse_name === spouse, c.id + ': spouse identity mismatch');
-  assert.ok(c.scenario.includes('Elle est mariée à ' + spouse), c.id + ': scenario spouse mismatch');
+  const scenarioSpouse = c.role_hint === 'collegue' ? 'Son mariage avec ' + spouse : 'Elle est mariée à ' + spouse;
+  assert.ok(c.scenario.includes(scenarioSpouse), c.id + ': scenario spouse mismatch');
   assert.ok(c.secret_affair.includes('Elle est mariée à ' + spouse), c.id + ': secret affair mismatch');
   assert.ok(c.system_extra.includes('tu es mariée à ' + spouse), c.id + ': system spouse mismatch');
   const opening = (c.scenario.split('🏠 Scénario de départ\\n')[1] || '').split('\n\n')[0].trim().replace(/\s+/g, ' ');
