@@ -40,7 +40,10 @@ export function hasInitiativeContinuityProfile(char = {}) {
   const attractionToPlayer =
     tags.some((tag) => /attirance pour le joueur|flirt reciproque/.test(tag)) ||
     /attirance personnelle pour toi|tombe amoureux de toi|tombee amoureuse de toi|sentiments amoureux pour toi/.test(profile);
-  return initiativeTag || explicitInitiative || (attractionToPlayer && /baiser|caresse|prend ta main|t'attire|t'attirer|se rapproche/.test(profile));
+  // Les fiches « married » ont toutes une attirance canonique pour le joueur :
+  // même les tempéraments réservés doivent garder une continuité après un signal positif,
+  // sans être forcés d'initier ou d'intensifier un geste.
+  return initiativeTag || explicitInitiative || attractionToPlayer;
 }
 
 export function classifyPlayerSignal(value = "") {
