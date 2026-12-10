@@ -79,6 +79,20 @@ test("Nina Bertrand receives continuity without special intimate initiative auth
   assert.match(directive, /ne deviens pas soudainement timide ou distante/i);
 });
 
+test("all adult married profiles with canonical attraction receive continuity", () => {
+  const reserved = {
+    id: "married_amie_07",
+    age: 37,
+    tags: ["attirance pour le joueur"],
+    secret_affair: "Elle est tombée amoureuse de toi mais reste réservée.",
+    personality: "Elle hésite à se dévoiler.",
+  };
+  assert.equal(hasInitiativeContinuityProfile(reserved), true);
+  const directive = buildContinuityDirective(reserved, [{ role: "user", content: "J'aime beaucoup ta présence." }]);
+  assert.match(directive, /RÉACTION FAVORABLE/);
+  assert.match(directive, /n'accorde aucune autorisation/i);
+});
+
 test("the 40 professional profiles retain their bounded authorization and respect refusal", () => {
   const directive = buildContinuityDirective(secretary, [
     { role: "user", content: "Je te serre contre moi." },
