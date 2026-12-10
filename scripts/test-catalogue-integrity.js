@@ -82,4 +82,4 @@ assert.equal(auditedProfiles, 760);
 assert.equal(titles.size, 760);
 assert.equal(scenarios.size, 760);
 assert.equal(greetings.size, 760);
-console.log("Catalogue integrity: " + total + " adult profiles, unique titles/scenarios/greetings, and synchronized Web/Android assets.");
+console.log("Catalogue integrity: scanned " + total + " adult profiles; verified unique titles/scenarios/greetings for " + auditedProfiles + " PR profiles; Web/Android assets synchronized.");
