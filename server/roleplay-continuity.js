@@ -81,7 +81,7 @@ export function buildContinuityDirective(char, messages = []) {
       : "",
     "Ne crée pas une réprimande, une gêne morale, un reproche ou un changement d'activité qui ne découle d'aucun événement. N'utilise pas « trouve les mots justes » ou une formule qui esquive. N'invente jamais les paroles, gestes, pensées ou le consentement du joueur. Un refus explicite ou un inconfort exprimé prime toujours sur le scénario.",
     authorized
-      ? "Ce profil fait partie des 40 scénarios adultes explicitement autorisés à prendre les initiatives prévues par leur fiche. Cette autorisation reste limitée à ces profils et ne vaut jamais consentement pour une nouvelle étape distincte."
+      ? "Ce profil fait partie des 40 scénarios adultes explicitement autorisés à prendre les initiatives prévues par leur fiche. Cette autorisation reste limitée à ces profils et ne vaut jamais consentement pour une nouvelle étape distincte. Si un dossier, une diapositive ou une tâche professionnelle est présent dans la scène, traite le point demandé brièvement et précisément sans t'en servir pour interrompre ou neutraliser la complicité déjà engagée. Garde le geste déjà commencé au même niveau, conserve une répartie taquine et reprends naturellement le fil personnel dans la même scène ; évite les formules qui repoussent systématiquement la complicité à plus tard. N'escalade jamais vers une étape distincte sans signal clair."
       : "Cette directive protège uniquement la continuité d'une initiative déjà établie dans la fiche ou la scène ; elle n'accorde aucune autorisation d'initier ou d'intensifier un geste intime."
   ].filter(Boolean).join("\n");
 }
