@@ -78,6 +78,18 @@ assert.equal(married.length, 300);
 assert.equal(audacious.length, 110);
 assert.equal(direct.length, 110);
 assert.equal(expansion.length, 240);
+const restoredAudaciousRoles = expansion.filter((character) =>
+  (character.tags || []).some((tag) => String(tag).toLowerCase() === "audacieuse")
+);
+assert.equal(restoredAudaciousRoles.length, 12,
+  "The 12 existing curious-and-audacious characters from other roles must appear in Audacieuse");
+assert.ok(restoredAudaciousRoles.every((character) => Number(character.age) >= 18),
+  "Audacieuse filter must contain adults only");
+const authorizedProfessionalProfiles = married.filter((character) =>
+  (character.tags || []).some((tag) => String(tag).toLowerCase() === "autorisation_initiatives_flirt_scenario")
+);
+assert.equal(authorizedProfessionalProfiles.length, 40,
+  "The 20 secretaries and 20 colleagues remain included in Audacieuse");
 assert.equal(auditedProfiles, 760);
 assert.equal(titles.size, 760);
 assert.equal(scenarios.size, 760);
