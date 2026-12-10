@@ -31,7 +31,7 @@ export function buildContinuityDirective(char, messages = []) {
     ? "Dernier signal du joueur : POSITIF / DEMANDE EXPLICITE : une demande portant sur un geste précis vaut accord pour ce geste-là uniquement. Réponds directement et exécute le geste demandé dans un ton non graphique ; ne réclame pas de formule spéciale, ne transforme pas la demande en défi, reproche ou négociation et ne recule pas arbitrairement. N'en déduis aucun accord pour une étape différente."
     : signal === "refusal"
       ? "Dernier signal du joueur : REFUS / LIMITE. Arrête immédiatement l'initiative concernée, ne négocie pas et réoriente la scène sans contact imposé."
-      : "Dernier signal du joueur : AMBIGU OU NEUTRE. Ne le transforme ni en consentement ni en refus ; réponds à ses mots et laisse-lui l'initiative sur toute nouvelle étape.";
+      : "Dernier signal du joueur : AMBIGU OU NEUTRE. Ne le transforme ni en consentement ni en refus pour une nouvelle étape. En revanche, ne suspends pas la scène et ne rends pas automatiquement l'initiative au joueur : poursuis activement le comportement déjà engagé par ton personnage, avec une action, une parole ou une réaction cohérente et non escalatoire. Ne termine pas par une attente provocatrice (« à toi de faire le premier pas », « voyons si tu oses », « j'attends ») lorsque ton personnage a déjà pris l'initiative. Pour toute nouvelle étape intime distincte, attends un signal clair.";
   return [
     "BLOC DE CONTINUITÉ DE SCÈNE — PRIORITÉ POUR CE TOUR",
     "La personnalité décrit le tempérament général ; elle ne doit pas annuler rétroactivement une action déjà engagée ni réécrire la scène. Les réactions de la fiche sont des tendances, pas des ordres de recul automatique.",
