@@ -34,8 +34,14 @@ export function recentWindow(messages, n = 16) {
 export function buildMemoryBlock(chat = {}) {
   const memories = Array.isArray(chat.memories) ? chat.memories : [];
   const summaries = Array.isArray(chat.summaries) ? chat.summaries : [];
-  const pinned = memories.filter((m) => m && m.pinned).slice(-20).map((m) => `- [PIN] ${cleanText(m.text, 240)}`);
-  const facts = memories.filter((m) => m && !m.pinned).slice(-24).map((m) => `- ${cleanText(m.text, 220)}`);
+  const pinned = memories.filter((m) => m && m.pinned).slice(-30).map((m) => `- [PIN] ${cleanText(m.text, 240)}`);
+  const facts = memories.filter((m) => m && !m.pinned).slice(-40).map((m) => `- ${cleanText(m.text, 220)}`);
+  const ledger = Array.isArray(chat.memoryLedger) ? chat.memoryLedger : [];
+  const ledgerLines = ledger.slice(-12).map((entry) => {
+    const range = Number.isFinite(Number(entry.from)) && Number.isFinite(Number(entry.to))
+      ? `[échanges ${entry.from + 1}–${entry.to}]` : "[chronologie]";
+    return `- ${range} ${cleanText(entry.text, 420)}`;
+  });
   const rel = chat.relationship || {};
   const manual = chat.manualMemory || {};
   const sections = [
@@ -48,6 +54,7 @@ export function buildMemoryBlock(chat = {}) {
     chat.promises ? "[PROMESSES]\n" + cleanText(chat.promises, 600) + "\n[/PROMESSES]" : "",
     pinned.length ? "[SOUVENIRS_EPINGLES]\n" + pinned.join("\n") + "\n[/SOUVENIRS_EPINGLES]" : "",
     facts.length ? "[FAITS_MEMORISES]\n" + facts.join("\n") + "\n[/FAITS_MEMORISES]" : "",
+    ledgerLines.length ? "[CHRONOLOGIE_DURABLE]\n" + ledgerLines.join("\n") + "\n[/CHRONOLOGIE_DURABLE]" : "",
     chat.wardrobe ? "[TENUE_ACTUELLE]\n" + cleanText(chat.wardrobe, 700) + "\n[/TENUE_ACTUELLE]" : "",
     summaries.length ? "[RESUMES_SCENES]\n" + summaries.slice(-8).map((s) => "- " + cleanText(s && s.text, 260)).join("\n") + "\n[/RESUMES_SCENES]" : "",
     manual.scene ? "[MEMOIRE_UTILISATEUR_SCENE]\n" + cleanText(manual.scene, 500) + "\n[/MEMOIRE_UTILISATEUR_SCENE]" : "",
@@ -74,7 +81,9 @@ function parseJson(raw) {
 export async function maybeExtractMemory(chat, provider) {
   if (!chat || !Array.isArray(chat.messages)) return chat;
   const memoryMeta = chat.memoryMeta || (chat.memoryMeta = {});
-  const lastExtracted = Number(memoryMeta.lastExtractedMessageCount) || 0;
+  const storedCount = Number(memoryMeta.lastExtractedMessageCount) || 0;
+  const lastExtracted = Math.min(Math.max(0, storedCount), chat.messages.length);
+  if (lastExtracted !== storedCount) memoryMeta.lastExtractedMessageCount = lastExtracted;
   // Extract after each 8 newly accumulated messages, not on fragile modulo boundaries.
   if (chat.messages.length < 8 || chat.messages.length - lastExtracted < 8) return chat;
 
@@ -99,7 +108,20 @@ export async function maybeExtractMemory(chat, provider) {
     ], provider);
     const json = parseJson(raw);
     chat.memories = Array.isArray(chat.memories) ? chat.memories : [];
-    for (const fact of list(json.facts)) {
+    chat.memoryLedger = Array.isArray(chat.memoryLedger) ? chat.memoryLedger : [];
+    const batchFacts = list(json.facts);
+    const batchText = [
+      typeof json.batchSummary === "string" ? cleanText(json.batchSummary, 700) : "",
+      batchFacts.length ? "Faits : " + batchFacts.join(" ; ") : "",
+      typeof json.scene === "string" && json.scene.trim() ? "Scène : " + cleanText(json.scene, 350) : "",
+      typeof json.relationship === "string" && json.relationship.trim() ? "Relation : " + cleanText(json.relationship, 300) : "",
+      typeof json.openThreads === "string" && json.openThreads.trim() ? "En suspens : " + cleanText(json.openThreads, 300) : "",
+      typeof json.promises === "string" && json.promises.trim() ? "Promesses : " + cleanText(json.promises, 250) : "",
+    ].filter(Boolean).join(" | ");
+    if (batchText && !chat.memoryLedger.some((entry) => Number(entry.from) === startIndex && Number(entry.to) === snapshotCount)) {
+      chat.memoryLedger.push({ id: `checkpoint-${startIndex}-${snapshotCount}`, from: startIndex, to: snapshotCount, createdAt: Date.now(), text: batchText });
+    }
+    for (const fact of batchFacts) {
       const normalized = fact.toLocaleLowerCase("fr").replace(/[\s.,;:!?]+/g, " ").trim();
       const exists = chat.memories.some((m) =>
         String(m.text || "").toLocaleLowerCase("fr").replace(/[\s.,;:!?]+/g, " ").trim() === normalized
@@ -116,9 +138,11 @@ export async function maybeExtractMemory(chat, provider) {
     memoryMeta.lastExtractedMessageCount = snapshotCount;
     memoryMeta.lastExtractedAt = Date.now();
     memoryMeta.lastExtractionError = "";
+    memoryMeta.retryCount = 0;
   } catch (error) {
     memoryMeta.lastExtractionError = cleanText(error && error.message, 180);
-    // Keep all existing memory and retry after more conversation; extraction is best-effort.
+    memoryMeta.retryCount = (Number(memoryMeta.retryCount) || 0) + 1;
+    // Keep all existing memory and let the server schedule a bounded background retry.
   }
   return chat;
 }
