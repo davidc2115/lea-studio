@@ -221,15 +221,16 @@ function compactSystemContent(content, level) {
   let compact = content;
   const memoryKeep = [
     null,
-    { pinned: 16, facts: 14, summaries: 4, ledger: 10 },
-    { pinned: 12, facts: 10, summaries: 3, ledger: 8 },
-    { pinned: 8, facts: 7, summaries: 2, ledger: 6 },
-    { pinned: 5, facts: 4, summaries: 1, ledger: 4 },
+    { pinned: 16, facts: 14, summaries: 4, ledger: 10, recalled: 7 },
+    { pinned: 12, facts: 10, summaries: 3, ledger: 8, recalled: 5 },
+    { pinned: 8, facts: 7, summaries: 2, ledger: 6, recalled: 4 },
+    { pinned: 5, facts: 4, summaries: 1, ledger: 4, recalled: 3 },
   ][Math.min(level, 4)];
   compact = compactSection(compact, "[SOUVENIRS_EPINGLES]", "[/SOUVENIRS_EPINGLES]", memoryKeep.pinned);
   compact = compactSection(compact, "[FAITS_MEMORISES]", "[/FAITS_MEMORISES]", memoryKeep.facts);
   compact = compactSection(compact, "[RESUMES_SCENES]", "[/RESUMES_SCENES]", memoryKeep.summaries);
   compact = compactSection(compact, "[CHRONOLOGIE_DURABLE]", "[/CHRONOLOGIE_DURABLE]", memoryKeep.ledger);
+  compact = compactSection(compact, "[SOUVENIRS_RAPPELES]", "[/SOUVENIRS_RAPPELES]", memoryKeep.recalled);
   compact = compactSection(compact, "[HISTOIRE_CONTINUE]", "[/HISTOIRE_CONTINUE]", 1);
   compact = compactSection(compact, "[EVOLUTION_RELATION]", "[/EVOLUTION_RELATION]", 1);
   compact = compactSection(compact, "[POINTS_EN_SUSPENS]", "[/POINTS_EN_SUSPENS]", 1);
