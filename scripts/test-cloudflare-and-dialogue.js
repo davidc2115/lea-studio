@@ -15,7 +15,7 @@ const memorySrc = fs.readFileSync(path.join(root, 'server/memory.js'), 'utf8');
 const serverSrc = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
 assert.ok(providerSrc.includes('function conversationVariants(messages)') && providerSrc.includes('PROMPT_TOO_LARGE'), 'Oversized prompts must be retried with a smaller request context');
 assert.ok(providerSrc.includes('conversation.slice(-keep)'), 'Adaptive retries must retain the newest conversation turns');
-assert.ok(serverSrc.includes('chat.messages = messages;\\n    saveChat(id, chat);\\n\\n    const system = buildSystem'), 'The full conversation must be persisted before provider calls');
+assert.ok(serverSrc.includes('chat.messages = messages;') && serverSrc.includes('saveChat(id, chat);') && serverSrc.indexOf('saveChat(id, chat);') < serverSrc.indexOf('await generate(apiMessages, provider)'), 'The full conversation must be persisted before provider calls');
 assert.ok(memorySrc.includes('Keep the complete memory archive') && !memorySrc.includes('chat.memories.length > 40') && !memorySrc.includes('chat.summaries.length > 12'), 'Long-term facts and scene summaries must not be pruned from storage');
 
 
