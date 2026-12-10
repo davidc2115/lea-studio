@@ -110,4 +110,18 @@ test("the 240 role-expansion profiles and 110 audacious profiles load as separat
   const authorized = w.LEA_CAST_MARRIED.filter((c) => c.id.startsWith("married_collegue_") && Number(c.id.slice(-2)) <= 20 || c.id.startsWith("married_secretaire_") && Number(c.id.slice(-2)) >= 21);
   assert.equal(authorized.length, 40);
   assert.equal(new Set(expanded.concat(authorized).map((c) => c.id)).size, 280);
+  const app = readFileSync(resolve(root, "public/app.js"), "utf8");
+  const start = app.indexOf("function mergeAllCasts()");
+  const end = app.indexOf("\\nfunction findCharacterById", start);
+  assert.ok(start >= 0 && end > start, "Discover merge function must be available");
+  const context = {
+    window: w,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    cupSizeFromCollectionTitle: () => "",
+    overrideDiff: (value) => value,
+  };
+  vm.runInNewContext(app.slice(start, end) + "\\nthis.mergeAllCasts = mergeAllCasts;", context);
+  const merged = context.mergeAllCasts();
+  const mergedIds = new Set(merged.map((c) => String(c.id)));
+  assert.ok(audacious.every((c) => mergedIds.has(String(c.id))), "All 110 audacious profiles must appear in Discover's merged cast");
 });
