@@ -48,7 +48,7 @@ export function hasInitiativeContinuityProfile(char = {}) {
 
 export function classifyPlayerSignal(value = "") {
   const text = normalizeFrench(value);
-  const refusal = /\b(stop|arrete|cesse|laisse[- ]moi|recule|eloigne[- ]toi|je ne veux pas|je veux pas|pas d'accord|pas a l'aise|ca va trop loin|ne me touche pas|ne continue pas|ne continue plus|n'insiste pas|lache[- ]moi)\b/i;
+  const refusal = /\b(stop|arrete|cesse|laisse[- ]moi|recule|eloigne[- ]toi|je ne veux pas|je veux pas|je ne suis pas a l'aise|je suis pas a l'aise|pas d'accord|pas a l'aise|pas maintenant|pas ici|pas comme ca|je prefere pas|ca va trop loin|ne me touche pas|ne continue pas|ne continue plus|n'insiste pas|lache[- ]moi)\b/i;
   if (refusal.test(text)) return "refusal";
 
   const explicitRequest = /\b(deboutonn\w*|ouvre mon pantalon|defais? (?:mon|la) (?:ceinture|bouton)|aide[- ]moi [a]|tu peux (?:m'aider|le faire|continuer)|j'aimerais que tu|je voudrais que tu|fais[- ]le|vas[- ]y|continue)\b/i;
