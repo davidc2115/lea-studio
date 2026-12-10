@@ -10,6 +10,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Fail fast if the production dialogue server contains invalid JavaScript.
 execFileSync(process.execPath, ['--check', path.join(root, 'server/index.js')], { stdio: 'pipe' });
+const providerSrc = fs.readFileSync(path.join(root, 'server/providers.js'), 'utf8');
+const memorySrc = fs.readFileSync(path.join(root, 'server/memory.js'), 'utf8');
+const serverSrc = fs.readFileSync(path.join(root, 'server/index.js'), 'utf8');
+assert.ok(providerSrc.includes('function conversationVariants(messages)') && providerSrc.includes('PROMPT_TOO_LARGE'), 'Oversized prompts must be retried with a smaller request context');
+assert.ok(providerSrc.includes('conversation.slice(-keep)'), 'Adaptive retries must retain the newest conversation turns');
+assert.ok(serverSrc.includes('chat.messages = messages;\\n    saveChat(id, chat);\\n\\n    const system = buildSystem'), 'The full conversation must be persisted before provider calls');
+assert.ok(memorySrc.includes('Keep the complete memory archive') && !memorySrc.includes('chat.memories.length > 40') && !memorySrc.includes('chat.summaries.length > 12'), 'Long-term facts and scene summaries must not be pruned from storage');
+
 
 // 1. Sync parity between public/ and android/app/src/main/assets/www/
 const syncedFiles = [
