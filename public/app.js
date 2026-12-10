@@ -578,7 +578,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
-        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED,
+        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -2914,7 +2914,7 @@ function mergeAllCasts() {
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
-    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED,
+    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -3082,7 +3082,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);
