@@ -220,7 +220,7 @@ test("all 40 authorized professional profiles have positive-response continuity 
       { role: "user", content: "Oui, j'apprécie beaucoup." },
     ]);
     assert.match(system, /Dernier signal du joueur : POSITIF/, character.name);
-    assert.match(system, /maintient le rapprochement ou le geste déjà commencé/i, character.name);
+    assert.match(system, /maintiens le rapprochement ou le geste déjà commencé/i, character.name);
     assert.match(system, /ne transforme jamais ce retour positif en reproche/i, character.name);
   }
 });
