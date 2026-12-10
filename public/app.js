@@ -855,7 +855,13 @@ function formatMessageHtml(text, options) {
           if (re.test(source)) return { key, label };
         }
       }
-      if (sources.some((source) => /\\b(?:ton amie|une amie|amie|ami)\\b/.test(source))) {
+      // Ne jamais déduire le rôle « Amie » d'un trait, d'un tag libre ou d'un texte narratif.
+      // Seuls les champs relationnels explicites peuvent compléter les rôles déjà reconnus.
+      const explicitRelationshipSources = [
+        explicitScenarioRole, character.role_hint, character.role, character.category,
+        character.relationship, character.relation
+      ].map(normText).filter(Boolean);
+      if (explicitRelationshipSources.some((source) => /^(?:une |ton )?amie(?: de longue date)?$/.test(source))) {
         return { key: "amie", label: "Amie" };
       }
       return { key: "autre", label: character.sourceScenario != null ? "Importé" : "Autre" };
