@@ -203,10 +203,15 @@ test("the Alicia regression output is detected and receives one repair only for 
   ];
   const badReply = "Je pousse un petit soupir agacé et retire mes mains brusquement de ta veste pour les croiser devant moi. Je lève les yeux au ciel. On est en plein milieu des bureaux, avec trois heures de réunion qui approchent.";
   assert.equal(shouldRepairPositiveWithdrawal(alicia, history, badReply), true);
+  assert.equal(shouldRepairPositiveWithdrawal(alicia, [
+    { role: "assistant", content: "Elle commence à te caresser doucement." },
+    { role: "user", content: "Hmmm oui, j'apprécie." },
+  ], badReply), true);
   assert.equal(shouldRepairPositiveWithdrawal(alicia, history, "Je souris, ravie que tu apprécies, et garde doucement ma main à ta taille."), false);
   assert.equal(shouldRepairPositiveWithdrawal(alicia, [{ role: "user", content: "Hmmm oui, j'apprécie." }], badReply), false);
   assert.equal(shouldRepairPositiveWithdrawal({ ...alicia, tags: [] }, history, badReply), false);
   assert.equal(shouldRepairPositiveWithdrawal(alicia, history, "Je ne suis pas à l'aise, je préfère arrêter."), false);
+  assert.equal(shouldRepairPositiveWithdrawal(alicia, history, "Je ne suis pas prête à continuer."), false);
 });
 
 test("all 40 authorized professional profiles have positive-response continuity in the actual prompt", () => {
