@@ -1488,18 +1488,55 @@ function renderProfile() {
   };
 }
 
+function mergeChatMessageLists(primary, secondary) {
+  const merged = [];
+  const seen = new Set();
+  const add = (m) => {
+    if (!m || !["assistant", "user", "system"].includes(m.role)) return;
+    const key = String(m.id || m.spontId || [
+      m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")
+    ].join("|"));
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push(m);
+  };
+  (Array.isArray(primary) ? primary : []).forEach(add);
+  (Array.isArray(secondary) ? secondary : []).forEach(add);
+  return merged.map((m, i) => ({ m, i }))
+    .sort((a, b) => (Number(a.m.ts) || 0) - (Number(b.m.ts) || 0) || a.i - b.i)
+    .map((x) => x.m);
+}
+
 async function ensureChatStarted() {
   const c = state.character;
   if (!c) return;
+  let localMessages = [];
   try {
-    const data = await api(activeChatPath());
+    const saved = JSON.parse(localStorage.getItem("lea.chat." + c.id) || '{"messages":[]}');
+    if (saved && Array.isArray(saved.messages)) localMessages = saved.messages;
+  } catch (_) {}
+  try {
+    const data = await api("/api/chat/" + encodeURIComponent(c.id));
     // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre
     if (!state.character || String(state.character.id) !== String(c.id)) return;
     if (data && Array.isArray(data.messages)) {
-      state.chat = data;
+      const merged = mergeChatMessageLists(data.messages, localMessages);
+      state.chat = Object.assign({}, data, { messages: merged });
       localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
+      // Réconcilie les événements présents localement mais absents du serveur.
+      const serverKeys = new Set(data.messages.map((m) => String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
+      const missing = merged.filter((m) => !serverKeys.has(String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
+      if (missing.length) {
+        api("/api/chat/" + encodeURIComponent(c.id) + "/events", {
+          method: "POST", body: JSON.stringify({ messages: missing }),
+        }).catch(() => {});
+      }
+    } else if (localMessages.length) {
+      state.chat = { messages: localMessages };
     }
-  } catch (_) {}
+  } catch (_) {
+    if (localMessages.length) state.chat = { messages: localMessages };
+  }
   // Conversation pas encore commencée (accueil seul) : reprendre l'accueil actuel de la fiche.
   const msgs0 = state.chat && state.chat.messages;
   if (Array.isArray(msgs0) && msgs0.length === 1 && msgs0[0].role === "assistant" && c.greeting &&
