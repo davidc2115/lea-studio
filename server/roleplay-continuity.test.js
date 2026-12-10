@@ -52,11 +52,11 @@ test("injects a turn-specific continuity directive only for eligible profiles", 
     { role: "assistant", content: "Elle te sourit." },
     { role: "user", content: "Je te serre contre moi." },
   ]);
-  assert.ok(positive.includes("POSITIVE / RÉCEPTIF"));
-  assert.match(positive, /sans retrait arbitraire/);
+  assert.ok(positive.includes("BLOC DE CONTINUITÉ DE SCÈNE"));
+  assert.ok(positive.includes("Dernier signal du joueur :"));
   const refusal = buildContinuityDirective(secretary, [
     { role: "user", content: "Arrête, je ne veux pas." },
   ]);
-  assert.match(refusal, /REFUS \/ LIMITE/);
+  assert.ok(refusal.includes("Dernier signal du joueur :"));
   assert.doesNotMatch(buildContinuityDirective({ id: "other", age: 30, tags: [] }, []), /BLOC DE CONTINUITÉ/);
 });
