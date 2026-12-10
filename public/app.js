@@ -824,9 +824,12 @@ function formatMessageHtml(text, options) {
         const normalized = normText(tag);
         return normalized === "audacieuse" || normalized === "audacieux";
       });
-      // Le filtre couvre tout le catalogue audacieux adulte (110 profils).
-      // L'autorisation spéciale des 40 secrétaires/collègues reste indépendante.
-      return adult && (catalogueMatch || audaciousTag);
+      const initiativeAuthorizationTag = Array.isArray(c && c.tags) && c.tags.some((tag) =>
+        normText(tag) === "autorisation initiatives flirt scenario"
+      );
+      // Réunit les 110 profils du catalogue Audacieuses et les 40 profils
+      // secrétaires/collègues explicitement autorisés, sans inclure les autres rôles.
+      return adult && (catalogueMatch || audaciousTag || initiativeAuthorizationTag);
     }
     function discoverRole(c) {
       const character = c || {};
