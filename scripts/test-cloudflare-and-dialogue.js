@@ -21,11 +21,18 @@ assert.ok(memorySrc.includes('[SOUVENIRS_EPINGLES]') && memorySrc.includes('[FAI
 
 assert.ok(serverSrc.includes('chat.messages = messages;') && serverSrc.includes('saveChat(id, chat);') && serverSrc.indexOf('saveChat(id, chat);') < serverSrc.indexOf('await generate(apiMessages, provider)'), 'The full conversation must be persisted before provider calls');
 assert.ok(memorySrc.includes('Keep the complete memory archive') && !memorySrc.includes('chat.memories.length > 40') && !memorySrc.includes('chat.summaries.length > 12'), 'Long-term facts and scene summaries must not be pruned from storage');
+assert.ok(serverSrc.includes('app.post("/api/chat/:id/events"') && serverSrc.includes('const known = new Set(chat.messages.map(keyOf))'), 'Spontaneous events must sync idempotently without invoking chat generation');
+assert.ok(serverSrc.includes('chat.messages.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0))'), 'Synced chat events must remain in chronological order');
+const appClientSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
+const appExtrasSrc = fs.readFileSync(path.join(root, 'public/app-extras.js'), 'utf8');
+assert.ok(appClientSrc.includes('function mergeChatMessageLists(primary, secondary)') && appClientSrc.includes('mergeChatMessageLists(data.messages, localMessages)'), 'Chat startup must merge server and local messages rather than overwrite local events');
+assert.ok(appExtrasSrc.includes('id: "spont:" + eventId') && appExtrasSrc.includes('/events'), 'Delivered spontaneous messages must carry stable IDs and sync to the server');
+
 
 
 // 1. Sync parity between public/ and android/app/src/main/assets/www/
 const syncedFiles = [
-  'native-api.js', 'app.js', 'styles.css',
+  'native-api.js', 'app.js', 'app-extras.js', 'styles.css',
   ...fs.readdirSync(path.join(root, 'public')).filter((f) => /^characters.*\.js$/.test(f)).sort(),
 ];
 for (const file of syncedFiles) {
