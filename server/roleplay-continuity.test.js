@@ -131,14 +131,14 @@ test("non-eligible characters do not receive initiative continuity", () => {
 
 test("discover filter exposes all 110 audacious catalogue characters, not only the 40 initiative-authorized profiles", () => {
   const app = readFileSync(resolve(root, "public/app.js"), "utf8");
-  const match = app.match(/function isAudaciousProfile\\(c\\) \\{[\\s\\S]*?\\n    \\}/);
+  const match = app.match(/function isAudaciousProfile\(c\) \{[\s\S]*?\n    \}/);
   assert.ok(match, "isAudaciousProfile must exist in the Web catalogue view");
   const window = loadCatalogues();
   const context = {
     window,
-    normText: (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase(),
+    normText: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
   };
-  vm.runInNewContext(match[0] + "\\nthis.isAudaciousProfile = isAudaciousProfile;", context);
+  vm.runInNewContext(match[0] + "\nthis.isAudaciousProfile = isAudaciousProfile;", context);
   const audacious = window.LEA_CAST_AUDACIEUSES;
   assert.equal(audacious.length, 110);
   assert.equal(audacious.filter((character) => context.isAudaciousProfile(character)).length, 110);
@@ -150,9 +150,9 @@ test("opening a character from discovery prefers their most recent saved convers
   const app = readFileSync(resolve(root, "public/app.js"), "utf8");
   const start = app.indexOf("function openCharacter(id, view)");
   assert.ok(start >= 0);
-  const end = app.indexOf("\\n  }", start);
+  const end = app.indexOf("\n  }", start);
   const body = app.slice(start, end);
-  assert.match(body, /readSavedChats\\(\\)/);
+  assert.match(body, /readSavedChats\(\)/);
   assert.match(body, /latestSaved/);
-  assert.match(body, /switchStory\\(selected, String\\(latestSaved\\.storyId\\)\\)/);
+  assert.match(body, /switchStory\(selected, String\(latestSaved\.storyId\)\)/);
 });
