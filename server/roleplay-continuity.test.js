@@ -28,6 +28,14 @@ test("authorization covers all 60 tagged adult profiles", () => {
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_20" }), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_01" }), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_40" }), true);
+  for (let n = 1; n <= 40; n++) {
+    const id = "married_secretaire_" + String(n).padStart(2, "0");
+    assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id }), true, id);
+  }
+  for (let n = 1; n <= 20; n++) {
+    const id = "married_collegue_" + String(n).padStart(2, "0");
+    assert.equal(hasScenarioInitiativeAuthorization({ ...colleague, id }), true, id);
+  }
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, role_hint: "amie" }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "other_24" }), false);
 });
