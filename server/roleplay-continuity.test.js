@@ -133,21 +133,27 @@ test("non-eligible characters do not receive initiative continuity", () => {
 });
 
 
-test("discover filter exposes all 110 audacious catalogue characters, not only the 40 initiative-authorized profiles", () => {
+test("discover Audacieuse filter exposes the 110 existing profiles and 40 authorized professional profiles", () => {
   const app = readFileSync(resolve(root, "public/app.js"), "utf8");
   const match = app.match(/function isAudaciousProfile\(c\) \{[\s\S]*?\n    \}/);
   assert.ok(match, "isAudaciousProfile must exist in the Web catalogue view");
   const window = {};
   vm.runInNewContext(readFileSync(resolve(root, "public/characters-audacieuses.js"), "utf8"), { window });
+  vm.runInNewContext(readFileSync(resolve(root, "public/characters-married.js"), "utf8"), { window });
   const context = {
     window,
-    normText: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
+    normText: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " "),
   };
   vm.runInNewContext(match[0] + "\nthis.isAudaciousProfile = isAudaciousProfile;", context);
   const audacious = window.LEA_CAST_AUDACIEUSES;
+  const authorized = window.LEA_CAST_MARRIED.filter((character) =>
+    (character.id.startsWith("married_collegue_") && Number(character.id.slice(-2)) <= 20) ||
+    (character.id.startsWith("married_secretaire_") && Number(character.id.slice(-2)) >= 21)
+  );
   assert.equal(audacious.length, 110);
+  assert.equal(authorized.length, 40);
   assert.equal(audacious.filter((character) => context.isAudaciousProfile(character)).length, 110);
-  assert.equal(context.isAudaciousProfile({ id: "married_collegue_01", age: 30, tags: ["autorisation_initiatives_flirt_scenario"] }), false);
+  assert.equal(authorized.filter((character) => context.isAudaciousProfile(character)).length, 40);
   assert.equal(context.isAudaciousProfile({ id: "minor", age: 17, tags: ["audacieuse"] }), false);
 });
 
