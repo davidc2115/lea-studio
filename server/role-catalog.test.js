@@ -90,6 +90,9 @@ test("all 60 professional profiles keep one canonical spouse identity and the ac
 
 test("the 240 role-expansion profiles and 110 audacious profiles load as separate complete catalogues", () => {
   const w = loadCatalogues();
+  const app = readFileSync(resolve(root, "public/app.js"), "utf8");
+  assert.ok(app.includes("window.LEA_CAST_AUDACIEUSES"), "Discover merge must include all audacious profiles");
+  assert.ok(app.includes("window.LEA_CAST_ROLE_EXPANSION"), "Discover merge must include all role-expansion profiles");
   const expanded = w.LEA_CAST_ROLE_EXPANSION;
   const audacious = w.LEA_CAST_AUDACIEUSES;
   const direct = w.LEA_CAST_DIRECT;
