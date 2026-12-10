@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { hasInitiativeContinuityProfile, hasScenarioInitiativeAuthorization } from "./roleplay-continuity.js";
 
 const source = readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8");
 const cast = JSON.parse(source.slice(source.indexOf("=") + 1).trim().replace(/;\s*$/, ""));
@@ -20,6 +21,12 @@ test("the 40 secretary/colleague continuity profiles remain separately scoped", 
     Array.isArray(character.tags) &&
     character.tags.includes("autorisation_initiatives_flirt_scenario")
   ));
+});
+
+test("all 300 attraction profiles receive scene continuity, but only 40 receive special initiative authorization", () => {
+  assert.ok(cast.every((character) => hasInitiativeContinuityProfile(character)));
+  assert.equal(cast.filter((character) => hasScenarioInitiativeAuthorization(character)).length, 40);
+  assert.equal(revised.filter((character) => hasScenarioInitiativeAuthorization(character)).length, 0);
 });
 
 test("all other 260 profiles use one concise scenario directive, not duplicated confiding rules", () => {
