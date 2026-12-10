@@ -241,7 +241,7 @@ function compactSystemContent(content, level) {
     compact = compact.replace(/\nIdentité comportementale obligatoire:[^\n]*/g, "");
   }
   if (level >= 3) {
-    compact = compact.replace(/\nRéactions et comportement à respecter:\n[\\s\\S]*?(?=\nApparence:)/g, "");
+    compact = compact.replace(/\nRéactions et comportement à respecter:\n[\s\S]*?(?=\nApparence:)/g, "");
   }
   return compact;
 }
