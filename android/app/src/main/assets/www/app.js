@@ -1604,12 +1604,9 @@ async function ensureChatStarted() {
       if (localMessages.length) state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId });
     }
   }
-  // Conversation pas encore commencée (accueil seul) : reprendre l'accueil actuel de la fiche.
-  const msgs0 = state.chat && state.chat.messages;
-  if (Array.isArray(msgs0) && msgs0.length === 1 && msgs0[0].role === "assistant" && c.greeting &&
-      msgs0[0].content !== c.greeting) {
-    state.chat.messages = [];
-  }
+  // Ne jamais effacer un fil au seul motif que son premier message assistant
+  // diffère du message d'accueil actuel : la fiche a pu évoluer depuis la conversation.
+  // Une ancienne ouverture reste un message historique, pas un motif de réinitialisation.
   if (!state.chat.messages || !state.chat.messages.length) {
     // Inject greeting as first message, en conservant l'identité de l'histoire active.
     const greet = c.greeting || "Salut…";
