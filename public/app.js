@@ -773,7 +773,7 @@ function formatMessageHtml(text, options) {
       // Distinguer les deux liens familiaux : la mère de la partenaire n'est
       // pas la femme du père. Le rôle explicite du scénario est prioritaire.
       ["mere-compagne", "Mère de ta compagne", /mere de ta compagne|mere de ma compagne|mere de ton partenaire|mere de ta partenaire/],
-      ["belle-mere", "Femme de ton père", /femme de ton pere|epouse de ton pere|belle mere/],
+      ["belle-mere", "Femme de ton père", /femme de ton pere|epouse de ton pere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
       ["tante", "Tante", /\btante\b/],
@@ -816,6 +816,10 @@ function formatMessageHtml(text, options) {
         character.personality,
         (Array.isArray(character.tags) ? character.tags : []).join(" ")
       ].map(normText).filter(Boolean);
+      // Priorité globale à la relation précise pour éviter les tags de belle-mère ambigus.
+      if (sources.some((source) => /mere de ta compagne|mere de ma compagne|mere de ton partenaire|mere de ta partenaire/.test(source))) {
+        return { key: "mere-compagne", label: "Mère de ta compagne" };
+      }
       for (const source of sources) {
         for (const [key, label, re] of DISCOVER_ROLES) {
           if (re.test(source)) return { key, label };
