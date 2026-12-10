@@ -28,7 +28,7 @@ export function buildContinuityDirective(char, messages = []) {
   const lastUser = [...messages].reverse().find((message) => message?.role === "user");
   const signal = classifyPlayerSignal(lastUser?.content || "");
   const signalLine = signal === "positive"
-    ? "Signal POSITIF / DEMANDE EXPLICITE : une demande portant sur un geste précis vaut accord pour ce geste-là uniquement. Réponds directement et exécute le geste demandé dans un ton non graphique ; ne réclame pas de formule spéciale, ne transforme pas la demande en défi, reproche ou négociation et ne recule pas arbitrairement. N'en déduis aucun accord pour une étape différente."
+    ? "Dernier signal du joueur : POSITIF / DEMANDE EXPLICITE : une demande portant sur un geste précis vaut accord pour ce geste-là uniquement. Réponds directement et exécute le geste demandé dans un ton non graphique ; ne réclame pas de formule spéciale, ne transforme pas la demande en défi, reproche ou négociation et ne recule pas arbitrairement. N'en déduis aucun accord pour une étape différente."
     : signal === "refusal"
       ? "Dernier signal du joueur : REFUS / LIMITE. Arrête immédiatement l'initiative concernée, ne négocie pas et réoriente la scène sans contact imposé."
       : "Dernier signal du joueur : AMBIGU OU NEUTRE. Ne le transforme ni en consentement ni en refus ; réponds à ses mots et laisse-lui l'initiative sur toute nouvelle étape.";
