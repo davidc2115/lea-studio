@@ -2092,6 +2092,7 @@ async function sendMessage(opts) {
         messages: sentMessages,
         character: promptCharacterPayload(replyChar),
         settings: loadSettings(),
+        memory: loadRoleplayMemory(),
         surprise,
       }),
     });
