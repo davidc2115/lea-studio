@@ -7,8 +7,8 @@ export function hasScenarioInitiativeAuthorization(char = {}) {
   const adult = Number(char.age) >= 18;
   const tagged = Array.isArray(char.tags) && char.tags.includes("autorisation_initiatives_flirt_scenario");
   return adult && tagged && (
-    (role === "secretaire" && SECRETARY_ID.test(id)) ||
-    (role === "collegue" && COLLEAGUE_ID.test(id))
+    ((role === "secretaire" || !role) && SECRETARY_ID.test(id)) ||
+    ((role === "collegue" || !role) && COLLEAGUE_ID.test(id))
   );
 }
 
