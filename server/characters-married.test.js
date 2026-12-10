@@ -51,12 +51,12 @@ test("all 20 added secretaries keep their own name, age, spouse and professional
   const secretaries = cast.filter((character) => /^married_secretaire_(2[1-9]|3[0-9]|40)$/.test(character.id));
   assert.equal(secretaries.length, 20);
   for (const character of secretaries) {
-    const subject = String(character.appearance || "").match(/Sujet\\s*:\\s*([^,\\n]+),\\s*(\\d+)\\s*ans/i);
+    const subject = String(character.appearance || "").match(/Sujet\s*:\s*([^,\n]+),\s*(\d+)\s*ans/i);
     assert.ok(subject, character.id + ": missing appearance identity");
     assert.equal(subject[1].trim(), character.name, character.id + ": appearance name mismatch");
     assert.equal(Number(subject[2]), Number(character.age), character.id + ": appearance age mismatch");
     assert.match(String(character.looks_en || ""), new RegExp("adult woman, " + character.age + " years old"), character.id + ": image identity age mismatch");
-    const spouse = String(character.scenario || "").match(/Conjoint\\s*:\\s*([^\\n]+)/i);
+    const spouse = String(character.scenario || "").match(/Conjoint\s*:\s*([^\n]+)/i);
     assert.ok(spouse, character.id + ": missing scenario spouse");
     assert.equal(spouse[1].trim(), character.spouse_name, character.id + ": scenario spouse mismatch");
     assert.match(String(character.appearance || ""), /secrétaire personnelle|tenue professionnelle soignée/i, character.id + ": professional appearance mismatch");
