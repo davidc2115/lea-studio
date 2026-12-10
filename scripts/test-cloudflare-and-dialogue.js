@@ -255,13 +255,13 @@ vm.runInNewContext(fs.readFileSync(path.join(root, 'public/characters-direct.js'
 const loadedProfessional = loadedCatalogues.LEA_CAST_MARRIED.filter((c) => c.id.startsWith('married_collegue_') || c.id.startsWith('married_secretaire_'));
 assert.equal(loadedProfessional.length, 60);
 for (const c of loadedProfessional) {
-  const spouse = (c.scenario.split('Conjoint : ')[1] || '').split('\\n')[0].trim();
+  const spouse = (c.scenario.split('Conjoint : ')[1] || '').split('\n')[0].trim();
   assert.ok(spouse && c.spouse_name === spouse, c.id + ': spouse identity mismatch');
   assert.ok(c.scenario.includes('Elle est mariée à ' + spouse), c.id + ': scenario spouse mismatch');
   assert.ok(c.secret_affair.includes('Elle est mariée à ' + spouse), c.id + ': secret affair mismatch');
   assert.ok(c.system_extra.includes('tu es mariée à ' + spouse), c.id + ': system spouse mismatch');
-  const opening = (c.scenario.split('🏠 Scénario de départ\\n')[1] || '').split('\\n\\n')[0].trim().replace(/\\s+/g, ' ');
-  const active = (c.system_extra.split('SCÈNE ACTIVE — point de départ obligatoire: ')[1] || '').split('\\n')[0].trim();
+  const opening = (c.scenario.split('🏠 Scénario de départ\\n')[1] || '').split('\n\n')[0].trim().replace(/\s+/g, ' ');
+  const active = (c.system_extra.split('SCÈNE ACTIVE — point de départ obligatoire: ')[1] || '').split('\n')[0].trim();
   assert.equal(active, opening, c.id + ': stale system opening');
 }
 assert.equal(loadedCatalogues.LEA_CAST_AUDACIEUSES.length, 110);
@@ -331,7 +331,7 @@ let totalChars = 0;
 for (const f of charFiles) {
   const raw = fs.readFileSync(path.join(root, 'public', f), 'utf8');
   const expansion = f === 'characters-role-expansion.js'
-    ? raw.match(/window\\.LEA_CAST_ROLE_EXPANSION\\s*=\\s*(\\[[\\s\\S]*?\\]);/)
+    ? raw.match(/window\.LEA_CAST_ROLE_EXPANSION\s*=\s*(\[[\s\S]*?\]);/)
     : null;
   const arr = expansion
     ? JSON.parse(expansion[1])
