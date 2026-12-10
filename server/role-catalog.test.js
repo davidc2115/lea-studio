@@ -58,12 +58,12 @@ test("keeps names, spouse details and active openings consistent for all 60 secr
   const professional = w.LEA_CAST_MARRIED.filter((c) => /^(married_collegue_|married_secretaire_)/.test(c.id));
   assert.equal(professional.length, 60);
   for (const c of professional) {
-    const first = c.name.split(/\\s+/)[0];
+    const first = c.name.split(/\s+/)[0];
     assert.doesNotMatch(c.system_extra || "", /Oh Manon/);
     if (first !== "Manon") assert.doesNotMatch(c.scenario + " " + c.personality + " " + c.system_extra, /Oh Manon/);
-    const spouse = ((c.scenario.match(/Conjoint\\s*:\\s*([^\\n]+)/i) || [])[1] || "").trim();
+    const spouse = ((c.scenario.match(/Conjoint\s*:\s*([^\n]+)/i) || [])[1] || "").trim();
     if (spouse) assert.ok((c.system_extra || "").includes("mariée à " + spouse), c.id);
-    const opening = ((c.scenario.match(/🏠 Scénario de départ\\n([\\s\\S]*?)(?=\\n\\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
+    const opening = ((c.scenario.match(/🏠 Scénario de départ\n([\s\S]*?)(?=\n\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
     assert.equal(c.greeting, opening, c.id);
   }
 });
