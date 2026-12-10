@@ -83,7 +83,7 @@ test("all 60 professional profiles keep one canonical spouse identity and the ac
     if (c.role_hint !== "collegue") assert.ok(c.scenario.includes(personalPhrase + spouse), c.id + ": scenario spouse mismatch");
     assert.ok(c.system_extra.includes("tu es mariée à " + spouse), c.id + ": system spouse mismatch");
     const opening = (c.scenario.split("🏠 Scénario de départ\n")[1] || "").split("\n\n")[0].trim().replace(/\s+/g, " ");
-    const active = (c.system_extra.split("SCÈNE ACTIVE — point de départ obligatoire: ")[1] || "").split("\n")[0].trim();
+    const active = ((c.system_extra.match(/SCÈNE ACTIVE — point de départ obligatoire\s*:\s*([^\n]+)/i) || [])[1] || "").trim();
     assert.equal(active, opening, c.id + ": stale system opening");
   }
 });
