@@ -14,7 +14,10 @@ on:
   pull_request:
     paths:
       - "server/**"
+      - "public/**"
+      - "android/app/src/main/assets/www/**"
       - "package.json"
+      - "scripts/**"
 
 permissions:
   contents: read
@@ -33,5 +36,5 @@ jobs:
           node --check server/roleplay-continuity.js
           node --check server/memory.js
           node --check server/providers.js
-      - name: Tester la mémoire longue durée
-        run: node --test server/*.test.js
+      - name: Tester la mémoire longue durée et tous les catalogues/dialogues
+        run: npm test
