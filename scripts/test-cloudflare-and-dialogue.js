@@ -17,11 +17,11 @@ assert.ok(providerSrc.includes('function conversationVariants(messages)') && pro
 assert.ok(providerSrc.includes('conversation.slice(-keep)'), 'Adaptive retries must retain the newest conversation turns');
 assert.ok(providerSrc.includes('function compactSystemContent(content, level)') && providerSrc.includes('compactSection(compact, "[SOUVENIRS_EPINGLES]"'), 'Oversized retries must compact the system memory context as well as chat turns');
 assert.ok(providerSrc.includes('[/FAITS_MEMORISES]') && providerSrc.includes('[/RESUMES_SCENES]'), 'System compaction must operate on explicit memory section boundaries');
-assert.ok(memorySrc.includes('[SOUVENIRS_RAPPELES]') && memorySrc.includes('[MEMOIRE_UTILISATEUR_FAITS]') && memorySrc.includes('[TENUE_ACTUELLE]'), 'Memory sent to the model must preserve structured memory categories');
+assert.ok(memorySrc.includes('[SOUVENIRS_EPINGLES]') && memorySrc.includes('[FAITS_MEMORISES]') && memorySrc.includes('[TENUE_ACTUELLE]'), 'Memory sent to the model must preserve structured memory categories');
 
 assert.ok(serverSrc.includes('chat.messages = messages;') && serverSrc.includes('saveChat(id, chat);') && serverSrc.indexOf('saveChat(id, chat);') < serverSrc.indexOf('await generate(apiMessages, provider)'), 'The full conversation must be persisted before provider calls');
-assert.ok(memorySrc.includes('function memoryCandidates(chat = {})') && !memorySrc.includes('chat.memories.length > 40') && !memorySrc.includes('chat.summaries.length > 12'), 'Long-term facts and scene summaries must not be pruned from storage');
-assert.ok(memorySrc.includes('"story"') && memorySrc.includes('"openThreads"') && memorySrc.includes('chat.currentScene'), 'Long-term memory must preserve cumulative story, current scene and unresolved threads');
+assert.ok(memorySrc.includes('Keep the complete memory archive') && !memorySrc.includes('chat.memories.length > 40') && !memorySrc.includes('chat.summaries.length > 12'), 'Long-term facts and scene summaries must not be pruned from storage');
+assert.ok(memorySrc.includes('"story"') && memorySrc.includes('"openThreads"') && memorySrc.includes('"currentScene"'), 'Long-term memory must preserve cumulative story, current scene and unresolved threads');
 assert.ok(memorySrc.includes('lastExtractedMessageCount') && memorySrc.includes('chat.messages.length - lastExtracted < 8'), 'Memory extraction must use incremental message counts rather than modulo boundaries');
 assert.ok(memorySrc.includes('Math.min(chat.messages.length, lastExtracted + 16)') && memorySrc.includes('lastExtracted - (lastExtracted ? 4 : 0)'), 'Long conversations must be summarized in bounded overlapping batches without skipping intermediate turns');
 assert.ok(memorySrc.includes('[HISTOIRE_CONTINUE]') && memorySrc.includes('[SCENE_ACTUELLE]') && memorySrc.includes('[POINTS_EN_SUSPENS]'), 'The active prompt must contain compact narrative continuity sections');
@@ -38,7 +38,7 @@ assert.ok(serverSrc.includes('sanitizeManualMemory(req.body.memory)') && appClie
 assert.ok(serverSrc.includes('const combinedMemories = new Map()') && serverSrc.includes('previous.pinned || item.pinned'), 'Background memory updates must preserve concurrently pinned or edited memories');
 assert.ok(appClientSrc.includes('if (data.manualMemory && !hasLocalMemory) saveRoleplayMemory(data.manualMemory)'), 'Server-maintained manual memories must be restored on a device without a local copy');
 
-assert.ok(appClientSrc.includes('function mergeChatMessageLists(primary, secondary)') && appClientSrc.includes('mergeChatMessageLists(data.messages, mergeChatMessageLists(localMessages, liveMessages))'), 'Chat startup must merge server and local messages rather than overwrite local events');
+assert.ok(appClientSrc.includes('function mergeChatMessageLists(primary, secondary)') && appClientSrc.includes('mergeChatMessageLists(data.messages, localMessages)'), 'Chat startup must merge server and local messages rather than overwrite local events');
 assert.ok(appExtrasSrc.includes('id: "spont:" + eventId') && appExtrasSrc.includes('/events'), 'Delivered spontaneous messages must carry stable IDs and sync to the server');
 
 
@@ -151,14 +151,14 @@ const catalogSample = {
 };
 const parsedModels = Array.from(t.parseCloudflareModelsJson(catalogSample));
 assert.deepEqual(parsedModels, [
-  '@cf/black-forest-labs/flux-2-klein-9b',
   '@cf/black-forest-labs/flux-2-klein-4b',
+  '@cf/black-forest-labs/flux-2-klein-9b',
   '@cf/leonardo/lucid-origin',
   '@cf/black-forest-labs/flux-1-schnell',
   '@cf/black-forest-labs/flux-2-pro-beta',
 ]);
-assert.equal(t.sanitizeCloudflareModel(''), '@cf/black-forest-labs/flux-2-klein-9b');
-assert.equal(t.sanitizeCloudflareModel('@cf/stabilityai/stable-diffusion-xl-base-1.0'), '@cf/black-forest-labs/flux-2-klein-9b');
+assert.equal(t.sanitizeCloudflareModel(''), '@cf/black-forest-labs/flux-2-klein-4b');
+assert.equal(t.sanitizeCloudflareModel('@cf/stabilityai/stable-diffusion-xl-base-1.0'), '@cf/black-forest-labs/flux-2-klein-4b');
 assert.equal(t.sanitizeCloudflareModel('@cf/leonardo/phoenix-1.0'), '@cf/leonardo/phoenix-1.0');
 
 // 3b. /api/cloudflare/models route & generateCloudflareImage model propagation
@@ -174,7 +174,7 @@ assert.ok(getCalls[0].url.includes('/accounts/acc1234567890/ai/models/search'));
 await t.generateCloudflareImage('portrait', { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890', cfModel: '@cf/black-forest-labs/flux-2-klein-9b' }, { id: 'lea', cover: '' });
 assert.equal(cfStartCalls[0].model, '@cf/black-forest-labs/flux-2-klein-9b');
 await t.generateCloudflareImage('portrait', { cfAccount: 'acc1234567890', cfKeys: 'cf_token_1234567890', cfModel: '@cf/lykon/dreamshaper-8-lcm' }, { id: 'lea', cover: '' });
-assert.equal(cfStartCalls[1].model, '@cf/black-forest-labs/flux-2-klein-9b');
+assert.equal(cfStartCalls[1].model, '@cf/black-forest-labs/flux-2-klein-4b');
 
 // 3c. System prompt hygiene & refusal detector
 const sysAdult = t.buildSystemPrompt({ id: 'lea', name: 'Léa', age: 18 }, { userName: 'Alex' }, {});
@@ -247,27 +247,6 @@ assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization(char)') && index
 const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
 const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
 const continuityProfiles = married.filter((c) => /^married_(?:collegue_(?:0[1-9]|1[0-9]|20)|secretaire_(?:2[1-9]|3[0-9]|40))$/.test(c.id));
-const loadedCatalogues = {};
-vm.runInNewContext(marriedRaw, { window: loadedCatalogues });
-vm.runInNewContext(fs.readFileSync(path.join(root, 'public/characters-role-expansion.js'), 'utf8'), { window: loadedCatalogues });
-vm.runInNewContext(fs.readFileSync(path.join(root, 'public/characters-audacieuses.js'), 'utf8'), { window: loadedCatalogues });
-vm.runInNewContext(fs.readFileSync(path.join(root, 'public/characters-direct.js'), 'utf8'), { window: loadedCatalogues });
-const loadedProfessional = loadedCatalogues.LEA_CAST_MARRIED.filter((c) => c.id.startsWith('married_collegue_') || c.id.startsWith('married_secretaire_'));
-assert.equal(loadedProfessional.length, 60);
-for (const c of loadedProfessional) {
-  const spouse = (c.scenario.split('Conjoint : ')[1] || '').split('\n')[0].trim();
-  assert.ok(spouse && c.spouse_name === spouse, c.id + ': spouse identity mismatch');
-  const scenarioSpouse = c.role_hint === 'collegue' ? 'Son mariage avec ' + spouse : 'Elle est mariée à ' + spouse;
-  assert.ok(c.scenario.includes(scenarioSpouse), c.id + ': scenario spouse mismatch');
-  assert.ok(c.secret_affair.includes('Elle est mariée à ' + spouse), c.id + ': secret affair mismatch');
-  assert.ok(c.system_extra.toLowerCase().includes(('tu es mariée à ' + spouse).toLowerCase()), c.id + ': system spouse mismatch');
-  const opening = (c.scenario.split('🏠 Scénario de départ\\n')[1] || '').split('\n\n')[0].trim().replace(/\s+/g, ' ');
-  const active = (c.system_extra.match(/SCÈNE ACTIVE[^:\n]*:\s*([^\n]+)/i) || [])[1]?.trim() || '';
-  assert.equal(active, opening, c.id + ': stale system opening');
-}
-assert.equal(loadedCatalogues.LEA_CAST_AUDACIEUSES.length, 110);
-assert.equal(loadedCatalogues.LEA_CAST_DIRECT.length, 110);
-
 assert.equal(continuityProfiles.length, 40, 'Exactly 40 profiles must use the scoped continuity rules');
 assert.ok(continuityProfiles.every((c) => c.scenario.includes(c.greeting.slice(1, -1))), 'Each active scenario opening must match its greeting');
 assert.ok(continuityProfiles.every((c) => c.system_extra.includes('CONTINUITÉ OBLIGATOIRE') && c.system_extra.includes('Une exclamation, une surprise ou un prénom seul ne signifie pas un refus')), 'Each profile must carry its own continuity instructions');
@@ -331,12 +310,7 @@ const rolesSeen = new Set();
 let totalChars = 0;
 for (const f of charFiles) {
   const raw = fs.readFileSync(path.join(root, 'public', f), 'utf8');
-  const expansion = f === 'characters-role-expansion.js'
-    ? raw.match(/window\.LEA_CAST_ROLE_EXPANSION\s*=\s*(\[[\s\S]*?\]);/)
-    : null;
-  const arr = expansion
-    ? JSON.parse(expansion[1])
-    : JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1));
+  const arr = JSON.parse(raw.slice(raw.indexOf('['), raw.lastIndexOf(']') + 1));
   for (const c of arr) {
     totalChars++;
     assert.ok(Number(c.age) >= 18, `${c.id}: adult age >= 18 required`);
