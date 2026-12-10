@@ -52,3 +52,18 @@ test("does not classify social connections as blood or family relations", () => 
   assert.equal(social.length, 40);
   assert.ok(social.every((c) => c.blood_relation === false && c.family_relation === false));
 });
+
+test("keeps names, spouse details and active openings consistent for all 60 secretaries and colleagues", () => {
+  const w = loadCatalogues();
+  const professional = w.LEA_CAST_MARRIED.filter((c) => /^(married_collegue_|married_secretaire_)/.test(c.id));
+  assert.equal(professional.length, 60);
+  for (const c of professional) {
+    const first = c.name.split(/\\s+/)[0];
+    assert.doesNotMatch(c.system_extra || "", /Oh Manon/);
+    if (first !== "Manon") assert.doesNotMatch(c.scenario + " " + c.personality + " " + c.system_extra, /Oh Manon/);
+    const spouse = ((c.scenario.match(/Conjoint\\s*:\\s*([^\\n]+)/i) || [])[1] || "").trim();
+    if (spouse) assert.ok((c.system_extra || "").includes("mariée à " + spouse), c.id);
+    const opening = ((c.scenario.match(/🏠 Scénario de départ\\n([\\s\\S]*?)(?=\\n\\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
+    assert.equal(c.greeting, opening, c.id);
+  }
+});
