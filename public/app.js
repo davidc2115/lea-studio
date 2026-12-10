@@ -1524,6 +1524,9 @@ async function ensureChatStarted() {
         ? state.chat.messages : [];
       const merged = mergeChatMessageLists(data.messages, mergeChatMessageLists(localMessages, liveMessages));
       state.chat = Object.assign({}, data, { messages: merged });
+      // Restore server-side manual memories on a device that has no local copy yet.
+      const localMemory = loadRoleplayMemory();
+      if (data.manualMemory && !localMemory.updatedAt) saveRoleplayMemory(data.manualMemory);
       localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
       // Réconcilie les événements présents localement mais absents du serveur.
       const serverKeys = new Set(data.messages.map((m) => String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
@@ -2068,6 +2071,7 @@ async function sendMessage(opts) {
   // (avant : elle était ajoutée à la conversation ouverte au moment où elle arrivait → mélange)
   const convId = String(replyChar && replyChar.id);
   const sentMessages = state.chat.messages.slice();
+  const roleplayMemory = loadRoleplayMemory();
   const isHere = () => !!(state.character && String(state.character.id) === convId);
   const convChat = () => {
     if (isHere() && state.chat) { state.chat.messages = state.chat.messages || []; return state.chat; }
@@ -2092,7 +2096,7 @@ async function sendMessage(opts) {
         messages: sentMessages,
         character: promptCharacterPayload(replyChar),
         settings: loadSettings(),
-        memory: loadRoleplayMemory(),
+        memory: roleplayMemory.updatedAt ? roleplayMemory : null,
         surprise,
       }),
     });
