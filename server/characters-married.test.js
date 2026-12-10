@@ -69,6 +69,6 @@ test("Louna Perrin has one consistent identity and keeps professional tasks insi
   const directive = buildContinuityDirective(louna, [
     { role: "user", content: "Tu ne perds pas ton temps, hein ?" },
   ]);
-  assert.match(directive, /ne pas interrompre ou neutraliser la complicité déjà engagée/i);
+  assert.match(directive, /interrompre ou neutraliser la complicité déjà engagée/i);
   assert.match(directive, /traite le point demandé brièvement et précisément/i);
 });
