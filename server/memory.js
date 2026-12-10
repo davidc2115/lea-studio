@@ -78,8 +78,10 @@ export async function maybeExtractMemory(chat, provider) {
   // Extract after each 8 newly accumulated messages, not on fragile modulo boundaries.
   if (chat.messages.length < 8 || chat.messages.length - lastExtracted < 8) return chat;
 
-  const snapshotCount = chat.messages.length;
-  const slice = chat.messages.slice(-16);
+  // Process every pending message in bounded batches; never skip a long stretch of conversation.
+  const snapshotCount = Math.min(chat.messages.length, lastExtracted + 16);
+  const startIndex = Math.max(0, lastExtracted - (lastExtracted ? 4 : 0));
+  const slice = chat.messages.slice(startIndex, snapshotCount);
   const transcript = slice.map((m) => `${m.role === "user" ? "USER" : "CHAR"}: ${cleanText(m.content, 900)}`).join("\n");
   const existing = [
     chat.story ? "RÉSUMÉ CUMULATIF PRÉCÉDENT : " + cleanText(chat.story, 1800) : "",
