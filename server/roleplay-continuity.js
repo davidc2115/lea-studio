@@ -54,7 +54,7 @@ export function classifyPlayerSignal(value = "") {
   const explicitRequest = /\b(deboutonn\w*|ouvre mon pantalon|defais? (?:mon|la) (?:ceinture|bouton)|aide[- ]moi [a]|tu peux (?:m'aider|le faire|continuer)|j'aimerais que tu|je voudrais que tu|fais[- ]le|vas[- ]y|continue)\b/i;
   if (explicitRequest.test(text)) return "positive";
 
-  const positive = /\b(oui|ouais|hmm oui|d'accord|vas[- ]y|continue|tu peux continuer|je te serre|je t'embrasse|je l'embrasse|je lui rends? son baiser|je rends? son baiser|je rends? ton baiser|je me rapproche|je la rapproche|je le rapproche|je caresse|je prends sa main|je prends ta main|je l'attire|je t'attire|je passe ma main|je pose ma main|je glisse ma main|je m'approche|je me colle|je viens contre|j'apprecie|j'aime beaucoup|j'aime bien|j'aime ta facon|j'aime ce que tu fais|j'aime ca|j'adore|ca me plait|c'est agreable|tu me plais|comment ne pas apprecier|je ne vais pas m'en plaindre)\b/i;
+  const positive = /\b(oui|ouais|hmm oui|d'accord|vas[- ]y|continue|tu peux continuer|je te serre|je t'embrasse|je l'embrasse|je lui rends? son baiser|je rends? son baiser|je rends? ton baiser|je me rapproche|je la rapproche|je le rapproche|je caresse|je prends sa main|je prends ta main|je l'attire|je t'attire|je passe ma main|je pose ma main|je glisse ma main|je m'approche|je me colle|je viens contre|j'apprecie|j'aime beaucoup|j'aime bien|j'aime ta facon|j'aime ce que tu fais|j'aime ca|j'adore|ca me plait|c'est (?:tres )?agreable|je suis (?:vraiment )?(?:content|contente|ravi|ravie)|tu me plais|comment ne pas apprecier|je ne vais pas m'en plaindre)\b/i;
   if (positive.test(text)) return "positive";
   return "ambiguous";
 }
