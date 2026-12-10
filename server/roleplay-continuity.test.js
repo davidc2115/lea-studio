@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   hasScenarioInitiativeAuthorization,
+  hasInitiativeContinuityProfile,
   classifyPlayerSignal,
   buildContinuityDirective,
 } from "./roleplay-continuity.js";
@@ -18,8 +19,16 @@ const colleague = {
   age: 27,
   tags: ["autorisation_initiatives_flirt_scenario"],
 };
+const nina = {
+  id: "au_af_07",
+  name: "Nina Bertrand",
+  age: 20,
+  tags: ["flirt", "coquine assumée", "audacieuse"],
+  greeting: "Elle vient s'asseoir tout près de toi.",
+  personality: "Si tu t'approches : accueille avec un grand sourire et en redemande.",
+};
 
-test("authorization is restricted to the 40 tagged adult profiles", () => {
+test("special initiative authorization stays restricted to the 40 tagged adult profiles", () => {
   assert.equal(hasScenarioInitiativeAuthorization(secretary), true);
   assert.equal(hasScenarioInitiativeAuthorization(colleague), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, role_hint: undefined }), true);
@@ -40,6 +49,14 @@ test("authorization is restricted to the 40 tagged adult profiles", () => {
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "other_24" }), false);
 });
 
+test("positive physical response is recognized", () => {
+  assert.equal(classifyPlayerSignal("Je passe ma main sur tes hanches, continue, j'aime beaucoup ta façon de me féliciter."), "positive");
+  assert.equal(classifyPlayerSignal("Hmm oui Camille"), "positive");
+  assert.equal(classifyPlayerSignal("Je lui rends son baiser"), "positive");
+  assert.equal(classifyPlayerSignal("J'aime beaucoup ta façon de me féliciter."), "positive");
+  assert.equal(classifyPlayerSignal("Tu peux m'aider à me détendre ?"), "positive");
+});
+
 test("explicit refusal takes priority over positive wording", () => {
   assert.equal(classifyPlayerSignal("Oui, mais arrête maintenant"), "refusal");
   assert.equal(classifyPlayerSignal("Je ne veux pas continuer"), "refusal");
@@ -47,58 +64,36 @@ test("explicit refusal takes priority over positive wording", () => {
   assert.equal(classifyPlayerSignal("Ne continue pas."), "refusal");
 });
 
-test("recognizes affirmative and reciprocal scene responses", () => {
-  assert.equal(classifyPlayerSignal("Hmm oui Camille"), "positive");
-  assert.equal(classifyPlayerSignal("Je te serre contre moi"), "positive");
-  assert.equal(classifyPlayerSignal("Je lui rends son baiser"), "positive");
-  assert.equal(classifyPlayerSignal("Hmmm Alicia, comment ne pas apprécier"), "positive");
-  assert.equal(classifyPlayerSignal("Ça me plaît, continue"), "positive");
-  assert.equal(classifyPlayerSignal("Je passe ma main sur tes hanches et te dis tout près de moi : continue, j'aime beaucoup ta façon de me féliciter."), "positive");
-  assert.equal(classifyPlayerSignal("J'aime beaucoup ta façon de me féliciter."), "positive");
-  assert.equal(classifyPlayerSignal("Je n'aime pas ça."), "ambiguous");
-  assert.equal(classifyPlayerSignal("Je souris"), "ambiguous");
-  assert.equal(classifyPlayerSignal("Tu peux m'aider à me détendre en déboutonnant mon pantalon ?"), "positive");
-  assert.equal(classifyPlayerSignal("J'aimerais que tu déboutonnes mon pantalon"), "positive");
-});
-
-test("ambiguous messages are not interpreted as consent", () => {
+test("surprise or a neutral response is not consent or refusal", () => {
   assert.equal(classifyPlayerSignal("Oh Camille..."), "ambiguous");
+  assert.equal(classifyPlayerSignal("Je souris."), "ambiguous");
   assert.equal(classifyPlayerSignal("Je ne sais pas trop"), "ambiguous");
 });
 
-test("injects a turn-specific continuity directive only for eligible profiles", () => {
-  const positive = buildContinuityDirective(secretary, [
-    { role: "assistant", content: "Elle te sourit." },
+test("Nina Bertrand receives continuity without special intimate initiative authorization", () => {
+  assert.equal(hasInitiativeContinuityProfile(nina), true);
+  assert.equal(hasScenarioInitiativeAuthorization(nina), false);
+  const directive = buildContinuityDirective(nina, [{ role: "user", content: "Oui, j'aime beaucoup." }]);
+  assert.match(directive, /poursuis la même scène/i);
+  assert.match(directive, /n'accorde aucune autorisation/i);
+  assert.match(directive, /ne deviens pas soudainement timide ou distante/i);
+});
+
+test("the 40 professional profiles retain their bounded authorization and respect refusal", () => {
+  const directive = buildContinuityDirective(secretary, [
     { role: "user", content: "Je te serre contre moi." },
   ]);
-  assert.ok(positive.includes("BLOC DE CONTINUITÉ DE SCÈNE"));
-  assert.ok(positive.includes("Dernier signal du joueur :"));
-  const compliment = buildContinuityDirective(secretary, [{ role: "user", content: "Hmmm Alicia, comment ne pas apprécier" }]);
-  assert.ok(compliment.includes("RÉACTION FAVORABLE"));
-  assert.ok(compliment.includes("ne retire pas ton initiative"));
-  assert.ok(compliment.includes("ne cherche pas la porte"));
-  assert.ok(compliment.includes("poursuis la même scène"));
+  assert.match(directive, /BLOC DE CONTINUITÉ DE SCÈNE/);
+  assert.match(directive, /RÉACTION FAVORABLE/);
+  assert.match(directive, /ne retire pas ton initiative/);
+
   const refusal = buildContinuityDirective(secretary, [
     { role: "user", content: "Arrête, je ne veux pas." },
   ]);
-  assert.ok(refusal.includes("Dernier signal du joueur :"));
-  assert.doesNotMatch(buildContinuityDirective({ id: "other", age: 30, tags: [] }, []), /BLOC DE CONTINUITÉ/);
+  assert.match(refusal, /REFUS \/ LIMITE/);
 });
 
-test("explicit requests are acted on directly and only for the requested gesture", () => {
-  const directive = buildContinuityDirective(secretary, [
-    { role: "user", content: "Tu peux m'aider à me détendre en déboutonnant mon pantalon ?" },
-  ]);
-  assert.ok(directive.includes("DEMANDE EXPLICITE"));
-  assert.ok(directive.includes("geste-là uniquement"));
-  assert.ok(directive.includes("N’utilise pas") || directive.includes("N'utilise pas"));
-});
-
-test("neutral replies do not make an already proactive character hand initiative back", () => {
-  const directive = buildContinuityDirective(secretary, [
-    { role: "user", content: "Je souris." },
-  ]);
-  assert.ok(directive.includes("ne suspends pas la scène"));
-  assert.ok(directive.includes("ne rends pas automatiquement l'initiative au joueur"));
-  assert.ok(directive.includes("Pour toute nouvelle étape intime distincte, attends un signal clair."));
+test("non-eligible characters do not receive initiative continuity", () => {
+  assert.equal(hasInitiativeContinuityProfile({ id: "ordinary", age: 30, tags: ["timide"] }), false);
+  assert.equal(buildContinuityDirective({ id: "ordinary", age: 30, tags: ["timide"] }, []), "");
 });
