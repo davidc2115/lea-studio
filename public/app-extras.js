@@ -377,8 +377,6 @@ function switchStory(c, sid) {
   restoreStory(id, sid);
   s.active = sid;
   saveStories(id, s);
-  // Nouvelle histoire isolée : ne jamais réimporter le fil serveur de l'histoire précédente.
-  localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: [], storyId: sid, localOnly: true }));
   cancelSpontFor(id);
   reopenChat();
 }
@@ -393,6 +391,8 @@ function newStory(c) {
   s.list.push({ id: sid, title: "Histoire " + (s.list.length + 1), created: Date.now() });
   s.active = sid;
   saveStories(id, s);
+  // Nouvelle histoire isolée : ne jamais réimporter le fil serveur de l'histoire précédente.
+  localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: [], storyId: sid, localOnly: true }));
   cancelSpontFor(id);
   reopenChat();
 }
