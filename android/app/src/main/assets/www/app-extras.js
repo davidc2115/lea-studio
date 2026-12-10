@@ -330,7 +330,11 @@ function storiesOf(id) {
 function saveStories(id, s) { xSave("lea.stories." + id, s); }
 function flushActiveChat(id) {
   if (state.character && String(state.character.id) === String(id) && state.chat && Array.isArray(state.chat.messages)) {
-    try { localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages })); } catch (_) {}
+    try {
+      const storyId = typeof getChatStoryState === "function" ? getChatStoryState(id).active : "s1";
+      state.chat = Object.assign({}, state.chat, { messages: state.chat.messages, storyId, localOnly: true });
+      localStorage.setItem("lea.chat." + id, JSON.stringify(state.chat));
+    } catch (_) {}
   }
 }
 /** L'histoire active vit dans lea.chat.<id> / lea.memory.<id> ; les autres sont rangées à part. */
@@ -343,7 +347,19 @@ function archiveActiveStory(id, s) {
 }
 function restoreStory(id, sid) {
   const d = xLoad("lea.storydata." + id + "." + sid, null);
-  if (d && d.chat) localStorage.setItem("lea.chat." + id, d.chat); else localStorage.removeItem("lea.chat." + id);
+  if (d && d.chat) {
+    try {
+      const chat = typeof d.chat === "string" ? JSON.parse(d.chat) : Object.assign({}, d.chat);
+      chat.messages = Array.isArray(chat.messages) ? chat.messages : [];
+      chat.storyId = String(sid);
+      chat.localOnly = true;
+      localStorage.setItem("lea.chat." + id, JSON.stringify(chat));
+    } catch (_) {
+      localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: [], storyId: String(sid), localOnly: true }));
+    }
+  } else {
+    localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: [], storyId: String(sid), localOnly: true }));
+  }
   if (d && d.memory) localStorage.setItem("lea.memory." + id, d.memory); else localStorage.removeItem("lea.memory." + id);
   if (d && d.bond) localStorage.setItem("lea.bond." + id, d.bond); else localStorage.removeItem("lea.bond." + id);
   localStorage.removeItem("lea.storydata." + id + "." + sid);
@@ -361,6 +377,8 @@ function switchStory(c, sid) {
   restoreStory(id, sid);
   s.active = sid;
   saveStories(id, s);
+  // Nouvelle histoire isolée : ne jamais réimporter le fil serveur de l'histoire précédente.
+  localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: [], storyId: sid, localOnly: true }));
   cancelSpontFor(id);
   reopenChat();
 }
@@ -587,7 +605,7 @@ function adoptSpontaneous() {
         if (!state.chat.messages.some((m) => String(m.id || m.spontId || "") === msg.id || String(m.spontId || "") === eventId)) {
           state.chat.messages.push(msg);
         }
-        localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages }));
+        localStorage.setItem("lea.chat." + id, JSON.stringify(state.chat));
         if (state.view === "chat") paintMessages();
       } else {
         const saved = xLoad("lea.chat." + id, { messages: [] });
