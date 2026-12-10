@@ -89,7 +89,7 @@ test("explicit requests are acted on directly and only for the requested gesture
 
 test("neutral replies do not make an already proactive character hand initiative back", () => {
   const directive = buildContinuityDirective(secretary, [
-    { role: "user", content: "Continue." },
+    { role: "user", content: "Je souris." },
   ]);
   assert.ok(directive.includes("ne suspends pas la scène"));
   assert.ok(directive.includes("ne rends pas automatiquement l'initiative au joueur"));
