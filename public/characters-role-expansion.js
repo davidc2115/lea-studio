@@ -26,15 +26,15 @@ if (Array.isArray(window.LEA_CAST_MARRIED)) {
 if (Array.isArray(window.LEA_CAST_MARRIED)) {
   window.LEA_CAST_MARRIED = window.LEA_CAST_MARRIED.map((c) => {
     if (!c || !/^married_(?:collegue|secretaire)_/.test(String(c.id))) return c;
-    const firstName = String(c.name || "").trim().split(/\\s+/)[0] || "Camille";
+    const firstName = String(c.name || "").trim().split(/\s+/)[0] || "Camille";
     const scenario = String(c.scenario || "");
-    const spouse = ((scenario.match(/Conjoint\\s*:\\s*([^\\n]+)/i) || [])[1] || "").trim();
-    const opening = ((scenario.match(/🏠 Scénario de départ\\n([\\s\\S]*?)(?=\\n\\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
-    const title = ((scenario.match(/💜 Scénario : ([^\\n]+)/) || [])[1] || c.title || "").trim();
+    const spouse = ((scenario.match(/Conjoint\s*:\s*([^\n]+)/i) || [])[1] || "").trim();
+    const opening = ((scenario.match(/🏠 Scénario de départ\n([\s\S]*?)(?=\n\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
+    const title = ((scenario.match(/💜 Scénario : ([^\n]+)/) || [])[1] || c.title || "").trim();
     const replaceName = (value) => String(value || "").replace(/Oh Manon/g, "Oh " + firstName).replace(/Manon,? tu/g, firstName + ", tu");
     let systemExtra = replaceName(c.system_extra || "");
-    if (spouse) systemExtra = systemExtra.replace(/(Tu es mariée? à )[^.]+(\\.)/i, "$1" + spouse + "$2");
-    systemExtra = systemExtra.replace(/(SCÈNE ACTIVE — point de départ obligatoire:\\s*)[^\\n]+/i, "$1" + opening.replace(/\\s+/g, " "));
+    if (spouse) systemExtra = systemExtra.replace(/(Tu es mariée? à )[^.]+(\.)/i, "$1" + spouse + "$2");
+    systemExtra = systemExtra.replace(/(SCÈNE ACTIVE — point de départ obligatoire:\s*)[^\n]+/i, "$1" + opening.replace(/\s+/g, " "));
     return Object.assign({}, c, {
       title: title.includes(firstName) ? title : title + " — " + c.name,
       greeting: replaceName(opening || c.greeting),
