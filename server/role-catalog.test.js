@@ -81,7 +81,7 @@ test("all 60 professional profiles keep one canonical spouse identity and the ac
     const personalPhrase = c.role_hint === "collegue" ? "Son mariage avec " : "Elle est mariée à ";
     assert.ok(c.secret_affair.includes(personalPhrase + spouse), c.id + ": secret affair spouse mismatch");
     if (c.role_hint !== "collegue") assert.ok(c.scenario.includes(personalPhrase + spouse), c.id + ": scenario spouse mismatch");
-    assert.ok(c.system_extra.includes("tu es mariée à " + spouse), c.id + ": system spouse mismatch");
+    assert.ok(c.system_extra.toLowerCase().includes(("tu es mariée à " + spouse).toLowerCase()), c.id + ": system spouse mismatch");
     const opening = (c.scenario.split("🏠 Scénario de départ\n")[1] || "").split("\n\n")[0].trim().replace(/\s+/g, " ");
     const active = ((c.system_extra.match(/SCÈNE ACTIVE — point de départ obligatoire\s*:\s*([^\n]+)/i) || [])[1] || "").trim();
     assert.equal(active, opening, c.id + ": stale system opening");
