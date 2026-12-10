@@ -1157,9 +1157,10 @@ function formatMessageHtml(text, options) {
       const activeStory = getChatStoryState(characterId).active;
       // Si la dernière discussion est archivée, la rouvrir au lieu de démarrer
       // silencieusement sur une histoire vide.
-      if (latestSaved && String(latestSaved.storyId) !== String(activeStory) &&
+      if (latestSaved && (latestSaved.archived || String(latestSaved.storyId) !== String(activeStory)) &&
           typeof switchStory === "function") {
         switchStory(selected, String(latestSaved.storyId));
+        if (state.view !== "chat") showView(view);
         return;
       }
     } else if (String(selected.id) !== String(state.character.id)) {
@@ -1697,13 +1698,9 @@ function getChatStoryState(id) {
 
 function readSavedChats() {
   const entries = [];
-  const seen = new Set();
   const addEntry = (id, storyId, chat, archived) => {
     if (!id || !chat || !Array.isArray(chat.messages) || !chat.messages.length) return;
     const sid = String(storyId || "s1");
-    const entryKey = String(id) + "::" + sid;
-    if (seen.has(entryKey)) return;
-    seen.add(entryKey);
     const latest = chat.messages.reduce((max, message) => {
       const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
       return Math.max(max, ts);
@@ -1713,6 +1710,21 @@ function readSavedChats() {
     const storyIndex = stories.list.findIndex((item) => String(item && item.id) === sid);
     const story = storyIndex >= 0 ? stories.list[storyIndex] : null;
     const storyTitle = String((story && story.title) || (archived ? "Histoire archivée" : "Histoire en cours"));
+    const existing = entries.find((entry) => entry.id === String(id) && entry.storyId === sid);
+    if (existing) {
+      // Même identifiant d'histoire présent à la fois dans le stockage actif et une archive :
+      // fusionner les messages au lieu de masquer l'archive derrière le premier exemplaire.
+      existing.messages = typeof mergeChatMessageLists === "function"
+        ? mergeChatMessageLists(existing.messages, chat.messages)
+        : existing.messages.concat(chat.messages);
+      existing.latest = existing.messages.reduce((max, message) => {
+        const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
+        return Math.max(max, ts);
+      }, 0);
+      existing.archived = existing.archived || !!archived;
+      if (archived && existing.storyTitle === "Histoire en cours") existing.storyTitle = storyTitle;
+      return;
+    }
     entries.push({ id: String(id), storyId: sid, storyTitle, character, messages: chat.messages, latest, archived: !!archived });
   };
 
@@ -1728,7 +1740,6 @@ function readSavedChats() {
   }
 
   // Histoires précédentes : lea.storydata.<personnage>.<histoire>
-  // Elles étaient bien sauvegardées, mais n'étaient jamais lues par la liste du chat.
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     const prefix = "lea.storydata.";
@@ -1753,7 +1764,6 @@ function readSavedChats() {
   }
   return entries.sort((a, b) => b.latest - a.latest);
 }
-
 function renderChatHistory() {
   const root = $("chat-history-list");
   if (!root) return;
@@ -1777,7 +1787,7 @@ function renderChatHistory() {
         + `<span class="chat-history-avatar" style="display:none">💬</span>`
       : '<span class="chat-history-avatar">💬</span>';
     return `<div class="chat-history-row">
-      <button type="button" class="chat-history-item${active ? " is-active" : ""}" data-chat-id="${escapeHtml(entry.id)}" data-story-id="${escapeHtml(entry.storyId)}">
+      <button type="button" class="chat-history-item${active ? " is-active" : ""}" data-chat-id="${escapeHtml(entry.id)}" data-story-id="${escapeHtml(entry.storyId)}" data-chat-archived="${entry.archived ? "1" : "0"}">
         ${avatarHtml}
         <span class="chat-history-copy"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(entry.storyTitle)} · ${escapeHtml(stamp)}</small><span>${escapeHtml(preview)}</span></span>
       </button>
@@ -1803,8 +1813,10 @@ function renderChatHistory() {
       state.chatListMode = false;
       localStorage.setItem("lea.activeCharacterId", id);
       const storyState = getChatStoryState(id);
-      if (String(storyState.active) !== String(storyId) && typeof switchStory === "function") {
+      const archived = button.dataset.chatArchived === "1";
+      if ((String(storyState.active) !== String(storyId) || archived) && typeof switchStory === "function") {
         switchStory(state.character, storyId);
+        if (state.view !== "chat") showView("chat");
         return;
       }
       showView("chat");
