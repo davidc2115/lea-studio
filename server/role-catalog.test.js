@@ -15,6 +15,8 @@ function loadCatalogues() {
   const window = {};
   vm.runInNewContext(readFileSync(resolve(root, "public/characters-married.js"), "utf8"), { window });
   vm.runInNewContext(readFileSync(resolve(root, "public/characters-role-expansion.js"), "utf8"), { window });
+  vm.runInNewContext(readFileSync(resolve(root, "public/characters-audacieuses.js"), "utf8"), { window });
+  vm.runInNewContext(readFileSync(resolve(root, "public/characters-direct.js"), "utf8"), { window });
   return window;
 }
 
@@ -65,4 +67,43 @@ test("keeps names, spouse details and active openings consistent for all 60 secr
     const opening = ((c.scenario.match(/🏠 Scénario de départ\n([\s\S]*?)(?=\n\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
     assert.equal(c.greeting, opening, c.id);
   }
+});
+
+
+test("all 60 professional profiles keep one canonical spouse identity and the active scene matches the greeting", () => {
+  const w = loadCatalogues();
+  const professional = w.LEA_CAST_MARRIED.filter((c) => c.id.startsWith("married_collegue_") || c.id.startsWith("married_secretaire_"));
+  assert.equal(professional.length, 60);
+  for (const c of professional) {
+    const spouse = (c.scenario.split("Conjoint : ")[1] || "").split("\n")[0].trim();
+    assert.ok(spouse, c.id + ": missing canonical spouse");
+    assert.equal(c.spouse_name, spouse, c.id + ": spouse_name mismatch");
+    assert.ok(c.scenario.includes("Elle est mariée à " + spouse), c.id + ": scenario spouse mismatch");
+    assert.ok(c.secret_affair.includes("Elle est mariée à " + spouse), c.id + ": secret affair mismatch");
+    assert.ok(c.system_extra.includes("tu es mariée à " + spouse), c.id + ": system spouse mismatch");
+    const opening = (c.scenario.split("🏠 Scénario de départ\n")[1] || "").split("\n\n")[0].trim().replace(/\s+/g, " ");
+    const active = (c.system_extra.split("SCÈNE ACTIVE — point de départ obligatoire: ")[1] || "").split("\n")[0].trim();
+    assert.equal(active, opening, c.id + ": stale system opening");
+  }
+});
+
+test("the 240 role-expansion profiles and 110 audacious profiles load as separate complete catalogues", () => {
+  const w = loadCatalogues();
+  const expanded = w.LEA_CAST_ROLE_EXPANSION;
+  const audacious = w.LEA_CAST_AUDACIEUSES;
+  const direct = w.LEA_CAST_DIRECT;
+  assert.equal(expanded.length, 240);
+  assert.equal(audacious.length, 110);
+  assert.equal(direct.length, 110);
+  assert.equal(new Set(expanded.map((c) => c.id)).size, 240);
+  assert.equal(new Set(audacious.map((c) => c.id)).size, 110);
+  assert.equal(new Set(direct.map((c) => c.id)).size, 110);
+  for (const c of expanded) {
+    assert.ok(c.opening_action, c.id + ": missing opening action");
+    assert.ok(c.scenario.includes(c.opening_action), c.id + ": action missing from scenario");
+    assert.ok(c.greeting.includes(c.opening_action), c.id + ": action missing from greeting");
+  }
+  const authorized = w.LEA_CAST_MARRIED.filter((c) => c.id.startsWith("married_collegue_") && Number(c.id.slice(-2)) <= 20 || c.id.startsWith("married_secretaire_") && Number(c.id.slice(-2)) >= 21);
+  assert.equal(authorized.length, 40);
+  assert.equal(new Set(expanded.concat(authorized).map((c) => c.id)).size, 280);
 });
