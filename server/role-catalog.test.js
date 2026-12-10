@@ -88,7 +88,7 @@ test("all 60 professional profiles keep one canonical spouse identity and the ac
   }
 });
 
-test("the 240 role-expansion profiles and 110 audacious profiles load as separate complete catalogues", () => {
+test("the Audacieuse filter combines 110 existing profiles and 40 explicitly authorized professional profiles", () => {
   const w = loadCatalogues();
   const app = readFileSync(resolve(root, "public/app.js"), "utf8");
   assert.ok(app.includes("window.LEA_CAST_AUDACIEUSES"), "Discover merge must include all audacious profiles");
@@ -124,4 +124,22 @@ test("the 240 role-expansion profiles and 110 audacious profiles load as separat
   const merged = context.mergeAllCasts();
   const mergedIds = new Set(merged.map((c) => String(c.id)));
   assert.ok(audacious.every((c) => mergedIds.has(String(c.id))), "All 110 audacious profiles must appear in Discover's merged cast");
+
+  const authorizedIds = new Set(authorized.map((c) => String(c.id)));
+  assert.ok(authorized.every((c) => (c.tags || []).includes("autorisation_initiatives_flirt_scenario")));
+  const predicateStart = appSource.indexOf("function isAudaciousProfile(c) {");
+  const predicateEnd = appSource.indexOf("\n    function discoverRole", predicateStart);
+  assert.ok(predicateStart >= 0 && predicateEnd > predicateStart, "Audacieuse filter predicate must be available");
+  const predicateContext = {
+    window: w,
+    normText: (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\\x27]/g, " "),
+  };
+  vm.runInNewContext(appSource.slice(predicateStart, predicateEnd) + "\nthis.isAudaciousProfile = isAudaciousProfile;", predicateContext);
+  const inAudacieuse = merged.filter((c) => predicateContext.isAudaciousProfile(c));
+  assert.equal(inAudacieuse.length, 150, "Audacieuse must show exactly 110 existing + 40 authorized profiles");
+  assert.equal(new Set(inAudacieuse.map((c) => String(c.id))).size, 150);
+  assert.ok(audacious.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
+  assert.ok(authorized.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
+  assert.ok(!inAudacieuse.some((c) => expanded.some((x) => String(x.id) === String(c.id))),
+    "Unselected role-expansion profiles must not become Audacieuses automatically");
 });
