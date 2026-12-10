@@ -364,7 +364,7 @@ function archiveActiveStory(id, s) {
       const before = typeof payload.chat === "string" ? JSON.parse(payload.chat) : payload.chat;
       const after = typeof saved.chat === "string" ? JSON.parse(saved.chat) : saved.chat;
       if (!before || !after || !Array.isArray(after.messages) ||
-          after.messages.length !== (Array.isArray(before.messages) ? before.messages.length : 0)) return false;
+          JSON.stringify(after) !== JSON.stringify(before)) return false;
     } catch (_) { return false; }
   }
   return true;
@@ -389,7 +389,7 @@ function restoreStory(id, sid, keepArchive = false) {
     localStorage.setItem("lea.chat." + id, serializedChat);
     const storedChat = JSON.parse(localStorage.getItem("lea.chat." + id) || "null");
     if (!storedChat || String(storedChat.storyId || "") !== String(sid) ||
-        !Array.isArray(storedChat.messages) || storedChat.messages.length !== chat.messages.length) return false;
+        !Array.isArray(storedChat.messages) || JSON.stringify(storedChat) !== serializedChat) return false;
 
     const memoryKey = "lea.memory." + id;
     if (d && d.memory != null) {
@@ -500,7 +500,8 @@ function switchStory(c, sid) {
     toast("Impossible d'enregistrer le changement d'histoire. Les deux archives sont conservées.", 5000);
     return false;
   }
-  localStorage.removeItem(archiveKey);
+  // Keep the validated archive as a second recovery copy; the active chat
+  // can be resumed while the original snapshot remains available for recovery.
   cancelSpontFor(id);
   reopenChat();
   return true;
