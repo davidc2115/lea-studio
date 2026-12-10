@@ -262,7 +262,7 @@ for (const c of loadedProfessional) {
   assert.ok(c.secret_affair.includes('Elle est mariée à ' + spouse), c.id + ': secret affair mismatch');
   assert.ok(c.system_extra.toLowerCase().includes(('tu es mariée à ' + spouse).toLowerCase()), c.id + ': system spouse mismatch');
   const opening = (c.scenario.split('🏠 Scénario de départ\\n')[1] || '').split('\n\n')[0].trim().replace(/\s+/g, ' ');
-  const active = (c.system_extra.match(/SCÈNE ACTIVE — point de départ obligatoire\s*:\s*([^\n]+)/i) || [])[1]?.trim() || '';
+  const active = (c.system_extra.match(/SCÈNE ACTIVE[^:\n]*:\s*([^\n]+)/i) || [])[1]?.trim() || '';
   assert.equal(active, opening, c.id + ': stale system opening');
 }
 assert.equal(loadedCatalogues.LEA_CAST_AUDACIEUSES.length, 110);
