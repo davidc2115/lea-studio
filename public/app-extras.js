@@ -572,19 +572,34 @@ function adoptSpontaneous() {
       const c = findCharacterById(id);
       const img = String(d.imageKey || "");
       if (c && img.indexOf("gallery:") === 0) persistImageToCharacter(id, img, c, { noAutoCover: true });
-      const msg = { role: "assistant", content: String(d.text || ""), ts: Number(d.firedAt) || Date.now(), spont: true };
+      const eventId = String(d.id || ("spont-" + id + "-" + (Number(d.firedAt) || Date.now())));
+      const msg = {
+        id: "spont:" + eventId,
+        spontId: eventId,
+        role: "assistant",
+        content: String(d.text || ""),
+        ts: Number(d.firedAt) || Date.now(),
+        spont: true,
+      };
       if (img.indexOf("gallery:") === 0) msg.image = img;
       if (state.character && String(state.character.id) === id && state.chat) {
         state.chat.messages = state.chat.messages || [];
-        state.chat.messages.push(msg);
+        if (!state.chat.messages.some((m) => String(m.id || m.spontId || "") === msg.id || String(m.spontId || "") === eventId)) {
+          state.chat.messages.push(msg);
+        }
         localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages }));
         if (state.view === "chat") paintMessages();
       } else {
         const saved = xLoad("lea.chat." + id, { messages: [] });
         saved.messages = Array.isArray(saved.messages) ? saved.messages : [];
-        saved.messages.push(msg);
+        if (!saved.messages.some((m) => String(m.id || "") === msg.id || String(m.spontId || "") === eventId)) saved.messages.push(msg);
         xSave("lea.chat." + id, saved);
       }
+      // Persist the spontaneous event server-side without asking the character to answer it.
+      api("/api/chat/" + encodeURIComponent(id) + "/events", {
+        method: "POST",
+        body: JSON.stringify({ message: msg }),
+      }).catch(() => {});
       n++;
     } catch (_) {}
     try { a.spontAck(d.id); } catch (_) {}
