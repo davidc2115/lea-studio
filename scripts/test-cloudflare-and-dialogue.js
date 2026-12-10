@@ -283,6 +283,8 @@ assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization') && indexSrc.in
 
 assert.ok(indexSrc.includes('Cohérence conversationnelle obligatoire') || fs.readFileSync(path.join(root, 'server/index.js'), 'utf8').includes('Cohérence conversationnelle obligatoire'), 'Server dialogue prompt must prioritize direct answers and scenario continuity');
 assert.ok(indexSrc.includes("DIRECTIVE D'EXÉCUTION PRIORITAIRE") && indexSrc.includes("commence par une action concrète") && indexSrc.includes("Ne termine pas systématiquement par une question"), 'Server must prioritize action-first replies and avoid repetitive questions for the scoped profiles');
+assert.ok(indexSrc.includes("INTERPRÉTATION DES RÉPONSES POSITIVES") && indexSrc.includes("hmm oui") && indexSrc.includes("au même niveau d'intimité") && indexSrc.includes("je teste tes limites"), 'Positive short replies must sustain the current scene without inventing consent to escalate');
+
 
 
 
