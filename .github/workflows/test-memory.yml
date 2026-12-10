@@ -9,6 +9,7 @@ on:
       - "public/**"
       - "android/app/src/main/assets/www/**"
       - "package.json"
+      - "scripts/**"
       - ".github/workflows/test-memory.yml"
   pull_request:
     paths:
