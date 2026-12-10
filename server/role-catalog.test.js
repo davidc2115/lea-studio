@@ -112,7 +112,7 @@ test("the 240 role-expansion profiles and 110 audacious profiles load as separat
   assert.equal(new Set(expanded.concat(authorized).map((c) => c.id)).size, 280);
   const appSource = readFileSync(resolve(root, "public/app.js"), "utf8");
   const start = appSource.indexOf("function mergeAllCasts()");
-  const end = appSource.indexOf("\\nfunction findCharacterById", start);
+  const end = appSource.indexOf("\nfunction findCharacterById", start);
   assert.ok(start >= 0 && end > start, "Discover merge function must be available");
   const context = {
     window: w,
@@ -120,7 +120,7 @@ test("the 240 role-expansion profiles and 110 audacious profiles load as separat
     cupSizeFromCollectionTitle: () => "",
     overrideDiff: (value) => value,
   };
-  vm.runInNewContext(appSource.slice(start, end) + "\\nthis.mergeAllCasts = mergeAllCasts;", context);
+  vm.runInNewContext(appSource.slice(start, end) + "\nthis.mergeAllCasts = mergeAllCasts;", context);
   const merged = context.mergeAllCasts();
   const mergedIds = new Set(merged.map((c) => String(c.id)));
   assert.ok(audacious.every((c) => mergedIds.has(String(c.id))), "All 110 audacious profiles must appear in Discover's merged cast");
