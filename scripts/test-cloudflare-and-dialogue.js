@@ -25,13 +25,13 @@ assert.ok(memorySrc.includes('"story"') && memorySrc.includes('"openThreads"') &
 assert.ok(memorySrc.includes('lastExtractedMessageCount') && memorySrc.includes('chat.messages.length - lastExtracted < 8'), 'Memory extraction must use incremental message counts rather than modulo boundaries');
 assert.ok(memorySrc.includes('[HISTOIRE_CONTINUE]') && memorySrc.includes('[SCENE_ACTUELLE]') && memorySrc.includes('[POINTS_EN_SUSPENS]'), 'The active prompt must contain compact narrative continuity sections');
 assert.ok(serverSrc.includes('scheduleMemoryExtraction(id, provider)') && !serverSrc.includes('await maybeExtractMemory(chat, provider)'), 'Memory extraction must run in the background without delaying the chat response');
-assert.ok(serverSrc.includes('sanitizeManualMemory(req.body.memory)') && appClientSrc.includes('memory: roleplayMemory.updatedAt ? roleplayMemory : null'), 'User-maintained memory must be synchronized to the server without overwriting it with empty defaults');
 assert.ok(providerSrc.includes('"[HISTOIRE_CONTINUE]"') && providerSrc.includes('"[POINTS_EN_SUSPENS]"'), 'Oversized prompt retries must retain the most important narrative memory');
 
 assert.ok(serverSrc.includes('app.post("/api/chat/:id/events"') && serverSrc.includes('const known = new Set(chat.messages.map(keyOf))'), 'Spontaneous events must sync idempotently without invoking chat generation');
 assert.ok(serverSrc.includes('chat.messages.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0))'), 'Synced chat events must remain in chronological order');
 const appClientSrc = fs.readFileSync(path.join(root, 'public/app.js'), 'utf8');
 const appExtrasSrc = fs.readFileSync(path.join(root, 'public/app-extras.js'), 'utf8');
+assert.ok(serverSrc.includes('sanitizeManualMemory(req.body.memory)') && appClientSrc.includes('memory: roleplayMemory.updatedAt ? roleplayMemory : null'), 'User-maintained memory must be synchronized to the server without overwriting it with empty defaults');
 assert.ok(appClientSrc.includes('function mergeChatMessageLists(primary, secondary)') && appClientSrc.includes('mergeChatMessageLists(data.messages, localMessages)'), 'Chat startup must merge server and local messages rather than overwrite local events');
 assert.ok(appExtrasSrc.includes('id: "spont:" + eventId') && appExtrasSrc.includes('/events'), 'Delivered spontaneous messages must carry stable IDs and sync to the server');
 
