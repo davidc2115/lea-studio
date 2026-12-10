@@ -1632,29 +1632,71 @@ function resolveCharacterForChat(id) {
   return pools.find((x) => x && String(x.id) === sid) || null;
 }
 
+function getChatStoryState(id) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("lea.stories." + id) || "null");
+    if (saved && Array.isArray(saved.list) && saved.list.length) {
+      return { active: String(saved.active || saved.list[0].id || "s1"), list: saved.list };
+    }
+  } catch (_) {}
+  return { active: "s1", list: [{ id: "s1", title: "Histoire 1" }] };
+}
+
 function readSavedChats() {
   const entries = [];
+  const seen = new Set();
+  const addEntry = (id, storyId, chat, archived) => {
+    if (!id || !chat || !Array.isArray(chat.messages) || !chat.messages.length) return;
+    const sid = String(storyId || "s1");
+    const entryKey = String(id) + "::" + sid;
+    if (seen.has(entryKey)) return;
+    seen.add(entryKey);
+    const latest = chat.messages.reduce((max, message) => {
+      const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
+      return Math.max(max, ts);
+    }, 0);
+    const character = resolveCharacterForChat(id) || { id, name: id };
+    const stories = getChatStoryState(id);
+    const storyIndex = stories.list.findIndex((item) => String(item && item.id) === sid);
+    const story = storyIndex >= 0 ? stories.list[storyIndex] : null;
+    const storyTitle = String((story && story.title) || (archived ? "Histoire archivée" : "Histoire en cours"));
+    entries.push({ id: String(id), storyId: sid, storyTitle, character, messages: chat.messages, latest, archived: !!archived });
+  };
+
+  // Conversations actives : lea.chat.<personnage>
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key || !key.startsWith("lea.chat.")) continue;
     const id = key.slice("lea.chat.".length);
     try {
       const chat = JSON.parse(localStorage.getItem(key) || "{}");
-      if (Array.isArray(chat.messages) && chat.messages.length) {
-        const latest = chat.messages.reduce((max, message) => {
-          const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
-          return Math.max(max, ts);
-        }, 0);
-        const character = resolveCharacterForChat(id) || { id, name: id };
-        entries.push({ id, character, messages: chat.messages, latest });
-      }
+      addEntry(id, getChatStoryState(id).active, chat, false);
     } catch (_) {}
   }
+
+  // Histoires précédentes : lea.storydata.<personnage>.<histoire>
+  // Elles étaient bien sauvegardées, mais n'étaient jamais lues par la liste du chat.
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    const prefix = "lea.storydata.";
+    if (!key || !key.startsWith(prefix)) continue;
+    const rest = key.slice(prefix.length);
+    const separator = rest.lastIndexOf(".");
+    if (separator <= 0 || separator === rest.length - 1) continue;
+    const id = rest.slice(0, separator);
+    const storyId = rest.slice(separator + 1);
+    try {
+      const archived = JSON.parse(localStorage.getItem(key) || "null");
+      if (!archived || !archived.chat) continue;
+      const chat = typeof archived.chat === "string" ? JSON.parse(archived.chat) : archived.chat;
+      addEntry(id, storyId, chat, true);
+    } catch (_) {}
+  }
+
   const currentId = state.character && String(state.character.id);
-  if (currentId && state.chat && Array.isArray(state.chat.messages) && state.chat.messages.length &&
-      !entries.some((entry) => entry.id === currentId)) {
-    const latest = state.chat.messages.reduce((max, message) => Math.max(max, Number(message && message.ts) || 0), 0);
-    entries.push({ id: currentId, character: state.character, messages: state.chat.messages, latest });
+  if (currentId && state.chat && Array.isArray(state.chat.messages) && state.chat.messages.length) {
+    const activeStory = getChatStoryState(currentId).active;
+    addEntry(currentId, activeStory, state.chat, false);
   }
   return entries.sort((a, b) => b.latest - a.latest);
 }
@@ -1671,8 +1713,9 @@ function renderChatHistory() {
     const character = entry.character || resolveCharacterForChat(entry.id) || {};
     const displayName = String(character.name || character.title || entry.id || "?").trim();
     const last = entry.messages[entry.messages.length - 1] || {};
-    const preview = String(last.content || "").replace(/\s+/g, " ").trim().slice(0, 90);
-    const active = state.character && String(state.character.id) === entry.id;
+    const preview = String(last.content || "").replace(/\\s+/g, " ").trim().slice(0, 90);
+    const activeStory = getChatStoryState(entry.id).active;
+    const active = state.character && String(state.character.id) === entry.id && String(activeStory) === String(entry.storyId);
     const stamp = entry.latest ? new Date(entry.latest).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
     const coverRaw = character.cover || (Array.isArray(character.gallery) && character.gallery[0]) || "";
     const image = resolveImgSrc(coverRaw);
@@ -1681,28 +1724,36 @@ function renderChatHistory() {
         + `<span class="chat-history-avatar" style="display:none">💬</span>`
       : '<span class="chat-history-avatar">💬</span>';
     return `<div class="chat-history-row">
-      <button type="button" class="chat-history-item${active ? " is-active" : ""}" data-chat-id="${escapeHtml(entry.id)}">
+      <button type="button" class="chat-history-item${active ? " is-active" : ""}" data-chat-id="${escapeHtml(entry.id)}" data-story-id="${escapeHtml(entry.storyId)}">
         ${avatarHtml}
-        <span class="chat-history-copy"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(stamp)}</small><span>${escapeHtml(preview)}</span></span>
+        <span class="chat-history-copy"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(entry.storyTitle)} · ${escapeHtml(stamp)}</small><span>${escapeHtml(preview)}</span></span>
       </button>
-      <button type="button" class="chat-history-delete" data-delete-chat="${escapeHtml(entry.id)}" title="Supprimer la conversation">🗑️</button>
+      <button type="button" class="chat-history-delete" data-delete-chat="${escapeHtml(entry.id)}" data-delete-story="${escapeHtml(entry.storyId)}" title="Supprimer cette conversation">🗑️</button>
     </div>`;
   }).join("");
   root.querySelectorAll("[data-chat-id]").forEach((button) => {
     button.onclick = () => {
       const id = button.dataset.chatId;
+      const storyId = button.dataset.storyId || "s1";
       const selected = resolveCharacterForChat(id) || findCharacterById(id);
       if (!selected) {
-        // Conversation orpheline (perso retiré) : ouvrir quand même avec un stub
-        state.character = { id: id, name: id, age: 18, title: "", appearance: "", gallery: [], cover: "" };
+        // Conversation orpheline (personnage retiré) : ouvrir quand même avec un stub.
+        state.character = { id, name: id, age: 18, title: "", appearance: "", gallery: [], cover: "" };
       } else {
         state.character = selected;
       }
+      // Charger d'abord l'histoire active de ce personnage : switchStory doit l'archiver
+      // sans jamais écraser la conversation du personnage précédemment affiché.
       try { state.chat = JSON.parse(localStorage.getItem("lea.chat." + id) || '{"messages":[]}'); }
       catch (_) { state.chat = { messages: [] }; }
       state.editMode = false;
       state.chatListMode = false;
       localStorage.setItem("lea.activeCharacterId", id);
+      const storyState = getChatStoryState(id);
+      if (String(storyState.active) !== String(storyId) && typeof switchStory === "function") {
+        switchStory(state.character, storyId);
+        return;
+      }
       showView("chat");
     };
   });
@@ -1711,12 +1762,22 @@ function renderChatHistory() {
       e.preventDefault();
       e.stopPropagation();
       const id = button.dataset.deleteChat;
+      const storyId = button.dataset.deleteStory || "s1";
       if (!id) return;
       if (!confirm("Supprimer cette conversation ?")) return;
-      try { localStorage.removeItem("lea.chat." + id); } catch (_) {}
-      try { localStorage.removeItem("lea.memory." + id); } catch (_) {}
-      if (state.character && String(state.character.id) === String(id)) {
-        state.chat = { messages: [] };
+      const activeStory = getChatStoryState(id).active;
+      if (String(storyId) !== String(activeStory)) {
+        // Suppression ciblée d'une histoire archivée ; les autres conversations restent intactes.
+        try { localStorage.removeItem("lea.storydata." + id + "." + storyId); } catch (_) {}
+        try {
+          const stories = getChatStoryState(id);
+          stories.list = stories.list.filter((item) => String(item && item.id) !== String(storyId));
+          localStorage.setItem("lea.stories." + id, JSON.stringify(stories));
+        } catch (_) {}
+      } else {
+        try { localStorage.removeItem("lea.chat." + id); } catch (_) {}
+        try { localStorage.removeItem("lea.memory." + id); } catch (_) {}
+        if (state.character && String(state.character.id) === String(id)) state.chat = { messages: [] };
       }
       renderChatHistory();
     };
