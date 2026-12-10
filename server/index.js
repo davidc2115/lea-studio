@@ -166,6 +166,11 @@ app.post("/api/chat/:id", async (req, res) => {
       }
     }
 
+    // Persist the complete conversation before calling an external model.
+    // A provider error must never erase the user's latest message or older turns.
+    chat.messages = messages;
+    saveChat(id, chat);
+
     const system = buildSystem(char, chat, settings);
     const window = recentWindow(messages, 16);
     const apiMessages = [
@@ -184,8 +189,11 @@ app.post("/api/chat/:id", async (req, res) => {
     saveChat(id, chat);
     res.json({ reply, messages: chat.messages });
   } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: String(e.message || e) });
+    console.error("[chat] Provider failure:", e);
+    res.status(503).json({
+      error: "Je n'arrive pas à répondre pour le moment. Ta conversation est conservée ; tu peux réessayer dans un instant.",
+      retryable: true,
+    });
   }
 });
 
