@@ -13,9 +13,11 @@ if (Array.isArray(window.LEA_CAST_MARRIED)) {
     const [title,scene] = pair;
     let scenario = String(c.scenario || "");
     scenario = scenario.replace(/Rôle : autre/g, "Rôle : " + label);
+    const personality = String(c.personality || "").replace(/Rôle : autre/g, "Rôle : " + label);
+    const systemExtra = String(c.system_extra || "").replace("(Une connaissance)", "(" + label + ")");
     scenario = scenario.replace(/Votre lien est celui indiqué par le rôle : autre\. Il s’agit d’une relation par alliance ou sociale, sans lien biologique ni consanguinité\./, "Votre lien est : " + label.toLowerCase() + ". Cette relation est définie par le scénario et reste cohérente.");
     scenario = scenario.replace(/🏠 Scénario de départ\n[\s\S]*?(?=\n\n🤫 Élément personnel)/, "🏠 Scénario de départ\n" + scene);
     const family = ["belle-fille","belle-mere","belle-soeur","tante","mere-de-ma-compagne"].includes(role);
-    return Object.assign({}, c, { relationship_classification: family ? "familial_par_alliance" : "non_familial", blood_relation: false, family_relation: family, role_hint: role, title: title + " — " + c.name, tags: (Array.isArray(c.tags) ? c.tags.filter(t => t !== "autre") : []).concat(label.toLowerCase()), scenario: scenario, greeting: "*" + c.name + " te rejoint pour " + title.toLowerCase() + ". Elle prend l'initiative.*\n« " + scene + " J'aimerais qu'on en parle ensemble. Tu as un moment ? »" });
+    return Object.assign({}, c, { relationship_classification: family ? "familial_par_alliance" : "non_familial", blood_relation: false, family_relation: family, personality: personality, system_extra: systemExtra, role_hint: role, title: title + " — " + c.name, tags: (Array.isArray(c.tags) ? c.tags.filter(t => t !== "autre") : []).concat(label.toLowerCase()), scenario: scenario, greeting: "*" + c.name + " te rejoint pour " + title.toLowerCase() + ". Elle prend l'initiative.*\n« " + scene + " J'aimerais qu'on en parle ensemble. Tu as un moment ? »" });
   });
 }
