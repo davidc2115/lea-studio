@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { hasInitiativeContinuityProfile, hasScenarioInitiativeAuthorization } from "./roleplay-continuity.js";
+import { hasInitiativeContinuityProfile, hasScenarioInitiativeAuthorization, buildContinuityDirective } from "./roleplay-continuity.js";
 
 const source = readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8");
 const cast = JSON.parse(source.slice(source.indexOf("=") + 1).trim().replace(/;\s*$/, ""));
@@ -50,4 +50,25 @@ test("the 240 formerly generic greetings now open on the character's scenario", 
 test("web and Android character catalogues stay byte-for-byte synchronized", () => {
   const android = readFileSync(new URL("../android/app/src/main/assets/www/characters-married.js", import.meta.url), "utf8");
   assert.equal(android, source);
+});
+
+
+test("Louna Perrin has one consistent identity and keeps professional tasks inside the established scene", () => {
+  const louna = cast.find((character) => character.id === "married_secretaire_38");
+  assert.ok(louna);
+  assert.equal(louna.name, "Louna Perrin");
+  assert.equal(louna.age, 25);
+  assert.match(louna.title, /La présentation derrière ton fauteuil/);
+  assert.match(louna.scenario, /Scénario : La présentation derrière ton fauteuil/);
+  assert.match(louna.scenario, /Conjoint : François/);
+  assert.equal(louna.spouse_name, "François");
+  assert.match(louna.system_extra, /mariée à François/);
+  assert.match(louna.appearance, /Louna Perrin, 25 ans/);
+  assert.doesNotMatch(louna.appearance + " " + louna.looks_en + " " + louna.prompt_cloudflare, /Mélanie Robert|54 ans/);
+  assert.match(louna.reactions, /Question professionnelle pendant une scène complice/);
+  const directive = buildContinuityDirective(louna, [
+    { role: "user", content: "Tu ne perds pas ton temps, hein ?" },
+  ]);
+  assert.match(directive, /ne pas interrompre ou neutraliser la complicité déjà engagée/i);
+  assert.match(directive, /traite le point demandé brièvement et précisément/i);
 });
