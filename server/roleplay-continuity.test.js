@@ -22,6 +22,7 @@ const colleague = {
 test("authorization stays restricted to the 40 tagged adult profiles", () => {
   assert.equal(hasScenarioInitiativeAuthorization(secretary), true);
   assert.equal(hasScenarioInitiativeAuthorization(colleague), true);
+  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, role_hint: undefined }), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, age: 17 }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, tags: [] }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_20" }), false);
