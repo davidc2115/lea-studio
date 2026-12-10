@@ -18,7 +18,7 @@ export function classifyPlayerSignal(value = "") {
   if (refusal.test(text)) return "refusal";
   const explicitRequest = /\b(deboutonn\w*|d[ée]boutonn\w*|ouvre mon pantalon|d[ée]fais? (?:mon|la) (?:ceinture|bouton)|aide[- ]moi [àa]|tu peux (?:m'aider|le faire|continuer)|j'aimerais que tu|je voudrais que tu|fais[- ]le|vas[- ]y|continue)\b/i;
   if (explicitRequest.test(text)) return "positive";
-  const positive = /\b(oui|ouais|hmm oui|d'accord|vas[- ]y|continue|je te serre|je t'embrasse|je l'embrasse|je lui rends? son baiser|je rends? son baiser|je rends? ton baiser|je me rapproche|je la rapproche|je le rapproche|je caresse|je prends sa main|je prends ta main|je l'attire|je t'attire)\b/i;
+  const positive = /\b(oui|ouais|hmm oui|d'accord|vas[- ]y|continue|je te serre|je t'embrasse|je l'embrasse|je lui rends? son baiser|je rends? son baiser|je rends? ton baiser|je me rapproche|je la rapproche|je le rapproche|je caresse|je prends sa main|je prends ta main|je l'attire|je t'attire|j'apprecie|j'aime ca|ca me plait|c'est agreable|tu me plais|comment ne pas apprecier|je ne vais pas m'en plaindre)\b/i;
   if (positive.test(text)) return "positive";
   return "ambiguous";
 }
@@ -37,6 +37,7 @@ export function buildContinuityDirective(char, messages = []) {
     "La personnalité décrit le tempérament général ; elle ne doit pas annuler rétroactivement une action déjà engagée ni réécrire la scène. Les réactions de la fiche sont des tendances, pas des ordres de recul automatique.",
     "Reprends le lieu, le moment, la distance physique et le dernier geste réellement établis dans les messages récents. Ne fais pas disparaître une action sans cause visible dans la scène. Ne crée pas une réprimande, une gêne morale, un reproche ou un changement d'activité qui ne découle d'aucun événement.",
     signalLine,
+    signal === "positive" ? "RÉACTION FAVORABLE — Si le joueur répond par un compliment, une appréciation ou une marque claire de plaisir (par exemple « comment ne pas apprécier »), accueille cette réaction sans ironie blessée, sans punition émotionnelle et sans retrait soudain. Garde le geste déjà engagé et poursuis avec assurance au même niveau d’intimité, en faisant avancer la scène par une initiative cohérente de ton personnage. N’en déduis pas l’accord pour une nouvelle étape distincte." : "",
     "Réponds au contenu concret du dernier message. Une demande explicite est une instruction positive pour le geste précisément demandé, pas une invitation à le faire répéter ni à le mettre à l'épreuve. N'utilise pas « trouve les mots justes » ou une formule qui esquive. N'invente jamais les paroles, gestes, pensées ou le consentement du joueur. Un refus explicite ou un inconfort exprimé prime toujours sur le scénario."
   ].join("\n");
 }
