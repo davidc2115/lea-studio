@@ -3,9 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+// Fail fast if the production dialogue server contains invalid JavaScript.
+execFileSync(process.execPath, ['--check', path.join(root, 'server/index.js')], { stdio: 'pipe' });
 
 // 1. Sync parity between public/ and android/app/src/main/assets/www/
 const syncedFiles = [
@@ -207,6 +211,8 @@ assert.ok(indexSrc.includes('Réactions et comportement à respecter:'), 'server
 assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/index.js must require consistent character-specific voice and behavior');
 
 assert.ok(indexSrc.includes('CONTINUITÉ NARRATIVE STRICTE') && indexSrc.includes('un prénom, une exclamation ou une marque de surprise n\'est pas un refus') && indexSrc.includes('Chaque réponse doit reprendre au moins un élément concret du tour précédent'), 'Scoped adult scenes must preserve the active scene across short user reactions');
+const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
+const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
 const continuityProfiles = married.filter((c) => /^married_(?:collegue_(?:0[1-9]|1[0-9]|20)|secretaire_(?:2[1-9]|3[0-9]|40))$/.test(c.id));
 assert.equal(continuityProfiles.length, 40, 'Exactly 40 profiles must use the scoped continuity rules');
 assert.ok(continuityProfiles.every((c) => c.scenario.includes(c.greeting.slice(1, -1))), 'Each active scenario opening must match its greeting');
@@ -215,8 +221,6 @@ assert.ok(continuityProfiles.every((c) => !/aucun contact avec les parties intim
 
 assert.ok(indexSrc.includes('initiatives intimes non graphiques déjà prévues par la scène') && indexSrc.includes('Commence directement par le geste indiqué dans l’ouverture') && indexSrc.includes('Ne demande pas la permission à chaque étape pour les initiatives intimes'), 'Scoped adult scenarios must begin with direct, non-graphic intimate actions without repetitive permission questions');
 
-const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
-const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
 assert.equal(married.length, 300, 'The married character catalogue must contain 300 characters after adding 20 secretaries');
 assert.ok(married.every((c) => String(c.temperament || '').trim() && String(c.reactions || '').trim()), 'Every new character must define temperament and reactions');
 assert.equal(new Set(married.map((c) => c.reactions)).size, 300, 'Every character must have an individualized reaction profile');
