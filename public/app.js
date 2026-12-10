@@ -87,7 +87,12 @@ async function api(path, opts = {}) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => "");
-    throw new Error(t || "HTTP " + res.status);
+    let message = t || "HTTP " + res.status;
+    try {
+      const payload = JSON.parse(t);
+      if (payload && payload.error) message = String(payload.error);
+    } catch (_) {}
+    throw new Error(message);
   }
   const ct = res.headers.get("content-type") || "";
   if (ct.includes("application/json")) return res.json();
