@@ -21,7 +21,7 @@ assert.ok(memorySrc.includes('[SOUVENIRS_RAPPELES]') && memorySrc.includes('[MEM
 
 assert.ok(serverSrc.includes('chat.messages = messages;') && serverSrc.includes('saveChat(id, chat);') && serverSrc.indexOf('saveChat(id, chat);') < serverSrc.indexOf('await generate(apiMessages, provider)'), 'The full conversation must be persisted before provider calls');
 assert.ok(memorySrc.includes('function memoryCandidates(chat = {})') && !memorySrc.includes('chat.memories.length > 40') && !memorySrc.includes('chat.summaries.length > 12'), 'Long-term facts and scene summaries must not be pruned from storage');
-assert.ok(memorySrc.includes('"story"') && memorySrc.includes('"openThreads"') && memorySrc.includes('"currentScene"'), 'Long-term memory must preserve cumulative story, current scene and unresolved threads');
+assert.ok(memorySrc.includes('"story"') && memorySrc.includes('"openThreads"') && memorySrc.includes('chat.currentScene'), 'Long-term memory must preserve cumulative story, current scene and unresolved threads');
 assert.ok(memorySrc.includes('lastExtractedMessageCount') && memorySrc.includes('chat.messages.length - lastExtracted < 8'), 'Memory extraction must use incremental message counts rather than modulo boundaries');
 assert.ok(memorySrc.includes('Math.min(chat.messages.length, lastExtracted + 16)') && memorySrc.includes('lastExtracted - (lastExtracted ? 4 : 0)'), 'Long conversations must be summarized in bounded overlapping batches without skipping intermediate turns');
 assert.ok(memorySrc.includes('[HISTOIRE_CONTINUE]') && memorySrc.includes('[SCENE_ACTUELLE]') && memorySrc.includes('[POINTS_EN_SUSPENS]'), 'The active prompt must contain compact narrative continuity sections');
