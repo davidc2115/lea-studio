@@ -88,7 +88,7 @@ test("all 60 professional profiles keep one canonical spouse identity and the ac
   }
 });
 
-test("the Audacieuse filter combines 110 existing profiles and 40 explicitly authorized professional profiles", () => {
+test("the Audacieuse filter combines 110 existing, 40 authorized professional and 12 restored role profiles", () => {
   const w = loadCatalogues();
   const app = readFileSync(resolve(root, "public/app.js"), "utf8");
   assert.ok(app.includes("window.LEA_CAST_AUDACIEUSES"), "Discover merge must include all audacious profiles");
@@ -136,8 +136,11 @@ test("the Audacieuse filter combines 110 existing profiles and 40 explicitly aut
   };
   vm.runInNewContext(appSource.slice(predicateStart, predicateEnd) + "\nthis.isAudaciousProfile = isAudaciousProfile;", predicateContext);
   const inAudacieuse = merged.filter((c) => predicateContext.isAudaciousProfile(c));
-  assert.equal(inAudacieuse.length, 150, "Audacieuse must show exactly 110 existing + 40 authorized profiles");
-  assert.equal(new Set(inAudacieuse.map((c) => String(c.id))).size, 150);
+  const recoveredRoles = expanded.filter((c) => (c.tags || []).includes("audacieuse"));
+  assert.equal(recoveredRoles.length, 12, "All 12 previously audacious role profiles must be restored");
+  assert.ok(recoveredRoles.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
+  assert.equal(inAudacieuse.length, 162, "Audacieuse must show 110 existing + 40 authorized + 12 restored role profiles");
+  assert.equal(new Set(inAudacieuse.map((c) => String(c.id))).size, 162);
   assert.ok(audacious.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
   assert.ok(authorized.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
   assert.ok(!inAudacieuse.some((c) => expanded.some((x) => String(x.id) === String(c.id))),
