@@ -19,13 +19,15 @@ const colleague = {
   tags: ["autorisation_initiatives_flirt_scenario"],
 };
 
-test("authorization stays restricted to the 40 tagged adult profiles", () => {
+test("authorization covers all 60 tagged adult profiles", () => {
   assert.equal(hasScenarioInitiativeAuthorization(secretary), true);
   assert.equal(hasScenarioInitiativeAuthorization(colleague), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, role_hint: undefined }), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, age: 17 }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, tags: [] }), false);
-  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_20" }), false);
+  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_20" }), true);
+  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_01" }), true);
+  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_40" }), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, role_hint: "amie" }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "other_24" }), false);
 });
@@ -41,6 +43,8 @@ test("recognizes affirmative and reciprocal scene responses", () => {
   assert.equal(classifyPlayerSignal("Je te serre contre moi"), "positive");
   assert.equal(classifyPlayerSignal("Je lui rends son baiser"), "positive");
   assert.equal(classifyPlayerSignal("Je souris"), "ambiguous");
+  assert.equal(classifyPlayerSignal("Tu peux m'aider à me détendre en déboutonnant mon pantalon ?"), "positive");
+  assert.equal(classifyPlayerSignal("J'aimerais que tu déboutonnes mon pantalon"), "positive");
 });
 
 test("ambiguous messages are not interpreted as consent", () => {
@@ -60,4 +64,13 @@ test("injects a turn-specific continuity directive only for eligible profiles", 
   ]);
   assert.ok(refusal.includes("Dernier signal du joueur :"));
   assert.doesNotMatch(buildContinuityDirective({ id: "other", age: 30, tags: [] }, []), /BLOC DE CONTINUITÉ/);
+});
+
+test("explicit requests are acted on directly and only for the requested gesture", () => {
+  const directive = buildContinuityDirective(secretary, [
+    { role: "user", content: "Tu peux m'aider à me détendre en déboutonnant mon pantalon ?" },
+  ]);
+  assert.ok(directive.includes("DEMANDE EXPLICITE"));
+  assert.ok(directive.includes("geste-là uniquement"));
+  assert.doesNotMatch(directive, /trouve les mots justes/i);
 });
