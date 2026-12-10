@@ -51,6 +51,11 @@ async function callOpenAI(messages) {
       if (!res.ok) {
         pools.openai.fail(key, res.status === 429 ? 120000 : 30000);
         lastErr = data.error?.message || res.statusText;
+        if (res.status === 413 || /request too large|context length|too many tokens|prompt is too long/i.test(lastErr)) {
+          const error = new Error(lastErr);
+          error.code = "PROMPT_TOO_LARGE";
+          throw error;
+        }
         continue;
       }
       return data.choices?.[0]?.message?.content?.trim() || "";
@@ -117,6 +122,11 @@ async function callGemini(messages) {
               pools.gemini.fail(key, 120000);
             }
             lastErr = msg;
+            if (res.status === 413 || /request too large|input token count|context length|too many tokens|prompt.*too long/i.test(msg)) {
+              const error = new Error(msg);
+              error.code = "PROMPT_TOO_LARGE";
+              throw error;
+            }
             break;
           }
           const finish = data.candidates?.[0]?.finishReason || "";
@@ -169,6 +179,11 @@ async function callGroq(messages) {
         if (!res.ok) {
           if (res.status === 429) pools.groq.fail(key, 120000);
           lastErr = data.error?.message || res.statusText;
+          if (res.status === 413 || /request too large|context length|too many tokens|prompt is too long/i.test(lastErr)) {
+            const error = new Error(lastErr);
+            error.code = "PROMPT_TOO_LARGE";
+            throw error;
+          }
           continue;
         }
         const text = data.choices?.[0]?.message?.content?.trim() || "";
@@ -186,6 +201,24 @@ async function callGroq(messages) {
   throw new Error(lastErr);
 }
 
+function conversationVariants(messages) {
+  const system = messages.filter((m) => m.role === "system");
+  const conversation = messages.filter((m) => m.role !== "system");
+  const keepCounts = [conversation.length, 12, 8, 6, 4, 2, 1]
+    .filter((n, i, all) => n > 0 && n <= conversation.length && all.indexOf(n) === i)
+    .sort((a, b) => b - a);
+  const variants = [];
+  for (const keep of keepCounts) {
+    variants.push([...system, ...conversation.slice(-keep)]);
+  }
+  return variants;
+}
+
+function isPromptTooLarge(error) {
+  return error?.code === "PROMPT_TOO_LARGE"
+    || /request too large|request entity too large|context length|too many tokens|input token count|prompt.*too long/i.test(String(error?.message || error));
+}
+
 export async function generate(messages, provider) {
   const pref = (provider || process.env.DEFAULT_PROVIDER || "gemini").toLowerCase();
   const order = pref === "openai"
@@ -194,13 +227,19 @@ export async function generate(messages, provider) {
       ? ["groq", "gemini", "openai"]
       : ["gemini", "groq", "openai"];
   const errors = [];
+  const variants = conversationVariants(messages);
   for (const p of order) {
-    try {
-      if (p === "openai" && pools.openai.count()) return await callOpenAI(messages);
-      if (p === "gemini" && pools.gemini.count()) return await callGemini(messages);
-      if (p === "groq" && pools.groq.count()) return await callGroq(messages);
-    } catch (e) {
-      errors.push(`${p}: ${e.message}`);
+    if (!pools[p]?.count()) continue;
+    for (let i = 0; i < variants.length; i++) {
+      try {
+        if (p === "openai") return await callOpenAI(variants[i]);
+        if (p === "gemini") return await callGemini(variants[i]);
+        if (p === "groq") return await callGroq(variants[i]);
+      } catch (e) {
+        errors.push(`${p}: ${e.message}`);
+        if (!isPromptTooLarge(e)) break;
+        // Only the request sent to the model is shortened. The stored chat and memory are never truncated.
+      }
     }
   }
   throw new Error(errors.join(" | ") || "Aucune clé API configurée");
