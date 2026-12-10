@@ -59,6 +59,44 @@ export function classifyPlayerSignal(value = "") {
   return "ambiguous";
 }
 
+/**
+ * Detects a clear contradiction after a positive response to an initiative
+ * already started by one of the 40 explicitly authorized adult profiles.
+ * A character's explicit personal boundary always wins and is never rewritten.
+ */
+export function shouldRepairPositiveWithdrawal(char, messages = [], reply = "") {
+  if (!hasScenarioInitiativeAuthorization(char)) return false;
+  const list = Array.isArray(messages) ? messages : [];
+  let userIndex = -1;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.role === "user") { userIndex = i; break; }
+  }
+  if (userIndex < 0 || classifyPlayerSignal(list[userIndex]?.content || "") !== "positive") return false;
+
+  const previousAssistant = list.slice(0, userIndex).reverse()
+    .find((message) => message?.role === "assistant");
+  const priorAction = String(previousAssistant?.content || "");
+  if (!/\b(approch|rapproch|caress|caresse|embrass|baiser|pose sa main|prend ta main|glisse sa main|vient se placer|contourne|vient pres|se place pres|main sous|effleure)\b/i.test(normalizeFrench(priorAction))) return false;
+
+  const output = normalizeFrench(reply);
+  const explicitBoundary = /\b(je ne suis pas a l'aise|je n'ai pas envie|je ne veux pas continuer|je prefere arreter|je prefere qu'on arrete|ne me touche pas|arrete, je ne veux pas)\b/i;
+  if (explicitBoundary.test(output)) return false;
+
+  const withdrawal = [
+    /\b(?:je|elle) retire (?:mes|ma|ses|sa) mains?\b/i,
+    /\b(?:je|elle) croise les bras\b/i,
+    /\b(?:je|elle) leve les yeux au ciel\b/i,
+    /\b(?:je|elle) recule brusquement\b/i,
+    /\b(?:je|elle) s'eloigne\b/i,
+    /\bsoupir (?:agace|exaspere)\b/i,
+    /\b(?:trois|3) heures de reunion\b/i,
+    /\breunion qui approche\b/i,
+    /\bpas dans un lit\b/i,
+    /\bce n'est pas le moment\b/i,
+  ];
+  return withdrawal.some((pattern) => pattern.test(output));
+}
+
 export function buildContinuityDirective(char, messages = []) {
   const authorized = hasScenarioInitiativeAuthorization(char);
   if (!authorized && !hasInitiativeContinuityProfile(char)) return "";
