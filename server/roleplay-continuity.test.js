@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSystem } from "./roleplay-prompt.js";
+import { conversationVariants } from "./providers.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 import {
@@ -143,10 +145,50 @@ test("Alicia Blanc keeps her initiative when the player says he appreciates it",
     { role: "user", content: "Hmmm oui alicia, j'apprécie même bcp" },
   ]);
   assert.match(directive, /Dernier signal du joueur : POSITIF/i);
-  assert.match(directive, /maintient le rapprochement ou le geste déjà commencé/i);
+  assert.match(directive, /poursuis la même scène et l'initiative déjà engagée/i);
   assert.match(directive, /Ne transforme jamais ce retour positif en reproche, bouderie/i);
   assert.match(directive, /N'invente pas une réunion imminente/i);
   assert.match(directive, /Une limite réelle ou un refus explicite reste prioritaire/i);
+});
+
+
+test("Alicia real server prompt keeps positive-response rules in every provider compaction variant", () => {
+  const window = {};
+  vm.runInNewContext(readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8"), { window });
+  const alicia = window.LEA_CAST_MARRIED.find((character) => character.id === "married_secretaire_37");
+  assert.ok(alicia);
+  const messages = [
+    { role: "assistant", content: "Alicia pose le dossier sur le bureau, vient près du fauteuil et prend l'initiative." },
+    { role: "user", content: "Hmmm oui alicia, j'apprécie même bcp" },
+  ];
+  const system = buildSystem(alicia, { memories: [], summaries: [], relationship: {} }, {}, "", messages);
+  assert.match(system, /Nom: Alicia Blanc/);
+  assert.match(system, /Autorisation narrative préalable/);
+  assert.match(system, /Dernier signal du joueur : POSITIF/);
+  assert.match(system, /reconnais-le sans détour/i);
+  assert.match(system, /Ne transforme jamais ce retour positif en reproche, bouderie/i);
+  assert.match(system, /réunion imminente/i);
+  assert.match(system, /Une limite réelle ou un refus explicite reste prioritaire/i);
+  const variants = conversationVariants([{ role: "system", content: system }, ...Array.from({ length: 10 }, (_, i) => ({ role: i % 2 ? "user" : "assistant", content: "Échange de test " + i }))]);
+  assert.ok(variants.length >= 5);
+  for (const [index, variant] of variants.entries()) {
+    const prompt = variant.find((message) => message.role === "system")?.content || "";
+    assert.match(prompt, /Dernier signal du joueur : POSITIF/, "positive signal missing in provider variant " + index);
+    assert.match(prompt, /Ne transforme jamais ce retour positif en reproche, bouderie/, "anti-withdrawal rule missing in provider variant " + index);
+    assert.match(prompt, /réunion imminente/i, "no invented meeting rule missing in provider variant " + index);
+  }
+});
+
+test("positive compliments and appreciation are recognized without requiring exact phrasing", () => {
+  for (const phrase of ["Oui, j'apprécie.", "Hmmm oui, j'apprécie même beaucoup.", "Oui, j'aime ça.", "Ça me plaît beaucoup.", "C'est très agréable.", "Je suis content, continue."]) {
+    assert.equal(classifyPlayerSignal(phrase), "positive", phrase);
+  }
+});
+
+test("a boundary inside an otherwise positive reply takes priority", () => {
+  for (const phrase of ["Oui, mais pas maintenant.", "J'apprécie, mais pas ici.", "C'est agréable, mais arrête.", "Je ne suis pas à l'aise."]) {
+    assert.equal(classifyPlayerSignal(phrase), "refusal", phrase);
+  }
 });
 
 test("non-eligible characters do not receive initiative continuity", () => {
