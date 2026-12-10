@@ -477,7 +477,7 @@ function switchStory(c, sid) {
       toast("Restauration incomplète : l'archive originale et la copie de sécurité sont conservées.", 5000);
       return false;
     }
-    localStorage.removeItem(archiveKey);
+    // Keep the original archive as a second recovery copy after restoration.
     cancelSpontFor(id);
     reopenChat();
     return true;
