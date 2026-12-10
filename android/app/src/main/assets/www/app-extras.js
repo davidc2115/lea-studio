@@ -1345,7 +1345,7 @@ function rewardCaption(charId, text) {
   try {
     if (state.character && String(state.character.id) === charId && state.chat) {
       state.chat.messages.push(msg);
-      localStorage.setItem("lea.chat." + charId, JSON.stringify({ messages: state.chat.messages }));
+      localStorage.setItem("lea.chat." + charId, JSON.stringify(state.chat));
       if (state.view === "chat") paintMessages();
     } else {
       const saved = JSON.parse(localStorage.getItem("lea.chat." + charId) || '{"messages":[]}');
