@@ -2,12 +2,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // Charge les scripts comme dans la WebView pour vérifier aussi leur syntaxe réelle.
 function loadCatalogues() {
+  const expansionPath = resolve(root, "public/characters-role-expansion.js");
+  const syntax = spawnSync(process.execPath, ["--check", expansionPath], { encoding: "utf8" });
+  assert.equal(syntax.status, 0, syntax.stderr || syntax.stdout);
   const window = {};
   vm.runInNewContext(readFileSync(resolve(root, "public/characters-married.js"), "utf8"), { window });
   vm.runInNewContext(readFileSync(resolve(root, "public/characters-role-expansion.js"), "utf8"), { window });
