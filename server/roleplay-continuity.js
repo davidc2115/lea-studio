@@ -1,4 +1,4 @@
-const SECRETARY_ID = /^married_secretaire_(0[1-9]|[1-3][0-9]|40)$/;
+const SECRETARY_ID = /^married_secretaire_(2[1-9]|3[0-9]|40)$/;
 const COLLEAGUE_ID = /^married_collegue_(0[1-9]|1[0-9]|20)$/;
 
 export function hasScenarioInitiativeAuthorization(char = {}) {
