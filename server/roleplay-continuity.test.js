@@ -60,6 +60,7 @@ test("positive physical response is recognized", () => {
   assert.equal(classifyPlayerSignal("Hmm oui Camille"), "positive");
   assert.equal(classifyPlayerSignal("Je lui rends son baiser"), "positive");
   assert.equal(classifyPlayerSignal("J'aime beaucoup ta façon de me féliciter."), "positive");
+  assert.equal(classifyPlayerSignal("Hmmm oui alicia, j'apprécie même bcp"), "positive");
   assert.equal(classifyPlayerSignal("Tu peux m'aider à me détendre ?"), "positive");
 });
 
@@ -125,6 +126,27 @@ test("the 40 professional profiles retain their bounded authorization and respec
     { role: "user", content: "Arrête, je ne veux pas." },
   ]);
   assert.match(refusal, /REFUS \/ LIMITE/);
+});
+
+test("Alicia Blanc keeps her initiative when the player says he appreciates it", () => {
+  const window = {};
+  vm.runInNewContext(
+    readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8"),
+    { window }
+  );
+  const alicia = window.LEA_CAST_MARRIED.find((character) => character.id === "married_secretaire_37");
+  assert.ok(alicia);
+  assert.equal(alicia.name, "Alicia Blanc");
+  assert.equal(hasScenarioInitiativeAuthorization(alicia), true);
+  const directive = buildContinuityDirective(alicia, [
+    { role: "assistant", content: "Alicia vient de prendre l'initiative et de se rapprocher." },
+    { role: "user", content: "Hmmm oui alicia, j'apprécie même bcp" },
+  ]);
+  assert.match(directive, /Dernier signal du joueur : POSITIF/i);
+  assert.match(directive, /maintient le rapprochement ou le geste déjà commencé/i);
+  assert.match(directive, /Ne transforme jamais ce retour positif en reproche, bouderie/i);
+  assert.match(directive, /N'invente pas une réunion imminente/i);
+  assert.match(directive, /Une limite réelle ou un refus explicite reste prioritaire/i);
 });
 
 test("non-eligible characters do not receive initiative continuity", () => {
