@@ -87,7 +87,12 @@ async function api(path, opts = {}) {
   });
   if (!res.ok) {
     const t = await res.text().catch(() => "");
-    throw new Error(t || "HTTP " + res.status);
+    let message = t || "HTTP " + res.status;
+    try {
+      const payload = JSON.parse(t);
+      if (payload && payload.error) message = String(payload.error);
+    } catch (_) {}
+    throw new Error(message);
   }
   const ct = res.headers.get("content-type") || "";
   if (ct.includes("application/json")) return res.json();
@@ -143,7 +148,7 @@ function appendSceneImageToChat(charId, stored) {
   if (state.character && String(state.character.id) === String(charId) && state.chat) {
     state.chat.messages = state.chat.messages || [];
     if (!state.chat.messages.some((m) => m.image === stored)) state.chat.messages.push(msg);
-    try { localStorage.setItem("lea.chat." + charId, JSON.stringify({ messages: state.chat.messages })); } catch (_) {}
+    try { localStorage.setItem("lea.chat." + charId, JSON.stringify(state.chat)); } catch (_) {}
     if (state.view === "chat") { try { paintMessages(); } catch (_) {} }
     return;
   }
@@ -573,7 +578,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
-        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES,
+        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -593,6 +598,22 @@ function findBundledCharacterForPrompt(id) {
         age: bundled.age != null && bundled.age !== "" ? bundled.age : c.age,
         title: bundled.title || c.title,
         tags: Array.isArray(bundled.tags) ? bundled.tags : c.tags,
+        // Built-in dialogue identities must use the current catalogue, not stale
+        // scenario/personality instructions retained in a localStorage character copy.
+        scenario: typeof bundled.scenario === "string" ? bundled.scenario : c.scenario,
+        personality: typeof bundled.personality === "string" ? bundled.personality : c.personality,
+        system_extra: typeof bundled.system_extra === "string" ? bundled.system_extra : c.system_extra,
+        temperament: typeof bundled.temperament === "string" ? bundled.temperament : c.temperament,
+        reactions: typeof bundled.reactions === "string" ? bundled.reactions : c.reactions,
+        role_hint: typeof bundled.role_hint === "string" ? bundled.role_hint : c.role_hint,
+        greeting: typeof bundled.greeting === "string" ? bundled.greeting : c.greeting,
+        marital_status: typeof bundled.marital_status === "string" ? bundled.marital_status : c.marital_status,
+        spouse_name: typeof bundled.spouse_name === "string" ? bundled.spouse_name : c.spouse_name,
+        secret_affair: typeof bundled.secret_affair === "string" ? bundled.secret_affair : c.secret_affair,
+        relationship_classification: bundled.relationship_classification || c.relationship_classification,
+        relationship_variant: bundled.relationship_variant || c.relationship_variant,
+        blood_relation: typeof bundled.blood_relation === "boolean" ? bundled.blood_relation : c.blood_relation,
+        family_relation: typeof bundled.family_relation === "boolean" ? bundled.family_relation : c.family_relation,
         appearance: typeof bundled.appearance === "string" ? bundled.appearance : c.appearance,
         looks_en: typeof bundled.looks_en === "string" ? bundled.looks_en : (c.looks_en || ""),
         ethnicity: typeof bundled.ethnicity === "string" ? bundled.ethnicity : (c.ethnicity || ""),
@@ -613,6 +634,15 @@ function findBundledCharacterForPrompt(id) {
         age: source.age,
         title: source.title,
         tags: source.tags,
+        role_hint: source.role_hint || "",
+        greeting: source.greeting || "",
+        marital_status: source.marital_status || "",
+        spouse_name: source.spouse_name || "",
+        secret_affair: source.secret_affair || "",
+        relationship_classification: source.relationship_classification || "",
+        relationship_variant: source.relationship_variant || "",
+        blood_relation: source.blood_relation === true,
+        family_relation: source.family_relation === true,
         scenario: source.scenario,
         personality: source.personality,
         appearance: source.appearance,
@@ -757,16 +787,18 @@ function formatMessageHtml(text, options) {
     const DISCOVER_PAGE = 30;
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
-      ["belle-mere", "Femme de ton père", /femme de ton p[eè]re|belle-m[eè]re/],
-      ["belle-fille", "Belle-fille", /belle-fille/],
-      ["belle-soeur", "Belle-sœur", /belle-s[oœ]eur/],
-      ["tante", "Tante", /\btante\b/],
+      ["mere-compagne", "Mère de ma compagne", /mere de ta compagne|mere de ma compagne/],
+      ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere/],
+      ["belle-fille", "Belle-fille", /belle fille/],
+      ["belle-soeur", "Belle-sœur", /belle soeur/],
+      ["tante", "Tante", /tante/],
       ["voisine", "Voisine", /voisine/],
-      ["collegue", "Collègue", /coll[eè]gue/],
-      ["secretaire", "Secrétaire", /secr[eé]taire/],
+      ["collegue", "Collègue", /collegue/],
+      ["secretaire", "Secrétaire", /secretaire/],
       ["babysitter", "Babysitter", /babysitter/],
-      ["mere-ami", "Mère d’un ami", /m[eè]re d.un ami|mere d.ami/],
-      ["amie", "Amie", /^ton amie$/],
+      ["mere-ami", "Mère d’un ami", /mere d un ami|mere d ami/],
+      ["amie", "Amie", /^(?:ton )?amie$/],
+      ["autre", "Autre", /autre/],
     ];
     const DISCOVER_MORPHS = ["très mince", "mince", "élancée", "athlétique", "musclée", "silhouette naturelle", "sablier",
       "pulpeuse", "en poire", "généreuse", "ronde", "très ronde", "compacte"];
@@ -781,18 +813,78 @@ function formatMessageHtml(text, options) {
       flirteuse: ["flirt"], belle: ["belle"], secretaire: ["secretaire"], collegue: ["collegue"], marâtre: ["femme de ton pere"],
     };
     function normText(v) {
-      return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[’']/g, " ");
+      return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " ");
+    }
+    function isAudaciousProfile(c) {
+      const id = String((c && c.id) || "");
+      const adult = Number(c && c.age) >= 18;
+      const catalogueMatch = Array.isArray(window.LEA_CAST_AUDACIEUSES) &&
+        window.LEA_CAST_AUDACIEUSES.some((item) => item && String(item.id) === id);
+      const audaciousTag = Array.isArray(c && c.tags) && c.tags.some((tag) => {
+        const normalized = normText(tag);
+        return normalized === "audacieuse" || normalized === "audacieux";
+      });
+      const hasInitiativeAuthorization = (profile) => Array.isArray(profile && profile.tags) &&
+        profile.tags.some((tag) => normText(tag) === "autorisation initiatives flirt scenario");
+      const initiativeAuthorizationTag = hasInitiativeAuthorization(c);
+      // Vérifier aussi la fiche canonique : un ancien override local ne doit pas
+      // retirer par accident le tag d'autorisation du filtre Audacieuse.
+      const authorizedCatalogueMatch = Array.isArray(window.LEA_CAST_MARRIED) &&
+        window.LEA_CAST_MARRIED.some((item) => item && String(item.id) === id && hasInitiativeAuthorization(item));
+      // Réunit les 110 profils du catalogue Audacieuses et les 40 profils
+      // secrétaires/collègues explicitement autorisés, sans inclure les autres rôles.
+      return adult && (catalogueMatch || audaciousTag || initiativeAuthorizationTag || authorizedCatalogueMatch);
     }
     function discoverRole(c) {
-      const r = normText(((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1]) || String(c.title || "").split("·")[0]);
-      const t = normText((Array.isArray(c.tags) ? c.tags : []).join(" "));
-      for (const [key, label, re] of DISCOVER_ROLES) {
-        if (re.test(r)) return { key, label };
+      const character = c || {};
+      const scenario = String(character.scenario || "");
+      const explicitScenarioRole = (scenario.match(/R[oô]le : ([^\\n]+)/) || [])[1] || "";
+      const roleHint = normText(character.role_hint || character.role || character.category || "");
+      const roleAliases = {
+        "meilleure amie de ta fille": "amie-fille",
+        "mere de ma compagne": "mere-compagne",
+        "mere de ta compagne": "mere-compagne",
+        "mere-de-ma-compagne": "mere-compagne",
+        "mere d un ami": "mere-ami",
+        "mere-d-un-ami": "mere-ami",
+        "belle mere": "belle-mere",
+        "belle-mere": "belle-mere",
+        "belle fille": "belle-fille",
+        "belle-fille": "belle-fille",
+        "belle soeur": "belle-soeur",
+        "belle-soeur": "belle-soeur",
+      };
+      const directKey = roleAliases[roleHint] || roleHint;
+      const direct = DISCOVER_ROLES.find(([key]) => key === directKey);
+      if (direct) return { key: direct[0], label: direct[1] };
+      const sources = [
+        explicitScenarioRole,
+        character.role_hint,
+        character.role,
+        character.category,
+        character.sourceCategory,
+        character.folder,
+        character.relationship,
+        character.relation,
+        character.title,
+        character.personality,
+        (Array.isArray(character.tags) ? character.tags : []).join(" ")
+      ].map(normText).filter(Boolean);
+      for (const source of sources) {
+        for (const [key, label, re] of DISCOVER_ROLES) {
+          if (re.test(source)) return { key, label };
+        }
       }
-      for (const [key, label, re] of DISCOVER_ROLES) {
-        if (re.test(t)) return { key, label };
+      // Ne jamais déduire le rôle « Amie » d'un trait, d'un tag libre ou d'un texte narratif.
+      // Seuls les champs relationnels explicites peuvent compléter les rôles déjà reconnus.
+      const explicitRelationshipSources = [
+        explicitScenarioRole, character.role_hint, character.role, character.category,
+        character.relationship, character.relation
+      ].map(normText).filter(Boolean);
+      if (explicitRelationshipSources.some((source) => /^(?:une |ton )?amie(?: de longue date)?$/.test(source))) {
+        return { key: "amie", label: "Amie" };
       }
-      return { key: "autre", label: c.sourceScenario != null ? "Importé" : "Autre" };
+      return { key: "autre", label: character.sourceScenario != null ? "Importé" : "Autre" };
     }
     function discoverMorph(c) {
       if (c.physique && c.physique.morphologie) return String(c.physique.morphologie);
@@ -891,7 +983,7 @@ function formatMessageHtml(text, options) {
   characters.forEach((item, order) => {
     meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item) });
   });
-  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
+  const f = state.discover = Object.assign({ q: "", role: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
   const favorites = loadFavorites();
   let recent = [];
   try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
@@ -926,6 +1018,7 @@ function formatMessageHtml(text, options) {
         ${chip("fav", "1", "⭐ Favoris", f.fav)}
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
         ${chip("reve", "1", "✨ Silhouettes de rêve", f.reve)}
+        ${chip("audacieuse", "1", "🔥 Audacieuse", f.audacieuse)}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
         ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
       </div>
@@ -989,6 +1082,7 @@ function formatMessageHtml(text, options) {
     for (const item of characters) {
       const m = meta.get(String(item.id));
       if (f.role && m.role.key !== f.role) continue;
+      if (f.audacieuse && !isAudaciousProfile(item)) continue;
       if (f.morph && m.morph !== f.morph) continue;
       if (f.hair && m.hair !== f.hair) continue;
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
@@ -1024,10 +1118,10 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
-    const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
+    const nFilters = [f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
     if (metaEl) metaEl.textContent = results.length + (results.length > 1 ? " personnages" : " personnage") + (f.q || active ? " trouvé" + (results.length > 1 ? "s" : "") : "");
     const countEl = $("dsc-count");
     if (countEl) countEl.textContent = nFilters ? " (" + nFilters + ")" : "";
@@ -1040,15 +1134,45 @@ function formatMessageHtml(text, options) {
   }
 
   function resetFilters() {
-    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
+    Object.assign(f, { q: "", role: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
     renderDiscover();
   }
 
   function openCharacter(id, view) {
     const selected = characters.find((item) => String(item.id) === String(id));
     if (!selected) return;
-    if (String(selected.id) !== String(state.character.id)) activateCharacter(selected);
-    if (view === "chat") state.chatListMode = false;
+    const characterId = String(selected.id);
+    if (view === "chat") {
+      const savedForCharacter = readSavedChats()
+        .filter((entry) => String(entry.id) === characterId)
+        .sort((a, b) => b.latest - a.latest);
+      const previousId = state.character && String(state.character.id);
+      if (previousId && previousId !== characterId && state.chat && Array.isArray(state.chat.messages)) {
+        try { localStorage.setItem("lea.chat." + previousId, JSON.stringify(state.chat)); } catch (_) {}
+      }
+      if (previousId !== characterId) {
+        persistActiveCharacter(selected);
+        localStorage.setItem("lea.activeCharacterId", characterId);
+        try {
+          state.chat = JSON.parse(localStorage.getItem("lea.chat." + characterId) || '{"messages":[]}');
+        } catch (_) {
+          state.chat = { messages: [] };
+        }
+      }
+      state.chatListMode = false;
+      const latestSaved = savedForCharacter[0];
+      const activeStory = getChatStoryState(characterId).active;
+      // Si la dernière discussion est archivée, la rouvrir au lieu de démarrer
+      // silencieusement sur une histoire vide.
+      if (latestSaved && (latestSaved.archived || String(latestSaved.storyId) !== String(activeStory)) &&
+          typeof switchStory === "function") {
+        switchStory(selected, String(latestSaved.storyId));
+        if (state.view !== "chat") showView(view);
+        return;
+      }
+    } else if (String(selected.id) !== String(state.character.id)) {
+      activateCharacter(selected);
+    }
     state.profileTab = "histoire";
     showView(view);
   }
@@ -1093,10 +1217,10 @@ function formatMessageHtml(text, options) {
     b.onclick = () => {
       const g = b.dataset.group;
       const v = b.dataset.value;
-      if (g === "photo" || g === "chambre" || g === "reve" || g === "fav") f[g] = !f[g];
+      if (g === "photo" || g === "chambre" || g === "reve" || g === "fav" || g === "audacieuse") f[g] = !f[g];
       else f[g] = (f[g] === v && g !== "role") ? "" : v;
       root.querySelectorAll('.dsc-chip[data-group="' + g + '"]').forEach((x) => {
-        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "reve" || g === "fav") ? f[g] : (x.dataset.value === f[g]));
+        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "reve" || g === "fav" || g === "audacieuse") ? f[g] : (x.dataset.value === f[g]));
       });
       refresh();
     };
@@ -1178,11 +1302,12 @@ function renderProfile() {
   const tab = state.profileTab || "histoire";
   const P = (name, html) => edit ? html : `<div class="prof-panel${tab === name ? " is-active" : ""}" data-panel="${name}">${html}</div>`;
   const ph = c.physique || null;
+  const chestSize = String((ph && (ph.taille_poitrine || ph.poitrine || ph.breast_size)) || c.breast_size || c.Poitrine || c.poitrine || "").trim();
   const roleLabel = ((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1] || "").trim();
   const firstName = String(c.name || "").split(/\s+/)[0] || "elle";
   const summaryChips = ph ? [
     ["🧍", ph.morphologie], ["📏", ph.taille_cm ? (ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m" : ""],
-    ["💕", ph.poitrine ? "Bonnet " + ph.bonnet : ""], ["💇", String(ph.cheveux || "").split(",")[0]],
+    ["💕", chestSize ? "Poitrine " + chestSize : ""], ["💇", String(ph.cheveux || "").split(",")[0]],
     ["👁️", String(ph.yeux || "").split(",")[0]],
   ].filter((x) => x[1]).map((x) => `<span class="prof-chip"><span aria-hidden="true">${x[0]}</span>${escapeHtml(x[1])}</span>`).join("") : "";
   const physiqueCard = ph ? `
@@ -1191,7 +1316,7 @@ function renderProfile() {
       <dl class="prof-dl">
         <div><dt>Morphologie</dt><dd>${escapeHtml(ph.morphologie || "")}</dd></div>
         <div><dt>Taille</dt><dd>${ph.taille_cm ? escapeHtml((ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m") : "—"}</dd></div>
-        <div><dt>Poitrine</dt><dd>${escapeHtml(ph.poitrine || "")}</dd></div>
+        <div><dt>Poitrine</dt><dd>${escapeHtml(chestSize || "—")}</dd></div>
         <div><dt>Cheveux</dt><dd>${escapeHtml(ph.cheveux || "")}</dd></div>
         <div><dt>Yeux</dt><dd>${escapeHtml(ph.yeux || "")}</dd></div>
         <div><dt>Peau</dt><dd>${escapeHtml(ph.peau || "")}</dd></div>
@@ -1227,7 +1352,7 @@ function renderProfile() {
         <input class="edit-input" data-field="cover" value="${escapeHtml(c.cover || "")}" />
       </div>
     ` : ""}
-    ${P("histoire", field("greeting", "Message d'accueil", "💌", true) + field("scenario", "Scénario", "📖", true))}
+    ${P("histoire", field("scenario", "Scénario", "📖", true) + field("greeting", "Message d'accueil", "💌", true))}
     ${edit ? field("personality", "Tempérament & caractère", "🎭", true) + field("reactions", "Réactions selon son tempérament", "🎬", true) : ""}
     ${P("physique", (edit ? "" : physiqueCard) + field("appearance", "Descriptif physique", "✨", true) + ((c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : "") + ((!ph && (c.Poitrine || c.bustEstimate)) ? `
       <div class="section">
@@ -1456,28 +1581,84 @@ function renderProfile() {
   };
 }
 
+function mergeChatMessageLists(primary, secondary) {
+  const merged = [];
+  const seen = new Set();
+  const add = (m) => {
+    if (!m || !["assistant", "user", "system"].includes(m.role)) return;
+    const key = String(m.id || m.spontId || [
+      m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")
+    ].join("|"));
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push(m);
+  };
+  (Array.isArray(primary) ? primary : []).forEach(add);
+  (Array.isArray(secondary) ? secondary : []).forEach(add);
+  return merged.map((m, i) => ({ m, i }))
+    .sort((a, b) => (Number(a.m.ts) || 0) - (Number(b.m.ts) || 0) || a.i - b.i)
+    .map((x) => x.m);
+}
+
 async function ensureChatStarted() {
   const c = state.character;
   if (!c) return;
+  const activeStoryId = getChatStoryState(c.id).active;
+  let localMessages = [];
+  let localChat = {};
+  let localOnly = false;
   try {
-    const data = await api(activeChatPath());
-    // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre
-    if (!state.character || String(state.character.id) !== String(c.id)) return;
-    if (data && Array.isArray(data.messages)) {
-      state.chat = data;
-      localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
-    }
+    localChat = JSON.parse(localStorage.getItem("lea.chat." + c.id) || '{"messages":[]}');
+    if (localChat && Array.isArray(localChat.messages)) localMessages = localChat.messages;
+    localOnly = !!(localChat && localChat.localOnly === true &&
+      String(localChat.storyId || activeStoryId) === String(activeStoryId));
   } catch (_) {}
-  // Conversation pas encore commencée (accueil seul) : reprendre l'accueil actuel de la fiche.
-  const msgs0 = state.chat && state.chat.messages;
-  if (Array.isArray(msgs0) && msgs0.length === 1 && msgs0[0].role === "assistant" && c.greeting &&
-      msgs0[0].content !== c.greeting) {
-    state.chat.messages = [];
+  if (localOnly) {
+    // Une histoire restaurée ou nouvellement créée est isolée : le serveur ne stocke
+    // qu'un seul fil par personnage et son ancien fil mélangerait les histoires.
+    state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId, localOnly: true });
+  } else {
+    try {
+      const data = await api("/api/chat/" + encodeURIComponent(c.id));
+      // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre.
+      if (!state.character || String(state.character.id) !== String(c.id)) return;
+      if (data && Array.isArray(data.messages)) {
+        const liveMessages = state.character && String(state.character.id) === String(c.id) && state.chat && Array.isArray(state.chat.messages)
+          ? state.chat.messages : [];
+        const merged = mergeChatMessageLists(data.messages, mergeChatMessageLists(localMessages, liveMessages));
+        state.chat = Object.assign({}, data, { messages: merged, storyId: activeStoryId });
+        // Restore server-side manual memories on a device that has no local copy yet.
+        const localMemory = loadRoleplayMemory();
+        const hasLocalMemory = Number(localMemory.updatedAt) > 0 ||
+          Object.entries(localMemory).some(([key, value]) => key !== "updatedAt" && typeof value === "string" && value.trim());
+        if (data.manualMemory && !hasLocalMemory) saveRoleplayMemory(data.manualMemory);
+        localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
+        // Réconcilie les événements présents localement mais absents du serveur.
+        const serverKeys = new Set(data.messages.map((m) => String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
+        const missing = merged.filter((m) => !serverKeys.has(String(m.id || m.spontId || [m.role, Number(m.ts) || 0, String(m.content || ""), String(m.image || "")].join("|"))));
+        if (missing.length) {
+          api("/api/chat/" + encodeURIComponent(c.id) + "/events", {
+            method: "POST", body: JSON.stringify({ messages: missing }),
+          }).catch(() => {});
+        }
+      } else if (localMessages.length) {
+        state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId });
+      }
+    } catch (_) {
+      if (localMessages.length) state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId });
+    }
   }
+  // Ne jamais effacer un fil au seul motif que son premier message assistant
+  // diffère du message d'accueil actuel : la fiche a pu évoluer depuis la conversation.
+  // Une ancienne ouverture reste un message historique, pas un motif de réinitialisation.
   if (!state.chat.messages || !state.chat.messages.length) {
-    // Inject greeting as first message
+    // Inject greeting as first message, en conservant l'identité de l'histoire active.
     const greet = c.greeting || "Salut…";
-    const greetChat = { messages: [{ role: "assistant", content: greet, ts: Date.now() }] };
+    const greetChat = {
+      messages: [{ role: "assistant", content: greet, ts: Date.now() }],
+      storyId: activeStoryId,
+      ...(localOnly ? { localOnly: true } : {}),
+    };
     state.chat = greetChat;
     try {
       await api("/api/chat/" + encodeURIComponent(c.id), {
@@ -1488,6 +1669,11 @@ async function ensureChatStarted() {
       // Keep the local conversation available even when the server is offline.
     }
     localStorage.setItem("lea.chat." + c.id, JSON.stringify(greetChat));
+  } else {
+    // Les métadonnées permettent de retrouver et de réouvrir le bon fil après rechargement.
+    state.chat.storyId = activeStoryId;
+    if (localOnly) state.chat.localOnly = true;
+    localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
   }
 }
 
@@ -1507,33 +1693,84 @@ function resolveCharacterForChat(id) {
   return pools.find((x) => x && String(x.id) === sid) || null;
 }
 
+function getChatStoryState(id) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("lea.stories." + id) || "null");
+    if (saved && Array.isArray(saved.list) && saved.list.length) {
+      return { active: String(saved.active || saved.list[0].id || "s1"), list: saved.list };
+    }
+  } catch (_) {}
+  return { active: "s1", list: [{ id: "s1", title: "Histoire 1" }] };
+}
+
 function readSavedChats() {
   const entries = [];
+  const addEntry = (id, storyId, chat, archived) => {
+    if (!id || !chat || !Array.isArray(chat.messages) || !chat.messages.length) return;
+    const sid = String(storyId || "s1");
+    const latest = chat.messages.reduce((max, message) => {
+      const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
+      return Math.max(max, ts);
+    }, 0);
+    const character = resolveCharacterForChat(id) || { id, name: id };
+    const stories = getChatStoryState(id);
+    const storyIndex = stories.list.findIndex((item) => String(item && item.id) === sid);
+    const story = storyIndex >= 0 ? stories.list[storyIndex] : null;
+    const storyTitle = String((story && story.title) || (archived ? "Histoire archivée" : "Histoire en cours"));
+    const existing = entries.find((entry) => entry.id === String(id) && entry.storyId === sid);
+    if (existing) {
+      // Même identifiant d'histoire présent à la fois dans le stockage actif et une archive :
+      // fusionner les messages au lieu de masquer l'archive derrière le premier exemplaire.
+      existing.messages = typeof mergeChatMessageLists === "function"
+        ? mergeChatMessageLists(existing.messages, chat.messages)
+        : existing.messages.concat(chat.messages);
+      existing.latest = existing.messages.reduce((max, message) => {
+        const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
+        return Math.max(max, ts);
+      }, 0);
+      existing.archived = existing.archived || !!archived;
+      if (archived && existing.storyTitle === "Histoire en cours") existing.storyTitle = storyTitle;
+      return;
+    }
+    entries.push({ id: String(id), storyId: sid, storyTitle, character, messages: chat.messages, latest, archived: !!archived });
+  };
+
+  // Conversations actives : lea.chat.<personnage>
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
     if (!key || !key.startsWith("lea.chat.")) continue;
     const id = key.slice("lea.chat.".length);
     try {
       const chat = JSON.parse(localStorage.getItem(key) || "{}");
-      if (Array.isArray(chat.messages) && chat.messages.length) {
-        const latest = chat.messages.reduce((max, message) => {
-          const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
-          return Math.max(max, ts);
-        }, 0);
-        const character = resolveCharacterForChat(id) || { id, name: id };
-        entries.push({ id, character, messages: chat.messages, latest });
-      }
+      addEntry(id, getChatStoryState(id).active, chat, false);
     } catch (_) {}
   }
+
+  // Histoires précédentes : lea.storydata.<personnage>.<histoire>
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    const prefix = "lea.storydata.";
+    if (!key || !key.startsWith(prefix)) continue;
+    const rest = key.slice(prefix.length);
+    const separator = rest.lastIndexOf(".");
+    if (separator <= 0 || separator === rest.length - 1) continue;
+    const id = rest.slice(0, separator);
+    const storyId = rest.slice(separator + 1);
+    try {
+      const archived = JSON.parse(localStorage.getItem(key) || "null");
+      if (!archived || !archived.chat) continue;
+      const chat = typeof archived.chat === "string" ? JSON.parse(archived.chat) : archived.chat;
+      addEntry(id, storyId, chat, true);
+    } catch (_) {}
+  }
+
   const currentId = state.character && String(state.character.id);
-  if (currentId && state.chat && Array.isArray(state.chat.messages) && state.chat.messages.length &&
-      !entries.some((entry) => entry.id === currentId)) {
-    const latest = state.chat.messages.reduce((max, message) => Math.max(max, Number(message && message.ts) || 0), 0);
-    entries.push({ id: currentId, character: state.character, messages: state.chat.messages, latest });
+  if (currentId && state.chat && Array.isArray(state.chat.messages) && state.chat.messages.length) {
+    const activeStory = getChatStoryState(currentId).active;
+    addEntry(currentId, activeStory, state.chat, false);
   }
   return entries.sort((a, b) => b.latest - a.latest);
 }
-
 function renderChatHistory() {
   const root = $("chat-history-list");
   if (!root) return;
@@ -1547,7 +1784,8 @@ function renderChatHistory() {
     const displayName = String(character.name || character.title || entry.id || "?").trim();
     const last = entry.messages[entry.messages.length - 1] || {};
     const preview = String(last.content || "").replace(/\s+/g, " ").trim().slice(0, 90);
-    const active = state.character && String(state.character.id) === entry.id;
+    const activeStory = getChatStoryState(entry.id).active;
+    const active = state.character && String(state.character.id) === entry.id && String(activeStory) === String(entry.storyId);
     const stamp = entry.latest ? new Date(entry.latest).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
     const coverRaw = character.cover || (Array.isArray(character.gallery) && character.gallery[0]) || "";
     const image = resolveImgSrc(coverRaw);
@@ -1556,28 +1794,38 @@ function renderChatHistory() {
         + `<span class="chat-history-avatar" style="display:none">💬</span>`
       : '<span class="chat-history-avatar">💬</span>';
     return `<div class="chat-history-row">
-      <button type="button" class="chat-history-item${active ? " is-active" : ""}" data-chat-id="${escapeHtml(entry.id)}">
+      <button type="button" class="chat-history-item${active ? " is-active" : ""}" data-chat-id="${escapeHtml(entry.id)}" data-story-id="${escapeHtml(entry.storyId)}" data-chat-archived="${entry.archived ? "1" : "0"}">
         ${avatarHtml}
-        <span class="chat-history-copy"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(stamp)}</small><span>${escapeHtml(preview)}</span></span>
+        <span class="chat-history-copy"><strong>${escapeHtml(displayName)}</strong><small>${escapeHtml(entry.storyTitle)} · ${escapeHtml(stamp)}</small><span>${escapeHtml(preview)}</span></span>
       </button>
-      <button type="button" class="chat-history-delete" data-delete-chat="${escapeHtml(entry.id)}" title="Supprimer la conversation">🗑️</button>
+      <button type="button" class="chat-history-delete" data-delete-chat="${escapeHtml(entry.id)}" data-delete-story="${escapeHtml(entry.storyId)}" title="Supprimer cette conversation">🗑️</button>
     </div>`;
   }).join("");
   root.querySelectorAll("[data-chat-id]").forEach((button) => {
     button.onclick = () => {
       const id = button.dataset.chatId;
+      const storyId = button.dataset.storyId || "s1";
       const selected = resolveCharacterForChat(id) || findCharacterById(id);
       if (!selected) {
-        // Conversation orpheline (perso retiré) : ouvrir quand même avec un stub
-        state.character = { id: id, name: id, age: 18, title: "", appearance: "", gallery: [], cover: "" };
+        // Conversation orpheline (personnage retiré) : ouvrir quand même avec un stub.
+        state.character = { id, name: id, age: 18, title: "", appearance: "", gallery: [], cover: "" };
       } else {
         state.character = selected;
       }
+      // Charger d'abord l'histoire active de ce personnage : switchStory doit l'archiver
+      // sans jamais écraser la conversation du personnage précédemment affiché.
       try { state.chat = JSON.parse(localStorage.getItem("lea.chat." + id) || '{"messages":[]}'); }
       catch (_) { state.chat = { messages: [] }; }
       state.editMode = false;
       state.chatListMode = false;
       localStorage.setItem("lea.activeCharacterId", id);
+      const storyState = getChatStoryState(id);
+      const archived = button.dataset.chatArchived === "1";
+      if ((String(storyState.active) !== String(storyId) || archived) && typeof switchStory === "function") {
+        switchStory(state.character, storyId);
+        if (state.view !== "chat") showView("chat");
+        return;
+      }
       showView("chat");
     };
   });
@@ -1586,12 +1834,34 @@ function renderChatHistory() {
       e.preventDefault();
       e.stopPropagation();
       const id = button.dataset.deleteChat;
+      const storyId = button.dataset.deleteStory || "s1";
       if (!id) return;
       if (!confirm("Supprimer cette conversation ?")) return;
-      try { localStorage.removeItem("lea.chat." + id); } catch (_) {}
-      try { localStorage.removeItem("lea.memory." + id); } catch (_) {}
-      if (state.character && String(state.character.id) === String(id)) {
-        state.chat = { messages: [] };
+      const activeStory = getChatStoryState(id).active;
+      if (String(storyId) !== String(activeStory)) {
+        // Mettre à jour l'index avant de supprimer l'archive : un échec de stockage
+        // ne doit jamais faire disparaître une conversation encore récupérable.
+        try {
+          const stories = getChatStoryState(id);
+          const updated = {
+            active: stories.active,
+            list: stories.list.filter((item) => String(item && item.id) !== String(storyId)),
+          };
+          localStorage.setItem("lea.stories." + id, JSON.stringify(updated));
+          const verified = JSON.parse(localStorage.getItem("lea.stories." + id) || "null");
+          if (!verified || verified.list.some((item) => String(item && item.id) === String(storyId))) {
+            throw new Error("index non vérifié");
+          }
+          localStorage.removeItem("lea.storydata." + id + "." + storyId);
+        } catch (_) {
+          if (typeof toast === "function") toast("Suppression annulée : l'archive est conservée car le stockage n'a pas confirmé l'opération.", 5000);
+          else alert("Suppression annulée : l'archive est conservée.");
+          return;
+        }
+      } else {
+        try { localStorage.removeItem("lea.chat." + id); } catch (_) {}
+        try { localStorage.removeItem("lea.memory." + id); } catch (_) {}
+        if (state.character && String(state.character.id) === String(id)) state.chat = { messages: [] };
       }
       renderChatHistory();
     };
@@ -1997,6 +2267,9 @@ async function sendMessage(opts) {
   // (avant : elle était ajoutée à la conversation ouverte au moment où elle arrivait → mélange)
   const convId = String(replyChar && replyChar.id);
   const sentMessages = state.chat.messages.slice();
+  const roleplayMemory = loadRoleplayMemory();
+  const hasLocalRoleplayMemory = Number(roleplayMemory.updatedAt) > 0 ||
+    Object.entries(roleplayMemory).some(([key, value]) => key !== "updatedAt" && typeof value === "string" && value.trim());
   const isHere = () => !!(state.character && String(state.character.id) === convId);
   const convChat = () => {
     if (isHere() && state.chat) { state.chat.messages = state.chat.messages || []; return state.chat; }
@@ -2021,6 +2294,7 @@ async function sendMessage(opts) {
         messages: sentMessages,
         character: promptCharacterPayload(replyChar),
         settings: loadSettings(),
+        memory: hasLocalRoleplayMemory ? roleplayMemory : null,
         surprise,
       }),
     });
@@ -2051,7 +2325,7 @@ async function sendMessage(opts) {
     const conv = convChat();
     conv.messages.push({
       role: "assistant",
-      content: `*elle regarde le sol*\nDésolée… j'ai un souci pour répondre (${String(e.message || e).slice(0, 220)}).\nVérifie tes clés API dans ⚙️ Réglages.`,
+      content: "Je n'arrive pas à répondre pour le moment. Notre conversation est conservée ; tu peux réessayer avec « Autre réponse » dans un instant.",
       ts: Date.now(),
     });
     saveConv(conv);
@@ -2799,7 +3073,7 @@ function mergeAllCasts() {
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
-    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES,
+    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -2967,7 +3241,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);

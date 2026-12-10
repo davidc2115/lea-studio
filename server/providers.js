@@ -49,12 +49,18 @@ async function callOpenAI(messages) {
       });
       const data = await res.json();
       if (!res.ok) {
-        pools.openai.fail(key, res.status === 429 ? 120000 : 30000);
         lastErr = data.error?.message || res.statusText;
+        if (res.status === 413 || /request too large|context length|too many tokens|prompt is too long/i.test(lastErr)) {
+          const error = new Error(lastErr);
+          error.code = "PROMPT_TOO_LARGE";
+          throw error;
+        }
+        pools.openai.fail(key, res.status === 429 ? 120000 : 30000);
         continue;
       }
       return data.choices?.[0]?.message?.content?.trim() || "";
     } catch (e) {
+      if (e?.code === "PROMPT_TOO_LARGE") throw e;
       pools.openai.fail(key, 20000);
       lastErr = e.message;
     }
@@ -92,7 +98,7 @@ async function callGemini(messages) {
   for (let i = 0; i < Math.max(pools.gemini.count(), 1); i++) {
     const key = pools.gemini.next();
     if (!key) break;
-    for (const model of models) {
+    modelLoop: for (const model of models) {
       for (const threshold of ["BLOCK_NONE", "OFF"]) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
@@ -115,8 +121,15 @@ async function callGemini(messages) {
             }
             if (data.error?.status === "RESOURCE_EXHAUSTED" || res.status === 429) {
               pools.gemini.fail(key, 120000);
+              lastErr = msg;
+              break modelLoop;
             }
             lastErr = msg;
+            if (res.status === 413 || /request too large|input token count|context length|too many tokens|prompt.*too long/i.test(msg)) {
+              const error = new Error(msg);
+              error.code = "PROMPT_TOO_LARGE";
+              throw error;
+            }
             break;
           }
           const finish = data.candidates?.[0]?.finishReason || "";
@@ -133,6 +146,7 @@ async function callGemini(messages) {
           }
           return text.trim();
         } catch (e) {
+          if (e?.code === "PROMPT_TOO_LARGE") throw e;
           pools.gemini.fail(key, 20000);
           lastErr = e.message;
           break;
@@ -169,6 +183,11 @@ async function callGroq(messages) {
         if (!res.ok) {
           if (res.status === 429) pools.groq.fail(key, 120000);
           lastErr = data.error?.message || res.statusText;
+          if (res.status === 413 || /request too large|context length|too many tokens|prompt is too long/i.test(lastErr)) {
+            const error = new Error(lastErr);
+            error.code = "PROMPT_TOO_LARGE";
+            throw error;
+          }
           continue;
         }
         const text = data.choices?.[0]?.message?.content?.trim() || "";
@@ -178,12 +197,87 @@ async function callGroq(messages) {
         }
         return text;
       } catch (e) {
+        if (e?.code === "PROMPT_TOO_LARGE") throw e;
         pools.groq.fail(key, 20000);
         lastErr = e.message;
       }
     }
   }
   throw new Error(lastErr);
+}
+
+function compactSection(content, open, close, keep) {
+  const start = content.indexOf(open);
+  const end = content.indexOf(close, start);
+  if (start < 0 || end < 0) return content;
+  const body = content.slice(start + open.length, end).trim();
+  const lines = body.split("\n").filter(Boolean);
+  const selected = lines.slice(-keep);
+  return content.slice(0, start) + open + "\n" + selected.join("\n") + "\n" + close + content.slice(end + close.length);
+}
+
+function compactSystemContent(content, level) {
+  if (level <= 0) return content;
+  let compact = content;
+  const memoryKeep = [
+    null,
+    { pinned: 16, facts: 14, summaries: 4, ledger: 10, recalled: 7 },
+    { pinned: 12, facts: 10, summaries: 3, ledger: 8, recalled: 5 },
+    { pinned: 8, facts: 7, summaries: 2, ledger: 6, recalled: 4 },
+    { pinned: 5, facts: 4, summaries: 1, ledger: 4, recalled: 3 },
+  ][Math.min(level, 4)];
+  compact = compactSection(compact, "[SOUVENIRS_EPINGLES]", "[/SOUVENIRS_EPINGLES]", memoryKeep.pinned);
+  compact = compactSection(compact, "[FAITS_MEMORISES]", "[/FAITS_MEMORISES]", memoryKeep.facts);
+  compact = compactSection(compact, "[RESUMES_SCENES]", "[/RESUMES_SCENES]", memoryKeep.summaries);
+  compact = compactSection(compact, "[CHRONOLOGIE_DURABLE]", "[/CHRONOLOGIE_DURABLE]", memoryKeep.ledger);
+  compact = compactSection(compact, "[SOUVENIRS_RAPPELES]", "[/SOUVENIRS_RAPPELES]", memoryKeep.recalled);
+  compact = compactSection(compact, "[HISTOIRE_CONTINUE]", "[/HISTOIRE_CONTINUE]", 1);
+  compact = compactSection(compact, "[EVOLUTION_RELATION]", "[/EVOLUTION_RELATION]", 1);
+  compact = compactSection(compact, "[POINTS_EN_SUSPENS]", "[/POINTS_EN_SUSPENS]", 1);
+  compact = compactSection(compact, "[PROMESSES]", "[/PROMESSES]", 1);
+  compact = compactSection(compact, "[MEMOIRE_UTILISATEUR_HISTOIRE]", "[/MEMOIRE_UTILISATEUR_HISTOIRE]", 1);
+  if (level >= 2) {
+    compact = compact.replace(/\nApparence: [^\n]*/g, "");
+    compact = compact.replace(/\nIdentité comportementale obligatoire:[^\n]*/g, "");
+  }
+  if (level >= 3) {
+    compact = compact.replace(/\nRéactions et comportement à respecter:\n[\s\S]*?(?=\nApparence:)/g, "");
+  }
+  return compact;
+}
+
+export function conversationVariants(messages) {
+  const system = messages.filter((m) => m.role === "system");
+  const conversation = messages.filter((m) => m.role !== "system");
+  const plans = [
+    { level: 0, keep: conversation.length },
+    { level: 0, keep: 8 },
+    { level: 1, keep: 8 },
+    { level: 2, keep: 6 },
+    { level: 3, keep: 4 },
+    { level: 4, keep: 2 },
+    { level: 4, keep: 1 },
+  ];
+  const variants = [];
+  const seen = new Set();
+  for (const plan of plans) {
+    const compactSystem = system.map((m) => ({
+      ...m,
+      content: compactSystemContent(String(m.content || ""), plan.level),
+    }));
+    const keep = Math.max(1, Math.min(plan.keep, conversation.length));
+    const candidate = [...compactSystem, ...conversation.slice(-keep)];
+    const signature = candidate.map((m) => m.role + ":" + String(m.content || "").length).join("|");
+    if (!seen.has(signature)) {
+      seen.add(signature);
+      variants.push(candidate);
+    }
+  }
+  return variants;
+}
+function isPromptTooLarge(error) {
+  return error?.code === "PROMPT_TOO_LARGE"
+    || /request too large|request entity too large|context length|too many tokens|input token count|prompt.*too long/i.test(String(error?.message || error));
 }
 
 export async function generate(messages, provider) {
@@ -194,13 +288,19 @@ export async function generate(messages, provider) {
       ? ["groq", "gemini", "openai"]
       : ["gemini", "groq", "openai"];
   const errors = [];
+  const variants = conversationVariants(messages);
   for (const p of order) {
-    try {
-      if (p === "openai" && pools.openai.count()) return await callOpenAI(messages);
-      if (p === "gemini" && pools.gemini.count()) return await callGemini(messages);
-      if (p === "groq" && pools.groq.count()) return await callGroq(messages);
-    } catch (e) {
-      errors.push(`${p}: ${e.message}`);
+    if (!pools[p]?.count()) continue;
+    for (let i = 0; i < variants.length; i++) {
+      try {
+        if (p === "openai") return await callOpenAI(variants[i]);
+        if (p === "gemini") return await callGemini(variants[i]);
+        if (p === "groq") return await callGroq(variants[i]);
+      } catch (e) {
+        errors.push(`${p}: ${e.message}`);
+        if (!isPromptTooLarge(e)) break;
+        // Only the request sent to the model is shortened. The stored chat and memory are never truncated.
+      }
     }
   }
   throw new Error(errors.join(" | ") || "Aucune clé API configurée");

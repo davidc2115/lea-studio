@@ -7,10 +7,85 @@ import { generate, keyStatus, reloadPools } from "./providers.js";
 import { loadCharacters, getChat, saveChat, loadSettings, saveSettings } from "./store.js";
 import { buildMemoryBlock, maybeExtractMemory, recentWindow } from "./memory.js";
 import { parseKeys } from "./keys.js";
+import { buildSystem } from "./roleplay-prompt.js";
+import { shouldRepairPositiveWithdrawal } from "./roleplay-continuity.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
 const PORT = process.env.PORT || 3000;
+
+const memoryJobs = new Map();
+let activeChatGenerations = 0;
+function scheduleMemoryExtraction(characterId, provider) {
+  const id = String(characterId || "");
+  if (!id || memoryJobs.has(id)) return;
+  // Never compete with a live chat response; retry during the next idle window.
+  if (activeChatGenerations > 0) {
+    const timer = setTimeout(() => {
+      memoryJobs.delete(id);
+      scheduleMemoryExtraction(id, provider);
+    }, 1800);
+    memoryJobs.set(id, timer);
+    return;
+  }
+  const initial = getChat(id);
+  const meta = initial.memoryMeta || {};
+  if ((initial.messages || []).length < 8 ||
+      (initial.messages || []).length - (Number(meta.lastExtractedMessageCount) || 0) < 8) return;
+  let extractionProgressed = false;
+  const job = (async () => {
+    const snapshot = getChat(id);
+    const beforeCount = Number((snapshot.memoryMeta || {}).lastExtractedMessageCount) || 0;
+    const extracted = await maybeExtractMemory(snapshot, provider);
+    extractionProgressed = (Number((extracted.memoryMeta || {}).lastExtractedMessageCount) || 0) > beforeCount;
+    const latest = getChat(id);
+    // Merge only memory fields so a concurrent user turn can never be overwritten.
+    for (const key of ["relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta", "memoryLedger", "summaries"]) {
+      if (Object.prototype.hasOwnProperty.call(extracted, key)) latest[key] = extracted[key];
+    }
+    // Preserve pins or edits made while the background extractor was running.
+    const combinedMemories = new Map();
+    for (const item of [...(latest.memories || []), ...(extracted.memories || [])]) {
+      if (!item || !item.text) continue;
+      const normalized = String(item.text).toLocaleLowerCase("fr").replace(/[\s.,;:!?]+/g, " ").trim();
+      const previous = combinedMemories.get(normalized);
+      combinedMemories.set(normalized, previous
+        ? { ...item, ...previous, pinned: !!(previous.pinned || item.pinned) }
+        : item);
+    }
+    latest.memories = Array.from(combinedMemories.values());
+    saveChat(id, latest);
+  })().catch((error) => {
+    console.warn("[memory] Background extraction failed:", String(error && error.message || error).slice(0, 180));
+  }).finally(() => {
+    memoryJobs.delete(id);
+    // Continue with the next bounded batch only after a successful extraction.
+    const latest = getChat(id);
+    const meta = latest.memoryMeta || {};
+    const last = Number(meta.lastExtractedMessageCount) || 0;
+    if (extractionProgressed && (latest.messages || []).length - last >= 8) {
+      scheduleMemoryExtraction(id, provider);
+    } else if (meta.lastExtractionError && (Number(meta.retryCount) || 0) <= 2 &&
+               (latest.messages || []).length - last >= 8) {
+      const timer = setTimeout(() => {
+        memoryJobs.delete(id);
+        scheduleMemoryExtraction(id, provider);
+      }, 30000);
+      memoryJobs.set(id, timer);
+    }
+  });
+  memoryJobs.set(id, job);
+}
+
+function sanitizeManualMemory(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const limits = { scene: 500, wardrobe: 500, clothesLocation: 500, relationship: 600, intimacy: 700, promises: 600, facts: 800, story: 1600 };
+  const clean = {};
+  for (const [key, max] of Object.entries(limits)) {
+    if (typeof value[key] === "string") clean[key] = value[key].trim().slice(0, max);
+  }
+  return clean;
+}
 
 const app = express();
 app.use(cors());
@@ -71,28 +146,6 @@ app.get("/api/import/botbooru/image/:id", async (req, res) => {
   }
 });
 
-function buildSystem(char, chat, settings) {
-  const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} });
-  const userName = settings?.personaName || settings?.userName || "toi";
-  const userBio = settings?.personaBio || settings?.userBio || "";
-  return [
-    "Tu incarnes exclusivement le personnage suivant (roleplay immersif, français).",
-    `Nom: ${char.name} · Âge: ${Number(char.age) >= 18 ? char.age : "non confirmé"} · ${char.title || ""}`,
-    `Scénario: ${char.scenario || ""}`,
-    `Personnalité: ${char.personality || ""}`,
-    `Apparence: ${char.appearance || ""}`,
-    char.system_extra || "",
-    `Joueur: ${userName}${userBio ? " — " + userBio : ""}`,
-    mem,
-    "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
-    "Quand un autre personnage intervient, commence son tour sur une nouvelle ligne [Nom]:; applique les mêmes marqueurs à ses actions et pensées, et laisse son dialogue sans marqueur. Si tu reprends le point de vue du personnage incarné, commence un nouveau tour [Nom du personnage]:. N'écris pas les étiquettes Action:, Pensée: ou Dialogue:.",
-    Number(char.age) >= 18
-      ? "Contexte : fiction romantique et sensuelle entre adultes fictifs consentants (18+). Écris 2–5 phrases naturelles et immersives; intimité éventuelle réciproque."
-      : "Âge adulte non confirmé : roleplay strictement non sexuel, ne sexualise pas le personnage. Respecte ses limites et ne force aucun attachement.",
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
 
 app.get("/api/characters", (_req, res) => {
   res.json(loadCharacters());
@@ -104,6 +157,46 @@ app.get("/api/status", (_req, res) => {
 
 app.get("/api/chat/:id", (req, res) => {
   res.json(getChat(req.params.id));
+});
+
+/** Append background/spontaneous events without invoking the language model. */
+app.post("/api/chat/:id/events", (req, res) => {
+  try {
+    const id = req.params.id;
+    const incoming = Array.isArray(req.body.messages) ? req.body.messages : [req.body.message].filter(Boolean);
+    const chat = getChat(id);
+    chat.messages = Array.isArray(chat.messages) ? chat.messages : [];
+    const keyOf = (m) => String(m.id || m.spontId || [
+      m.role || "", Number(m.ts) || 0, String(m.content || ""), String(m.image || "")
+    ].join("|"));
+    const known = new Set(chat.messages.map(keyOf));
+    let added = 0;
+    for (const raw of incoming.slice(0, 20)) {
+      if (!raw || !["assistant", "user"].includes(raw.role)) continue;
+      const message = {
+        ...raw,
+        content: String(raw.content || ""),
+        ts: Number(raw.ts) || Date.now(),
+      };
+      if (message.id) message.id = String(message.id).slice(0, 180);
+      if (message.spontId) message.spontId = String(message.spontId).slice(0, 180);
+      const key = keyOf(message);
+      if (known.has(key)) continue;
+      known.add(key);
+      chat.messages.push(message);
+      added++;
+    }
+    chat.messages.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+    saveChat(id, chat);
+    res.json({ ok: true, added, messages: chat.messages });
+    if (added > 0) {
+      const settings = loadSettings();
+      scheduleMemoryExtraction(id, settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER);
+    }
+  } catch (error) {
+    console.error("[chat/events] Sync failure:", error);
+    res.status(500).json({ error: "Impossible d'enregistrer cet événement." });
+  }
 });
 
 app.delete("/api/chat/:id", (req, res) => {
@@ -124,10 +217,15 @@ app.post("/api/chat/:id", async (req, res) => {
       const chat = getChat(id);
       chat.messages = req.body.messages;
       saveChat(id, chat);
-      return res.json({ messages: chat.messages });
+      res.json({ messages: chat.messages });
+      const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
+      scheduleMemoryExtraction(id, provider);
+      return;
     }
 
     const chat = getChat(id);
+    const manualMemory = sanitizeManualMemory(req.body.memory);
+    if (manualMemory) chat.manualMemory = manualMemory;
     let messages = Array.isArray(req.body.messages)
       ? req.body.messages.slice()
       : chat.messages.slice();
@@ -139,7 +237,13 @@ app.post("/api/chat/:id", async (req, res) => {
       }
     }
 
-    const system = buildSystem(char, chat, settings);
+    // Persist the complete conversation before calling an external model.
+    // A provider error must never erase the user's latest message or older turns.
+    chat.messages = messages;
+    saveChat(id, chat);
+
+    const memoryQuery = messages.slice(-6).map((m) => String(m.content || "")).join(" ");
+    const system = buildSystem(char, chat, settings, memoryQuery, messages);
     const window = recentWindow(messages, 16);
     const apiMessages = [
       { role: "system", content: system },
@@ -150,15 +254,43 @@ app.post("/api/chat/:id", async (req, res) => {
     ];
 
     const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
-    const reply = await generate(apiMessages, provider);
+    activeChatGenerations += 1;
+    let reply;
+    try {
+      reply = await generate(apiMessages, provider);
+      // One bounded repair pass only when the model contradicts a clear positive
+      // response by abruptly withdrawing an initiative it had already started.
+      if (shouldRepairPositiveWithdrawal(char, messages, reply)) {
+        try {
+          const repairMessages = [
+            ...apiMessages,
+            { role: "assistant", content: reply },
+            {
+              role: "user",
+              content: "RÉÉCRITURE DE CONTINUITÉ : ta réponse précédente contredit le signal positif explicite du joueur et annule sans motif l'initiative que tu avais commencée. Réécris entièrement ce tour : réponds favorablement à ses mots, reste dans le même lieu et poursuis le geste ou le rapprochement déjà engagé au même niveau. N'invente ni réunion imminente, ni urgence professionnelle, ni reproche, ni bouderie, ni retrait des mains ou bras croisés. N'ajoute aucune nouvelle étape intime. Une limite personnelle explicite déjà établie dans la scène reste prioritaire. Écris uniquement la réponse naturelle du personnage."
+            }
+          ];
+          const repaired = await generate(repairMessages, provider);
+          if (repaired) reply = repaired;
+        } catch (repairError) {
+          console.warn("[chat] Positive-scene repair failed; keeping original response:", repairError.message);
+        }
+      }
+    } finally {
+      activeChatGenerations = Math.max(0, activeChatGenerations - 1);
+    }
     messages.push({ role: "assistant", content: reply, ts: Date.now() });
     chat.messages = messages;
-    await maybeExtractMemory(chat, provider);
     saveChat(id, chat);
+    // Long-term extraction runs after the reply is ready; it must not add latency to chat responses.
     res.json({ reply, messages: chat.messages });
+    scheduleMemoryExtraction(id, provider);
   } catch (e) {
-    console.error(e);
-    res.status(500).json({ error: String(e.message || e) });
+    console.error("[chat] Provider failure:", e);
+    res.status(503).json({
+      error: "Je n'arrive pas à répondre pour le moment. Ta conversation est conservée ; tu peux réessayer dans un instant.",
+      retryable: true,
+    });
   }
 });
 

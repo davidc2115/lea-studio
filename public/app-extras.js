@@ -18,7 +18,14 @@ function xHash(str) {
 function xLoad(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key) || "null"); return v == null ? fallback : v; } catch (_) { return fallback; }
 }
-function xSave(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) {} }
+function xSave(key, value) {
+  try {
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== "string") return false;
+    localStorage.setItem(key, serialized);
+    return localStorage.getItem(key) !== null;
+  } catch (_) { return false; }
+}
 
 // ---------- Stockage local : ne plus perdre d'images quand il est plein ----------
 // La WebView limite le stockage local (~5 Mo). Quand il était plein, l'enregistrement
@@ -327,26 +334,79 @@ function storiesOf(id) {
   if (s && Array.isArray(s.list) && s.list.length && s.active) return s;
   return { active: "s1", list: [{ id: "s1", title: "Histoire 1", created: Date.now() }] };
 }
-function saveStories(id, s) { xSave("lea.stories." + id, s); }
+function saveStories(id, s) { return xSave("lea.stories." + id, s); }
 function flushActiveChat(id) {
-  if (state.character && String(state.character.id) === String(id) && state.chat && Array.isArray(state.chat.messages)) {
-    try { localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages })); } catch (_) {}
-  }
+  if (!state.character || String(state.character.id) !== String(id) || !state.chat || !Array.isArray(state.chat.messages)) return true;
+  try {
+    const storyId = typeof getChatStoryState === "function" ? getChatStoryState(id).active : "s1";
+    const snapshot = Object.assign({}, state.chat, { messages: state.chat.messages, storyId, localOnly: true });
+    localStorage.setItem("lea.chat." + id, JSON.stringify(snapshot));
+    if (localStorage.getItem("lea.chat." + id) === null) return false;
+    state.chat = snapshot;
+    return true;
+  } catch (_) { return false; }
 }
 /** L'histoire active vit dans lea.chat.<id> / lea.memory.<id> ; les autres sont rangées à part. */
 function archiveActiveStory(id, s) {
-  flushActiveChat(id);
-  xSave("lea.storydata." + id + "." + s.active, {
-    chat: localStorage.getItem("lea.chat." + id), memory: localStorage.getItem("lea.memory." + id),
+  if (!flushActiveChat(id)) return false;
+  const chatValue = localStorage.getItem("lea.chat." + id);
+  const payload = {
+    chat: chatValue,
+    memory: localStorage.getItem("lea.memory." + id),
     bond: localStorage.getItem("lea.bond." + id),
-  });
+  };
+  const key = "lea.storydata." + id + "." + s.active;
+  if (!xSave(key, payload)) return false;
+  const saved = xLoad(key, null);
+  if (!saved || (payload.chat !== null && !saved.chat)) return false;
+  if (payload.chat) {
+    try {
+      const before = typeof payload.chat === "string" ? JSON.parse(payload.chat) : payload.chat;
+      const after = typeof saved.chat === "string" ? JSON.parse(saved.chat) : saved.chat;
+      if (!before || !after || !Array.isArray(after.messages) ||
+          JSON.stringify(after) !== JSON.stringify(before)) return false;
+    } catch (_) { return false; }
+  }
+  return true;
 }
-function restoreStory(id, sid) {
-  const d = xLoad("lea.storydata." + id + "." + sid, null);
-  if (d && d.chat) localStorage.setItem("lea.chat." + id, d.chat); else localStorage.removeItem("lea.chat." + id);
-  if (d && d.memory) localStorage.setItem("lea.memory." + id, d.memory); else localStorage.removeItem("lea.memory." + id);
-  if (d && d.bond) localStorage.setItem("lea.bond." + id, d.bond); else localStorage.removeItem("lea.bond." + id);
-  localStorage.removeItem("lea.storydata." + id + "." + sid);
+function restoreStory(id, sid, keepArchive = false) {
+  const key = "lea.storydata." + id + "." + sid;
+  const d = xLoad(key, null);
+  let chat;
+  try {
+    chat = d && d.chat
+      ? (typeof d.chat === "string" ? JSON.parse(d.chat) : Object.assign({}, d.chat))
+      : { messages: [] };
+    chat.messages = Array.isArray(chat.messages) ? chat.messages : [];
+    chat.storyId = String(sid);
+    chat.localOnly = true;
+  } catch (_) {
+    // Une archive illisible doit rester disponible pour récupération manuelle.
+    return false;
+  }
+  try {
+    const serializedChat = JSON.stringify(chat);
+    localStorage.setItem("lea.chat." + id, serializedChat);
+    const storedChat = JSON.parse(localStorage.getItem("lea.chat." + id) || "null");
+    if (!storedChat || String(storedChat.storyId || "") !== String(sid) ||
+        !Array.isArray(storedChat.messages) || JSON.stringify(storedChat) !== serializedChat) return false;
+
+    const memoryKey = "lea.memory." + id;
+    if (d && d.memory != null) {
+      localStorage.setItem(memoryKey, d.memory);
+      if (localStorage.getItem(memoryKey) === null) return false;
+    } else localStorage.removeItem(memoryKey);
+
+    const bondKey = "lea.bond." + id;
+    if (d && d.bond != null) {
+      localStorage.setItem(bondKey, d.bond);
+      if (localStorage.getItem(bondKey) === null) return false;
+    } else localStorage.removeItem(bondKey);
+  } catch (_) { return false; }
+
+  // Ne supprimer l'archive qu'après validation du changement d'histoire.
+  if (d && !keepArchive) localStorage.removeItem(key);
+  return true;
 }
 function reopenChat() {
   state.chat = { messages: [] };
@@ -356,25 +416,125 @@ function reopenChat() {
 function switchStory(c, sid) {
   const id = String(c.id);
   const s = storiesOf(id);
-  if (sid === s.active) return;
-  archiveActiveStory(id, s);
-  restoreStory(id, sid);
+  const archiveKey = "lea.storydata." + id + "." + sid;
+
+  // Ancienne version : une histoire s1 pouvait être archivée alors que l'index
+  // retombait sur s1 par défaut. L'identifiant semblait actif, mais le chat était vide.
+  if (String(sid) === String(s.active)) {
+    const archived = xLoad(archiveKey, null);
+    if (!archived || !archived.chat) return false;
+    let archivedChat;
+    let currentChat;
+    try {
+      archivedChat = typeof archived.chat === "string" ? JSON.parse(archived.chat) : archived.chat;
+      currentChat = JSON.parse(localStorage.getItem("lea.chat." + id) || '{"messages":[]}');
+    } catch (_) {
+      toast("Cette ancienne conversation est illisible ; l'archive a été conservée.", 5000);
+      return false;
+    }
+    const archivedMessages = Array.isArray(archivedChat && archivedChat.messages) ? archivedChat.messages : [];
+    const currentMessages = Array.isArray(currentChat && currentChat.messages) ? currentChat.messages : [];
+    const latestOf = (messages) => messages.reduce((max, message) => {
+      const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
+      return Math.max(max, ts);
+    }, 0);
+    const archiveIsNewer = archivedMessages.length > currentMessages.length ||
+      latestOf(archivedMessages) > latestOf(currentMessages);
+
+    if (currentMessages.length && !archiveIsNewer) return false;
+
+    // Si le chat actif contient déjà des messages plus récents, les sauvegarder
+    // sous un identifiant de récupération avant de restaurer l'archive.
+    if (currentMessages.length) {
+      let recoveryId = "recovery-" + Date.now().toString(36);
+      while (s.list.some((item) => String(item && item.id) === recoveryId) ||
+             localStorage.getItem("lea.storydata." + id + "." + recoveryId) !== null) {
+        recoveryId += "x";
+      }
+      const recoveryPayload = {
+        chat: JSON.stringify(Object.assign({}, currentChat, { storyId: recoveryId, localOnly: true })),
+        memory: localStorage.getItem("lea.memory." + id),
+        bond: localStorage.getItem("lea.bond." + id),
+      };
+      const recoveryKey = "lea.storydata." + id + "." + recoveryId;
+      if (!xSave(recoveryKey, recoveryPayload)) {
+        toast("Impossible de protéger la conversation active ; aucune restauration n'a été effectuée.", 5000);
+        return false;
+      }
+      const verified = xLoad(recoveryKey, null);
+      if (!verified || !verified.chat) {
+        toast("La copie de sécurité n'a pas pu être vérifiée ; l'archive reste intacte.", 5000);
+        return false;
+      }
+      s.list.push({ id: recoveryId, title: "Conversation récupérée", created: Date.now() });
+      if (!saveStories(id, s)) {
+        toast("La copie de sécurité existe, mais son index n'a pas pu être enregistré. Réessaie.", 5000);
+        return false;
+      }
+    }
+
+    if (!restoreStory(id, sid, true)) {
+      toast("Restauration incomplète : l'archive originale et la copie de sécurité sont conservées.", 5000);
+      return false;
+    }
+    // Keep the original archive as a second recovery copy after restoration.
+    cancelSpontFor(id);
+    reopenChat();
+    return true;
+  }
+
+  if (!archiveActiveStory(id, s)) {
+    toast("Sauvegarde impossible : l'histoire actuelle est conservée, aucun changement n'a été effectué.", 5000);
+    return false;
+  }
+  const previous = s.active;
+  if (!restoreStory(id, sid, true)) {
+    restoreStory(id, previous);
+    toast("Restauration incomplète : l'ancienne conversation a été préservée.", 5000);
+    return false;
+  }
   s.active = sid;
-  saveStories(id, s);
+  if (!saveStories(id, s)) {
+    s.active = previous;
+    restoreStory(id, previous);
+    toast("Impossible d'enregistrer le changement d'histoire. Les deux archives sont conservées.", 5000);
+    return false;
+  }
+  // Keep the validated archive as a second recovery copy; the active chat
+  // can be resumed while the original snapshot remains available for recovery.
   cancelSpontFor(id);
   reopenChat();
+  return true;
 }
 function newStory(c) {
   const id = String(c.id);
   const s = storiesOf(id);
-  archiveActiveStory(id, s);
-  localStorage.removeItem("lea.chat." + id);
-  localStorage.removeItem("lea.memory." + id);
-  localStorage.removeItem("lea.bond." + id);
+  if (!archiveActiveStory(id, s)) {
+    toast("Sauvegarde impossible : ta conversation actuelle n'a pas été modifiée.", 5000);
+    return;
+  }
+  const previous = s.active;
   const sid = "s" + Date.now().toString(36);
+  const blankChat = JSON.stringify({ messages: [], storyId: sid, localOnly: true });
+  try {
+    localStorage.setItem("lea.chat." + id, blankChat);
+    const stored = JSON.parse(localStorage.getItem("lea.chat." + id) || "null");
+    if (!stored || String(stored.storyId || "") !== sid || !Array.isArray(stored.messages)) throw new Error("chat non vérifié");
+    localStorage.removeItem("lea.memory." + id);
+    localStorage.removeItem("lea.bond." + id);
+  } catch (_) {
+    restoreStory(id, previous);
+    toast("Nouvelle histoire annulée : l'ancienne conversation a été restaurée.", 5000);
+    return;
+  }
   s.list.push({ id: sid, title: "Histoire " + (s.list.length + 1), created: Date.now() });
   s.active = sid;
-  saveStories(id, s);
+  if (!saveStories(id, s)) {
+    s.active = previous;
+    restoreStory(id, previous);
+    toast("Impossible d'enregistrer la nouvelle histoire. L'ancienne conversation a été restaurée.", 5000);
+    return;
+  }
   cancelSpontFor(id);
   reopenChat();
 }
@@ -384,16 +544,34 @@ function deleteStory(c, sid) {
   if (s.list.length <= 1) { toast("C’est ta seule histoire : utilise ↺ pour la recommencer."); return; }
   const item = s.list.find((x) => x.id === sid);
   if (!confirm("Supprimer « " + (item ? item.title : "cette histoire") + " » ? La conversation et sa mémoire seront effacées.")) return;
+  const previous = s.active;
+  const other = sid === s.active ? s.list.find((x) => x.id !== sid) : null;
   if (sid === s.active) {
-    const other = s.list.find((x) => x.id !== sid);
-    restoreStory(id, other.id);
+    if (!other || !archiveActiveStory(id, s) || !restoreStory(id, other.id, true)) {
+      restoreStory(id, previous);
+      toast("Impossible de restaurer l'autre histoire : aucune conversation n'a été supprimée.", 5000);
+      return;
+    }
+  }
+  const next = {
+    active: sid === previous ? other.id : previous,
+    list: s.list.filter((x) => x.id !== sid),
+  };
+  if (!saveStories(id, next)) {
+    if (sid === previous) restoreStory(id, previous);
+    toast("La liste des histoires n'a pas pu être enregistrée. Les conversations sont conservées.", 5000);
+    return;
+  }
+  if (sid === previous) {
+    localStorage.removeItem("lea.storydata." + id + "." + previous);
+    localStorage.removeItem("lea.storydata." + id + "." + other.id);
     s.active = other.id;
+    s.list = next.list;
     state.chat = { messages: [] };
   } else {
     localStorage.removeItem("lea.storydata." + id + "." + sid);
+    s.list = next.list;
   }
-  s.list = s.list.filter((x) => x.id !== sid);
-  saveStories(id, s);
   if (state.view === "chat") renderChat();
   openStoriesSheet(c);
 }
@@ -572,19 +750,34 @@ function adoptSpontaneous() {
       const c = findCharacterById(id);
       const img = String(d.imageKey || "");
       if (c && img.indexOf("gallery:") === 0) persistImageToCharacter(id, img, c, { noAutoCover: true });
-      const msg = { role: "assistant", content: String(d.text || ""), ts: Number(d.firedAt) || Date.now(), spont: true };
+      const eventId = String(d.id || ("spont-" + id + "-" + (Number(d.firedAt) || Date.now())));
+      const msg = {
+        id: "spont:" + eventId,
+        spontId: eventId,
+        role: "assistant",
+        content: String(d.text || ""),
+        ts: Number(d.firedAt) || Date.now(),
+        spont: true,
+      };
       if (img.indexOf("gallery:") === 0) msg.image = img;
       if (state.character && String(state.character.id) === id && state.chat) {
         state.chat.messages = state.chat.messages || [];
-        state.chat.messages.push(msg);
-        localStorage.setItem("lea.chat." + id, JSON.stringify({ messages: state.chat.messages }));
+        if (!state.chat.messages.some((m) => String(m.id || m.spontId || "") === msg.id || String(m.spontId || "") === eventId)) {
+          state.chat.messages.push(msg);
+        }
+        localStorage.setItem("lea.chat." + id, JSON.stringify(state.chat));
         if (state.view === "chat") paintMessages();
       } else {
         const saved = xLoad("lea.chat." + id, { messages: [] });
         saved.messages = Array.isArray(saved.messages) ? saved.messages : [];
-        saved.messages.push(msg);
+        if (!saved.messages.some((m) => String(m.id || "") === msg.id || String(m.spontId || "") === eventId)) saved.messages.push(msg);
         xSave("lea.chat." + id, saved);
       }
+      // Persist the spontaneous event server-side without asking the character to answer it.
+      api("/api/chat/" + encodeURIComponent(id) + "/events", {
+        method: "POST",
+        body: JSON.stringify({ message: msg }),
+      }).catch(() => {});
       n++;
     } catch (_) {}
     try { a.spontAck(d.id); } catch (_) {}
@@ -1312,7 +1505,7 @@ function rewardCaption(charId, text) {
   try {
     if (state.character && String(state.character.id) === charId && state.chat) {
       state.chat.messages.push(msg);
-      localStorage.setItem("lea.chat." + charId, JSON.stringify({ messages: state.chat.messages }));
+      localStorage.setItem("lea.chat." + charId, JSON.stringify(state.chat));
       if (state.view === "chat") paintMessages();
     } else {
       const saved = JSON.parse(localStorage.getItem("lea.chat." + charId) || '{"messages":[]}');

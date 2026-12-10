@@ -1,0 +1,40 @@
+name: Tests mémoire long terme
+
+on:
+  push:
+    branches:
+      - fix/280-role-scenarios-physical-display
+    paths:
+      - "server/**"
+      - "public/**"
+      - "android/app/src/main/assets/www/**"
+      - "package.json"
+      - "scripts/**"
+      - ".github/workflows/test-memory.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "public/**"
+      - "android/app/src/main/assets/www/**"
+      - "package.json"
+      - "scripts/**"
+
+permissions:
+  contents: read
+
+jobs:
+  memory-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Vérifier la syntaxe du serveur
+        run: |
+          node --check server/index.js
+          node --check server/roleplay-continuity.js
+          node --check server/memory.js
+          node --check server/providers.js
+      - name: Tester la mémoire longue durée et tous les catalogues/dialogues
+        run: npm test
