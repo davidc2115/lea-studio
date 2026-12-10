@@ -416,27 +416,94 @@ function reopenChat() {
 function switchStory(c, sid) {
   const id = String(c.id);
   const s = storiesOf(id);
-  if (sid === s.active) return;
+  const archiveKey = "lea.storydata." + id + "." + sid;
+
+  // Ancienne version : une histoire s1 pouvait être archivée alors que l'index
+  // retombait sur s1 par défaut. L'identifiant semblait actif, mais le chat était vide.
+  if (String(sid) === String(s.active)) {
+    const archived = xLoad(archiveKey, null);
+    if (!archived || !archived.chat) return false;
+    let archivedChat;
+    let currentChat;
+    try {
+      archivedChat = typeof archived.chat === "string" ? JSON.parse(archived.chat) : archived.chat;
+      currentChat = JSON.parse(localStorage.getItem("lea.chat." + id) || '{"messages":[]}');
+    } catch (_) {
+      toast("Cette ancienne conversation est illisible ; l'archive a été conservée.", 5000);
+      return false;
+    }
+    const archivedMessages = Array.isArray(archivedChat && archivedChat.messages) ? archivedChat.messages : [];
+    const currentMessages = Array.isArray(currentChat && currentChat.messages) ? currentChat.messages : [];
+    const latestOf = (messages) => messages.reduce((max, message) => {
+      const ts = Number(message && message.ts) || Date.parse(message && message.ts) || 0;
+      return Math.max(max, ts);
+    }, 0);
+    const archiveIsNewer = archivedMessages.length > currentMessages.length ||
+      latestOf(archivedMessages) > latestOf(currentMessages);
+
+    if (currentMessages.length && !archiveIsNewer) return false;
+
+    // Si le chat actif contient déjà des messages plus récents, les sauvegarder
+    // sous un identifiant de récupération avant de restaurer l'archive.
+    if (currentMessages.length) {
+      let recoveryId = "recovery-" + Date.now().toString(36);
+      while (s.list.some((item) => String(item && item.id) === recoveryId) ||
+             localStorage.getItem("lea.storydata." + id + "." + recoveryId) !== null) {
+        recoveryId += "x";
+      }
+      const recoveryPayload = {
+        chat: JSON.stringify(Object.assign({}, currentChat, { storyId: recoveryId, localOnly: true })),
+        memory: localStorage.getItem("lea.memory." + id),
+        bond: localStorage.getItem("lea.bond." + id),
+      };
+      const recoveryKey = "lea.storydata." + id + "." + recoveryId;
+      if (!xSave(recoveryKey, recoveryPayload)) {
+        toast("Impossible de protéger la conversation active ; aucune restauration n'a été effectuée.", 5000);
+        return false;
+      }
+      const verified = xLoad(recoveryKey, null);
+      if (!verified || !verified.chat) {
+        toast("La copie de sécurité n'a pas pu être vérifiée ; l'archive reste intacte.", 5000);
+        return false;
+      }
+      s.list.push({ id: recoveryId, title: "Conversation récupérée", created: Date.now() });
+      if (!saveStories(id, s)) {
+        toast("La copie de sécurité existe, mais son index n'a pas pu être enregistré. Réessaie.", 5000);
+        return false;
+      }
+    }
+
+    if (!restoreStory(id, sid, true)) {
+      toast("Restauration incomplète : l'archive originale et la copie de sécurité sont conservées.", 5000);
+      return false;
+    }
+    localStorage.removeItem(archiveKey);
+    cancelSpontFor(id);
+    reopenChat();
+    return true;
+  }
+
   if (!archiveActiveStory(id, s)) {
     toast("Sauvegarde impossible : l'histoire actuelle est conservée, aucun changement n'a été effectué.", 5000);
-    return;
+    return false;
   }
   const previous = s.active;
   if (!restoreStory(id, sid, true)) {
     restoreStory(id, previous);
     toast("Restauration incomplète : l'ancienne conversation a été préservée.", 5000);
-    return;
+    return false;
   }
   s.active = sid;
   if (!saveStories(id, s)) {
     s.active = previous;
     restoreStory(id, previous);
     toast("Impossible d'enregistrer le changement d'histoire. Les deux archives sont conservées.", 5000);
-    return;
+    return false;
   }
-  localStorage.removeItem("lea.storydata." + id + "." + sid);
+  localStorage.removeItem(archiveKey);
   cancelSpontFor(id);
   reopenChat();
+  return true;
 }
 function newStory(c) {
   const id = String(c.id);
