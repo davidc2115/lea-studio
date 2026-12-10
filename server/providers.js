@@ -246,7 +246,7 @@ function compactSystemContent(content, level) {
   return compact;
 }
 
-function conversationVariants(messages) {
+export function conversationVariants(messages) {
   const system = messages.filter((m) => m.role === "system");
   const conversation = messages.filter((m) => m.role !== "system");
   const plans = [
