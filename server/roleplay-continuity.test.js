@@ -39,7 +39,7 @@ test("recognizes affirmative and reciprocal scene responses", () => {
   assert.equal(classifyPlayerSignal("Hmm oui Camille"), "positive");
   assert.equal(classifyPlayerSignal("Je te serre contre moi"), "positive");
   assert.equal(classifyPlayerSignal("Je lui rends son baiser"), "positive");
-  assert.equal(classifyPlayerSignal("Je souris"), "positive");
+  assert.equal(classifyPlayerSignal("Je souris"), "ambiguous");
 });
 
 test("ambiguous messages are not interpreted as consent", () => {
