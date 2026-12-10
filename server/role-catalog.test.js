@@ -132,7 +132,7 @@ test("the Audacieuse filter combines 110 existing profiles and 40 explicitly aut
   assert.ok(predicateStart >= 0 && predicateEnd > predicateStart, "Audacieuse filter predicate must be available");
   const predicateContext = {
     window: w,
-    normText: (value) => String(value || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\\x27]/g, " "),
+    normText: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " "),
   };
   vm.runInNewContext(appSource.slice(predicateStart, predicateEnd) + "\nthis.isAudaciousProfile = isAudaciousProfile;", predicateContext);
   const inAudacieuse = merged.filter((c) => predicateContext.isAudaciousProfile(c));
