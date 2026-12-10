@@ -42,7 +42,7 @@ if (Array.isArray(window.LEA_CAST_MARRIED)) {
       secretAffair = secretAffair.replace(/(Elle est mariée à\s+)[^,.]+/i, "$1" + spouse);
     }
     // Keep the system prompt aligned with the actual greeting, never a stale former opening.
-    systemExtra = systemExtra.replace(/(SCÈNE ACTIVE — point de départ obligatoire:\s*)[^\n]+/i, "$1" + opening.replace(/\s+/g, " "));
+    systemExtra = systemExtra.replace(/(SCÈNE ACTIVE — point de départ obligatoire\s*:\s*)[^\n]+/i, "$1" + opening.replace(/\s+/g, " "));
     return Object.assign({}, c, {
       title: title.includes(firstName) ? title : title + " — " + c.name,
       greeting: replaceName(opening || c.greeting),
