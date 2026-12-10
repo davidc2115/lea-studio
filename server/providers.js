@@ -242,23 +242,28 @@ function compactSystemContent(content, level) {
 function conversationVariants(messages) {
   const system = messages.filter((m) => m.role === "system");
   const conversation = messages.filter((m) => m.role !== "system");
-  const keepCounts = [conversation.length, 12, 8, 6, 4, 2, 1]
-    .filter((n, i, all) => n > 0 && n <= conversation.length && all.indexOf(n) === i)
-    .sort((a, b) => b - a);
+  const plans = [
+    { level: 0, keep: conversation.length },
+    { level: 0, keep: 8 },
+    { level: 1, keep: 8 },
+    { level: 2, keep: 6 },
+    { level: 3, keep: 4 },
+    { level: 4, keep: 2 },
+    { level: 4, keep: 1 },
+  ];
   const variants = [];
   const seen = new Set();
-  for (let level = 0; level <= 4; level++) {
+  for (const plan of plans) {
     const compactSystem = system.map((m) => ({
       ...m,
-      content: compactSystemContent(String(m.content || ""), level),
+      content: compactSystemContent(String(m.content || ""), plan.level),
     }));
-    for (const keep of keepCounts) {
-      const candidate = [...compactSystem, ...conversation.slice(-keep)];
-      const signature = candidate.map((m) => m.role + ":" + String(m.content || "").length).join("|");
-      if (!seen.has(signature)) {
-        seen.add(signature);
-        variants.push(candidate);
-      }
+    const keep = Math.max(1, Math.min(plan.keep, conversation.length));
+    const candidate = [...compactSystem, ...conversation.slice(-keep)];
+    const signature = candidate.map((m) => m.role + ":" + String(m.content || "").length).join("|");
+    if (!seen.has(signature)) {
+      seen.add(signature);
+      variants.push(candidate);
     }
   }
   return variants;
