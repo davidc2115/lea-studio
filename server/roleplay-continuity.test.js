@@ -225,6 +225,14 @@ test("all 40 authorized professional profiles have positive-response continuity 
   }
 });
 
+test("chat endpoint wires the bounded positive-withdrawal repair into the actual response path", () => {
+  const server = readFileSync(resolve(root, "server/index.js"), "utf8");
+  assert.match(server, /shouldRepairPositiveWithdrawal\(char, messages, reply\)/);
+  assert.match(server, /const repaired = await generate\(repairMessages, provider\)/);
+  assert.match(server, /if \(repaired\) reply = repaired/);
+  assert.match(server, /Positive-scene repair failed; keeping original response/);
+});
+
 test("non-eligible characters do not receive initiative continuity", () => {
   assert.equal(hasInitiativeContinuityProfile({ id: "ordinary", age: 30, tags: ["timide"] }), false);
   assert.equal(buildContinuityDirective({ id: "ordinary", age: 30, tags: ["timide"] }, []), "");
