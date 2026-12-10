@@ -143,6 +143,8 @@ test("the Audacieuse filter combines 110 existing, 40 authorized professional an
   assert.equal(new Set(inAudacieuse.map((c) => String(c.id))).size, 162);
   assert.ok(audacious.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
   assert.ok(authorized.every((c) => inAudacieuse.some((x) => String(x.id) === String(c.id))));
-  assert.ok(!inAudacieuse.some((c) => expanded.some((x) => String(x.id) === String(c.id))),
-    "Unselected role-expansion profiles must not become Audacieuses automatically");
+  const expandedInAudacieuse = inAudacieuse.filter((c) => expanded.some((x) => String(x.id) === String(c.id)));
+  assert.deepEqual(new Set(expandedInAudacieuse.map((c) => String(c.id))),
+    new Set(recoveredRoles.map((c) => String(c.id))),
+    "Only the 12 recovered audacious role-expansion profiles must appear in Audacieuse");
 });
