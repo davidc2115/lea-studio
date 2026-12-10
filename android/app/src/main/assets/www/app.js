@@ -770,7 +770,8 @@ function formatMessageHtml(text, options) {
     const DISCOVER_PAGE = 30;
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
-      ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere|mere de ta compagne|mere de ma compagne/],
+      ["mere-compagne", "Mère de ta compagne", /mere de ta compagne|mere de ma compagne|mere de ton partenaire|mere de ta partenaire/],
+      ["belle-mere", "Femme de ton père", /femme de ton pere|epouse de ton pere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
       ["tante", "Tante", /\\btante\\b/],
@@ -813,6 +814,10 @@ function formatMessageHtml(text, options) {
         character.personality,
         (Array.isArray(character.tags) ? character.tags : []).join(" ")
       ].map(normText).filter(Boolean);
+      // Priorité globale à la relation précise : la mère de la compagne n'est pas la femme du père.
+      if (sources.some((source) => /mere de ta compagne|mere de ma compagne|mere de ton partenaire|mere de ta partenaire/.test(source))) {
+        return { key: "mere-compagne", label: "Mère de ta compagne" };
+      }
       for (const source of sources) {
         for (const [key, label, re] of DISCOVER_ROLES) {
           if (re.test(source)) return { key, label };
