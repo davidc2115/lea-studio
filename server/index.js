@@ -13,9 +13,19 @@ const PUBLIC = path.join(__dirname, "..", "public");
 const PORT = process.env.PORT || 3000;
 
 const memoryJobs = new Map();
+let activeChatGenerations = 0;
 function scheduleMemoryExtraction(characterId, provider) {
   const id = String(characterId || "");
   if (!id || memoryJobs.has(id)) return;
+  // Never compete with a live chat response; retry during the next idle window.
+  if (activeChatGenerations > 0) {
+    const timer = setTimeout(() => {
+      memoryJobs.delete(id);
+      scheduleMemoryExtraction(id, provider);
+    }, 1800);
+    memoryJobs.set(id, timer);
+    return;
+  }
   const initial = getChat(id);
   const meta = initial.memoryMeta || {};
   if ((initial.messages || []).length < 8 ||
@@ -267,7 +277,13 @@ app.post("/api/chat/:id", async (req, res) => {
     ];
 
     const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
-    const reply = await generate(apiMessages, provider);
+    activeChatGenerations += 1;
+    let reply;
+    try {
+      reply = await generate(apiMessages, provider);
+    } finally {
+      activeChatGenerations = Math.max(0, activeChatGenerations - 1);
+    }
     messages.push({ role: "assistant", content: reply, ts: Date.now() });
     chat.messages = messages;
     saveChat(id, chat);
