@@ -38,7 +38,7 @@ function scheduleMemoryExtraction(characterId, provider) {
     extractionProgressed = (Number((extracted.memoryMeta || {}).lastExtractedMessageCount) || 0) > beforeCount;
     const latest = getChat(id);
     // Merge only memory fields so a concurrent user turn can never be overwritten.
-    for (const key of ["relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta"]) {
+    for (const key of ["relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta", "memoryLedger", "summaries"]) {
       if (Object.prototype.hasOwnProperty.call(extracted, key)) latest[key] = extracted[key];
     }
     // Preserve pins or edits made while the background extractor was running.
@@ -58,10 +58,18 @@ function scheduleMemoryExtraction(characterId, provider) {
   }).finally(() => {
     memoryJobs.delete(id);
     // Continue with the next bounded batch only after a successful extraction.
-    if (extractionProgressed) {
-      const latest = getChat(id);
-      const last = Number((latest.memoryMeta || {}).lastExtractedMessageCount) || 0;
-      if ((latest.messages || []).length - last >= 8) scheduleMemoryExtraction(id, provider);
+    const latest = getChat(id);
+    const meta = latest.memoryMeta || {};
+    const last = Number(meta.lastExtractedMessageCount) || 0;
+    if (extractionProgressed && (latest.messages || []).length - last >= 8) {
+      scheduleMemoryExtraction(id, provider);
+    } else if (meta.lastExtractionError && (Number(meta.retryCount) || 0) <= 2 &&
+               (latest.messages || []).length - last >= 8) {
+      const timer = setTimeout(() => {
+        memoryJobs.delete(id);
+        scheduleMemoryExtraction(id, provider);
+      }, 30000);
+      memoryJobs.set(id, timer);
     }
   });
   memoryJobs.set(id, job);
