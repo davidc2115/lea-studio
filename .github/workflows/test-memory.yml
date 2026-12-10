@@ -27,6 +27,7 @@ jobs:
       - name: Vérifier la syntaxe du serveur
         run: |
           node --check server/index.js
+          node --check server/roleplay-continuity.js
           node --check server/memory.js
           node --check server/providers.js
       - name: Tester la mémoire longue durée
