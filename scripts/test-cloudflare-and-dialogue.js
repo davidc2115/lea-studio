@@ -151,8 +151,8 @@ const catalogSample = {
 };
 const parsedModels = Array.from(t.parseCloudflareModelsJson(catalogSample));
 assert.deepEqual(parsedModels, [
-  '@cf/black-forest-labs/flux-2-klein-4b',
   '@cf/black-forest-labs/flux-2-klein-9b',
+  '@cf/black-forest-labs/flux-2-klein-4b',
   '@cf/leonardo/lucid-origin',
   '@cf/black-forest-labs/flux-1-schnell',
   '@cf/black-forest-labs/flux-2-pro-beta',
