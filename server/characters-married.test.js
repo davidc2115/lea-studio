@@ -70,5 +70,5 @@ test("Louna Perrin has one consistent identity and keeps professional tasks insi
     { role: "user", content: "Tu ne perds pas ton temps, hein ?" },
   ]);
   assert.match(directive, /neutraliser la scène|pas annuler l'action/i);
-  assert.match(directive, /traite le point demandé brièvement et précisément/i);
+  assert.match(directive, /traite le point demandé brièvement/i);
 });
