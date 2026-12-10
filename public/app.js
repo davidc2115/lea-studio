@@ -815,6 +815,12 @@ function formatMessageHtml(text, options) {
     function normText(v) {
       return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " ");
     }
+    function isAudaciousProfile(c) {
+      const id = String((c && c.id) || "");
+      const adult = Number(c && c.age) >= 18;
+      const tagged = Array.isArray(c && c.tags) && c.tags.includes("autorisation_initiatives_flirt_scenario");
+      return adult && tagged && (/^married_secretaire_(2[1-9]|3[0-9]|40)$/.test(id) || /^married_collegue_(0[1-9]|1[0-9]|20)$/.test(id));
+    }
     function discoverRole(c) {
       const character = c || {};
       const scenario = String(character.scenario || "");
@@ -963,7 +969,7 @@ function formatMessageHtml(text, options) {
   characters.forEach((item, order) => {
     meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item) });
   });
-  const f = state.discover = Object.assign({ q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
+  const f = state.discover = Object.assign({ q: "", role: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
   const favorites = loadFavorites();
   let recent = [];
   try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
@@ -998,6 +1004,7 @@ function formatMessageHtml(text, options) {
         ${chip("fav", "1", "⭐ Favoris", f.fav)}
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
         ${chip("reve", "1", "✨ Silhouettes de rêve", f.reve)}
+        ${chip("audacieuse", "1", "🔥 Audacieuse", f.audacieuse)}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
         ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
       </div>
@@ -1061,6 +1068,7 @@ function formatMessageHtml(text, options) {
     for (const item of characters) {
       const m = meta.get(String(item.id));
       if (f.role && m.role.key !== f.role) continue;
+      if (f.audacieuse && !isAudaciousProfile(item)) continue;
       if (f.morph && m.morph !== f.morph) continue;
       if (f.hair && m.hair !== f.hair) continue;
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
@@ -1096,7 +1104,7 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
     const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
@@ -1112,7 +1120,7 @@ function formatMessageHtml(text, options) {
   }
 
   function resetFilters() {
-    Object.assign(f, { q: "", role: "", morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
+    Object.assign(f, { q: "", role: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
     renderDiscover();
   }
 
@@ -1165,10 +1173,10 @@ function formatMessageHtml(text, options) {
     b.onclick = () => {
       const g = b.dataset.group;
       const v = b.dataset.value;
-      if (g === "photo" || g === "chambre" || g === "reve" || g === "fav") f[g] = !f[g];
+      if (g === "photo" || g === "chambre" || g === "reve" || g === "fav" || g === "audacieuse") f[g] = !f[g];
       else f[g] = (f[g] === v && g !== "role") ? "" : v;
       root.querySelectorAll('.dsc-chip[data-group="' + g + '"]').forEach((x) => {
-        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "reve" || g === "fav") ? f[g] : (x.dataset.value === f[g]));
+        x.classList.toggle("is-on", (g === "photo" || g === "chambre" || g === "reve" || g === "fav" || g === "audacieuse") ? f[g] : (x.dataset.value === f[g]));
       });
       refresh();
     };
