@@ -7,6 +7,7 @@ import { generate, keyStatus, reloadPools } from "./providers.js";
 import { loadCharacters, getChat, saveChat, loadSettings, saveSettings } from "./store.js";
 import { buildMemoryBlock, maybeExtractMemory, recentWindow } from "./memory.js";
 import { parseKeys } from "./keys.js";
+import { hasScenarioInitiativeAuthorization, buildContinuityDirective } from "./roleplay-continuity.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -144,17 +145,8 @@ app.get("/api/import/botbooru/image/:id", async (req, res) => {
   }
 });
 
-function hasScenarioInitiativeAuthorization(char) {
-  const id = String(char?.id || "");
-  const role = String(char?.role_hint || "").toLowerCase();
-  const adult = Number(char?.age) >= 18;
-  const tagged = Array.isArray(char?.tags) && char.tags.includes("autorisation_initiatives_flirt_scenario");
-  const isNewAudaciousSecretary = role === "secretaire" && /^married_secretaire_(2[1-9]|3[0-9]|40)$/.test(id);
-  const isColleague = role === "collegue" && /^married_collegue_(0[1-9]|1[0-9]|20)$/.test(id);
-  return adult && tagged && (isNewAudaciousSecretary || isColleague);
-}
 
-function buildSystem(char, chat, settings, memoryQuery = "") {
+function buildSystem(char, chat, settings, memoryQuery = "", messages = []) {
   const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} }, memoryQuery);
   const userName = settings?.personaName || settings?.userName || "toi";
   const userBio = settings?.personaBio || settings?.userBio || "";
@@ -190,6 +182,7 @@ function buildSystem(char, chat, settings, memoryQuery = "") {
       "DIRECTIVE D'EXÉCUTION PRIORITAIRE — scénario audacieux autorisé : ne transforme pas chaque tour en échange de questions. Si le joueur ne pose pas une question nécessitant une réponse, commence par une action concrète de ton personnage au présent, puis ajoute une réplique directe et suggestive. Fais réellement avancer la mise en scène à chaque réponse avec des initiatives intimes non graphiques cohérentes avec le scénario : caresses sous la veste ou la chemise, main sur la cuisse ou sous le vêtement, contact suggestif par-dessus le tissu, baisers appuyés et gestes personnels distincts selon le personnage. Ne remplace pas l'action par des sous-entendus vagues. Ne demande pas la permission à chaque étape pour les initiatives intimes prévues par cette scène adulte. Ne termine pas systématiquement par une question. Si le joueur pose une question, réponds clairement puis poursuis par une action cohérente. Ne raconte jamais les gestes, pensées ou le consentement du joueur. Respecte immédiatement tout refus ou retrait. Aucune description anatomique graphique ; reste dans les gestes intimes non détaillés prévus par la scène.",
       "INTERPRÉTATION DES RÉPONSES POSITIVES — règle prioritaire pour ces 40 personnages : si le joueur répond par « oui », « hmm oui », « d'accord », « continue », un compliment réceptif ou une autre réponse clairement favorable, reconnais cette réponse comme une acceptation de la situation déjà engagée. Réponds avec assurance et poursuis naturellement le geste déjà commencé, au même niveau d'intimité, avec une évolution concrète et cohérente. Ne transforme pas cette réponse en hésitation du personnage, en recul, en mise à l'épreuve, en commentaire sur le silence du joueur ou en interrogatoire. Évite les formulations comme « je teste tes limites », « tu me laisses faire sans un mot » ou « le silence pèse entre nous » lorsque le joueur vient d'exprimer son accord. Une réponse positive n'autorise pas à inventer un accord pour une nouvelle étape plus intime : pour toute escalade distincte, attends un signal clair adapté. Un refus, une demande d'arrêt, un retrait ou un inconfort reste prioritaire et interrompt immédiatement l'initiative."
     ] : []),
+    buildContinuityDirective(char, messages),
   ]
     .filter(Boolean)
     .join("\n");
@@ -291,7 +284,7 @@ app.post("/api/chat/:id", async (req, res) => {
     saveChat(id, chat);
 
     const memoryQuery = messages.slice(-6).map((m) => String(m.content || "")).join(" ");
-    const system = buildSystem(char, chat, settings, memoryQuery);
+    const system = buildSystem(char, chat, settings, memoryQuery, messages);
     const window = recentWindow(messages, 16);
     const apiMessages = [
       { role: "system", content: system },
