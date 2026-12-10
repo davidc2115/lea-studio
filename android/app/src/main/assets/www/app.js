@@ -148,7 +148,7 @@ function appendSceneImageToChat(charId, stored) {
   if (state.character && String(state.character.id) === String(charId) && state.chat) {
     state.chat.messages = state.chat.messages || [];
     if (!state.chat.messages.some((m) => m.image === stored)) state.chat.messages.push(msg);
-    try { localStorage.setItem("lea.chat." + charId, JSON.stringify({ messages: state.chat.messages })); } catch (_) {}
+    try { localStorage.setItem("lea.chat." + charId, JSON.stringify(state.chat)); } catch (_) {}
     if (state.view === "chat") { try { paintMessages(); } catch (_) {} }
     return;
   }
