@@ -25,6 +25,7 @@ assert.ok(memorySrc.includes('"story"') && memorySrc.includes('"openThreads"') &
 assert.ok(memorySrc.includes('lastExtractedMessageCount') && memorySrc.includes('chat.messages.length - lastExtracted < 8'), 'Memory extraction must use incremental message counts rather than modulo boundaries');
 assert.ok(memorySrc.includes('[HISTOIRE_CONTINUE]') && memorySrc.includes('[SCENE_ACTUELLE]') && memorySrc.includes('[POINTS_EN_SUSPENS]'), 'The active prompt must contain compact narrative continuity sections');
 assert.ok(serverSrc.includes('scheduleMemoryExtraction(id, provider)') && !serverSrc.includes('await maybeExtractMemory(chat, provider)'), 'Memory extraction must run in the background without delaying the chat response');
+assert.ok(serverSrc.includes('activeChatGenerations > 0') && serverSrc.includes('Never compete with a live chat response'), 'Background memory extraction must wait for an idle period instead of competing with live replies');
 assert.ok(providerSrc.includes('"[HISTOIRE_CONTINUE]"') && providerSrc.includes('"[POINTS_EN_SUSPENS]"'), 'Oversized prompt retries must retain the most important narrative memory');
 
 assert.ok(serverSrc.includes('app.post("/api/chat/:id/events"') && serverSrc.includes('const known = new Set(chat.messages.map(keyOf))'), 'Spontaneous events must sync idempotently without invoking chat generation');
