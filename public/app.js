@@ -770,7 +770,10 @@ function formatMessageHtml(text, options) {
     const DISCOVER_PAGE = 30;
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
-      ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere|mere de ta compagne|mere de ma compagne/],
+      // Distinguer les deux liens familiaux : la mère de la partenaire n'est
+      // pas la femme du père. Le rôle explicite du scénario est prioritaire.
+      ["mere-compagne", "Mère de ta compagne", /mere de ta compagne|mere de ma compagne|mere de ton partenaire|mere de ta partenaire/],
+      ["belle-mere", "Femme de ton père", /femme de ton pere|epouse de ton pere|belle mere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
       ["tante", "Tante", /\\btante\\b/],
