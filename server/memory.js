@@ -18,10 +18,10 @@ export function buildMemoryBlock(chat) {
     "=== MÉMOIRE LONG TERME ===",
     `Relation: proximité ${rel.closeness ?? 1}/10, confiance ${rel.trust ?? 1}/10, tension ${rel.heat ?? 0}/10`,
     "Continuité des vêtements: l'état mémorisé le plus récent est la référence actuelle. Ne réutilise jamais un ancien emplacement après un déplacement explicite; un vêtement mis à sécher y reste jusqu'à une nouvelle action établie.",
-    pinned.length ? "Souvenirs épinglés:\n" + pinned.join("\n") : "",
-    facts.length ? "Faits:\n" + facts.join("\n") : "",
-    chat.wardrobe ? "Tenue actuelle et état des vêtements (état le plus récent, remplace tout ancien emplacement) :\n" + chat.wardrobe : "",
-    summaries.length ? "Résumés de scènes:\n" + summaries.join("\n") : "",
+    pinned.length ? "[SOUVENIRS_EPINGLES]\n" + pinned.join("\n") + "\n[/SOUVENIRS_EPINGLES]" : "",
+    facts.length ? "[FAITS_MEMORISES]\n" + facts.join("\n") + "\n[/FAITS_MEMORISES]" : "",
+    chat.wardrobe ? "[TENUE_ACTUELLE]\n" + chat.wardrobe + "\n[/TENUE_ACTUELLE]" : "",
+    summaries.length ? "[RESUMES_SCENES]\n" + summaries.join("\n") + "\n[/RESUMES_SCENES]" : "",
   ]
     .filter(Boolean)
     .join("\n");
