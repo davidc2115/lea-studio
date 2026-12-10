@@ -13,6 +13,7 @@ import {
   hasInitiativeContinuityProfile,
   classifyPlayerSignal,
   buildContinuityDirective,
+  shouldRepairPositiveWithdrawal,
 } from "./roleplay-continuity.js";
 
 const secretary = {
@@ -188,6 +189,39 @@ test("positive compliments and appreciation are recognized without requiring exa
 test("a boundary inside an otherwise positive reply takes priority", () => {
   for (const phrase of ["Oui, mais pas maintenant.", "J'apprécie, mais pas ici.", "C'est agréable, mais arrête.", "Je ne suis pas à l'aise."]) {
     assert.equal(classifyPlayerSignal(phrase), "refusal", phrase);
+  }
+});
+
+
+test("the Alicia regression output is detected and receives one repair only for a clear positive response", () => {
+  const window = {};
+  vm.runInNewContext(readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8"), { window });
+  const alicia = window.LEA_CAST_MARRIED.find((character) => character.id === "married_secretaire_37");
+  const history = [
+    { role: "assistant", content: "Alicia contourne le bureau et vient se placer près de ton fauteuil. Elle commence à te caresser doucement." },
+    { role: "user", content: "Hmmm oui alicia, j'apprécie même bcp" },
+  ];
+  const badReply = "Je pousse un petit soupir agacé et retire mes mains brusquement de ta veste pour les croiser devant moi. Je lève les yeux au ciel. On est en plein milieu des bureaux, avec trois heures de réunion qui approchent.";
+  assert.equal(shouldRepairPositiveWithdrawal(alicia, history, badReply), true);
+  assert.equal(shouldRepairPositiveWithdrawal(alicia, history, "Je souris, ravie que tu apprécies, et garde doucement ma main à ta taille."), false);
+  assert.equal(shouldRepairPositiveWithdrawal(alicia, [{ role: "user", content: "Hmmm oui, j'apprécie." }], badReply), false);
+  assert.equal(shouldRepairPositiveWithdrawal({ ...alicia, tags: [] }, history, badReply), false);
+  assert.equal(shouldRepairPositiveWithdrawal(alicia, history, "Je ne suis pas à l'aise, je préfère arrêter."), false);
+});
+
+test("all 40 authorized professional profiles have positive-response continuity in the actual prompt", () => {
+  const window = {};
+  vm.runInNewContext(readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8"), { window });
+  const authorized = window.LEA_CAST_MARRIED.filter(hasScenarioInitiativeAuthorization);
+  assert.equal(authorized.length, 40);
+  for (const character of authorized) {
+    const system = buildSystem(character, { memories: [], summaries: [], relationship: {} }, {}, "", [
+      { role: "assistant", content: "Le personnage prend l'initiative et se rapproche." },
+      { role: "user", content: "Oui, j'apprécie beaucoup." },
+    ]);
+    assert.match(system, /Dernier signal du joueur : POSITIF/, character.name);
+    assert.match(system, /maintient le rapprochement ou le geste déjà commencé/i, character.name);
+    assert.match(system, /ne transforme jamais ce retour positif en reproche/i, character.name);
   }
 });
 
