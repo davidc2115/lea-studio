@@ -80,5 +80,5 @@ test("explicit requests are acted on directly and only for the requested gesture
   ]);
   assert.ok(directive.includes("DEMANDE EXPLICITE"));
   assert.ok(directive.includes("geste-là uniquement"));
-  assert.doesNotMatch(directive, /trouve les mots justes/i);
+  assert.ok(directive.includes("N’utilise pas") || directive.includes("N'utilise pas"));
 });
