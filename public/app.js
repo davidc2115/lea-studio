@@ -791,14 +791,14 @@ function formatMessageHtml(text, options) {
       ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
-      ["tante", "Tante", /\\btante\\b/],
+      ["tante", "Tante", /tante/],
       ["voisine", "Voisine", /voisine/],
       ["collegue", "Collègue", /collegue/],
       ["secretaire", "Secrétaire", /secretaire/],
       ["babysitter", "Babysitter", /babysitter/],
       ["mere-ami", "Mère d’un ami", /mere d un ami|mere d ami/],
       ["amie", "Amie", /^(?:ton )?amie$/],
-      ["autre", "Autre", /(?:^|\\s)autre(?:$|\\s)/],
+      ["autre", "Autre", /autre/],
     ];
     const DISCOVER_MORPHS = ["très mince", "mince", "élancée", "athlétique", "musclée", "silhouette naturelle", "sablier",
       "pulpeuse", "en poire", "généreuse", "ronde", "très ronde", "compacte"];
