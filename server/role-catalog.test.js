@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// Charge les scripts comme dans la WebView pour vérifier aussi leur syntaxe réelle.
 function loadCatalogues() {
   const window = {};
   vm.runInNewContext(readFileSync(resolve(root, "public/characters-married.js"), "utf8"), { window });
