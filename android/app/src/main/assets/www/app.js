@@ -1733,7 +1733,7 @@ function renderChatHistory() {
     const character = entry.character || resolveCharacterForChat(entry.id) || {};
     const displayName = String(character.name || character.title || entry.id || "?").trim();
     const last = entry.messages[entry.messages.length - 1] || {};
-    const preview = String(last.content || "").replace(/\\s+/g, " ").trim().slice(0, 90);
+    const preview = String(last.content || "").replace(/\s+/g, " ").trim().slice(0, 90);
     const activeStory = getChatStoryState(entry.id).active;
     const active = state.character && String(state.character.id) === entry.id && String(activeStory) === String(entry.storyId);
     const stamp = entry.latest ? new Date(entry.latest).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "";
