@@ -49,13 +49,13 @@ async function callOpenAI(messages) {
       });
       const data = await res.json();
       if (!res.ok) {
-        pools.openai.fail(key, res.status === 429 ? 120000 : 30000);
         lastErr = data.error?.message || res.statusText;
         if (res.status === 413 || /request too large|context length|too many tokens|prompt is too long/i.test(lastErr)) {
           const error = new Error(lastErr);
           error.code = "PROMPT_TOO_LARGE";
           throw error;
         }
+        pools.openai.fail(key, res.status === 429 ? 120000 : 30000);
         continue;
       }
       return data.choices?.[0]?.message?.content?.trim() || "";
@@ -98,7 +98,7 @@ async function callGemini(messages) {
   for (let i = 0; i < Math.max(pools.gemini.count(), 1); i++) {
     const key = pools.gemini.next();
     if (!key) break;
-    for (const model of models) {
+    modelLoop: for (const model of models) {
       for (const threshold of ["BLOCK_NONE", "OFF"]) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
@@ -121,6 +121,8 @@ async function callGemini(messages) {
             }
             if (data.error?.status === "RESOURCE_EXHAUSTED" || res.status === 429) {
               pools.gemini.fail(key, 120000);
+              lastErr = msg;
+              break modelLoop;
             }
             lastErr = msg;
             if (res.status === 413 || /request too large|input token count|context length|too many tokens|prompt.*too long/i.test(msg)) {
