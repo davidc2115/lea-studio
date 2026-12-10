@@ -787,7 +787,7 @@ function formatMessageHtml(text, options) {
     const DISCOVER_PAGE = 30;
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
-      ["mere-compagne", "Mère de ta compagne", /mere de ta compagne|mere de ma compagne/],
+      ["mere-compagne", "Mère de ma compagne", /mere de ta compagne|mere de ma compagne/],
       ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
