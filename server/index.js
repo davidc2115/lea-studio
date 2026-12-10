@@ -30,9 +30,12 @@ function scheduleMemoryExtraction(characterId, provider) {
   const meta = initial.memoryMeta || {};
   if ((initial.messages || []).length < 8 ||
       (initial.messages || []).length - (Number(meta.lastExtractedMessageCount) || 0) < 8) return;
+  let extractionProgressed = false;
   const job = (async () => {
     const snapshot = getChat(id);
+    const beforeCount = Number((snapshot.memoryMeta || {}).lastExtractedMessageCount) || 0;
     const extracted = await maybeExtractMemory(snapshot, provider);
+    extractionProgressed = (Number((extracted.memoryMeta || {}).lastExtractedMessageCount) || 0) > beforeCount;
     const latest = getChat(id);
     // Merge only memory fields so a concurrent user turn can never be overwritten.
     for (const key of ["relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta"]) {
@@ -54,6 +57,12 @@ function scheduleMemoryExtraction(characterId, provider) {
     console.warn("[memory] Background extraction failed:", String(error && error.message || error).slice(0, 180));
   }).finally(() => {
     memoryJobs.delete(id);
+    // Continue with the next bounded batch only after a successful extraction.
+    if (extractionProgressed) {
+      const latest = getChat(id);
+      const last = Number((latest.memoryMeta || {}).lastExtractedMessageCount) || 0;
+      if ((latest.messages || []).length - last >= 8) scheduleMemoryExtraction(id, provider);
+    }
   });
   memoryJobs.set(id, job);
 }
