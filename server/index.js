@@ -25,9 +25,20 @@ function scheduleMemoryExtraction(characterId, provider) {
     const extracted = await maybeExtractMemory(snapshot, provider);
     const latest = getChat(id);
     // Merge only memory fields so a concurrent user turn can never be overwritten.
-    for (const key of ["memories", "summaries", "relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta"]) {
+    for (const key of ["relationship", "wardrobe", "story", "currentScene", "relationshipSummary", "openThreads", "promises", "memoryMeta"]) {
       if (Object.prototype.hasOwnProperty.call(extracted, key)) latest[key] = extracted[key];
     }
+    // Preserve pins or edits made while the background extractor was running.
+    const combinedMemories = new Map();
+    for (const item of [...(latest.memories || []), ...(extracted.memories || [])]) {
+      if (!item || !item.text) continue;
+      const normalized = String(item.text).toLocaleLowerCase("fr").replace(/[\\s.,;:!?]+/g, " ").trim();
+      const previous = combinedMemories.get(normalized);
+      combinedMemories.set(normalized, previous
+        ? { ...item, ...previous, pinned: !!(previous.pinned || item.pinned) }
+        : item);
+    }
+    latest.memories = Array.from(combinedMemories.values());
     saveChat(id, latest);
   })().catch((error) => {
     console.warn("[memory] Background extraction failed:", String(error && error.message || error).slice(0, 180));
