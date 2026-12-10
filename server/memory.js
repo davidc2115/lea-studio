@@ -78,8 +78,7 @@ export async function maybeExtractMemory(chat, provider) {
     } else {
       chat.relationship.trust = Math.min(10, (chat.relationship.trust || 1) + 1);
     }
-    if (chat.memories.length > 40) chat.memories = chat.memories.filter((m) => m.pinned).concat(chat.memories.filter((m) => !m.pinned).slice(-30));
-    if (chat.summaries.length > 12) chat.summaries = chat.summaries.slice(-12);
+    // Keep the complete memory archive; prompt assembly selects a compact recent view.
   } catch {
     // extraction best-effort
   }
