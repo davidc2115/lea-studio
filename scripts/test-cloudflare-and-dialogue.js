@@ -205,6 +205,14 @@ assert.ok(indexSrc.includes('GROQ_API_KEYS'), 'server/index.js must reload GROQ_
 assert.ok(indexSrc.includes('Tempérament propre:'), 'server/index.js must inject the character temperament into the dialogue prompt');
 assert.ok(indexSrc.includes('Réactions et comportement à respecter:'), 'server/index.js must inject character-specific reactions into the dialogue prompt');
 assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/index.js must require consistent character-specific voice and behavior');
+
+assert.ok(indexSrc.includes('CONTINUITÉ NARRATIVE STRICTE') && indexSrc.includes('un prénom, une exclamation ou une marque de surprise n\'est pas un refus') && indexSrc.includes('Chaque réponse doit reprendre au moins un élément concret du tour précédent'), 'Scoped adult scenes must preserve the active scene across short user reactions');
+const continuityProfiles = married.filter((c) => /^married_(?:collegue_(?:0[1-9]|1[0-9]|20)|secretaire_(?:2[1-9]|3[0-9]|40))$/.test(c.id));
+assert.equal(continuityProfiles.length, 40, 'Exactly 40 profiles must use the scoped continuity rules');
+assert.ok(continuityProfiles.every((c) => c.scenario.includes(c.greeting.slice(1, -1))), 'Each active scenario opening must match its greeting');
+assert.ok(continuityProfiles.every((c) => c.system_extra.includes('CONTINUITÉ OBLIGATOIRE') && c.system_extra.includes('Une exclamation, une surprise ou un prénom seul ne signifie pas un refus')), 'Each profile must carry its own continuity instructions');
+assert.ok(continuityProfiles.every((c) => !/aucun contact avec les parties intimes|aucune escalade intime|n'impose aucun geste intime/i.test([c.scenario,c.system_extra,c.reactions,c.personality].join(' '))), 'No scoped profile may retain contradictory old intimacy prohibitions');
+
 assert.ok(indexSrc.includes('initiatives intimes non graphiques déjà prévues par la scène') && indexSrc.includes('Commence directement par le geste indiqué dans l’ouverture') && indexSrc.includes('Ne demande pas la permission à chaque étape pour les initiatives intimes'), 'Scoped adult scenarios must begin with direct, non-graphic intimate actions without repetitive permission questions');
 
 const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
