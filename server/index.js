@@ -133,6 +133,42 @@ app.get("/api/chat/:id", (req, res) => {
   res.json(getChat(req.params.id));
 });
 
+/** Append background/spontaneous events without invoking the language model. */
+app.post("/api/chat/:id/events", (req, res) => {
+  try {
+    const id = req.params.id;
+    const incoming = Array.isArray(req.body.messages) ? req.body.messages : [req.body.message].filter(Boolean);
+    const chat = getChat(id);
+    chat.messages = Array.isArray(chat.messages) ? chat.messages : [];
+    const keyOf = (m) => String(m.id || m.spontId || [
+      m.role || "", Number(m.ts) || 0, String(m.content || ""), String(m.image || "")
+    ].join("|"));
+    const known = new Set(chat.messages.map(keyOf));
+    let added = 0;
+    for (const raw of incoming.slice(0, 20)) {
+      if (!raw || !["assistant", "user"].includes(raw.role)) continue;
+      const message = {
+        ...raw,
+        content: String(raw.content || ""),
+        ts: Number(raw.ts) || Date.now(),
+      };
+      if (message.id) message.id = String(message.id).slice(0, 180);
+      if (message.spontId) message.spontId = String(message.spontId).slice(0, 180);
+      const key = keyOf(message);
+      if (known.has(key)) continue;
+      known.add(key);
+      chat.messages.push(message);
+      added++;
+    }
+    chat.messages.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+    saveChat(id, chat);
+    res.json({ ok: true, added, messages: chat.messages });
+  } catch (error) {
+    console.error("[chat/events] Sync failure:", error);
+    res.status(500).json({ error: "Impossible d'enregistrer cet événement." });
+  }
+});
+
 app.delete("/api/chat/:id", (req, res) => {
   const chat = getChat(req.params.id);
   chat.messages = [];
