@@ -774,7 +774,7 @@ function formatMessageHtml(text, options) {
       ["belle-mere", "Femme de ton père", /femme de ton pere|epouse de ton pere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
-      ["tante", "Tante", /\\btante\\b/],
+      ["tante", "Tante", /\btante\b/],
       ["voisine", "Voisine", /voisine/],
       ["collegue", "Collègue", /collegue/],
       ["secretaire", "Secrétaire", /secretaire/],
