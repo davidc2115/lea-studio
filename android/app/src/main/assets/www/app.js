@@ -1107,7 +1107,7 @@ function formatMessageHtml(text, options) {
     const active = [f.role, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
-    const nFilters = [f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
+    const nFilters = [f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
     if (metaEl) metaEl.textContent = results.length + (results.length > 1 ? " personnages" : " personnage") + (f.q || active ? " trouvé" + (results.length > 1 ? "s" : "") : "");
     const countEl = $("dsc-count");
     if (countEl) countEl.textContent = nFilters ? " (" + nFilters + ")" : "";
