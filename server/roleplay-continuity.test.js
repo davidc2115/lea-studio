@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 import {
   hasScenarioInitiativeAuthorization,
   hasInitiativeContinuityProfile,
@@ -133,7 +137,8 @@ test("discover filter exposes all 110 audacious catalogue characters, not only t
   const app = readFileSync(resolve(root, "public/app.js"), "utf8");
   const match = app.match(/function isAudaciousProfile\(c\) \{[\s\S]*?\n    \}/);
   assert.ok(match, "isAudaciousProfile must exist in the Web catalogue view");
-  const window = loadCatalogues();
+  const window = {};
+  vm.runInNewContext(readFileSync(resolve(root, "public/characters-audacieuses.js"), "utf8"), { window });
   const context = {
     window,
     normText: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
