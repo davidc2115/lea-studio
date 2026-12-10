@@ -33,13 +33,23 @@ if (Array.isArray(window.LEA_CAST_MARRIED)) {
     const title = ((scenario.match(/💜 Scénario : ([^\n]+)/) || [])[1] || c.title || "").trim();
     const replaceName = (value) => String(value || "").replace(/Oh Manon/g, "Oh " + firstName).replace(/Manon,? tu/g, firstName + ", tu");
     let systemExtra = replaceName(c.system_extra || "");
-    if (spouse) systemExtra = systemExtra.replace(/(Tu es mariée? à )[^.]+(\.)/i, "$1" + spouse + "$2");
+    let normalizedScenario = replaceName(scenario);
+    let secretAffair = replaceName(c.secret_affair || "");
+    if (spouse) {
+      // The explicit "Conjoint :" field is the canonical source for all spouse references.
+      systemExtra = systemExtra.replace(/(Tu es mariée? à )[^.]+(\.)/i, "$1" + spouse + "$2");
+      normalizedScenario = normalizedScenario.replace(/(Elle est mariée à\s+)[^,.]+/i, "$1" + spouse);
+      secretAffair = secretAffair.replace(/(Elle est mariée à\s+)[^,.]+/i, "$1" + spouse);
+    }
+    // Keep the system prompt aligned with the actual greeting, never a stale former opening.
     systemExtra = systemExtra.replace(/(SCÈNE ACTIVE — point de départ obligatoire:\s*)[^\n]+/i, "$1" + opening.replace(/\s+/g, " "));
     return Object.assign({}, c, {
       title: title.includes(firstName) ? title : title + " — " + c.name,
       greeting: replaceName(opening || c.greeting),
-      scenario: replaceName(scenario),
+      scenario: normalizedScenario,
       personality: replaceName(c.personality),
+      secret_affair: secretAffair,
+      spouse_name: spouse || c.spouse_name,
       system_extra: systemExtra
     });
   });
