@@ -16,7 +16,7 @@ export function classifyPlayerSignal(value = "") {
   const text = String(value || "").toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const refusal = /\b(stop|arrete|arrête|cesse|laisse[- ]moi|recule|eloigne[- ]toi|je ne veux pas|je veux pas|pas d'accord|pas a l'aise|pas à l'aise|ca va trop loin|ça va trop loin|ne me touche pas|n'insiste pas|lache[- ]moi|lâche[- ]moi)\b/i;
   if (refusal.test(text)) return "refusal";
-  const positive = /\b(oui|ouais|hmm oui|d'accord|vas[- ]y|continue|je te serre|je t'embrasse|je l'embrasse|je rends? son baiser|je rends? ton baiser|je me rapproche|je la rapproche|je le rapproche|je caresse|je prends sa main|je prends ta main|je l'attire|je t'attire)\b/i;
+  const positive = /\b(oui|ouais|hmm oui|d'accord|vas[- ]y|continue|je te serre|je t'embrasse|je l'embrasse|je lui rends? son baiser|je rends? son baiser|je rends? ton baiser|je me rapproche|je la rapproche|je le rapproche|je caresse|je prends sa main|je prends ta main|je l'attire|je t'attire)\b/i;
   if (positive.test(text)) return "positive";
   return "ambiguous";
 }
