@@ -60,6 +60,7 @@ async function callOpenAI(messages) {
       }
       return data.choices?.[0]?.message?.content?.trim() || "";
     } catch (e) {
+      if (e?.code === "PROMPT_TOO_LARGE") throw e;
       pools.openai.fail(key, 20000);
       lastErr = e.message;
     }
@@ -143,6 +144,7 @@ async function callGemini(messages) {
           }
           return text.trim();
         } catch (e) {
+          if (e?.code === "PROMPT_TOO_LARGE") throw e;
           pools.gemini.fail(key, 20000);
           lastErr = e.message;
           break;
@@ -193,6 +195,7 @@ async function callGroq(messages) {
         }
         return text;
       } catch (e) {
+        if (e?.code === "PROMPT_TOO_LARGE") throw e;
         pools.groq.fail(key, 20000);
         lastErr = e.message;
       }
