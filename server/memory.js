@@ -104,6 +104,7 @@ export async function maybeExtractMemory(chat, provider) {
       );
       if (!exists) chat.memories.push({ id: "mem-" + Date.now() + "-" + chat.memories.length, text: fact, pinned: false, createdAt: Date.now() });
     }
+    // Keep the complete memory archive; only the compact active view is sent to the model.
     if (typeof json.story === "string" && json.story.trim()) chat.story = cleanText(json.story, 1800);
     if (typeof json.scene === "string" && json.scene.trim()) chat.currentScene = cleanText(json.scene, 600);
     if (typeof json.relationship === "string" && json.relationship.trim()) chat.relationshipSummary = cleanText(json.relationship, 600);
