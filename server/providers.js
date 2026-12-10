@@ -211,9 +211,9 @@ function compactSection(content, open, close, keep) {
   const end = content.indexOf(close, start);
   if (start < 0 || end < 0) return content;
   const body = content.slice(start + open.length, end).trim();
-  const lines = body.split("\\n").filter(Boolean);
+  const lines = body.split("\n").filter(Boolean);
   const selected = lines.slice(-keep);
-  return content.slice(0, start) + open + "\\n" + selected.join("\\n") + "\\n" + close + content.slice(end + close.length);
+  return content.slice(0, start) + open + "\n" + selected.join("\n") + "\n" + close + content.slice(end + close.length);
 }
 
 function compactSystemContent(content, level) {
@@ -230,11 +230,11 @@ function compactSystemContent(content, level) {
   compact = compactSection(compact, "[FAITS_MEMORISES]", "[/FAITS_MEMORISES]", memoryKeep.facts);
   compact = compactSection(compact, "[RESUMES_SCENES]", "[/RESUMES_SCENES]", memoryKeep.summaries);
   if (level >= 2) {
-    compact = compact.replace(/\\nApparence: [^\\n]*/g, "");
-    compact = compact.replace(/\\nIdentité comportementale obligatoire:[^\\n]*/g, "");
+    compact = compact.replace(/\nApparence: [^\n]*/g, "");
+    compact = compact.replace(/\nIdentité comportementale obligatoire:[^\n]*/g, "");
   }
   if (level >= 3) {
-    compact = compact.replace(/\\nRéactions et comportement à respecter:\\n[\\s\\S]*?(?=\\nApparence:)/g, "");
+    compact = compact.replace(/\nRéactions et comportement à respecter:\n[\\s\\S]*?(?=\nApparence:)/g, "");
   }
   return compact;
 }
