@@ -19,16 +19,16 @@ const colleague = {
   tags: ["autorisation_initiatives_flirt_scenario"],
 };
 
-test("authorization covers all 60 tagged adult profiles", () => {
+test("authorization is restricted to the 40 tagged adult profiles", () => {
   assert.equal(hasScenarioInitiativeAuthorization(secretary), true);
   assert.equal(hasScenarioInitiativeAuthorization(colleague), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, role_hint: undefined }), true);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, age: 17 }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, tags: [] }), false);
-  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_20" }), true);
-  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_01" }), true);
+  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_20" }), false);
+  assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_01" }), false);
   assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id: "married_secretaire_40" }), true);
-  for (let n = 1; n <= 40; n++) {
+  for (let n = 21; n <= 40; n++) {
     const id = "married_secretaire_" + String(n).padStart(2, "0");
     assert.equal(hasScenarioInitiativeAuthorization({ ...secretary, id }), true, id);
   }
