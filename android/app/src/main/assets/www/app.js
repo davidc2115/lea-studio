@@ -1520,7 +1520,9 @@ async function ensureChatStarted() {
     // Personnage changé pendant le chargement : ne pas mettre sa conversation dans celle d'un autre
     if (!state.character || String(state.character.id) !== String(c.id)) return;
     if (data && Array.isArray(data.messages)) {
-      const merged = mergeChatMessageLists(data.messages, localMessages);
+      const liveMessages = state.character && String(state.character.id) === String(c.id) && state.chat && Array.isArray(state.chat.messages)
+        ? state.chat.messages : [];
+      const merged = mergeChatMessageLists(data.messages, mergeChatMessageLists(localMessages, liveMessages));
       state.chat = Object.assign({}, data, { messages: merged });
       localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
       // Réconcilie les événements présents localement mais absents du serveur.
