@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8");
-const cast = JSON.parse(source.slice(source.indexOf("=") + 1).trim().replace(/;\\s*$/, ""));
+const cast = JSON.parse(source.slice(source.indexOf("=") + 1).trim().replace(/;\s*$/, ""));
 const isScoped40 = (character) =>
   /^married_(?:collegue_(?:0[1-9]|1[0-9]|20)|secretaire_(?:2[1-9]|3[0-9]|40))$/.test(character.id);
 const revised = cast.filter((character) => !isScoped40(character));
