@@ -206,6 +206,39 @@ async function callGroq(messages) {
   throw new Error(lastErr);
 }
 
+function compactSection(content, open, close, keep) {
+  const start = content.indexOf(open);
+  const end = content.indexOf(close, start);
+  if (start < 0 || end < 0) return content;
+  const body = content.slice(start + open.length, end).trim();
+  const lines = body.split("\\n").filter(Boolean);
+  const selected = lines.slice(-keep);
+  return content.slice(0, start) + open + "\\n" + selected.join("\\n") + "\\n" + close + content.slice(end + close.length);
+}
+
+function compactSystemContent(content, level) {
+  if (level <= 0) return content;
+  let compact = content;
+  const memoryKeep = [
+    null,
+    { pinned: 16, facts: 14, summaries: 4 },
+    { pinned: 12, facts: 10, summaries: 3 },
+    { pinned: 8, facts: 7, summaries: 2 },
+    { pinned: 5, facts: 4, summaries: 1 },
+  ][Math.min(level, 4)];
+  compact = compactSection(compact, "[SOUVENIRS_EPINGLES]", "[/SOUVENIRS_EPINGLES]", memoryKeep.pinned);
+  compact = compactSection(compact, "[FAITS_MEMORISES]", "[/FAITS_MEMORISES]", memoryKeep.facts);
+  compact = compactSection(compact, "[RESUMES_SCENES]", "[/RESUMES_SCENES]", memoryKeep.summaries);
+  if (level >= 2) {
+    compact = compact.replace(/\\nApparence: [^\\n]*/g, "");
+    compact = compact.replace(/\\nIdentité comportementale obligatoire:[^\\n]*/g, "");
+  }
+  if (level >= 3) {
+    compact = compact.replace(/\\nRéactions et comportement à respecter:[^\\n]*/g, "");
+  }
+  return compact;
+}
+
 function conversationVariants(messages) {
   const system = messages.filter((m) => m.role === "system");
   const conversation = messages.filter((m) => m.role !== "system");
@@ -213,12 +246,23 @@ function conversationVariants(messages) {
     .filter((n, i, all) => n > 0 && n <= conversation.length && all.indexOf(n) === i)
     .sort((a, b) => b - a);
   const variants = [];
-  for (const keep of keepCounts) {
-    variants.push([...system, ...conversation.slice(-keep)]);
+  const seen = new Set();
+  for (let level = 0; level <= 4; level++) {
+    const compactSystem = system.map((m) => ({
+      ...m,
+      content: compactSystemContent(String(m.content || ""), level),
+    }));
+    for (const keep of keepCounts) {
+      const candidate = [...compactSystem, ...conversation.slice(-keep)];
+      const signature = candidate.map((m) => m.role + ":" + String(m.content || "").length).join("|");
+      if (!seen.has(signature)) {
+        seen.add(signature);
+        variants.push(candidate);
+      }
+    }
   }
   return variants;
 }
-
 function isPromptTooLarge(error) {
   return error?.code === "PROMPT_TOO_LARGE"
     || /request too large|request entity too large|context length|too many tokens|input token count|prompt.*too long/i.test(String(error?.message || error));
