@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const source = readFileSync(new URL("../public/characters-married.js", import.meta.url), "utf8");
+const cast = JSON.parse(source.slice(source.indexOf("=") + 1).trim().replace(/;\\s*$/, ""));
+const isScoped40 = (character) =>
+  /^married_(?:collegue_(?:0[1-9]|1[0-9]|20)|secretaire_(?:2[1-9]|3[0-9]|40))$/.test(character.id);
+const revised = cast.filter((character) => !isScoped40(character));
+
+test("married cast has stable, unique IDs and adult ages", () => {
+  assert.equal(cast.length, 300);
+  assert.equal(new Set(cast.map((character) => character.id)).size, cast.length);
+  assert.ok(cast.every((character) => Number(character.age) >= 18));
+});
+
+test("the 40 secretary/colleague continuity profiles remain separately scoped", () => {
+  assert.equal(cast.filter(isScoped40).length, 40);
+  assert.ok(cast.filter(isScoped40).every((character) =>
+    Array.isArray(character.tags) &&
+    character.tags.includes("autorisation_initiatives_flirt_scenario")
+  ));
+});
+
+test("all other 260 profiles use one concise scenario directive, not duplicated confiding rules", () => {
+  assert.equal(revised.length, 260);
+  for (const character of revised) {
+    assert.match(character.system_extra, /Continuité du scénario :/);
+    assert.doesNotMatch(character.system_extra, /Initiative et cohérence de la scène :|Cohérence de rôle et initiative :|Consigne de cohérence :|Consigne narrative :/);
+    assert.doesNotMatch(character.system_extra, /ne transforme pas automatiquement la conversation en séduction/i);
+    assert.match(character.system_extra, /respecte immédiatement tout refus ou inconfort/i);
+  }
+});
+
+test("the 240 formerly generic greetings now open on the character's scenario", () => {
+  const formerlyGeneric = revised.filter((character) =>
+    character.greeting.includes("J’avais envie de te parler. Tu as quelques minutes ?")
+  );
+  assert.equal(formerlyGeneric.length, 0);
+  assert.equal(revised.filter((character) => character.greeting.includes("« ")).length, 260);
+});
