@@ -2083,7 +2083,7 @@ async function sendMessage(opts) {
     const conv = convChat();
     conv.messages.push({
       role: "assistant",
-      content: `*elle regarde le sol*\nDésolée… j'ai un souci pour répondre (${String(e.message || e).slice(0, 220)}).\nVérifie tes clés API dans ⚙️ Réglages.`,
+      content: "Je n'arrive pas à répondre pour le moment. Notre conversation est conservée ; tu peux réessayer avec « Autre réponse » dans un instant.",
       ts: Date.now(),
     });
     saveConv(conv);
