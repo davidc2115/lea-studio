@@ -205,7 +205,7 @@ assert.ok(indexSrc.includes('GROQ_API_KEYS'), 'server/index.js must reload GROQ_
 assert.ok(indexSrc.includes('Tempérament propre:'), 'server/index.js must inject the character temperament into the dialogue prompt');
 assert.ok(indexSrc.includes('Réactions et comportement à respecter:'), 'server/index.js must inject character-specific reactions into the dialogue prompt');
 assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/index.js must require consistent character-specific voice and behavior');
-assert.ok(indexSrc.includes('ne réduis pas automatiquement chaque initiative à poser la main sur un avant-bras') && indexSrc.includes('paroles clairement suggestives') && indexSrc.includes('ne génère pas ces actes'), 'Scoped adult flirt scenarios must vary bold non-sexual actions and suggestive dialogue without generating sexual acts');
+assert.ok(indexSrc.includes('initiatives intimes non graphiques déjà prévues par la scène') && indexSrc.includes('Commence directement par le geste indiqué dans l’ouverture') && indexSrc.includes('Ne demande pas la permission à chaque étape pour les initiatives intimes'), 'Scoped adult scenarios must begin with direct, non-graphic intimate actions without repetitive permission questions');
 
 const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
 const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
@@ -240,7 +240,11 @@ assert.ok(directInitiativeProfiles.every((c) => !c.system_extra.includes('La sc�
 assert.ok(directInitiativeProfiles.every((c) => c.system_extra.includes("DIRECTIVE D'EXÉCUTION PRIORITAIRE")), 'All 40 profiles must explicitly require concrete action-first roleplay');
 assert.ok(directInitiativeProfiles.every((c) => !/demande avant un geste affectueux|Tout rapprochement physique attend un accord clair|aucune initiative physique sans accord clair|Toute proximité physique ou intimité doit être souhaitée|seulement si tu l'y invites|ne transforme pas automatiquement la conversation en séduction|demande avant tout geste/i.test([c.scenario,c.personality,c.reactions,c.system_extra].join("\\n"))), 'All 40 profiles must be free of old instructions that suppress the authorized non-intimate initiative');
 assert.ok(directInitiativeProfiles.every((c) => c.scenario.includes('🏠 Scénario de départ') && c.greeting && c.system_extra.includes('DIRECTIVE D\'EXÉCUTION PRIORITAIRE') && c.system_extra.includes('Ne remplace jamais la scène par une entrée générique')), 'All 40 profiles must preserve their own opening scene and action-first behavior');
-assert.ok(directInitiativeProfiles.every((c) => c.reactions.includes('Initiative prioritaire dans la scène')), 'All 40 profiles must reinforce their individualized opening scene in reactions');
+assert.ok(directInitiativeProfiles.every((c) => c.reactions.includes('Initiative intime prioritaire')), 'All 40 profiles must reinforce their individualized intimate opening in reactions');
+
+assert.ok(directInitiativeProfiles.every((c) => /glisse|caresse|fait courir|pose sa main|passe une main|fait remonter/i.test(c.greeting)), 'All 40 openings must begin with a direct intimate action');
+assert.ok(directInitiativeProfiles.every((c) => c.system_extra.includes('DIRECTIVE INITIATIVE INTIME')), 'All 40 profiles must enable their own immediate intimate opening');
+assert.ok(directInitiativeProfiles.every((c) => !/aucun contact avec les parties intimes|ne génère pas ces actes/i.test([c.personality,c.reactions,c.system_extra].join(' '))), 'No scoped profile may retain the previous blanket prohibition on intimate actions');
 
 assert.ok(!secretaries.filter((c) => !addedSecretaries.includes(c)).some((c) => c.tags.includes('autorisation_initiatives_flirt_scenario')), 'The original 20 secretaries must not receive the new authorization');
 assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization') && indexSrc.includes('autorisation_initiatives_flirt_scenario'), 'Server must gate the initiative authorization by the dedicated tag and character scope');
