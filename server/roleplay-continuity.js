@@ -14,7 +14,7 @@ export function hasScenarioInitiativeAuthorization(char = {}) {
 
 export function classifyPlayerSignal(value = "") {
   const text = String(value || "").toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const refusal = /\b(stop|arrete|arrête|cesse|laisse[- ]moi|recule|eloigne[- ]toi|je ne veux pas|je veux pas|pas d'accord|pas a l'aise|pas à l'aise|ca va trop loin|ça va trop loin|ne me touche pas|n'insiste pas|lache[- ]moi|lâche[- ]moi)\b/i;
+  const refusal = /\b(stop|arrete|arrête|cesse|laisse[- ]moi|recule|eloigne[- ]toi|je ne veux pas|je veux pas|pas d'accord|pas a l'aise|pas à l'aise|ca va trop loin|ça va trop loin|ne me touche pas|ne continue pas|ne continue plus|n'insiste pas|lache[- ]moi|lâche[- ]moi)\b/i;
   if (refusal.test(text)) return "refusal";
   const explicitRequest = /\b(deboutonn\w*|d[ée]boutonn\w*|ouvre mon pantalon|d[ée]fais? (?:mon|la) (?:ceinture|bouton)|aide[- ]moi [àa]|tu peux (?:m'aider|le faire|continuer)|j'aimerais que tu|je voudrais que tu|fais[- ]le|vas[- ]y|continue)\b/i;
   if (explicitRequest.test(text)) return "positive";
