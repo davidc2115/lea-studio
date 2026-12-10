@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import {
   hasScenarioInitiativeAuthorization,
   hasInitiativeContinuityProfile,
@@ -77,6 +79,20 @@ test("Nina Bertrand receives continuity without special intimate initiative auth
   assert.match(directive, /poursuis la même scène/i);
   assert.match(directive, /n'accorde aucune autorisation/i);
   assert.match(directive, /ne deviens pas soudainement timide ou distante/i);
+});
+
+test("all 110 audacious catalogue characters receive scene continuity", () => {
+  const window = {};
+  vm.runInNewContext(
+    readFileSync(new URL("../public/characters-audacieuses.js", import.meta.url), "utf8"),
+    { window }
+  );
+  const cast = window.LEA_CAST_AUDACIEUSES;
+  assert.equal(cast.length, 110);
+  assert.ok(cast.every((character) => hasInitiativeContinuityProfile(character)));
+  const ninaBertrand = cast.find((character) => character.name === "Nina Bertrand" && character.id === "au_af_07");
+  assert.ok(ninaBertrand);
+  assert.equal(ninaBertrand.title, "La panne de chauffage");
 });
 
 test("all adult married profiles with canonical attraction receive continuity", () => {
