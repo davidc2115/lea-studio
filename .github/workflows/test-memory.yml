@@ -6,6 +6,8 @@ on:
       - fix/280-role-scenarios-physical-display
     paths:
       - "server/**"
+      - "public/**"
+      - "android/app/src/main/assets/www/**"
       - "package.json"
       - ".github/workflows/test-memory.yml"
   pull_request:
