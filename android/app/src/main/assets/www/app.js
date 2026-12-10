@@ -606,6 +606,14 @@ function findBundledCharacterForPrompt(id) {
         temperament: typeof bundled.temperament === "string" ? bundled.temperament : c.temperament,
         reactions: typeof bundled.reactions === "string" ? bundled.reactions : c.reactions,
         role_hint: typeof bundled.role_hint === "string" ? bundled.role_hint : c.role_hint,
+        greeting: typeof bundled.greeting === "string" ? bundled.greeting : c.greeting,
+        marital_status: typeof bundled.marital_status === "string" ? bundled.marital_status : c.marital_status,
+        spouse_name: typeof bundled.spouse_name === "string" ? bundled.spouse_name : c.spouse_name,
+        secret_affair: typeof bundled.secret_affair === "string" ? bundled.secret_affair : c.secret_affair,
+        relationship_classification: bundled.relationship_classification || c.relationship_classification,
+        relationship_variant: bundled.relationship_variant || c.relationship_variant,
+        blood_relation: typeof bundled.blood_relation === "boolean" ? bundled.blood_relation : c.blood_relation,
+        family_relation: typeof bundled.family_relation === "boolean" ? bundled.family_relation : c.family_relation,
         appearance: typeof bundled.appearance === "string" ? bundled.appearance : c.appearance,
         looks_en: typeof bundled.looks_en === "string" ? bundled.looks_en : (c.looks_en || ""),
         ethnicity: typeof bundled.ethnicity === "string" ? bundled.ethnicity : (c.ethnicity || ""),
@@ -626,6 +634,15 @@ function findBundledCharacterForPrompt(id) {
         age: source.age,
         title: source.title,
         tags: source.tags,
+        role_hint: source.role_hint || "",
+        greeting: source.greeting || "",
+        marital_status: source.marital_status || "",
+        spouse_name: source.spouse_name || "",
+        secret_affair: source.secret_affair || "",
+        relationship_classification: source.relationship_classification || "",
+        relationship_variant: source.relationship_variant || "",
+        blood_relation: source.blood_relation === true,
+        family_relation: source.family_relation === true,
         scenario: source.scenario,
         personality: source.personality,
         appearance: source.appearance,
@@ -770,7 +787,8 @@ function formatMessageHtml(text, options) {
     const DISCOVER_PAGE = 30;
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
-      ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere|mere de ta compagne|mere de ma compagne/],
+      ["mere-compagne", "Mère de ta compagne", /mere de ta compagne|mere de ma compagne/],
+      ["belle-mere", "Femme de ton père", /femme de ton pere|belle mere/],
       ["belle-fille", "Belle-fille", /belle fille/],
       ["belle-soeur", "Belle-sœur", /belle soeur/],
       ["tante", "Tante", /\\btante\\b/],
@@ -780,6 +798,7 @@ function formatMessageHtml(text, options) {
       ["babysitter", "Babysitter", /babysitter/],
       ["mere-ami", "Mère d’un ami", /mere d un ami|mere d ami/],
       ["amie", "Amie", /^(?:ton )?amie$/],
+      ["autre", "Autre", /(?:^|\\s)autre(?:$|\\s)/],
     ];
     const DISCOVER_MORPHS = ["très mince", "mince", "élancée", "athlétique", "musclée", "silhouette naturelle", "sablier",
       "pulpeuse", "en poire", "généreuse", "ronde", "très ronde", "compacte"];
@@ -799,11 +818,29 @@ function formatMessageHtml(text, options) {
     function discoverRole(c) {
       const character = c || {};
       const scenario = String(character.scenario || "");
-      const explicitScenarioRole = (scenario.match(/R[oô]le : ([^\n]+)/) || [])[1] || "";
+      const explicitScenarioRole = (scenario.match(/R[oô]le : ([^\\n]+)/) || [])[1] || "";
+      const roleHint = normText(character.role_hint || character.role || character.category || "");
+      const roleAliases = {
+        "meilleure amie de ta fille": "amie-fille",
+        "mere de ma compagne": "mere-compagne",
+        "mere de ta compagne": "mere-compagne",
+        "mere-de-ma-compagne": "mere-compagne",
+        "mere d un ami": "mere-ami",
+        "mere-d-un-ami": "mere-ami",
+        "belle mere": "belle-mere",
+        "belle-mere": "belle-mere",
+        "belle fille": "belle-fille",
+        "belle-fille": "belle-fille",
+        "belle soeur": "belle-soeur",
+        "belle-soeur": "belle-soeur",
+      };
+      const directKey = roleAliases[roleHint] || roleHint;
+      const direct = DISCOVER_ROLES.find(([key]) => key === directKey);
+      if (direct) return { key: direct[0], label: direct[1] };
       const sources = [
         explicitScenarioRole,
-        character.role,
         character.role_hint,
+        character.role,
         character.category,
         character.sourceCategory,
         character.folder,
@@ -818,9 +855,7 @@ function formatMessageHtml(text, options) {
           if (re.test(source)) return { key, label };
         }
       }
-      // Les profils décrits simplement comme « amie » ou « ami » ne doivent
-      // pas finir dans Autre lorsque leur rôle n'est pas répété dans le scénario.
-      if (sources.some((source) => /\b(?:ton amie|une amie|amie|ami)\b/.test(source))) {
+      if (sources.some((source) => /\\b(?:ton amie|une amie|amie|ami)\\b/.test(source))) {
         return { key: "amie", label: "Amie" };
       }
       return { key: "autre", label: character.sourceScenario != null ? "Importé" : "Autre" };
