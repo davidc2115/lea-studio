@@ -44,6 +44,7 @@ test("explicit refusal takes priority over positive wording", () => {
   assert.equal(classifyPlayerSignal("Oui, mais arrête maintenant"), "refusal");
   assert.equal(classifyPlayerSignal("Je ne veux pas continuer"), "refusal");
   assert.equal(classifyPlayerSignal("Ça va trop loin"), "refusal");
+  assert.equal(classifyPlayerSignal("Ne continue pas."), "refusal");
 });
 
 test("recognizes affirmative and reciprocal scene responses", () => {
@@ -74,7 +75,7 @@ test("injects a turn-specific continuity directive only for eligible profiles", 
   assert.ok(positive.includes("Dernier signal du joueur :"));
   const compliment = buildContinuityDirective(secretary, [{ role: "user", content: "Hmmm Alicia, comment ne pas apprécier" }]);
   assert.ok(compliment.includes("RÉACTION FAVORABLE"));
-  assert.ok(compliment.includes("sans retrait soudain"));
+  assert.ok(compliment.includes("ne retire pas ton initiative"));
   assert.ok(compliment.includes("ne cherche pas la porte"));
   assert.ok(compliment.includes("poursuis la même scène"));
   const refusal = buildContinuityDirective(secretary, [
