@@ -8,6 +8,7 @@ import { loadCharacters, getChat, saveChat, loadSettings, saveSettings } from ".
 import { buildMemoryBlock, maybeExtractMemory, recentWindow } from "./memory.js";
 import { parseKeys } from "./keys.js";
 import { buildSystem } from "./roleplay-prompt.js";
+import { shouldRepairPositiveWithdrawal } from "./roleplay-continuity.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -257,6 +258,24 @@ app.post("/api/chat/:id", async (req, res) => {
     let reply;
     try {
       reply = await generate(apiMessages, provider);
+      // One bounded repair pass only when the model contradicts a clear positive
+      // response by abruptly withdrawing an initiative it had already started.
+      if (shouldRepairPositiveWithdrawal(char, messages, reply)) {
+        try {
+          const repairMessages = [
+            ...apiMessages,
+            { role: "assistant", content: reply },
+            {
+              role: "user",
+              content: "RÉÉCRITURE DE CONTINUITÉ : ta réponse précédente contredit le signal positif explicite du joueur et annule sans motif l'initiative que tu avais commencée. Réécris entièrement ce tour : réponds favorablement à ses mots, reste dans le même lieu et poursuis le geste ou le rapprochement déjà engagé au même niveau. N'invente ni réunion imminente, ni urgence professionnelle, ni reproche, ni bouderie, ni retrait des mains ou bras croisés. N'ajoute aucune nouvelle étape intime. Une limite personnelle explicite déjà établie dans la scène reste prioritaire. Écris uniquement la réponse naturelle du personnage."
+            }
+          ];
+          const repaired = await generate(repairMessages, provider);
+          if (repaired) reply = repaired;
+        } catch (repairError) {
+          console.warn("[chat] Positive-scene repair failed; keeping original response:", repairError.message);
+        }
+      }
     } finally {
       activeChatGenerations = Math.max(0, activeChatGenerations - 1);
     }
