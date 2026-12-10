@@ -4,7 +4,7 @@ const EXTRACT_PROMPT = `Tu maintiens la mémoire durable et la continuité d'une
 Réponds UNIQUEMENT avec un objet JSON valide, sans Markdown :
 {
   "facts": ["faits durables nouveaux ou corrigés, 6 maximum"],
-  "story": "résumé cumulatif très compact de l'histoire, des événements importants et de leur ordre",
+  "story": "résumé cumulatif compact de l'histoire et des événements dans leur ordre",
   "scene": "état exact de la scène en cours : lieu, moment, personnes présentes, action en cours",
   "relationship": "évolution réelle et nuancée de la relation, sans inventer",
   "openThreads": "promesses, sujets en attente, questions non résolues, projets annoncés",
@@ -13,65 +13,126 @@ Réponds UNIQUEMENT avec un objet JSON valide, sans Markdown :
   "mood": "humeur actuelle clairement établie"
 }
 RÈGLES :
-- Lis le résumé précédent et les faits existants avant de les mettre à jour. Le résumé "story" doit les conserver et intégrer les nouveaux événements sans effacer l'histoire antérieure.
-- Ne transforme jamais une hypothèse, une suggestion ou une question en fait établi.
-- Conserve les noms, liens entre personnages, événements marquants, préférences, limites, décisions, promesses et changements de situation.
-- Si une information nouvelle corrige une ancienne, indique clairement la correction dans le résumé et les faits ; ne conserve pas les deux versions comme si elles étaient vraies.
-- N'efface pas un fait durable parce qu'il n'est pas répété dans le dernier extrait.
-- "scene" décrit uniquement la situation actuelle, pas une ancienne scène. Ne change le lieu ou le moment que si le transcript l'établit.
-- Pour "wardrobe", ne retourne une valeur que si le transcript établit un changement explicite. Indique ce que le personnage porte et où sont les vêtements déplacés.
-- Les champs sans changement peuvent être omis ou renvoyés à leur valeur précédente.
-- Max 6 faits courts. Chaque champ doit rester concis et factuel. Pas de prose hors JSON.`;
+- Lis le résumé précédent, les faits et les derniers épisodes archivés avant de mettre à jour.
+- Le résumé story conserve les événements majeurs antérieurs ; ne remplace jamais l'histoire par le seul dernier extrait.
+- Ne transforme jamais une hypothèse, suggestion ou question en fait établi.
+- Conserve noms, liens, préférences, limites, décisions, promesses, conséquences et changements de situation.
+- En cas de correction, indique explicitement quelle information remplace l'ancienne.
+- N'efface pas un fait durable parce qu'il n'est pas répété.
+- scene décrit uniquement la situation actuelle ; ne change lieu ou moment que si le transcript l'établit.
+- wardrobe ne change que si un changement est explicite.
+- Les champs sans changement peuvent être omis. Max 6 faits courts, sans prose hors JSON.`;
 
 const cleanText = (value, max) => String(value || "").trim().slice(0, max);
 const list = (value, maxItems = 6, maxLength = 220) =>
   (Array.isArray(value) ? value : []).map((item) => cleanText(item, maxLength)).filter(Boolean).slice(0, maxItems);
 
+const STOP_WORDS = new Set("alors ainsi avec avoir bien car ceci cela comme dans depuis donc elle elles encore être fait faire fois ici leur leurs mais même moi mon ma mes nous notre nos ou où par pas pour pourquoi quand que qui quoi sa ses son sont sous sur ta te tes toi ton tu un une vos votre vous y le la les des du de d au aux ce ces cet cette".split(" "));
+
+function normalize(value) {
+  return String(value || "").toLocaleLowerCase("fr")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function tokens(value) {
+  return normalize(value).split(/\s+/).filter((word) => word.length > 2 && !STOP_WORDS.has(word));
+}
+
+function memoryCandidates(chat = {}) {
+  const candidates = [];
+  for (const item of Array.isArray(chat.memories) ? chat.memories : []) {
+    if (item?.text) candidates.push({ kind: item.pinned ? "pin" : "fact", text: cleanText(item.text, 260), pinned: !!item.pinned, createdAt: Number(item.createdAt) || 0 });
+  }
+  for (const item of Array.isArray(chat.memoryLedger) ? chat.memoryLedger : []) {
+    if (item?.text) candidates.push({ kind: "episode", text: cleanText(item.text, 520), from: Number(item.from) || 0, to: Number(item.to) || 0, createdAt: Number(item.createdAt) || 0 });
+  }
+  for (const item of Array.isArray(chat.summaries) ? chat.summaries : []) {
+    if (item?.text) candidates.push({ kind: "summary", text: cleanText(item.text, 320), createdAt: Number(item.createdAt) || 0 });
+  }
+  return candidates;
+}
+
+/** Cheap local retrieval: no embedding API, database service, or network call. */
+export function rankMemoryCandidates(candidates, query, limit = 7) {
+  const queryTokens = [...new Set(tokens(query))];
+  const queryText = normalize(query);
+  if (!queryTokens.length) return candidates.slice(-limit).reverse();
+  const now = Date.now();
+  return candidates.map((item, index) => {
+    const body = normalize(item.text);
+    const words = new Set(tokens(item.text));
+    let overlap = 0;
+    for (const word of queryTokens) if (words.has(word)) overlap++;
+    const coverage = overlap / queryTokens.length;
+    const density = overlap / Math.max(words.size, 1);
+    const phrase = queryText.length > 5 && body.includes(queryText) ? 3 : 0;
+    const ageDays = item.createdAt ? Math.max(0, (now - item.createdAt) / 86400000) : 365;
+    const recency = Math.max(0, 0.6 - ageDays / 365);
+    const typeWeight = item.kind === "pin" ? 2.5 : item.kind === "fact" ? 1.4 : item.kind === "episode" ? 1.2 : 1;
+    const score = phrase + coverage * 4 + density * 1.5 + typeWeight + recency;
+    return { ...item, score, index };
+  }).filter((item) => item.score > 1.55)
+    .sort((a, b) => b.score - a.score || b.index - a.index)
+    .slice(0, limit);
+}
+
 export function recentWindow(messages, n = 16) {
   return (Array.isArray(messages) ? messages : []).slice(-n);
 }
 
-export function buildMemoryBlock(chat = {}) {
-  const memories = Array.isArray(chat.memories) ? chat.memories : [];
-  const summaries = Array.isArray(chat.summaries) ? chat.summaries : [];
-  const pinned = memories.filter((m) => m && m.pinned).slice(-30).map((m) => `- [PIN] ${cleanText(m.text, 240)}`);
-  const facts = memories.filter((m) => m && !m.pinned).slice(-40).map((m) => `- ${cleanText(m.text, 220)}`);
-  const ledger = Array.isArray(chat.memoryLedger) ? chat.memoryLedger : [];
-  const ledgerLines = ledger.slice(-12).map((entry) => {
-    const range = Number.isFinite(Number(entry.from)) && Number.isFinite(Number(entry.to))
-      ? `[échanges ${entry.from + 1}–${entry.to}]` : "[chronologie]";
-    return `- ${range} ${cleanText(entry.text, 420)}`;
-  });
+export function buildMemoryBlock(chat = {}, query = "") {
   const rel = chat.relationship || {};
   const manual = chat.manualMemory || {};
+  const allCandidates = memoryCandidates(chat);
+  const pinned = allCandidates.filter((item) => item.kind === "pin").slice(-8);
+  const queryText = String(query || "");
+  const ranked = rankMemoryCandidates(
+    allCandidates.filter((item) => item.kind !== "pin"),
+    queryText,
+    7
+  );
+  const fallback = ranked.length ? ranked : allCandidates.filter((item) => item.kind !== "pin").slice(-3).reverse();
+  const selected = [...pinned, ...fallback];
+  const seen = new Set();
+  const selectedLines = [];
+  let selectedChars = 0;
+  for (const item of selected) {
+    const key = normalize(item.text);
+    if (!key || seen.has(key)) continue;
+    const label = item.kind === "pin" ? "[ÉPINGLÉ]" : item.kind === "fact" ? "[FAIT]" : item.kind === "episode" ? "[ÉPISODE]" : "[RÉSUMÉ]";
+    const line = `- ${label} ${item.text}`;
+    if (selectedChars + line.length > 3000) continue;
+    seen.add(key);
+    selectedLines.push(line);
+    selectedChars += line.length;
+  }
+
   const sections = [
-    "=== MÉMOIRE LONG TERME — SOURCE DE CONTINUITÉ ===",
+    "=== MÉMOIRE LONG TERME — EXTRAITS CIBLÉS ===",
     `Relation (indicateurs): proximité ${rel.closeness ?? 1}/10, confiance ${rel.trust ?? 1}/10, tension ${rel.heat ?? 0}/10`,
-    chat.story ? "[HISTOIRE_CONTINUE]\n" + cleanText(chat.story, 1800) + "\n[/HISTOIRE_CONTINUE]" : "",
-    chat.currentScene ? "[SCENE_ACTUELLE]\n" + cleanText(chat.currentScene, 600) + "\n[/SCENE_ACTUELLE]" : "",
-    chat.relationshipSummary ? "[EVOLUTION_RELATION]\n" + cleanText(chat.relationshipSummary, 600) + "\n[/EVOLUTION_RELATION]" : "",
-    chat.openThreads ? "[POINTS_EN_SUSPENS]\n" + cleanText(chat.openThreads, 700) + "\n[/POINTS_EN_SUSPENS]" : "",
-    chat.promises ? "[PROMESSES]\n" + cleanText(chat.promises, 600) + "\n[/PROMESSES]" : "",
-    pinned.length ? "[SOUVENIRS_EPINGLES]\n" + pinned.join("\n") + "\n[/SOUVENIRS_EPINGLES]" : "",
-    facts.length ? "[FAITS_MEMORISES]\n" + facts.join("\n") + "\n[/FAITS_MEMORISES]" : "",
-    ledgerLines.length ? "[CHRONOLOGIE_DURABLE]\n" + ledgerLines.join("\n") + "\n[/CHRONOLOGIE_DURABLE]" : "",
-    chat.wardrobe ? "[TENUE_ACTUELLE]\n" + cleanText(chat.wardrobe, 700) + "\n[/TENUE_ACTUELLE]" : "",
-    summaries.length ? "[RESUMES_SCENES]\n" + summaries.slice(-8).map((s) => "- " + cleanText(s && s.text, 260)).join("\n") + "\n[/RESUMES_SCENES]" : "",
-    manual.scene ? "[MEMOIRE_UTILISATEUR_SCENE]\n" + cleanText(manual.scene, 500) + "\n[/MEMOIRE_UTILISATEUR_SCENE]" : "",
-    manual.relationship ? "[MEMOIRE_UTILISATEUR_RELATION]\n" + cleanText(manual.relationship, 600) + "\n[/MEMOIRE_UTILISATEUR_RELATION]" : "",
-    manual.intimacy ? "[MEMOIRE_UTILISATEUR_MOMENTS_ET_LIMITES]\n" + cleanText(manual.intimacy, 700) + "\n[/MEMOIRE_UTILISATEUR_MOMENTS_ET_LIMITES]" : "",
-    manual.promises ? "[MEMOIRE_UTILISATEUR_PROMESSES]\n" + cleanText(manual.promises, 600) + "\n[/MEMOIRE_UTILISATEUR_PROMESSES]" : "",
-    manual.facts ? "[MEMOIRE_UTILISATEUR_FAITS]\n" + cleanText(manual.facts, 800) + "\n[/MEMOIRE_UTILISATEUR_FAITS]" : "",
-    manual.story ? "[MEMOIRE_UTILISATEUR_HISTOIRE]\n" + cleanText(manual.story, 1600) + "\n[/MEMOIRE_UTILISATEUR_HISTOIRE]" : "",
-    manual.wardrobe ? "[MEMOIRE_UTILISATEUR_TENUE]\n" + cleanText(manual.wardrobe, 500) + "\n[/MEMOIRE_UTILISATEUR_TENUE]" : "",
-    manual.clothesLocation ? "[EMPLACEMENT_VETEMENTS]\n" + cleanText(manual.clothesLocation, 500) + "\n[/EMPLACEMENT_VETEMENTS]" : "",
-    "RÈGLE DE MÉMOIRE : les faits, la chronologie, les promesses et l'état de scène ci-dessus sont persistants. Ne les contredis pas et ne réinitialise pas la relation ou la scène sans événement explicite. En cas de doute, conserve le dernier état établi et pose une seule question ciblée si nécessaire."
+    chat.story ? "[HISTOIRE_CONTINUE]\n" + cleanText(chat.story, 1050) + "\n[/HISTOIRE_CONTINUE]" : "",
+    chat.currentScene ? "[SCENE_ACTUELLE]\n" + cleanText(chat.currentScene, 420) + "\n[/SCENE_ACTUELLE]" : "",
+    chat.relationshipSummary ? "[EVOLUTION_RELATION]\n" + cleanText(chat.relationshipSummary, 420) + "\n[/EVOLUTION_RELATION]" : "",
+    chat.openThreads ? "[POINTS_EN_SUSPENS]\n" + cleanText(chat.openThreads, 420) + "\n[/POINTS_EN_SUSPENS]" : "",
+    chat.promises ? "[PROMESSES]\n" + cleanText(chat.promises, 350) + "\n[/PROMESSES]" : "",
+    selectedLines.length ? "[SOUVENIRS_RAPPELES]\n" + selectedLines.join("\n") + "\n[/SOUVENIRS_RAPPELES]" : "",
+    chat.wardrobe ? "[TENUE_ACTUELLE]\n" + cleanText(chat.wardrobe, 420) + "\n[/TENUE_ACTUELLE]" : "",
+    manual.scene ? "[MEMOIRE_UTILISATEUR_SCENE]\n" + cleanText(manual.scene, 350) + "\n[/MEMOIRE_UTILISATEUR_SCENE]" : "",
+    manual.relationship ? "[MEMOIRE_UTILISATEUR_RELATION]\n" + cleanText(manual.relationship, 420) + "\n[/MEMOIRE_UTILISATEUR_RELATION]" : "",
+    manual.intimacy ? "[MEMOIRE_UTILISATEUR_MOMENTS_ET_LIMITES]\n" + cleanText(manual.intimacy, 450) + "\n[/MEMOIRE_UTILISATEUR_MOMENTS_ET_LIMITES]" : "",
+    manual.promises ? "[MEMOIRE_UTILISATEUR_PROMESSES]\n" + cleanText(manual.promises, 350) + "\n[/MEMOIRE_UTILISATEUR_PROMESSES]" : "",
+    manual.facts ? "[MEMOIRE_UTILISATEUR_FAITS]\n" + cleanText(manual.facts, 500) + "\n[/MEMOIRE_UTILISATEUR_FAITS]" : "",
+    manual.story ? "[MEMOIRE_UTILISATEUR_HISTOIRE]\n" + cleanText(manual.story, 800) + "\n[/MEMOIRE_UTILISATEUR_HISTOIRE]" : "",
+    manual.wardrobe ? "[MEMOIRE_UTILISATEUR_TENUE]\n" + cleanText(manual.wardrobe, 350) + "\n[/MEMOIRE_UTILISATEUR_TENUE]" : "",
+    manual.clothesLocation ? "[EMPLACEMENT_VETEMENTS]\n" + cleanText(manual.clothesLocation, 350) + "\n[/EMPLACEMENT_VETEMENTS]" : "",
+    "RÈGLE : les souvenirs sont propres à ce personnage et à cette conversation. Les faits épinglés, l'histoire, les épisodes rappelés et l'état de scène sont persistants. Un événement ancien ne remplace pas la scène actuelle. En cas de contradiction, la correction datée la plus récente prévaut ; ne complète jamais un souvenir par invention."
   ];
   return sections.filter(Boolean).join("\n");
 }
 
 function parseJson(raw) {
-  const text = String(raw || "").replace(/```json|\`\`\`/g, "").trim();
+  const text = String(raw || "").replace(/```json|```/g, "").trim();
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("Invalid memory JSON");
@@ -84,10 +145,8 @@ export async function maybeExtractMemory(chat, provider) {
   const storedCount = Number(memoryMeta.lastExtractedMessageCount) || 0;
   const lastExtracted = Math.min(Math.max(0, storedCount), chat.messages.length);
   if (lastExtracted !== storedCount) memoryMeta.lastExtractedMessageCount = lastExtracted;
-  // Extract after each 8 newly accumulated messages, not on fragile modulo boundaries.
   if (chat.messages.length < 8 || chat.messages.length - lastExtracted < 8) return chat;
 
-  // Process every pending message in bounded batches; never skip a long stretch of conversation.
   const snapshotCount = Math.min(chat.messages.length, lastExtracted + 16);
   const startIndex = Math.max(0, lastExtracted - (lastExtracted ? 4 : 0));
   const slice = chat.messages.slice(startIndex, snapshotCount);
@@ -99,7 +158,8 @@ export async function maybeExtractMemory(chat, provider) {
     chat.openThreads ? "POINTS EN SUSPENS PRÉCÉDENTS : " + cleanText(chat.openThreads, 700) : "",
     chat.promises ? "PROMESSES PRÉCÉDENTES : " + cleanText(chat.promises, 600) : "",
     chat.wardrobe ? "TENUE PRÉCÉDENTE : " + cleanText(chat.wardrobe, 700) : "",
-    "FAITS DURABLES DÉJÀ ARCHIVÉS : " + (chat.memories || []).slice(-30).map((m) => m.text).join(" | "),
+    "FAITS DURABLES DÉJÀ ARCHIVÉS : " + (chat.memories || []).slice(-40).map((m) => m.text).join(" | "),
+    "ÉPISODES ARCHIVÉS : " + (chat.memoryLedger || []).slice(-8).map((m) => m.text).join(" | ")
   ].filter(Boolean).join("\n");
   try {
     const raw = await generate([
@@ -122,13 +182,10 @@ export async function maybeExtractMemory(chat, provider) {
       chat.memoryLedger.push({ id: `checkpoint-${startIndex}-${snapshotCount}`, from: startIndex, to: snapshotCount, createdAt: Date.now(), text: batchText });
     }
     for (const fact of batchFacts) {
-      const normalized = fact.toLocaleLowerCase("fr").replace(/[\s.,;:!?]+/g, " ").trim();
-      const exists = chat.memories.some((m) =>
-        String(m.text || "").toLocaleLowerCase("fr").replace(/[\s.,;:!?]+/g, " ").trim() === normalized
-      );
+      const normalized = normalize(fact);
+      const exists = chat.memories.some((m) => normalize(m.text) === normalized);
       if (!exists) chat.memories.push({ id: "mem-" + Date.now() + "-" + chat.memories.length, text: fact, pinned: false, createdAt: Date.now() });
     }
-    // Keep the complete memory archive; only the compact active view is sent to the model.
     if (typeof json.story === "string" && json.story.trim()) chat.story = cleanText(json.story, 1800);
     if (typeof json.scene === "string" && json.scene.trim()) chat.currentScene = cleanText(json.scene, 600);
     if (typeof json.relationship === "string" && json.relationship.trim()) chat.relationshipSummary = cleanText(json.relationship, 600);
@@ -142,7 +199,6 @@ export async function maybeExtractMemory(chat, provider) {
   } catch (error) {
     memoryMeta.lastExtractionError = cleanText(error && error.message, 180);
     memoryMeta.retryCount = (Number(memoryMeta.retryCount) || 0) + 1;
-    // Keep all existing memory and let the server schedule a bounded background retry.
   }
   return chat;
 }
