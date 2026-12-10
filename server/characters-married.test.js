@@ -39,3 +39,8 @@ test("the 240 formerly generic greetings now open on the character's scenario", 
   assert.equal(formerlyGeneric.length, 0);
   assert.equal(revised.filter((character) => character.greeting.includes("« ")).length, 260);
 });
+
+test("web and Android character catalogues stay byte-for-byte synchronized", () => {
+  const android = readFileSync(new URL("../android/app/src/main/assets/www/characters-married.js", import.meta.url), "utf8");
+  assert.equal(android, source);
+});
