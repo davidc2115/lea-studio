@@ -229,6 +229,11 @@ function compactSystemContent(content, level) {
   compact = compactSection(compact, "[SOUVENIRS_EPINGLES]", "[/SOUVENIRS_EPINGLES]", memoryKeep.pinned);
   compact = compactSection(compact, "[FAITS_MEMORISES]", "[/FAITS_MEMORISES]", memoryKeep.facts);
   compact = compactSection(compact, "[RESUMES_SCENES]", "[/RESUMES_SCENES]", memoryKeep.summaries);
+  compact = compactSection(compact, "[HISTOIRE_CONTINUE]", "[/HISTOIRE_CONTINUE]", 1);
+  compact = compactSection(compact, "[EVOLUTION_RELATION]", "[/EVOLUTION_RELATION]", 1);
+  compact = compactSection(compact, "[POINTS_EN_SUSPENS]", "[/POINTS_EN_SUSPENS]", 1);
+  compact = compactSection(compact, "[PROMESSES]", "[/PROMESSES]", 1);
+  compact = compactSection(compact, "[MEMOIRE_UTILISATEUR_HISTOIRE]", "[/MEMOIRE_UTILISATEUR_HISTOIRE]", 1);
   if (level >= 2) {
     compact = compact.replace(/\nApparence: [^\n]*/g, "");
     compact = compact.replace(/\nIdentité comportementale obligatoire:[^\n]*/g, "");
