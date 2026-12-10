@@ -52,7 +52,7 @@ test("injects a turn-specific continuity directive only for eligible profiles", 
     { role: "assistant", content: "Elle te sourit." },
     { role: "user", content: "Je te serre contre moi." },
   ]);
-  assert.match(positive, /POSITIVE \/ RÉCEPTIF/);
+  assert.ok(positive.includes("POSITIVE / RÉCEPTIF"));
   assert.match(positive, /sans retrait arbitraire/);
   const refusal = buildContinuityDirective(secretary, [
     { role: "user", content: "Arrête, je ne veux pas." },
