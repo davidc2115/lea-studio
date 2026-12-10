@@ -211,6 +211,7 @@ assert.ok(indexSrc.includes('Réactions et comportement à respecter:'), 'server
 assert.ok(indexSrc.includes('Identité comportementale obligatoire'), 'server/index.js must require consistent character-specific voice and behavior');
 
 assert.ok(indexSrc.includes('CONTINUITÉ NARRATIVE STRICTE') && indexSrc.includes('un prénom, une exclamation ou une marque de surprise n\'est pas un refus') && indexSrc.includes('Chaque réponse doit reprendre au moins un élément concret du tour précédent'), 'Scoped adult scenes must preserve the active scene across short user reactions');
+assert.ok(indexSrc.includes('hasScenarioInitiativeAuthorization(char)') && indexSrc.includes('Après cette réponse, reprends immédiatement la scène active') && !indexSrc.includes('ne force pas une progression romantique'), 'The 40 scoped profiles must not inherit generic instructions that cancel scene continuity');
 const marriedRaw = fs.readFileSync(path.join(root, 'public/characters-married.js'), 'utf8');
 const married = JSON.parse(marriedRaw.slice(marriedRaw.indexOf('['), marriedRaw.lastIndexOf(']') + 1));
 const continuityProfiles = married.filter((c) => /^married_(?:collegue_(?:0[1-9]|1[0-9]|20)|secretaire_(?:2[1-9]|3[0-9]|40))$/.test(c.id));
