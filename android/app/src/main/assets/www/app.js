@@ -1787,13 +1787,25 @@ function renderChatHistory() {
       if (!confirm("Supprimer cette conversation ?")) return;
       const activeStory = getChatStoryState(id).active;
       if (String(storyId) !== String(activeStory)) {
-        // Suppression ciblée d'une histoire archivée ; les autres conversations restent intactes.
-        try { localStorage.removeItem("lea.storydata." + id + "." + storyId); } catch (_) {}
+        // Mettre à jour l'index avant de supprimer l'archive : un échec de stockage
+        // ne doit jamais faire disparaître une conversation encore récupérable.
         try {
           const stories = getChatStoryState(id);
-          stories.list = stories.list.filter((item) => String(item && item.id) !== String(storyId));
-          localStorage.setItem("lea.stories." + id, JSON.stringify(stories));
-        } catch (_) {}
+          const updated = {
+            active: stories.active,
+            list: stories.list.filter((item) => String(item && item.id) !== String(storyId)),
+          };
+          localStorage.setItem("lea.stories." + id, JSON.stringify(updated));
+          const verified = JSON.parse(localStorage.getItem("lea.stories." + id) || "null");
+          if (!verified || verified.list.some((item) => String(item && item.id) === String(storyId))) {
+            throw new Error("index non vérifié");
+          }
+          localStorage.removeItem("lea.storydata." + id + "." + storyId);
+        } catch (_) {
+          if (typeof toast === "function") toast("Suppression annulée : l'archive est conservée car le stockage n'a pas confirmé l'opération.", 5000);
+          else alert("Suppression annulée : l'archive est conservée.");
+          return;
+        }
       } else {
         try { localStorage.removeItem("lea.chat." + id); } catch (_) {}
         try { localStorage.removeItem("lea.memory." + id); } catch (_) {}
