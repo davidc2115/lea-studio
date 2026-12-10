@@ -824,12 +824,16 @@ function formatMessageHtml(text, options) {
         const normalized = normText(tag);
         return normalized === "audacieuse" || normalized === "audacieux";
       });
-      const initiativeAuthorizationTag = Array.isArray(c && c.tags) && c.tags.some((tag) =>
-        normText(tag) === "autorisation initiatives flirt scenario"
-      );
+      const hasInitiativeAuthorization = (profile) => Array.isArray(profile && profile.tags) &&
+        profile.tags.some((tag) => normText(tag) === "autorisation initiatives flirt scenario");
+      const initiativeAuthorizationTag = hasInitiativeAuthorization(c);
+      // Vérifier aussi la fiche canonique : un ancien override local ne doit pas
+      // retirer par accident le tag d'autorisation du filtre Audacieuse.
+      const authorizedCatalogueMatch = Array.isArray(window.LEA_CAST_MARRIED) &&
+        window.LEA_CAST_MARRIED.some((item) => item && String(item.id) === id && hasInitiativeAuthorization(item));
       // Réunit les 110 profils du catalogue Audacieuses et les 40 profils
       // secrétaires/collègues explicitement autorisés, sans inclure les autres rôles.
-      return adult && (catalogueMatch || audaciousTag || initiativeAuthorizationTag);
+      return adult && (catalogueMatch || audaciousTag || initiativeAuthorizationTag || authorizedCatalogueMatch);
     }
     function discoverRole(c) {
       const character = c || {};
