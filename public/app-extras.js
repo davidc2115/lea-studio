@@ -369,7 +369,7 @@ function archiveActiveStory(id, s) {
   }
   return true;
 }
-function restoreStory(id, sid) {
+function restoreStory(id, sid, keepArchive = false) {
   const key = "lea.storydata." + id + "." + sid;
   const d = xLoad(key, null);
   let chat;
@@ -404,8 +404,8 @@ function restoreStory(id, sid) {
     } else localStorage.removeItem(bondKey);
   } catch (_) { return false; }
 
-  // Ne supprimer l'archive qu'après vérification de la restauration complète.
-  if (d) localStorage.removeItem(key);
+  // Ne supprimer l'archive qu'après validation du changement d'histoire.
+  if (d && !keepArchive) localStorage.removeItem(key);
   return true;
 }
 function reopenChat() {
@@ -421,20 +421,20 @@ function switchStory(c, sid) {
     toast("Sauvegarde impossible : l'histoire actuelle est conservée, aucun changement n'a été effectué.", 5000);
     return;
   }
-  if (!restoreStory(id, sid)) {
-    // Revenir au fil précédent ; l'archive cible reste intacte pour une nouvelle tentative.
-    restoreStory(id, s.active);
+  const previous = s.active;
+  if (!restoreStory(id, sid, true)) {
+    restoreStory(id, previous);
     toast("Restauration incomplète : l'ancienne conversation a été préservée.", 5000);
     return;
   }
-  const previous = s.active;
   s.active = sid;
   if (!saveStories(id, s)) {
     s.active = previous;
     restoreStory(id, previous);
-    toast("Impossible d'enregistrer le changement d'histoire. L'ancienne conversation est restaurée.", 5000);
+    toast("Impossible d'enregistrer le changement d'histoire. Les deux archives sont conservées.", 5000);
     return;
   }
+  localStorage.removeItem("lea.storydata." + id + "." + sid);
   cancelSpontFor(id);
   reopenChat();
 }
@@ -476,21 +476,33 @@ function deleteStory(c, sid) {
   if (s.list.length <= 1) { toast("C’est ta seule histoire : utilise ↺ pour la recommencer."); return; }
   const item = s.list.find((x) => x.id === sid);
   if (!confirm("Supprimer « " + (item ? item.title : "cette histoire") + " » ? La conversation et sa mémoire seront effacées.")) return;
+  const previous = s.active;
+  const other = sid === s.active ? s.list.find((x) => x.id !== sid) : null;
   if (sid === s.active) {
-    const other = s.list.find((x) => x.id !== sid);
-    if (!other || !restoreStory(id, other.id)) {
+    if (!other || !archiveActiveStory(id, s) || !restoreStory(id, other.id, true)) {
+      restoreStory(id, previous);
       toast("Impossible de restaurer l'autre histoire : aucune conversation n'a été supprimée.", 5000);
       return;
     }
+  }
+  const next = {
+    active: sid === previous ? other.id : previous,
+    list: s.list.filter((x) => x.id !== sid),
+  };
+  if (!saveStories(id, next)) {
+    if (sid === previous) restoreStory(id, previous);
+    toast("La liste des histoires n'a pas pu être enregistrée. Les conversations sont conservées.", 5000);
+    return;
+  }
+  if (sid === previous) {
+    localStorage.removeItem("lea.storydata." + id + "." + previous);
+    localStorage.removeItem("lea.storydata." + id + "." + other.id);
     s.active = other.id;
+    s.list = next.list;
     state.chat = { messages: [] };
   } else {
     localStorage.removeItem("lea.storydata." + id + "." + sid);
-  }
-  s.list = s.list.filter((x) => x.id !== sid);
-  if (!saveStories(id, s)) {
-    toast("La liste des histoires n'a pas pu être enregistrée. Vérifie le stockage avant de réessayer.", 5000);
-    return;
+    s.list = next.list;
   }
   if (state.view === "chat") renderChat();
   openStoriesSheet(c);
