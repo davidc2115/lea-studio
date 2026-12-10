@@ -50,6 +50,7 @@ test("recognizes affirmative and reciprocal scene responses", () => {
   assert.equal(classifyPlayerSignal("Hmm oui Camille"), "positive");
   assert.equal(classifyPlayerSignal("Je te serre contre moi"), "positive");
   assert.equal(classifyPlayerSignal("Je lui rends son baiser"), "positive");
+  assert.equal(classifyPlayerSignal("Hmmm Alicia, comment ne pas apprécier"), "positive");
   assert.equal(classifyPlayerSignal("Je souris"), "ambiguous");
   assert.equal(classifyPlayerSignal("Tu peux m'aider à me détendre en déboutonnant mon pantalon ?"), "positive");
   assert.equal(classifyPlayerSignal("J'aimerais que tu déboutonnes mon pantalon"), "positive");
@@ -67,6 +68,9 @@ test("injects a turn-specific continuity directive only for eligible profiles", 
   ]);
   assert.ok(positive.includes("BLOC DE CONTINUITÉ DE SCÈNE"));
   assert.ok(positive.includes("Dernier signal du joueur :"));
+  const compliment = buildContinuityDirective(secretary, [{ role: "user", content: "Hmmm Alicia, comment ne pas apprécier" }]);
+  assert.ok(compliment.includes("RÉACTION FAVORABLE"));
+  assert.ok(compliment.includes("sans retrait soudain"));
   const refusal = buildContinuityDirective(secretary, [
     { role: "user", content: "Arrête, je ne veux pas." },
   ]);
