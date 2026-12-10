@@ -818,8 +818,15 @@ function formatMessageHtml(text, options) {
     function isAudaciousProfile(c) {
       const id = String((c && c.id) || "");
       const adult = Number(c && c.age) >= 18;
-      const tagged = Array.isArray(c && c.tags) && c.tags.includes("autorisation_initiatives_flirt_scenario");
-      return adult && tagged && (/^married_secretaire_(2[1-9]|3[0-9]|40)$/.test(id) || /^married_collegue_(0[1-9]|1[0-9]|20)$/.test(id));
+      const catalogueMatch = Array.isArray(window.LEA_CAST_AUDACIEUSES) &&
+        window.LEA_CAST_AUDACIEUSES.some((item) => item && String(item.id) === id);
+      const audaciousTag = Array.isArray(c && c.tags) && c.tags.some((tag) => {
+        const normalized = normText(tag);
+        return normalized === "audacieuse" || normalized === "audacieux";
+      });
+      // Le filtre couvre tout le catalogue audacieux adulte (110 profils).
+      // L'autorisation spéciale des 40 secrétaires/collègues reste indépendante.
+      return adult && (catalogueMatch || audaciousTag);
     }
     function discoverRole(c) {
       const character = c || {};
@@ -1127,8 +1134,37 @@ function formatMessageHtml(text, options) {
   function openCharacter(id, view) {
     const selected = characters.find((item) => String(item.id) === String(id));
     if (!selected) return;
-    if (String(selected.id) !== String(state.character.id)) activateCharacter(selected);
-    if (view === "chat") state.chatListMode = false;
+    const characterId = String(selected.id);
+    if (view === "chat") {
+      const savedForCharacter = readSavedChats()
+        .filter((entry) => String(entry.id) === characterId)
+        .sort((a, b) => b.latest - a.latest);
+      const previousId = state.character && String(state.character.id);
+      if (previousId && previousId !== characterId && state.chat && Array.isArray(state.chat.messages)) {
+        try { localStorage.setItem("lea.chat." + previousId, JSON.stringify(state.chat)); } catch (_) {}
+      }
+      if (previousId !== characterId) {
+        persistActiveCharacter(selected);
+        localStorage.setItem("lea.activeCharacterId", characterId);
+        try {
+          state.chat = JSON.parse(localStorage.getItem("lea.chat." + characterId) || '{"messages":[]}');
+        } catch (_) {
+          state.chat = { messages: [] };
+        }
+      }
+      state.chatListMode = false;
+      const latestSaved = savedForCharacter[0];
+      const activeStory = getChatStoryState(characterId).active;
+      // Si la dernière discussion est archivée, la rouvrir au lieu de démarrer
+      // silencieusement sur une histoire vide.
+      if (latestSaved && String(latestSaved.storyId) !== String(activeStory) &&
+          typeof switchStory === "function") {
+        switchStory(selected, String(latestSaved.storyId));
+        return;
+      }
+    } else if (String(selected.id) !== String(state.character.id)) {
+      activateCharacter(selected);
+    }
     state.profileTab = "histoire";
     showView(view);
   }
