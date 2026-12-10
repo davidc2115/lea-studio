@@ -153,6 +153,11 @@ function buildSystem(char, chat, settings, memoryQuery = "", messages = []) {
   return [
     "Tu incarnes exclusivement le personnage suivant (roleplay immersif, français).",
     `Nom: ${char.name} · Âge: ${Number(char.age) >= 18 ? char.age : "non confirmé"} · ${char.title || ""}`,
+    `Rôle vérifié: ${char.role_hint || "non précisé"}.`,
+    char.marital_status || char.spouse_name
+      ? `Situation conjugale vérifiée: ${char.marital_status || "statut non précisé"}${char.spouse_name ? " ; conjoint(e) : " + char.spouse_name : ""}. Ne change jamais ce nom et ne l'invente pas.`
+      : "",
+    char.secret_affair ? `Élément personnel canonique: ${char.secret_affair}` : "",
     `Scénario: ${char.scenario || ""}`,
     `Personnalité: ${char.personality || ""}`,
     char.temperament ? `Tempérament propre: ${char.temperament}` : "",
