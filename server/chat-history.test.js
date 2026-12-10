@@ -121,7 +121,10 @@ test("an archive whose ID matches the active default story is restored without o
   assert.equal(restored, true);
   const chat = JSON.parse(storage.getItem("lea.chat.au_af_07"));
   assert.equal(chat.messages[0].content, "Nina, ancienne histoire");
-  assert.equal(storage.getItem("lea.storydata.au_af_07.s1"), null);
+  assert.ok(storage.getItem("lea.storydata.au_af_07.s1"),
+    "the original archived conversation remains as a recovery copy");
+  const backup = JSON.parse(storage.getItem("lea.storydata.au_af_07.s1"));
+  assert.equal(JSON.parse(backup.chat).messages[0].content, "Nina, ancienne histoire");
   assert.equal(reopened, true);
 });
 
