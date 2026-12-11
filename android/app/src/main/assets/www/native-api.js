@@ -3248,15 +3248,21 @@
                 continue; // réessayer ce modèle avec threshold=OFF
               }
               gTries.push(model.replace(/^gemini-/, "") + " ✗");
-              if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(full + " " + (r.error || ""))) {
+              // Sur Android, l'erreur arrive emballée (« http 429 » + corps JSON dans body / text) : on cherche partout
+              const everything = full + " " + String(r.error || "") + " " + String(r.text || "") + " " + JSON.stringify(data || {});
+              if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(everything)) {
                 quotaHits++;
-                if (/PerDay|per day|daily/i.test(JSON.stringify(data.error || {}) + " " + full)) {
-                  // Quota du jour de CE modèle sur cette clé : on le met de côté et on essaie le modèle suivant
-                  try { localStorage.setItem(gDayKey(k, model), String(nextGeminiReset())); } catch (_) {}
-                  dayHits++;
-                  break;
-                }
-                keyQuota = true; // limite par minute : clé suivante
+                // Chaque modèle Gemini a son propre quota : on met CE modèle de côté sur cette clé (jusqu'à la
+                // remise à zéro s'il s'agit du quota du jour, 60 s sinon) et on essaie le modèle suivant de la clé
+                const daily = /PerDay|per day|daily/i.test(everything);
+                try { localStorage.setItem(gDayKey(k, model), String(daily ? nextGeminiReset() : Date.now() + 60000)); } catch (_) {}
+                if (daily) dayHits++;
+                break;
+              }
+              if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED|has been suspended|billing/i.test(everything)) {
+                // Clé invalide ou suspendue : écartée 24 h (inutile de la réessayer à chaque message)
+                modelsToTry.forEach((m) => { try { localStorage.setItem(gDayKey(k, m), String(Date.now() + 86400000)); } catch (_) {} });
+                keyQuota = true;
               }
               break;
             }
@@ -3693,6 +3699,13 @@
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
               const rateLimited = /rate limit reached|Used\s*\d+|429/i.test(err) && !/request too large|413/i.test(err);
+              if (/organization has been restricted|organization_restricted|invalid_api_key|invalid api key|account.*(suspended|disabled)/i.test(err)) {
+                try { localStorage.setItem(dayKey(key), String(Date.now() + 86400000)); } catch (_) {}
+                lastErr = /restricted/i.test(err)
+                  ? "Groq a restreint l'organisation (compte) de ces clés — vérifie sur console.groq.com ; clés écartées 24 h"
+                  : "clé Groq invalide — vérifie-la dans Réglages ; écartée 24 h";
+                break;
+              }
               if (rateLimited && /per day|TPD|RPD/i.test(err)) {
                 // Quota du jour de cette clé épuisé : mise de côté jusqu'à sa remise à zéro (« try again in 1h2m3s »)
                 const t = err.match(/try again in ((\d+)h)?((\d+)m)?(([\d.]+)s)?/i);
