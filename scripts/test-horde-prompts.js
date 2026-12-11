@@ -36,7 +36,7 @@ if (window.__animePromptNeedsNsfwFlag(false, 'adult woman, topless, nipples') !=
 if (window.__animeStageNeedsNsfwFlag('lingerie', null) !== false) throw new Error('Lingerie reward should not be classified as explicit by default');
 if (window.__animeStageNeedsNsfwFlag('nude', null) !== true) throw new Error('Nude reward must be classified as NSFW');
 if (window.__animeStageNeedsNsfwFlag('scene', { nsfw: false }) !== false) throw new Error('Scene classification must use the generated scene flag');
-if (!/const HORDE_COMMON_DENOISE\\s*=\\s*0\\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
+if (!/const HORDE_COMMON_DENOISE\s*=\s*0\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
 if (!/anime: true, nsfw: animeStageNeedsNsfwFlag/.test(source)) throw new Error('Manga jobs must pass their NSFW classification to native generation');
 if (!/animePromptNeedsNsfwFlag\\(j\\.nsfw, tags\\)/.test(source)) throw new Error('Scene tags must be checked against the model NSFW flag');
 
