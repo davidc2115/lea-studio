@@ -28,9 +28,14 @@ const context = {
   fetch: async () => { throw new Error('Unexpected network access in prompt test'); },
 };
 let source = fs.readFileSync(path.join(root, 'public/native-api.js'), 'utf8');
-source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; })();');
+source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; window.__animePromptNeedsNsfwFlag = animePromptNeedsNsfwFlag; window.__animeStageNeedsNsfwFlag = animeStageNeedsNsfwFlag; })();');
 vm.runInNewContext(source, context, { timeout: 5000 });
 if (typeof window.__buildHordePrompt !== 'function') throw new Error('Could not load runtime prompt builder');
+if (window.__animePromptNeedsNsfwFlag(false, 'couple, embrace, smiling') !== false) throw new Error('A non-explicit manga scene must remain non-NSFW');
+if (window.__animePromptNeedsNsfwFlag(false, 'adult woman, topless, nipples') !== true) throw new Error('Explicit tags must override an incorrect false NSFW classification');
+if (window.__animeStageNeedsNsfwFlag('lingerie', null) !== false) throw new Error('Lingerie reward should not be classified as explicit by default');
+if (window.__animeStageNeedsNsfwFlag('nude', null) !== true) throw new Error('Nude reward must be classified as NSFW');
+if (window.__animeStageNeedsNsfwFlag('scene', { nsfw: false }) !== false) throw new Error('Scene classification must use the generated scene flag');
 if (!/const HORDE_COMMON_DENOISE\s*=\s*0\.48/.test(source)) throw new Error('Expected face-priority Horde denoise 0.48');
 if (!/faceOnlyRef:\s*false,[\s\S]{0,80}strictFaceOnly:\s*false/.test(source)) throw new Error('Horde must use the full-frame reference to preserve body and framing');
 
