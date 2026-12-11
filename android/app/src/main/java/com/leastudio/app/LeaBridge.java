@@ -1183,7 +1183,7 @@ public class LeaBridge {
                     }
                 } catch (Exception e) {
                     String message = String.valueOf(e.getMessage());
-                    if (message.length() > 280) message = message.substring(0, 280);
+                    if (message.length() > 600) message = message.substring(0, 600);
                     HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(message) + "}");
                     if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
                     else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
