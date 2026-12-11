@@ -1087,7 +1087,7 @@
    */
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
-      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old)$/.test(t));
+      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old)$/.test(t)).slice(0, 6);
     const age = Number(p.age) || 25;
     const ageWord = age >= 45 ? "mature woman in her " + (Math.floor(age / 10) * 10) + "s" : age >= 33 ? "woman in her thirties" : "young adult woman in her twenties";
     return "the " + ageWord + " on the " + side + " has " + tags.join(", ");
@@ -1135,7 +1135,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      (window.leaIsDuo(char) ? "There are TWO women (use \"2girls\")" + (char.duo_blood ? " who are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
+      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO women in this scene and BOTH must be in the picture. Always include \"2girls\", never \"1girl\" or \"solo\", and say what EACH woman is doing (e.g. \"one girl kissing the man, other girl undressing beside them\")" + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
@@ -1166,9 +1166,11 @@
     const bustTag = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : "medium breasts";
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
-    if (window.leaIsDuo(c)) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl)\b,?\s*/gi, "") });
+    const isDuo = window.leaIsDuo(c);
+    // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
+    if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", (2girls:1.4), both women visible" });
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (duoAnimeTags(c) ? duoAnimeTags(c) + ", " + (sc.withMan ? "1boy, hetero, " + (c.duo_blood ? "" : "ffm threesome, ") : "") :
+      (isDuo ? (sc.withMan ? "(2girls, 1boy:1.5), " + (c.duo_blood ? "" : "ffm threesome, ") + "hetero, " : "") + duoAnimeTags(c) + ", " :
         (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") + animeTraitTags(c) + ", ") +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
