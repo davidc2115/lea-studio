@@ -3568,10 +3568,10 @@
       else blocks[blocks.length - 1].lines.push(line);
     }
     const PRIO = [
-      [1, /^(TES DERNIÈRES RÉPLIQUES|ANTI-RÉPÉTITION|NATUREL AVANT TOUT|LONGUEUR|COMPLETUDE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
+      [1, /^(TES DERNIÈRES RÉPLIQUES|ANTI-RÉPÉTITION|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(TIERCES PERSONNES|UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(TU ES LIBRE DE TES CHOIX|INITIATIVE OBLIGATOIRE|Combine ce niveau|MOMENTS MARQUANTS|FAITS\s*:|PROMESSES)/],
-      [9, /^(FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -3621,14 +3621,15 @@
       for (const model of groqModels) {
         if (tooLarge.has(model)) continue;
         let mt = maxTokens;
+        let lastFit = null;
         // Limite déjà connue pour ce modèle : on envoie directement une requête qui tient
         const known = tpmOf(model);
         if (known && chars(system, hist) / 3.3 + mt > known - 200) {
-          const fit = fitTo(known, 3.3, mt = Math.min(maxTokens, 700));
+          const fit = fitTo(known, 3.3, mt);
           system = fit.sys; hist = fit.hist;
         }
         if (Date.now() - t0 > 45000) break; // au-delà, on rend la main (moteur suivant ou erreur claire)
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < 3; attempt++) {
           const ta = Date.now();
           try {
             const msgs = [{ role: "system", content: system }].concat(hist);
@@ -3641,27 +3642,41 @@
             );
             const data = r.json || {};
             if (!r.ok) {
-              const err = String(r.error || (data.error && data.error.message) || "groq error");
+              const err = String(r.error || (data.error && data.error.message) || "groq error") + " " + String(r.text || "").slice(0, 600);
               lastErr = model + ": " + err.slice(0, 160);
               tries.push(model.split("/").pop() + " ✗ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
-              if (attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
+              const rateLimited = /rate limit reached|Used\s*\d+|429/i.test(err) && !/request too large|413/i.test(err);
+              if (rateLimited) {
+                // Quota de cette clé pour la minute : on passe à la clé suivante (sans raccourcir ni écarter le modèle)
+                if (keys.length === 1 && attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
+                lastErr = model + " : quota de la minute atteint sur toutes les clés, réessaie dans un instant";
+                break;
+              }
               // Requête trop longue pour la limite du modèle : on lit la limite, on resserre instructions
               // et historique pour tenir dedans, et on la retient pour les prochaines requêtes
-              if (/too large|tokens per minute|TPM|413|reduce the length|context.?length/i.test(err)) {
+              if (/request too large|413|reduce (the length|your message)|context.?length|maximum context/i.test(err)) {
                 const lm = err.match(/Limit\s*(\d+)/i), rq = err.match(/Requested\s*(\d+)/i);
                 const limit = lm ? Number(lm[1]) : 0;
                 if (attempt === 0) {
                   if (limit) { try { localStorage.setItem("lea.groqTpm." + model, String(limit)); } catch (_) {} }
                   const sent = chars(system, hist);
                   const perTok = rq && Number(rq[1]) > mt ? sent / (Number(rq[1]) - mt) : 3.3;
-                  const fit = fitTo(limit || Math.round(sent / perTok * 0.6), perTok, mt = Math.min(maxTokens, 700));
+                  lastFit = { limit: limit || Math.round(sent / perTok * 0.6), perTok };
+                  const fit = fitTo(lastFit.limit, perTok, mt);
+                  system = fit.sys; hist = fit.hist;
+                  continue;
+                }
+                if (attempt === 1 && lastFit) {
+                  // Encore trop grand (estimation trop optimiste) : un dernier essai plus serré
+                  const perTok2 = rq && Number(rq[1]) > mt ? chars(system, hist) / (Number(rq[1]) - mt) : lastFit.perTok;
+                  const fit = fitTo(lastFit.limit, Math.min(lastFit.perTok, perTok2) * 0.8, mt);
                   system = fit.sys; hist = fit.hist;
                   continue;
                 }
                 tooLarge.add(model);
-                lastErr = model + " : conversation trop longue pour ce modèle même résumée (limite " + (limit || "?") + " jetons)";
+                lastErr = model + " : requête trop grande même résumée (limite " + (limit || "?") + ", demandé " + (rq ? rq[1] : "?") + ")";
               }
               if (/decommission|not.?found|does not exist/i.test(err)) {
                 markBad(model);
