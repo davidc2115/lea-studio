@@ -1975,7 +1975,7 @@ public class LeaBridge {
 
     /** Refus du filtre de sécurité d'AI Horde : on s'arrête là (chaque nouvel essai compte comme une infraction → IP en pause). */
     static final String HORDE_REFUSED = "AI Horde a refusé cette demande : son filtre de sécurité l’a jugée non conforme à ses règles. Aucune image n’a été générée.";
-    static final String HORDE_AGE_RULE = "AI Horde n’accepte pas les images de personnages de 22 ans ou moins (règle de son filtre de sécurité). Rien n’a été envoyé. Pour ses photos, utilise Cloudflare.";
+    static final String HORDE_AGE_RULE = "AI Horde ne permet pas la génération de personnages mineurs dans des scénarios sexuels ou suggestifs. Rien n’a été envoyé.";
     /** Refus avec le motif exact renvoyé par AI Horde (code rc et message), pour savoir ce qui bloque vraiment. */
     static String hordeRefusedWith(String raw) {
         String d = String.valueOf(raw == null ? "" : raw);
@@ -2000,12 +2000,11 @@ public class LeaBridge {
                                          final String hordeKey, final boolean registered, final double strengthOverride,
                                          final HordeProgress progress) throws Exception {
             if (promptSafe.length() < 3) throw new IllegalArgumentException("Prompt invalide.");
-            // Règle publiée du filtre d'AI Horde : un âge de 22 ans ou moins (« 20 years old »…) dans le prompt
-            // est refusé, quel que soit le contenu. On ne retire pas l'âge pour passer : on prévient sans envoyer
-            // (un refus envoyé compte comme une infraction et met l'IP en pause).
+            // Bloquer uniquement les âges explicitement mineurs (moins de 18 ans). Les personnages adultes de 18 à 22 ans
+            // ne doivent pas être refusés par ce contrôle local ; les filtres anti-CSAM d’AI Horde restent actifs.
             {
                 String positive = promptSafe.contains("###") ? promptSafe.substring(0, promptSafe.indexOf("###")) : promptSafe;
-                java.util.regex.Matcher am = java.util.regex.Pattern.compile("\\b(0?[0-9]|1[0-9]|2[0-2])(?![0-9]) *years? *old", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(positive);
+                java.util.regex.Matcher am = java.util.regex.Pattern.compile("\\b(0?[0-9]|1[0-7])(?![0-9]) *years? *old", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(positive);
                 if (am.find()) throw new java.io.IOException(HORDE_AGE_RULE);
             }
             // Réduire la ref pour éviter "Input payload validation failed" (limite Horde ~source)
