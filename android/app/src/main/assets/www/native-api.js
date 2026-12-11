@@ -1094,7 +1094,7 @@
     const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
     if (body.length) rest.push("(" + body.join(", ") + ":1.3)");
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.25)");
-    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 33 ? "woman in her thirties" : "young adult woman in her twenties") + " on the " + side + " has " + rest.join(", ");
+    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 33 ? "woman in her thirties, " + Number(p.age) + " years old" : "adult woman, " + (Number(p.age) || 25) + " years old") + " on the " + side + " has " + rest.join(", ");
   }
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
