@@ -793,7 +793,8 @@ function formatMessageHtml(text, options) {
       }
       // Duo : un début sans prénom appartient à celle qui ne parle pas juste après (sinon à celle qui est nommée)
       let lead = activeName;
-      if (duoNames.length === 2 && String(parts[0] || "").trim()) {
+      // (seulement pour ses messages à elle : tes propres messages ne sont jamais attribués à Ambre ou Nora)
+      if (bubbleTurns && duoNames.length === 2 && String(parts[0] || "").trim()) {
         const next = duoOf(String(parts[1] || "").trim());
         if (next) lead = duoNames.find((d) => d !== next) || duoNames[0];
         else {
