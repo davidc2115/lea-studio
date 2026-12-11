@@ -46,7 +46,7 @@ if (window.__underage('adult woman, adult man') !== false) throw new Error('Clea
 if (window.__adultTags('1girl, 1boy') !== '1woman, 1man') throw new Error('Scene tags must be normalized to adult woman/man vocabulary');
 
 const java = fs.readFileSync(javaPath, 'utf8');
-if (!/0\?[0-9]\|1\[0-9\]\|2\[0-2\].*years\? \\*old/i.test(java)) throw new Error('AI Horde age <=22 preflight must remain active');
+if (!java.includes('2[0-2])(?![0-9]) *years? *old')) throw new Error('AI Horde age <=22 preflight must remain active');
 if (!java.includes('throw hordeRefused(hm);') || !java.includes('throw hordeRefused(he.getMessage());') || !java.includes('throw hordeRefused(em);')) {
   throw new Error('AI Horde refusal diagnostics must preserve the server reason at every refusal path');
 }
