@@ -623,6 +623,151 @@ function openStoriesSheet(c) {
   document.getElementById("xs-voice-actions").onchange = save;
 }
 
+// ===================== Outils de scène (🎬) =====================
+/** Bifurcation : copie de l'histoire en cours (conversation, mémoire, complicité) pour tester une autre suite. */
+function branchStory(c) {
+  const id = String(c.id);
+  const s = storiesOf(id);
+  if (!archiveActiveStory(id, s)) { toast("Bifurcation impossible : sauvegarde de l’histoire en cours refusée.", 5000); return; }
+  const cur = s.list.find((x) => x.id === s.active);
+  const sid = "s" + Date.now().toString(36);
+  try {
+    const chat = Object.assign({}, state.chat || { messages: [] }, { storyId: sid, localOnly: true });
+    chat.messages = (chat.messages || []).map((m) => Object.assign({}, m));
+    localStorage.setItem("lea.chat." + id, JSON.stringify(chat));
+  } catch (_) { restoreStory(id, s.active, true); toast("Bifurcation annulée.", 4000); return; }
+  s.list.push({ id: sid, title: (cur ? cur.title : "Histoire") + " · autre suite", created: Date.now() });
+  s.active = sid;
+  saveStories(id, s);
+  reopenChat();
+  toast("🌿 Nouvelle branche créée : l’histoire d’origine est gardée dans 📚.", 4000);
+}
+function sceneToolsSheet(c) {
+  const id = String(c.id);
+  const first = String(c.name || "Elle").split(" ")[0];
+  const get = (k) => { try { return localStorage.getItem(k) || ""; } catch (_) { return ""; } };
+  const guestId = get("lea.guest." + id);
+  const guest = guestId && window.leaFindChar ? window.leaFindChar(guestId) : null;
+  openSheet("xs-scene", `
+    <h2>🎬 Outils de scène</h2>
+    <h3>🧭 Direction de scène</h3>
+    <p class="hint">Une consigne que ${escapeHtml(first)} suit sans la citer : humeur, rythme, rebondissement voulu… (ex. « ce soir elle est jalouse », « on prend notre temps », « elle a un secret à avouer »).</p>
+    <textarea id="xs-direction" rows="3" class="xs-input" placeholder="Laisse vide pour la laisser libre">${escapeHtml(get("lea.direction." + id))}</textarea>
+    <h3>📘 Carnet d’univers</h3>
+    <p class="hint">Faits de votre histoire, un par ligne : <code>mot-clé : description</code>. L’entrée est rappelée quand le mot-clé apparaît dans la conversation ; commence la ligne par <code>*</code> pour qu’elle soit toujours rappelée.</p>
+    <textarea id="xs-lorebook" rows="5" class="xs-input" placeholder="Marc : son mari, commercial, rentre le vendredi&#10;* chalet : votre refuge secret dans les Alpes">${escapeHtml(get("lea.lorebook." + id))}</textarea>
+    <h3>🙋 Ton apparence</h3>
+    <p class="hint">Utilisée dans ses descriptions et dans les illustrations manga où tu apparais (en anglais de préférence, ex. « tall, short brown hair, beard »).</p>
+    <input id="xs-userlooks" class="xs-input" value="${escapeHtml(get("lea.userLooks"))}" placeholder="tall, short dark hair, stubble" />
+    <h3>👥 Scène à plusieurs</h3>
+    <p class="hint">${guest ? "<strong>" + escapeHtml(guest.name) + "</strong> participe à la scène." : "Invite un autre personnage : les deux jouent la scène ensemble, chacune avec sa voix."}</p>
+    <div class="btn-row">
+      <button type="button" class="btn btn-secondary" data-x="guest-pick">${guest ? "🔁 Changer d’invitée" : "➕ Inviter un personnage"}</button>
+      ${guest ? '<button type="button" class="btn btn-secondary" data-x="guest-clear">✕ Retirer</button>' : ""}
+    </div>
+    <h3>🌿 Autre suite</h3>
+    <p class="hint">Copie l’histoire en cours pour essayer une autre direction ; l’original reste dans 📚.</p>
+    <button type="button" class="btn btn-secondary" data-x="story-branch">🌿 Bifurquer ici</button>
+    <h3>📞 Appel</h3>
+    <button type="button" class="btn btn-secondary" data-x="handsfree">${typeof handsFree !== "undefined" && handsFree ? "📞 Raccrocher" : "📞 L’appeler (mains libres : tu parles, elle répond à voix haute)"}</button>
+    <div class="btn-row" style="margin-top:14px">
+      <button type="button" class="btn btn-primary" data-x="scene-save">Enregistrer</button>
+      <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-scene">Fermer</button>
+    </div>`);
+}
+function sceneToolsSave(c) {
+  const id = String(c.id);
+  const set = (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (_) {} };
+  set("lea.direction." + id, (document.getElementById("xs-direction") || {}).value.trim());
+  set("lea.lorebook." + id, (document.getElementById("xs-lorebook") || {}).value.trim());
+  set("lea.userLooks", (document.getElementById("xs-userlooks") || {}).value.trim());
+  closeSheet("xs-scene");
+  toast("🎬 Outils de scène enregistrés.", 2500);
+}
+function guestPicker(c) {
+  const id = String(c.id);
+  const all = (state.castCharacters || []).filter((x) => x && String(x.id) !== id && Number(x.age) >= 18);
+  const favs = new Set(Object.keys((typeof favoriteIds === "function" ? favoriteIds() : {}) || {}));
+  const recent = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (k.startsWith("lea.chat.")) recent.push(k.slice(9)); }
+  const pick = all.filter((x) => recent.includes(String(x.id)) || favs.has(String(x.id))).slice(0, 60);
+  const list = (pick.length ? pick : all.slice(0, 60)).map((x) =>
+    `<button type="button" class="xs-story-main" data-x="guest-set" data-gid="${escapeHtml(String(x.id))}"><strong>${escapeHtml(x.name)}</strong><span>${escapeHtml(String(x.age))} ans · ${escapeHtml(String(x.title || "").slice(0, 60))}</span></button>`).join("");
+  openSheet("xs-guest", `<h2>👥 Inviter dans la scène</h2>
+    <p class="hint">Tes conversations récentes et favorites. Elle arrive dans la scène en cours.</p>
+    <input id="xs-guest-q" class="xs-input" placeholder="Chercher un prénom…" />
+    <div class="xs-list" id="xs-guest-list">${list}</div>
+    <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-guest">Fermer</button>`);
+  const q = document.getElementById("xs-guest-q");
+  if (q) q.oninput = () => {
+    const t = q.value.trim().toLowerCase();
+    const res = (t ? all.filter((x) => String(x.name).toLowerCase().includes(t)) : pick).slice(0, 60);
+    document.getElementById("xs-guest-list").innerHTML = res.map((x) =>
+      `<button type="button" class="xs-story-main" data-x="guest-set" data-gid="${escapeHtml(String(x.id))}"><strong>${escapeHtml(x.name)}</strong><span>${escapeHtml(String(x.age))} ans · ${escapeHtml(String(x.title || "").slice(0, 60))}</span></button>`).join("");
+  };
+}
+/** 📷 : photo réaliste de la scène, ou illustration manga de la scène (elle et toi). */
+function scenePhotoChooser(c) {
+  openSheet("xs-photo", `<h2>📷 Image de la scène</h2>
+    <button type="button" class="btn btn-primary" data-x="scene-photo">📷 Photo de ${escapeHtml(String(c.name || "elle").split(" ")[0])} (réaliste, habillée)</button>
+    <button type="button" class="btn btn-secondary" data-x="scene-manga">🎨 Illustration manga de la scène (elle et toi, peut être explicite)</button>
+    <p class="hint">L’illustration est dessinée d’après la conversation en cours (positions, tenues, lieu), sans photo de référence, sur AI Horde (gratuit). Les deux personnages sont toujours des adultes.</p>
+    <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-photo">Fermer</button>`);
+}
+async function generateMangaScene(c) {
+  if (state.sceneImageRunning) return;
+  const charId = String(c.id);
+  state.sceneImageRunning = true;
+  const typing = document.getElementById("chat-typing");
+  if (typing) { typing.classList.remove("hidden"); typing.textContent = "🎨 Illustration de la scène en cours… (AI Horde, 1 à 5 min)"; }
+  try {
+    const st = Object.assign({}, loadSettings() || {});
+    const res = await api("/api/image/anime-scene", { method: "POST", body: JSON.stringify({
+      character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+      memory: loadRoleplayMemory(), messages: (state.chat && state.chat.messages || []).slice(-8), settings: st }) });
+    if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
+    const stored = persistGeneratedImage(charId, res.image);
+    persistImageToCharacter(charId, stored, c);
+    appendSceneImageToChat(charId, stored);
+  } catch (e) {
+    toast("🎨 Illustration non générée : " + String(e.message || e).slice(0, 120), 6000);
+  } finally {
+    state.sceneImageRunning = false;
+    if (typing) { typing.classList.add("hidden"); typing.textContent = ""; }
+  }
+}
+
+/** Actions sur un message : modifier / supprimer / changer de version. */
+function messageAction(x, ts) {
+  const c = state.character;
+  if (!c || !state.chat || state.sending) return;
+  const msgs = state.chat.messages || [];
+  const i = msgs.findIndex((m) => Number(m.ts) === ts);
+  if (i < 0) return;
+  const m = msgs[i];
+  const save = () => { try { localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat)); } catch (_) {} };
+  if (x === "msg-del") {
+    if (!confirm("Supprimer ce message ?")) return;
+    msgs.splice(i, 1); save(); paintMessages(); return;
+  }
+  if (x === "msg-edit") {
+    const t = prompt("Modifier ton message :", m.content || "");
+    if (t == null || !t.trim() || t.trim() === m.content) return;
+    m.content = t.trim();
+    const lastUser = [...msgs].reverse().find((z) => z.role === "user");
+    save();
+    if (lastUser === m && confirm("Lui faire répondre à nouveau à ce message modifié ?")) sendMessage({ regenerate: true });
+    else paintMessages();
+    return;
+  }
+  if ((x === "alt-prev" || x === "alt-next") && Array.isArray(m.alts) && m.alts.length > 1) {
+    let k = Number(m.altIndex) || 0;
+    k = (k + (x === "alt-next" ? 1 : -1) + m.alts.length) % m.alts.length;
+    m.altIndex = k; m.content = m.alts[k];
+    save(); paintMessages();
+  }
+}
+
 // ===================== 2. Messages spontanés =====================
 
 const SPONT_FREQ = {
@@ -759,6 +904,8 @@ function adoptSpontaneous() {
         ts: Number(d.firedAt) || Date.now(),
         spont: true,
       };
+      // Une fois sur trois, le message arrive comme une note vocale (lue avec la voix du personnage)
+      if (!img && (Number(d.firedAt) || 0) % 3 === 0) msg.voice = true;
       if (img.indexOf("gallery:") === 0) msg.image = img;
       if (state.character && String(state.character.id) === id && state.chat) {
         state.chat.messages = state.chat.messages || [];
@@ -1234,7 +1381,7 @@ function lightboxExtras(key) {
   // Le visage a-t-il été recopié de la photo de référence ? Sinon, proposer la retouche
   const meta = imgMeta(key) || {};
   const rt = document.querySelector('[data-x="lb-retouch"]');
-  if (rt) rt.textContent = meta.faceFixed === false ? "⚠️ Visage non recopié · Retoucher" : "🧑 Retoucher le visage";
+  if (rt) rt.textContent = meta.faceFixed === false ? "⚠️ Visage à retoucher" : "🧑 Retoucher le visage";
   const fr = document.getElementById("lb-faceref");
   const cid = state.character && state.character.id;
   if (fr) fr.classList.toggle("is-on", !!cid && localStorage.getItem("lea.faceRefManual." + cid) === key);
@@ -1800,7 +1947,24 @@ document.addEventListener("click", (e) => {
   if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
   if (x === "update-check") { checkUpdate(true); return; }
   if (x === "pv-pin") { askNewPin(); return; }
-  if (x === "handsfree") { closeSheet("xs-stories"); setHandsFree(!handsFree); return; }
+  if (x === "handsfree") { closeSheet("xs-stories"); closeSheet("xs-scene"); setHandsFree(!handsFree); return; }
+  if (x === "scene-tools") { if (state.character) sceneToolsSheet(state.character); return; }
+  if (x === "scene-save") { if (state.character) sceneToolsSave(state.character); return; }
+  if (x === "story-branch") { closeSheet("xs-scene"); if (state.character) branchStory(state.character); return; }
+  if (x === "guest-pick") { if (state.character) guestPicker(state.character); return; }
+  if (x === "guest-set") {
+    const c = state.character; if (!c) return;
+    const g = window.leaFindChar ? window.leaFindChar(b.dataset.gid) : null;
+    try { localStorage.setItem("lea.guest." + c.id, String(b.dataset.gid)); } catch (_) {}
+    closeSheet("xs-guest"); closeSheet("xs-scene");
+    toast("👥 " + (g ? g.name : "Elle") + " rejoint la scène. Écris pour l’accueillir.", 3500);
+    return;
+  }
+  if (x === "guest-clear") { const c = state.character; if (c) try { localStorage.removeItem("lea.guest." + c.id); } catch (_) {} closeSheet("xs-scene"); toast("👥 Scène à deux de nouveau.", 2500); return; }
+  if (x === "scene-photo") { closeSheet("xs-photo"); if (state.character) generateSceneImage(state.character); return; }
+  if (x === "scene-manga") { closeSheet("xs-photo"); if (state.character) generateMangaScene(state.character); return; }
+  if (x === "msg-edit" || x === "msg-del" || x === "alt-prev" || x === "alt-next") { messageAction(x, Number(b.dataset.ts || 0)); return; }
+  if (x === "selfie-offer") { b.remove(); if (state.character) generateSceneImage(state.character); return; }
   if (x === "chat-delete") { closeSheet("xs-stories"); const d = document.getElementById("chat-delete"); if (d) d.click(); return; }
 });
 document.addEventListener("change", (e) => {

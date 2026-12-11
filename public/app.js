@@ -1896,6 +1896,7 @@ function renderChat() {
         <button type="button" class="icon-btn" data-x="surprise" title="Surprends-moi" aria-label="Surprends-moi">🎲</button>
         <button type="button" class="icon-btn" data-x="stories" title="Histoires, voix, mains libres" aria-label="Histoires">📚</button>
         <button type="button" class="icon-btn" id="chat-photo" title="Image de la scène" aria-label="Image de la scène">📷</button>
+        <button type="button" class="icon-btn" data-x="scene-tools" title="Outils de scène" aria-label="Outils de scène">🎬</button>
         <button type="button" class="icon-btn" id="chat-reset" title="Nouvelle conversation" aria-label="Nouvelle conversation">↺</button>
         <button type="button" class="icon-btn hidden" id="chat-delete" title="Supprimer la conversation">🗑️</button>
       </div>
@@ -1995,7 +1996,7 @@ function renderChat() {
     renderChatHistory();
   };
   $("chat-reset") && ($("chat-reset").onclick = resetChat);
-  $("chat-photo") && ($("chat-photo").onclick = () => generateSceneImage(c));
+  $("chat-photo") && ($("chat-photo").onclick = () => (typeof scenePhotoChooser === "function" ? scenePhotoChooser(c) : generateSceneImage(c)));
   $("chat-update-btn") && ($("chat-update-btn").onclick = resetChat);
   $("chat-delete") && ($("chat-delete").onclick = async () => {
     if (!confirm("Supprimer définitivement la conversation avec " + c.name + " ?")) return;
@@ -2021,8 +2022,16 @@ function paintMessages() {
         : who === "them"
           ? formatMessageHtml(m.content, { bubbleTurns: true })
           : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
-      const speak = who === "them" && m.content ? `<span class="msg-tools"><button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}" aria-label="Écouter">🔊</button></span>` : "";
-      const spont = m.spont ? '<div class="msg-spont">💌 Message spontané</div>' : "";
+      const ts = Number(m.ts) || 0;
+      const alts = who === "them" && Array.isArray(m.alts) && m.alts.length > 1
+        ? `<button type="button" class="msg-speak" data-x="alt-prev" data-ts="${ts}" aria-label="Version précédente">‹</button><span class="msg-alt-n">${(Number(m.altIndex) || 0) + 1}/${m.alts.length}</span><button type="button" class="msg-speak" data-x="alt-next" data-ts="${ts}" aria-label="Version suivante">›</button>` : "";
+      const edit = who === "me" ? `<button type="button" class="msg-speak" data-x="msg-edit" data-ts="${ts}" aria-label="Modifier">✏️</button>` : "";
+      const del = m.content ? `<button type="button" class="msg-speak" data-x="msg-del" data-ts="${ts}" aria-label="Supprimer">🗑</button>` : "";
+      const say = who === "them" && m.content ? `<button type="button" class="msg-speak" data-x="speak" data-ts="${ts}" aria-label="Écouter">🔊</button>` : "";
+      const speak = m.content ? `<span class="msg-tools${who === "me" ? " is-me" : ""}">${alts}${say}${edit}${del}</span>` : "";
+      const spont = m.spont ? (m.voice
+        ? `<div class="msg-spont">🎙️ Note vocale <button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}">▶ Écouter</button></div>`
+        : '<div class="msg-spont">💌 Message spontané</div>') : "";
       return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${spont + img + text + speak}</div>`;
     })
     .join("");
@@ -2031,6 +2040,19 @@ function paintMessages() {
     box.insertAdjacentHTML("beforeend", '<div class="chat-regen-row"><button type="button" class="chat-regen" id="chat-regen">↻ Autre réponse</button></div>');
     const rb = $("chat-regen");
     if (rb) rb.onclick = () => sendMessage({ regenerate: true });
+    // Selfie qui suit la scène : proposé quand sa tenue ou le lieu change
+    try {
+      const mem = loadRoleplayMemory();
+      const sig = String(mem.wardrobe || "").slice(0, 160) + "|" + String(mem.scene || "").slice(0, 160);
+      const k = "lea.sceneSig." + (state.character && state.character.id);
+      const prev = localStorage.getItem(k);
+      if (prev === null) localStorage.setItem(k, sig);
+      else if (sig.length > 2 && sig !== prev && msgs.length > 3) {
+        localStorage.setItem(k, sig);
+        const first = String((state.character && state.character.name) || "Elle").split(" ")[0];
+        box.insertAdjacentHTML("beforeend", `<div class="chat-regen-row"><button type="button" class="chat-regen selfie-offer" data-x="selfie-offer">📸 ${escapeHtml(first)} t’envoie un selfie de la scène ?</button></div>`);
+      }
+    } catch (_) {}
   }
   box.scrollTop = box.scrollHeight;
   renderSuggestions();
@@ -2247,7 +2269,13 @@ async function sendMessage(opts) {
   } else if (regenerate) {
     // Retirer la dernière réponse et redemander à partir du dernier message utilisateur
     const msgs = state.chat.messages;
-    while (msgs.length && msgs[msgs.length - 1].role === "assistant" && msgs.length > 1) msgs.pop();
+    // Les réponses remplacées restent consultables (‹ 1/3 ›) au lieu d'être perdues
+    state.regenAlts = [];
+    while (msgs.length && msgs[msgs.length - 1].role === "assistant" && msgs.length > 1) {
+      const old = msgs.pop();
+      const vers = Array.isArray(old.alts) && old.alts.length ? old.alts : [old.content];
+      state.regenAlts = vers.concat(state.regenAlts);
+    }
     const lastUser = msgs[msgs.length - 1];
     if (!lastUser || lastUser.role !== "user") { paintMessages(); return; }
     text = lastUser.content;
@@ -2305,6 +2333,10 @@ async function sendMessage(opts) {
       const replyTs = Date.now();
       const lastSrv = res && Array.isArray(res.messages) ? res.messages[res.messages.length - 1] : null;
       const am = { role: "assistant", content: reply, ts: replyTs };
+      if (regenerate && Array.isArray(state.regenAlts) && state.regenAlts.length) {
+        am.alts = state.regenAlts.slice(-7).concat([reply]);
+        am.altIndex = am.alts.length - 1;
+      }
       if (lastSrv && Array.isArray(lastSrv.suggest)) am.suggest = lastSrv.suggest;
       conv.messages.push(am);
       if (isHere()) state.revealTs = replyTs;
@@ -3231,6 +3263,7 @@ function mergeAllCasts() {
   return Array.from(byId.values());
 }
 
+window.leaAppFindChar = (id) => findCharacterById(id);
 function findCharacterById(id) {
   const sid = String(id || "");
   if (!sid) return null;
