@@ -828,7 +828,7 @@ public class LeaBridge {
         long now = System.currentTimeMillis();
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
+        String[] preferred = new String[] { "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
         JSONArray out = new JSONArray();
         for (String w : preferred) for (int i = 0; i < available.length(); i++) {
             JSONObject m = available.optJSONObject(i);
