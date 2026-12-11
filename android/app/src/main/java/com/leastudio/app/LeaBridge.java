@@ -2150,9 +2150,12 @@ public class LeaBridge {
             } else {
                 sourceB64 = null;
             }
-            payload.put("nsfw", animeMode ? animeNsfw : true);
+            // Comme avant les duos : contenu adulte accepté, sans censure demandée par l'appli
+            // (la censure « SFW » ajoutée dans #66 floutait des scènes habillées). Le classifieur anti-mineurs
+            // d'AI Horde reste actif de son côté, quoi qu'on demande.
+            payload.put("nsfw", true);
             // Pour une scène classée non-NSFW, demander aussi la censure des sorties adultes inattendues.
-            payload.put("censor_nsfw", animeMode && !animeNsfw);
+            payload.put("censor_nsfw", false);
             payload.put("trusted_workers", false);
             // Toujours accepter les workers lents : sinon AI Horde exige des kudos d'avance pour CHAQUE image
             // (« Due to heavy demand… ») et refuse la demande dès que le compte n'en a pas assez.
@@ -2379,7 +2382,15 @@ public class LeaBridge {
             if (generation.optBoolean("censored", false) && (animeMode || !hasRef)) {
                 // Manga ou sans photo de référence : pas de nouvelle tentative avec un prompt générique
                 // (elle produisait un personnage au hasard, sans rapport avec la scène).
-                throw new java.io.IOException("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée.");
+                // Motif donné par AI Horde (gen_metadata « censorship ») : csam = classifieur anti-mineurs, nsfw = censure adulte
+                String why = "";
+                JSONArray gm = generation.optJSONArray("gen_metadata");
+                if (gm != null) for (int g = 0; g < gm.length(); g++) {
+                    JSONObject m = gm.optJSONObject(g);
+                    if (m != null && "censorship".equals(m.optString("type"))) why = m.optString("value", "");
+                }
+                throw new java.io.IOException("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée."
+                    + (why.isEmpty() ? "" : " Motif AI Horde : « censorship : " + why + " »"));
             }
             if (generation.optBoolean("censored", false)) {
                 // One strictly SFW retry, retaining the face reference and img2img path.
