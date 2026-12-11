@@ -8,7 +8,7 @@ on:
         required: true
         default: "1.0.1"
   push:
-    branches: [main, fix/horde-manga-filter-false-positive]
+    branches: [main]
     paths:
       - "android/**"
       - "public/**"
