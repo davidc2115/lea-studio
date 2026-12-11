@@ -3173,15 +3173,26 @@
     let quotaHits = 0;
     const geminiT0 = Date.now();
 
-    const maxKeys = Math.min(3, validKeys.length);
+    // Toutes les clés (avant : 3 au plus), dans la limite de 40 s ; quotas du jour suivis par clé ET par modèle
+    // (chez Gemini, chaque modèle a son propre quota quotidien : une clé épuisée sur Flash peut encore servir sur Flash-Lite)
+    const maxKeys = validKeys.length;
     const modelsToTry = models.slice(0, 5);
+    const gDayKey = (k, m) => "lea.gemDayOff." + String(k).slice(-10) + "." + m;
+    const gDayOff = (k, m) => { try { return Number(localStorage.getItem(gDayKey(k, m)) || 0) > Date.now(); } catch (_) { return false; } };
+    // Remise à zéro des quotas Gemini : minuit (heure du Pacifique) ≈ 8 h UTC
+    const nextGeminiReset = () => { const d = new Date(); const r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 8, 5); return r > Date.now() ? r : r + 86400000; };
+    const gTries = [];
+    let dayHits = 0;
     for (let i = 0; i < maxKeys; i++) {
+      if (Date.now() - geminiT0 > 40000) break;
       const idx = (start + i) % validKeys.length;
       const k = validKeys[idx];
+      if (modelsToTry.every((m) => gDayOff(k, m))) continue; // tous ses modèles au quota du jour
       keysTried++;
       let keyQuota = false;
 
       for (const model of modelsToTry) {
+        if (gDayOff(k, model)) continue;
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
           try {
@@ -3236,9 +3247,22 @@
               if (/safety|threshold|invalid.?argument/i.test(full) && threshold === "BLOCK_NONE") {
                 continue; // réessayer ce modèle avec threshold=OFF
               }
-              if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(full + " " + (r.error || ""))) {
-                keyQuota = true;
+              gTries.push(model.replace(/^gemini-/, "") + " ✗");
+              // Sur Android, l'erreur arrive emballée (« http 429 » + corps JSON dans body / text) : on cherche partout
+              const everything = full + " " + String(r.error || "") + " " + String(r.text || "") + " " + JSON.stringify(data || {});
+              if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(everything)) {
                 quotaHits++;
+                // Chaque modèle Gemini a son propre quota : on met CE modèle de côté sur cette clé (jusqu'à la
+                // remise à zéro s'il s'agit du quota du jour, 60 s sinon) et on essaie le modèle suivant de la clé
+                const daily = /PerDay|per day|daily/i.test(everything);
+                try { localStorage.setItem(gDayKey(k, model), String(daily ? nextGeminiReset() : Date.now() + 60000)); } catch (_) {}
+                if (daily) dayHits++;
+                break;
+              }
+              if (/API key not valid|API_KEY_INVALID|PERMISSION_DENIED|has been suspended|billing/i.test(everything)) {
+                // Clé invalide ou suspendue : écartée 24 h (inutile de la réessayer à chaque message)
+                modelsToTry.forEach((m) => { try { localStorage.setItem(gDayKey(k, m), String(Date.now() + 86400000)); } catch (_) {} });
+                keyQuota = true;
               }
               break;
             }
@@ -3263,7 +3287,8 @@
                 localStorage.setItem("lea.geminiKeyIndex", String(idx));
                 localStorage.setItem("lea.geminiLastModel", model);
               } catch (_) {}
-              llmTrace({ engine: "gemini", model, ms: Date.now() - geminiT0 });
+              gTries.push(model.replace(/^gemini-/, "") + " ✓");
+              llmTrace({ engine: "gemini", model, ms: Date.now() - geminiT0, tries: gTries });
               return clean;
             }
             const fr = cand && cand.finishReason;
@@ -3293,9 +3318,13 @@
       }
     }
 
+    llmTrace({ engine: "gemini", model: "", ms: Date.now() - geminiT0, tries: gTries, error: lastErr || (keysTried ? "" : "toutes les clés au quota du jour") });
+    if (!keysTried && validKeys.length) {
+      throw new Error("Quota du jour Gemini atteint sur toutes les clés (remise à zéro vers " + new Date(nextGeminiReset()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+    }
     if (quotaHits > 0) {
       throw new Error(
-        "Quota Gemini épuisé sur " + quotaHits + "/" + keysTried + " clé(s) essayée(s) (429). " +
+        "Quota Gemini atteint sur " + (keysTried > 1 ? "les " + keysTried + " clés essayées" : "la clé essayée") + (dayHits ? " (quota du jour sur certains modèles)" : "") + ". " +
         (validKeys.length < 2
           ? "Ajoute d'autres clés (une par ligne) dans Réglages, ou attends le reset du quota."
           : "Toutes les clés sont en limite — attends ou ajoute de nouvelles clés.") +
@@ -3570,6 +3599,7 @@
    * on les resserre par blocs, les moins importants d'abord. Identité, scénario, mémoire, niveau de relation,
    * humeur, défi et format LEA_MEMORY sont gardés le plus longtemps possible.
    */
+  const SYSTEM_BUDGET = 12000; // ≈ 3 300 jetons : la moitié d'avant, pour ménager les quotas quotidiens
   function compactSystemPrompt(sys, target) {
     sys = String(sys || "");
     if (sys.length <= target) return sys;
@@ -3582,10 +3612,10 @@
       else blocks[blocks.length - 1].lines.push(line);
     }
     const PRIO = [
-      [1, /^(TES DERNIÈRES RÉPLIQUES|ANTI-RÉPÉTITION|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
-      [2, /^(TIERCES PERSONNES|UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
-      [3, /^(TU ES LIBRE DE TES CHOIX|INITIATIVE OBLIGATOIRE|Combine ce niveau|MOMENTS MARQUANTS|FAITS\s*:|PROMESSES)/],
-      [9, /^(PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
+      [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
+      [3, /^(Combine ce niveau)/],
+      [9, /^(MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -3631,7 +3661,14 @@
       if (chars(fullSystem, h) > budget) h = compactHistory(messages, 6, 280, 700);
       return { sys: compactSystemPrompt(fullSystem, Math.max(2500, budget - chars("", h))), hist: h };
     };
-    for (const key of keys) {
+    const dayKey = (k) => "lea.groqDayOff." + String(k).slice(-10);
+    const dayOff = (k) => { try { return Number(localStorage.getItem(dayKey(k)) || 0); } catch (_) { return 0; } };
+    const usable = keys.filter((k) => dayOff(k) < Date.now());
+    if (keys.length && !usable.length) {
+      const back = Math.min(...keys.map(dayOff));
+      throw new Error("quota du jour atteint sur toutes les clés Groq (de nouveau disponible vers " + new Date(back).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+    }
+    for (const key of usable) {
       for (const model of groqModels) {
         if (tooLarge.has(model)) continue;
         let mt = maxTokens;
@@ -3662,6 +3699,21 @@
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
               const rateLimited = /rate limit reached|Used\s*\d+|429/i.test(err) && !/request too large|413/i.test(err);
+              if (/organization has been restricted|organization_restricted|invalid_api_key|invalid api key|account.*(suspended|disabled)/i.test(err)) {
+                try { localStorage.setItem(dayKey(key), String(Date.now() + 86400000)); } catch (_) {}
+                lastErr = /restricted/i.test(err)
+                  ? "Groq a restreint l'organisation (compte) de ces clés — vérifie sur console.groq.com ; clés écartées 24 h"
+                  : "clé Groq invalide — vérifie-la dans Réglages ; écartée 24 h";
+                break;
+              }
+              if (rateLimited && /per day|TPD|RPD/i.test(err)) {
+                // Quota du jour de cette clé épuisé : mise de côté jusqu'à sa remise à zéro (« try again in 1h2m3s »)
+                const t = err.match(/try again in ((\d+)h)?((\d+)m)?(([\d.]+)s)?/i);
+                const ms = t && (t[2] || t[4] || t[6]) ? ((Number(t[2]) || 0) * 3600 + (Number(t[4]) || 0) * 60 + (Number(t[6]) || 0)) * 1000 : 3600 * 1000;
+                try { localStorage.setItem(dayKey(key), String(Date.now() + ms + 30000)); } catch (_) {}
+                lastErr = model + " : quota du jour atteint sur les clés essayées";
+                break;
+              }
               if (rateLimited) {
                 // Quota de cette clé pour la minute : on passe à la clé suivante (sans raccourcir ni écarter le modèle)
                 if (keys.length === 1 && attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
@@ -3722,8 +3774,8 @@
   }
 
 
-  const STORY_WINDOW = 24;
-  const STORY_EVERY = 20;
+  const STORY_WINDOW = 12;
+  const STORY_EVERY = 8;
   const storySummaryRunning = {};
   function maybeSummarizeStory(char, messages, st, charId) {
     const total = Array.isArray(messages) ? messages.length : 0;
@@ -4163,21 +4215,25 @@
         prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
         "\nTa nouvelle réplique doit répondre à ce que le joueur VIENT d'écrire, avec d'autres mots, un autre geste et une idée nouvelle.";
     }
-    system += "\n" + facts.reminder;
+    system = compactSystemPrompt(system, SYSTEM_BUDGET - facts.reminder.length - 1) + "\n" + facts.reminder;
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
     const groqKeys = splitKeys(st.groqKeys);
     // 24 messages récents (mémoire long terme = system LEA_MEMORY, pas tout l’historique)
     // Les refus déjà affichés sont retirés de l'historique : sinon le modèle « se cale » dessus et continue de refuser
-    const all = (messages || []).filter((m) => !(m && m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400)).slice(-24);
+    // Historique envoyé : tous les messages pas encore couverts par le résumé de l'histoire (rien ne tombe entre
+    // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
+    const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
+    const baseMsgs = upToStory > 0 && upToStory < (messages || []).length ? messages.slice(upToStory) : (messages || []);
+    const all = baseMsgs.filter((m) => !(m && m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400)).slice(-22);
     const hist = all.map((m, i) => {
       let content = String(m.content || "")
         .replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "")
         .replace(/<LEA_MEMORY>[\s\S]*$/gi, "")
         .trim();
       const fromEnd = all.length - 1 - i;
-      const maxLen = fromEnd < 12 ? 1200 : fromEnd < 24 ? 500 : 220;
+      const maxLen = fromEnd < 6 ? 1100 : fromEnd < 12 ? 600 : 350;
       return { role: m.role, content: content.slice(0, maxLen) };
     });
 
@@ -4340,6 +4396,9 @@
       return { dataUrl };
     }
 
+    // Événement (message spontané déjà ajouté à la conversation par l'appli) : rien à générer.
+    // Avant, cette route tombait dans la route du chat et faisait répondre le personnage (message en double).
+    if (/^\/api\/chat\/[^/]+\/events$/.test(path)) return { ok: true };
     if (path.indexOf("/api/chat/") === 0) {
       const charId = decodeURIComponent(path.slice("/api/chat/".length).split(/[/?]/)[0] || "lea");
       const key = "lea.chat." + charId;
