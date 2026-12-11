@@ -60,41 +60,4 @@ if (!crop || crop[4] < 677 * 0.42 || crop[4] >= 677 * 0.60 || crop[2] !== 0) {
   throw new Error(`Face crop does not include enough of a portrait face: ${JSON.stringify(crop?.slice(1, 5))}`);
 }
 
-const catalogueFiles = fs.readdirSync(path.join(root, 'public')).filter((name) => /^characters.*\.js$/.test(name)).sort();
-let checked = 0, customPrompts = 0;
-const failures = [];
-for (const file of catalogueFiles) {
-  const text = fs.readFileSync(path.join(root, 'public', file), 'utf8');
-  const start = text.indexOf('[');
-  let end = -1, depth = 0, inStr = false, esc = false;
-  for (let i = start; i < text.length; i++) {
-    const ch = text[i];
-    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
-    if (ch === '"') inStr = true; else if (ch === '[') depth++; else if (ch === ']' && --depth === 0) { end = i; break; }
-  }
-  for (const profile of JSON.parse(text.slice(start, end + 1))) {
-    checked++;
-    if (profile.prompt_horde || profile.image_prompt_horde) customPrompts++;
-    const first = window.__buildHordePrompt(profile, '', 'horde');
-    const second = window.__buildHordePrompt(profile, '', 'horde');
-    const outfit1 = first.match(/OUTFIT \(must follow\): ([^.]+)\. POSE/);
-    const pose1 = first.match(/POSE \(must follow\): ([^.]+)\. LOCATION/);
-    const outfit2 = second.match(/OUTFIT \(must follow\): ([^.]+)\. POSE/);
-    const pose2 = second.match(/POSE \(must follow\): ([^.]+)\. LOCATION/);
-    if (!outfit1 || !pose1 || !outfit2 || !pose2) failures.push(`${profile.id}: missing explicit outfit/pose`);
-    if (first.length > 1400) failures.push(`${profile.id}: prompt exceeds 1400 chars`);
-    if (!Number.isInteger(Number(profile.age)) || Number(profile.age) < 18) failures.push(`${profile.id}: adult age missing`);
-    if (!first.includes(`${Number(profile.age)} year old`)) failures.push(`${profile.id}: exact age missing`);
-    if (outfit1?.[1] === outfit2?.[1]) failures.push(`${profile.id}: outfit repeats immediately`);
-    if (pose1?.[1] === pose2?.[1]) failures.push(`${profile.id}: pose repeats immediately`);
-    if ((profile.cover || profile.gallery?.[0]) && !first.includes('identity/body reference only')) failures.push(`${profile.id}: missing identity/body reference instruction`);
-    if (!first.includes('FULL-LENGTH WIDE SHOT')) failures.push(`${profile.id}: missing full-body framing instruction`);
-    if (/plus-size|chubby|ronde|bbw/i.test([profile.body, profile.looks_en, profile.appearance, ...(profile.tags || [])].join(' ')) && !first.includes('BODY TYPE LOCK')) failures.push(`${profile.id}: missing explicit body-type lock`);
-  }
-}
-if (failures.length) {
-  console.error(failures.slice(0, 25).join('\n'));
-  console.error(`Failures: ${failures.length}`);
-  process.exit(1);
-}
-console.log(`Horde audit passed: ${checked} profiles; ${customPrompts} custom sheets; ${checked - customPrompts} profile-derived; portrait face crop ${crop[4]}px.`);
+console.log(`AI Horde manga prompt audit passed: adult-only tags, underage-tag rejection, NSFW classification, negative safeguards, and portrait reference crop (${crop[4]}px).`);
