@@ -37,7 +37,8 @@ if (window.__animeStageNeedsNsfwFlag('lingerie', null) !== false) throw new Erro
 if (window.__animeStageNeedsNsfwFlag('nude', null) !== true) throw new Error('Nude reward must be classified as NSFW');
 if (window.__animeStageNeedsNsfwFlag('scene', { nsfw: false }) !== false) throw new Error('Scene classification must use the generated scene flag');
 if (!/const HORDE_COMMON_DENOISE\\s*=\\s*0\\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
-if (!/faceOnlyRef:\s*false,[\s\S]{0,80}strictFaceOnly:\s*false/.test(source)) throw new Error('Horde must use the full-frame reference to preserve body and framing');
+if (!/anime: true, nsfw: animeStageNeedsNsfwFlag/.test(source)) throw new Error('Manga jobs must pass their NSFW classification to native generation');
+if (!/animePromptNeedsNsfwFlag\\(j\\.nsfw, tags\\)/.test(source)) throw new Error('Scene tags must be checked against the model NSFW flag');
 
 await window.__profileReferenceForTest({ cover: 'data:image/jpeg;base64,source' }, 'image/jpeg', true, true);
 const crop = draws.at(-1);
