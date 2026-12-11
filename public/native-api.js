@@ -1163,7 +1163,7 @@
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
   function animePromptNeedsNsfwFlag(modelFlag, tags) {
-    return !!modelFlag || /\b(?:nsfw|hentai|nude|naked|topless|nipples|pussy|genitals|explicit sex|sexual intercourse)\b/i.test(String(tags || ""));
+    return !!modelFlag || /\b(?:nsfw|hentai|nude|naked|topless|nipples|pussy|genitals|sex|sexual|penetration|fellatio|cunnilingus|blowjob|handjob|masturbation|orgasm|cumshot|anal)\b/i.test(String(tags || ""));
   }
   function animeStageNeedsNsfwFlag(stage, extra) {
     if (extra && typeof extra.nsfw === "boolean") return extra.nsfw;
