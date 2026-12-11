@@ -3482,6 +3482,27 @@
     try { const b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); if (b && typeof b.score === "number") return b; } catch (_) {}
     return { score: 8, msgs: 0 };
   }
+  /** Remise à zéro de l'intimité avec un personnage (jauge, historique, récompenses ; option : souvenirs intimes). */
+  window.leaResetBond = (charId, alsoMemory) => {
+    charId = String(charId || "");
+    if (!charId) return;
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || "";
+      if (k === "lea.bond." + charId || k.startsWith("lea.reward." + charId + ".")) drop.push(k);
+    }
+    drop.forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+    if (alsoMemory) {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (k !== "lea.memory." + charId && !k.startsWith("lea.memory." + charId + ".") && !k.startsWith("lea.memory." + charId + ":")) continue;
+        try {
+          const m = JSON.parse(localStorage.getItem(k) || "null");
+          if (m && typeof m === "object") { m.intimacy = ""; m.relationship = ""; m.moments = ""; localStorage.setItem(k, JSON.stringify(m)); }
+        } catch (_) {}
+      }
+    }
+  };
   function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
   window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0 }; };
   /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */

@@ -100,7 +100,7 @@ test("all 110 audacious catalogue characters receive scene continuity", () => {
   assert.ok(cast.every((character) => hasInitiativeContinuityProfile(character)));
   const ninaBertrand = cast.find((character) => character.name === "Nina Bertrand" && character.id === "au_af_07");
   assert.ok(ninaBertrand);
-  assert.equal(ninaBertrand.title, "La panne de chauffage");
+  assert.equal(ninaBertrand.title, "L'orage — Nina Bertrand");
 });
 
 test("all adult married profiles with canonical attraction receive continuity", () => {
