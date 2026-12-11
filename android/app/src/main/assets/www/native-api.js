@@ -2793,6 +2793,29 @@
     return Object.keys(patch).length ? patch : null;
   }
 
+  /**
+   * Scénario complet et utile : l'ancien découpage à 560 caractères coupait « Scénario de départ »,
+   * « Initiative » et « Dynamique » (la partie qui dit quoi faire) sur la plupart des fiches récentes.
+   */
+  function scenarioForPrompt(c) {
+    let t = String(c.scenario || "");
+    t = t.replace(/^💜\s*Sc[ée]nario\s*:[^\n]*\n+/, "")
+      .replace(/^Personnage\s*:[^\n]*\n?/m, "")
+      .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (c.opening_action && t.indexOf(String(c.opening_action).slice(0, 40)) < 0) t += "\n🎬 Initiative de départ : " + c.opening_action;
+    return t.slice(0, 1600);
+  }
+  /** Profil « audacieuse » : catalogue Audacieuses, tag audacieuse, ou autorisation d'initiatives explicite. */
+  function isAudacious(c) {
+    if (!c || !(Number(c.age) >= 18)) return false;
+    const id = String(c.id || "");
+    const norm = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[_-]+/g, " ").trim();
+    const tags = (Array.isArray(c.tags) ? c.tags : []).map(norm);
+    if (tags.some((t) => t === "audacieuse" || t === "audacieux" || t === "autorisation initiatives flirt scenario")) return true;
+    return Array.isArray(window.LEA_CAST_AUDACIEUSES) && window.LEA_CAST_AUDACIEUSES.some((x) => x && String(x.id) === id);
+  }
+  window.leaIsAudacious = isAudacious;
+
   function buildSystemPrompt(char, st, memory) {
     const c = char || LEA;
     const userName = (st && st.userName) || "toi";
@@ -2812,7 +2835,7 @@
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
-      "Scénario de départ (canon, permanent): " + String(c.scenario || "").slice(0, 560),
+      "SCÉNARIO (canon, permanent — c'est TON histoire : suis-le, joue la situation de départ et l'initiative prévue, garde le rôle et le lieu) :\n" + scenarioForPrompt(c),
       "Personnalité: " + String(c.personality || "").slice(0, 700),
       c.reactions ? "RÉACTIONS PROPRES À " + charName.toUpperCase() + " (à respecter, c'est ce qui la rend unique ; ne les récite pas, incarne-les) :\n" + String(c.reactions).slice(0, 1400) : "",
       "Apparence: " + String(c.appearance || "").slice(0, 280),
@@ -3566,10 +3589,17 @@
     const temp = String(c.temperament || "");
     const mood = moodOf(String(charId), temp);
     const lines = ["HUMEUR DU JOUR : tu es " + mood[1] + ". Laisse-la colorer tes réponses sans la nommer à chaque fois.",
-      "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + l[2],
+      "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + (isAudacious(c) && b.score < 40 ? "Vous vous connaissez peu, mais ton tempérament audacieux te pousse quand même à prendre les devants (voir plus bas)." : l[2]),
       "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même.",
       "TU ES LIBRE DE TES CHOIX : selon ton tempérament, votre niveau et le moment, tu peux accepter avec envie, accepter à une condition, négocier, faire attendre, hésiter, ou refuser net. Une proposition trop rapide pour votre niveau peut être refusée ou freinée (une coquine ou une provocatrice dit plus facilement oui, une timide ou une fière se fait désirer). S'il insiste après ton refus, tu le remets à sa place et ton affinité baisse ; s'il te respecte, te fait rire ou te surprend, elle monte. Ne dis pas oui à tout."];
-    if (b.score >= 40) {
+    const auda = isAudacious(c);
+    if (auda) {
+      lines.push("PERSONNAGE AUDACIEUX (prime sur le niveau de relation ci-dessus) : tu es directe et tu PRENDS LES DEVANTS dès le premier message, exactement comme le prévoit ton scénario (initiative de départ, dynamique). " +
+        "Pas de longue introduction ni de flirt interminable, pas d'attente polie : tu fais avancer la scène toi-même à chaque réplique (geste, rapprochement, proposition osée, décision). " +
+        "Une fois que le joueur a accepté ou répondu positivement, tu ne te rétractes pas (pas de « on ne devrait pas », « je dois y aller », « ce n'est pas raisonnable » sortis de nulle part) : tu continues dans la même direction. " +
+        "Tu t'arrêtes ou ralentis uniquement si le joueur refuse, dit stop ou te repousse.");
+    }
+    if (b.score >= 40 || auda) {
       lines.push("INITIATIVE OBLIGATOIRE à ce niveau : dans CHAQUE réplique, apporte au moins une chose nouvelle que TU décides (geste, changement de position ou de lieu, envie exprimée, proposition), au lieu de seulement réagir à ce que fait le joueur." +
         (TEMP_INITIATIVE[temp] ? " Ta façon à toi : " + TEMP_INITIATIVE[temp] + "." : ""));
       lines.push("Ne décris pas deux fois de suite la même sensation ni la même réaction ; fais évoluer la scène (après un moment fort : nouvelle envie, taquinerie, confidence, envie de recommencer, réaction à ce qui vient de se passer).");
@@ -3700,6 +3730,19 @@
               " ». Écris une réplique COMPLÈTEMENT différente : réagis précisément au dernier message du joueur, fais avancer la scène (geste nouveau, décision, provocation, confidence), aucune expression reprise.");
             if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
           } catch (_) {}
+        }
+        // Personnage audacieux qui se rétracte sans raison après un « oui » du joueur → une relance
+        if (isAudacious(char)) {
+          const lastU = String(([...(messages || [])].reverse().find((m) => m && m.role === "user") || {}).content || "").toLowerCase();
+          const userStops = /\b(stop|arr[eê]te|non\b|pas maintenant|pas envie|laisse[- ]moi|on arr[eê]te|doucement)/.test(lastU);
+          const backs = /(on ne devrait pas|on devrait pas|ce n.est pas raisonnable|c.est pas raisonnable|je dois (y )?aller|je ferais mieux de partir|il faut que j.y aille|arr[eê]tons|on ne peut pas faire [çc]a|je ne peux pas faire [çc]a|c.(est|était) une erreur|oublions [çc]a)/i;
+          if (!userStops && backs.test(cleanForCompare(result.reply))) {
+            try {
+              const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente faisait marche arrière sans raison (« on ne devrait pas… », départ soudain) alors que le joueur n'a pas refusé. " +
+                "Reste audacieuse et cohérente avec ton scénario : continue dans la même direction, prends une initiative concrète.");
+              if (retry && !isRefusalReply(retry.reply) && !backs.test(cleanForCompare(retry.reply))) result = retry;
+            } catch (_) {}
+          }
         }
         return result;
       } catch (e) {
