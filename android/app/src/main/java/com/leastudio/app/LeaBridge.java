@@ -2121,6 +2121,13 @@ public class LeaBridge {
             String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs, nude, topless, nipples, genitals";
             if (faceMode) baseNegative = "painting, illustration, anime, cartoon, 3d render, cgi, doll, plastic skin, airbrushed, blurry, deformed, nude, nipples";
             if (mediumFrame) baseNegative = baseNegative.replace("headshot, bust crop, ", "headshot, ");
+            // En scène adulte déclarée NSFW, ne pas réintroduire une interdiction de nudité dans les négatifs.
+            final boolean requestNsfw = animeMode || animeNsfw;
+            if (requestNsfw && !animeMode) {
+                String adultTerms = "(?i)\\b(?:nudity|nude|naked|nipples?|areola|bare breasts?|exposed breasts?|see-through bra|topless|genitals|explicit sex)\\b";
+                baseNegative = baseNegative.replaceAll(adultTerms, "").replaceAll(",\\s*,", ",").trim();
+                extraNegative = extraNegative.replaceAll(adultTerms, "").replaceAll(",\\s*,", ",").trim();
+            }
             // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
             if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
             if (animeMode) {
@@ -2151,7 +2158,6 @@ public class LeaBridge {
             }
             // Le marqueur de scène pilote aussi les photos réalistes : une scène adulte explicitement décrite
             // est déclarée NSFW, une scène ordinaire reste SFW. Le filtre anti-mineurs d'AI Horde reste actif.
-            final boolean requestNsfw = animeMode || animeNsfw;
             payload.put("nsfw", requestNsfw);
             // La censure ne s'applique qu'aux scènes SFW ; elle reste active pour toute scène ordinaire.
             payload.put("censor_nsfw", !requestNsfw);
