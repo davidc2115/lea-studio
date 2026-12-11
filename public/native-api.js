@@ -1087,7 +1087,7 @@
    */
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
-      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old)$/.test(t));
+      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old)$/.test(t)).slice(0, 6);
     const age = Number(p.age) || 25;
     const ageWord = age >= 45 ? "mature woman in her " + (Math.floor(age / 10) * 10) + "s" : age >= 33 ? "woman in her thirties" : "young adult woman in her twenties";
     return "the " + ageWord + " on the " + side + " has " + tags.join(", ");
@@ -1135,7 +1135,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      (window.leaIsDuo(char) ? "There are TWO women (use \"2girls\")" + (char.duo_blood ? " who are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
+      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO women in this scene and BOTH must be in the picture. Always include \"2girls\", never \"1girl\" or \"solo\", and say what EACH woman is doing (e.g. \"one girl kissing the man, other girl undressing beside them\")" + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
@@ -1166,9 +1166,11 @@
     const bustTag = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : "medium breasts";
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
-    if (window.leaIsDuo(c)) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl)\b,?\s*/gi, "") });
+    const isDuo = window.leaIsDuo(c);
+    // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
+    if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", (2girls:1.4), both women visible" });
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (duoAnimeTags(c) ? duoAnimeTags(c) + ", " + (sc.withMan ? "1boy, hetero, " + (c.duo_blood ? "" : "ffm threesome, ") : "") :
+      (isDuo ? (sc.withMan ? "(2girls, 1boy:1.5), " + (c.duo_blood ? "" : "ffm threesome, ") + "hetero, " : "") + duoAnimeTags(c) + ", " :
         (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") + animeTraitTags(c) + ", ") +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
@@ -1186,7 +1188,7 @@
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
-      prompt: (promptOverride || buildAnimePrompt(char, stage)).slice(0, 2048),
+      prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + (promptOverride || buildAnimePrompt(char, stage))).slice(0, 2048),
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
       apiKey: resolveHordeKeyFromSt(st), anime: true, faceFix: false,
     };
@@ -1274,16 +1276,28 @@
     const pose = DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
     if (engine === "cloudflare") {
       const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
-      return ("Photorealistic photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
+      return ("[[wide]] Photorealistic wide photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
         "Both wear " + outfit + ". Setting: " + place + ". Both stay dressed (no nudity, nipples covered). Both faces clearly visible, two distinct women, exactly two people in the picture.").slice(0, 1590);
     }
-    const items = (p) => String((p.physique && p.physique.prompt_en) || p.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").slice(0, 300);
-    const pos = "(two adult women:1.4), (2 women side by side:1.3), full body, " + pose + ", " +
+    // Description courte par femme : une description longue noyait la consigne « deux femmes » (une seule dessinée)
+    const short = (p) => {
+      const en = String((p.physique && p.physique.prompt_en) || p.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+      const parts = en.split(/,\s*/);
+      const origin = (parts[0] || "").replace(/\s*woman$/i, "");
+      const skin = parts.find((x) => /skin/.test(x)) || "";
+      const hair = parts.find((x) => /hair/.test(x)) || "";
+      const MS = { tres_mince: "very slim", mince: "slim", elancee: "tall slender", athletique: "athletic toned", musclee: "muscular", equilibree: "average build",
+        sablier: "curvy hourglass figure", pulpeuse: "voluptuous curvy", poire: "pear-shaped with wide hips", genereuse: "full-figured curvy", ronde: "plump chubby", tres_ronde: "plus-size", compacte: "petite curvy" };
+      const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
+      const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
+      return [p.age + " year old " + origin + " woman", skin, hair, MS[(p.physique && p.physique.morph) || ""] || "", bust].filter(Boolean).join(", ");
+    };
+    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
-      "left woman: " + A.age + " years old, " + items(A) + " BREAK right woman: " + B.age + " years old, " + items(B) + ", " +
-      "wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
+      "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
+      "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
     const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
     return pos + " ### " + neg;
   }
