@@ -3569,9 +3569,9 @@
     }
     const PRIO = [
       [1, /^(TES DERNIÈRES RÉPLIQUES|ANTI-RÉPÉTITION|NATUREL AVANT TOUT|LONGUEUR|COMPLETUDE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
-      [2, /^(TIERCES PERSONNES|UN SEUL LOCUTEUR|COHÉRENCE STRICTE|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
-      [3, /^(TU ES LIBRE DE TES CHOIX|INITIATIVE OBLIGATOIRE|Combine ce niveau|MOMENTS MARQUANTS|FAITS|PROMESSES)/],
-      [9, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [2, /^(TIERCES PERSONNES|UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
+      [3, /^(TU ES LIBRE DE TES CHOIX|INITIATIVE OBLIGATOIRE|Combine ce niveau|MOMENTS MARQUANTS|FAITS\s*:|PROMESSES)/],
+      [9, /^(FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -3583,7 +3583,8 @@
     }
     if (total() > target) {
       const ratio = target / total();
-      blocks.filter((b) => b.text).forEach((b) => cut(b, Math.max(160, Math.floor(b.text.length * ratio))));
+      // Les faits de l'histoire (qui est qui, à qui sont les lieux) ne sont jamais coupés
+      blocks.filter((b) => b.text && !/^(FAITS DE L'HISTOIRE|RAPPEL DES RÔLES)/.test(b.head)).forEach((b) => cut(b, Math.max(160, Math.floor(b.text.length * ratio))));
     }
     return blocks.filter((b) => b.text).map((b) => b.text).join("\n").slice(0, Math.max(target, 2500));
   }
@@ -4059,6 +4060,50 @@
   }
   window.leaFindChar = findCharById;
 
+  /**
+   * Faits de l'histoire qui ne doivent jamais s'inverser (qui est qui, à qui sont les lieux) : bloc court,
+   * en tête des consignes et rappelé à la fin, jamais retiré quand les consignes sont raccourcies.
+   */
+  function storyFacts(c) {
+    c = c || {};
+    const name = String(c.name || "Elle"), first = name.split(" ")[0];
+    const sc = String(c.scenario || "");
+    const roleM = sc.match(/R[oô]le\s*:\s*([^\n]+)/);
+    const role = (roleM ? roleM[1] : String(c.role_hint || c.title || "")).trim();
+    const lien = ((sc.match(/🔗[^\n]*\n+([^\n]+)/) || [])[1] || "").trim();
+    const conj = ((sc.match(/Conjoint\s*:\s*([^\n]+)/) || [])[1] || "").trim();
+    const startM = sc.match(/🏠[^\n]*\n+([\s\S]*?)(\n\s*\n|\n[💬🎬🧭📖🔗]|$)/);
+    const start = startM ? startM[1].replace(/\s+/g, " ").trim() : "";
+    const isDuoC = Array.isArray(c.duo) && c.duo.length === 2;
+    const t = (role + " " + lien).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    let who = "";
+    if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père.";
+    else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère.";
+    else if (/amie de ta fille/.test(t)) who = "Tu es la meilleure amie de SA FILLE. Sa fille est ton amie ; lui est le père de ton amie. « Ta fille » = ton amie, jamais toi.";
+    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille.";
+    else if (/femme de ton pere|epouse de ton pere/.test(t)) who = "Tu es la femme de SON PÈRE (sa belle-mère) : son père est ton mari ; lui est le fils de ton mari, pas ton fils.";
+    else if (/belle.?s(oe|œ)ur/.test(t)) who = /femme de ton frere|epouse de ton frere/.test(t) ? "Tu es sa belle-sœur : la femme de SON FRÈRE. Son frère est ton mari." : /s(oe|œ)ur de ta (femme|compagne)/.test(t) ? "Tu es sa belle-sœur : la sœur de SA FEMME (ou compagne). Sa femme est ta sœur." : "Tu es sa belle-sœur (lien par alliance, tel que le dit ton scénario).";
+    else if (/tante/.test(t)) who = "Tu es sa tante (" + (/alliance/.test(t) ? "par alliance" : "sœur de l'un de ses parents, ou selon ton scénario") + ") ; lui est ton neveu.";
+    else if (/mere d.?un ami/.test(t)) who = "Tu es la mère de son ami : ton fils est son ami ; lui est l'ami de ton fils, pas ton fils.";
+    else if (/secretaire/.test(t)) who = "Tu es SA secrétaire : il est ton patron.";
+    else if (/collegue/.test(t)) who = "Tu es sa collègue de travail.";
+    else if (/voisine/.test(t)) who = "Tu es sa voisine : chacun a son propre logement.";
+    else if (/babysitter/.test(t)) who = "Tu es la babysitter qui garde ses enfants ; lui est le parent qui t'emploie.";
+    else if (/epouse|ta femme\b/.test(t)) who = "Tu es sa femme.";
+    const lines = ["FAITS DE L'HISTOIRE — à ne jamais inverser ni oublier (ils priment sur la mémoire si elle se trompe) :",
+      (isDuoC ? "- VOUS = " + c.duo.map((p) => String(p.name || "").split(" ")[0]).join(" et ") + " (vous êtes deux)" : "- TOI = " + name + (c.age ? ", " + c.age + " ans" : "") + (role && !/^duo$/i.test(role) ? " — rôle vu par le joueur : « " + role + " »" : "")) + ". LE JOUEUR = l'homme à qui tu parles (« tu »).",
+      "- ATTENTION : ton scénario est écrit du point de vue du joueur. Dans le scénario et la situation de départ, « tu / ton / ta / chez vous » désignent le JOUEUR, et « elle / " + first + " » désigne TOI."];
+    if (who) lines.push("- " + who);
+    if (conj) lines.push("- Ton conjoint : " + conj.slice(0, 160));
+    if (lien && !who) lines.push("- Votre lien : " + lien.slice(0, 220));
+    if (Array.isArray(c.duo) && c.duo.length === 2) lines.push("- Vous êtes deux : " + c.duo.map((p) => String(p.name || "") + " (" + String(p.role || p.age + " ans") + ")").join(" et ") + ". Chacune garde son identité, son âge et son rôle.");
+    if (start) lines.push("- Situation de départ : " + start.slice(0, 340));
+    lines.push("- Ce que le scénario dit de TOI (ton logement, ta famille, ton travail, tes problèmes) reste à toi ; ce qu'il dit du joueur reste à lui. Ne les échange jamais : ton logement n'est pas le sien, ta famille n'est pas la sienne.");
+    const youAre = isDuoC ? "vous êtes " + c.duo.map((p) => String(p.name || "").split(" ")[0]).join(" et ") : "tu es " + first + (role ? " (vu par le joueur : « " + role + " »)" : "");
+    return { block: lines.join("\n"), reminder: "RAPPEL DES RÔLES : " + youAre + "." + (who ? " " + ((who.split(".")[1] || "").trim() || who.replace(/\.$/, "")) + "." : "") + " Ne confonds jamais ce qui est à toi et ce qui est au joueur." };
+  }
+
+  window.leaStoryFacts = storyFacts;
   async function generateReply(char, messages, st, charId) {
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
@@ -4068,7 +4113,8 @@
       }
     } catch (_) {}
 
-    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
+    const facts = storyFacts(char);
+    let system = facts.block + "\n" + buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
       system += "\nFORMAT DUO OBLIGATOIRE : chaque paragraphe commence par le prénom de celle qui agit ou parle, entre crochets — [" + n[0] + "] : ou [" + n[1] + "] : — y compris pour les gestes et la narration. " +
@@ -4082,6 +4128,7 @@
         prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
         "\nTa nouvelle réplique doit répondre à ce que le joueur VIENT d'écrire, avec d'autres mots, un autre geste et une idée nouvelle.";
     }
+    system += "\n" + facts.reminder;
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
