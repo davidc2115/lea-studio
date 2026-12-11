@@ -3872,6 +3872,11 @@
     } catch (_) {}
 
     let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
+    if (window.leaIsDuo(char)) {
+      const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
+      system += "\nFORMAT DUO OBLIGATOIRE : chaque paragraphe commence par le prénom de celle qui agit ou parle, entre crochets — [" + n[0] + "] : ou [" + n[1] + "] : — y compris pour les gestes et la narration. " +
+        "Jamais de paragraphe sans prénom, jamais « [" + String(char.name) + "] ». Les deux interviennent dans chaque réponse.";
+    }
     // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
     const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
       .slice(-3).map((m) => cleanForCompare(m.content)).filter((t) => t.length > 20);
