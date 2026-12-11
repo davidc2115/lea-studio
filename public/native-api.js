@@ -1172,8 +1172,10 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        const rawTags = String(j.tags || "").replace(/[\\n#]+/g, " ").slice(0, 420);\n        if (containsUnderageAnimeTerms(rawTags)) continue;\n        const safeTags = normalizeAnimeAdultTags(rawTags);\n        if (safeTags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, safeTags), withMan: j.withMan !== false, tags: safeTags };
-        if (tags.trim()) return { nsfw: !!j.nsfw, withMan: j.withMan !== false, tags };
+        const rawTags = String(j.tags || "").replace(/[\\n#]+/g, " ").slice(0, 420);
+        if (containsUnderageAnimeTerms(rawTags) continue;
+        const safeTags = normalizeAnimeAdultTags(rawTags);
+        if (safeTags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, safeTags), withMan: j.withMan !== false, tags: safeTags };
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
