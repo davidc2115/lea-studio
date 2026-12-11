@@ -1167,6 +1167,7 @@
   function animePromptNeedsNsfwFlag(modelFlag, tags) {
     return !!modelFlag || /\b(?:nsfw|hentai|nude|naked|topless|nipples|pussy|genitals|sex|sexual|penetration|fellatio|cunnilingus|blowjob|handjob|masturbation|orgasm|cumshot|anal)\b/i.test(String(tags || ""));
   }
+  // AI Horde NSFW prompts must use adult-only woman/man vocabulary.
   function normalizeAnimeAdultTags(tags) {
     return String(tags || "").replace(/\b2girls\b/gi, "2women").replace(/\bmultiple\s+girls\b/gi, "multiple adult women")
       .replace(/\bgirls\b/gi, "adult women").replace(/\b1girl\b/gi, "1woman").replace(/\bgirl\b/gi, "adult woman")
