@@ -1640,9 +1640,9 @@
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
-    // « breasts fully covered » faisait rétrécir les grosses poitrines (Carmen, bonnet F) : simple « clothed »,
-    // les négatifs anti-nudité restent forts
-    pos += "(wearing " + o.outfit + ":" + wO + "), (clothed:1.15), ";
+    // Le verrou « clothed » ne doit pas contredire une scène adulte explicitement nue / topless.
+    const nsfwScene = realisticPhotoNeedsNsfw([o.outfit, o.pose, o.scene, o.extraBit].join(", "), c, {});
+    pos += "(wearing " + o.outfit + ":" + wO + "), " + (nsfwScene && /nude|naked|topless|bare breasts|seins nus|poitrine nue/i.test(o.outfit) ? "" : "(clothed:1.15), ");
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
     if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[F-J]$/.test(cup) ? "her huge heavy breasts filling the top, very big bust, deep cleavage" : "her large heavy breasts filling the top, big bust, cleavage") + ":1.35), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
@@ -1675,7 +1675,7 @@
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
       age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
-      "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
+      nsfwScene ? "" : "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
@@ -2118,7 +2118,7 @@
       bodyInfo.neg || "",
     ].filter(Boolean);
 
-    return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 1900);
+    return (inferred.explicit ? "[[nsfw:true]] " : "") + parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 1900);
   }
 
   function extractLooksForImage(char) {
@@ -2310,6 +2310,8 @@
 
   async function generateHordeImage(prompt, character, st, options) {
     const opts = options || {};
+    const nsfw = realisticPhotoNeedsNsfw(prompt, character, opts);
+    const flaggedPrompt = "[[nsfw:" + nsfw + "]] " + String(prompt || "");
     let referenceB64 = null;
     try {
       referenceB64 = opts.sourceB64
@@ -2346,7 +2348,7 @@
     let jobId = "";
     if (typeof window.LeaAndroid.hordeImageStartWithStrength === "function") {
       jobId = String(window.LeaAndroid.hordeImageStartWithStrength(
-        String(prompt).slice(0, 2048),
+        flaggedPrompt.slice(0, 2048),
         String(character && character.id || "lea"),
         referenceB64 || "",
         hordeKey,
@@ -2354,7 +2356,7 @@
       ) || "");
     } else if (typeof window.LeaAndroid.hordeImageStart === "function") {
       jobId = String(window.LeaAndroid.hordeImageStart(
-        String(prompt).slice(0, 2048),
+        flaggedPrompt.slice(0, 2048),
         String(character && character.id || "lea"),
         referenceB64 || "",
         hordeKey
@@ -2470,9 +2472,26 @@
    * Lance une image entière côté Android (passe 1, visage fidèle, passe 2) : elle continue
    * écran verrouillé ou appli en arrière-plan, avec notification. Renvoie l'identifiant du travail.
    */
+  // Les photos realistes declarent NSFW uniquement si la scene courante le justifie.
+  // On ne lit que la partie positive du prompt (avant ###) pour ignorer les mots des negatifs.
+  function realisticPhotoNeedsNsfw(prompt, char, opts) {
+    const o = opts || {};
+    const people = window.leaIsDuo && window.leaIsDuo(char) ? (char.duo || []) : [char || {}];
+    const adultsOnly = people.length > 0 && people.every((p) => {
+      const age = parseInt(p && p.age, 10);
+      return Number.isFinite(age) && age >= 18;
+    });
+    if (!adultsOnly) return false;
+    if (typeof o.nsfw === "boolean") return o.nsfw;
+    if (String(prompt || "").toLowerCase().includes("[[nsfw:true]]")) return true;
+    const positive = String(prompt || "").split("###")[0].toLowerCase();
+    return /\b(?:nude|nudity|naked|fully naked|completely nude|topless|bare breasts?|exposed breasts?|nipples?|lingerie|underwear|bra and panties|panties only|thong|babydoll|negligee|culotte uniquement|seins nus|poitrine nue|nue|nu|masturbat\w*|orgasm\w*|penetrat\w*|fellatio|cunnilingus|blowjob|handjob|sexual intercourse|explicit sex|acte sexuel|rapport sexuel|masturbation|orgasme|penetration|p[ée]n[ée]tr\\w*|sc[eè]ne sexuelle|sexe explicite)\b/i.test(positive);
+  }
   async function startHordePipeline(prompt, char, st, opts) {
     const o = opts || {};
     const base = String(prompt || "");
+    const nsfw = realisticPhotoNeedsNsfw(base, char, o);
+    const taggedBase = "[[nsfw:" + nsfw + "]] " + base;
     const seedPart = o.seedVariant > 0 ? "[[seed:" + o.seedVariant + "]] " : "";
     let ref = null;
     let fast = false;
@@ -2491,7 +2510,7 @@
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),
       kind: String(o.kind || "profile"),
-      prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
+      prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + taggedBase).slice(0, 2048),
       meta: JSON.stringify({ outfit: o.outfit || "", pose: o.pose || "", place: o.place || "", ts: Date.now() }),
       // Pose choisie : squelette OpenPose envoyé en ControlNet (repli automatique sur la silhouette sinon)
       control: (!o.baseKey && !duo && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
@@ -2503,7 +2522,7 @@
       faceFix: !!cover,
       cover: cover,
       // 2e passe = gros plan du visage seul (512×512), recollé ensuite : le corps de la 1re passe ne bouge plus
-      prompt2: ("[[denoise:" + HORDE_FACE_DETAIL_DENOISE + "]] " + (o.facePrompt || base)).slice(0, 2048),
+      prompt2: ("[[denoise:" + HORDE_FACE_DETAIL_DENOISE + "]] " + (o.facePrompt ? ("[[nsfw:" + nsfw + "]] " + o.facePrompt) : taggedBase)).slice(0, 2048),
       strength2: HORDE_FACE_DETAIL_DENOISE,
       faceDetail: true,
       // AI Horde HD (SDXL) : activé par défaut, désactivable dans Réglages › Images
