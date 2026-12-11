@@ -28,7 +28,7 @@ const context = {
   fetch: async () => { throw new Error('Unexpected network access in prompt test'); },
 };
 let source = fs.readFileSync(path.join(root, 'public/native-api.js'), 'utf8');
-source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; window.__animePromptNeedsNsfwFlag = animePromptNeedsNsfwFlag; window.__animeStageNeedsNsfwFlag = animeStageNeedsNsfwFlag; })();');
+source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; window.__animePromptNeedsNsfwFlag = animePromptNeedsNsfwFlag; window.__animeStageNeedsNsfwFlag = animeStageNeedsNsfwFlag; window.__normalizeAnimeAdultTags = normalizeAnimeAdultTags; window.__containsUnderageAnimeTerms = containsUnderageAnimeTerms; })();');
 vm.runInNewContext(source, context, { timeout: 5000 });
 if (typeof window.__buildHordePrompt !== 'function') throw new Error('Could not load runtime prompt builder');
 if (window.__animePromptNeedsNsfwFlag(false, 'couple, embrace, smiling') !== false) throw new Error('A non-explicit manga scene must remain non-NSFW');
@@ -36,9 +36,12 @@ if (window.__animePromptNeedsNsfwFlag(false, 'adult woman, topless, nipples') !=
 if (window.__animeStageNeedsNsfwFlag('lingerie', null) !== false) throw new Error('Lingerie reward should not be classified as explicit by default');
 if (window.__animeStageNeedsNsfwFlag('nude', null) !== true) throw new Error('Nude reward must be classified as NSFW');
 if (window.__animeStageNeedsNsfwFlag('scene', { nsfw: false }) !== false) throw new Error('Scene classification must use the generated scene flag');
+if (window.__normalizeAnimeAdultTags('1girl, 2girls, multiple girls, 1boy') !== '1woman, 2women, multiple adult women, 1man') throw new Error('NSFW prompts must use adult woman/man terms, never girl/boy');
+if (window.__containsUnderageAnimeTerms('adult woman, teen') !== true) throw new Error('Underage markers must be rejected, not silently stripped');
+if (window.__containsUnderageAnimeTerms('adult woman, adult man') !== false) throw new Error('Clearly adult scene tags must remain valid');
 if (!/const HORDE_COMMON_DENOISE\s*=\s*0\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
 if (!/anime: true, nsfw: animeStageNeedsNsfwFlag/.test(source)) throw new Error('Manga jobs must pass their NSFW classification to native generation');
-if (!/animePromptNeedsNsfwFlag\\(j\\.nsfw, tags\\)/.test(source)) throw new Error('Scene tags must be checked against the model NSFW flag');
+if (!/animePromptNeedsNsfwFlag\(j\.nsfw, tags\)/.test(source)) throw new Error('Scene tags must be checked against the model NSFW flag');
 
 await window.__profileReferenceForTest({ cover: 'data:image/jpeg;base64,source' }, 'image/jpeg', true, true);
 const crop = draws.at(-1);
