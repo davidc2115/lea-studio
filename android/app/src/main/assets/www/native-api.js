@@ -1040,6 +1040,46 @@
    * Illustration manga (récompenses des niveaux élevés) : style anime, sans photo ni visage de référence
    * (personnage fictif uniquement décrit par sa fiche), toujours une femme adulte au corps adulte.
    */
+  /**
+   * Traits du personnage en tags d'illustration (Danbooru) : les modèles anime suivent bien mieux
+   * « blonde hair, long hair, blue eyes, curvy » qu'une phrase de description photo.
+   */
+  function animeTraitTags(c) {
+    const ph = (c && c.physique) || {};
+    const age = Math.max(18, parseInt(c && c.age, 10) || 25);
+    const en = String(ph.prompt_en || c.looks_en || "").toLowerCase().replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+    const hairSeg = (en.match(/[^,]*hair[^,]*(,[^,]*(wavy|curly|straight|bun|ponytail|braid|bangs|fringe)[^,]*)?/) || [""])[0];
+    const t = [];
+    const color = [[/platinum|white-blonde/, "platinum blonde hair"], [/strawberry/, "strawberry blonde hair"], [/blond/, "blonde hair"],
+      [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/chestnut/, "brown hair"], [/brown|brunette/, "brown hair"],
+      [/black|raven/, "black hair"], [/grey|gray|silver/, "grey hair"]].find(([re]) => re.test(hairSeg));
+    if (color) t.push(color[1]);
+    if (/very long|waist-length|hip-length/.test(hairSeg)) t.push("very long hair");
+    else if (/back-length|long/.test(hairSeg)) t.push("long hair");
+    else if (/shoulder|medium|mid-length|lob/.test(hairSeg)) t.push("medium hair");
+    else if (/pixie|short|bob/.test(hairSeg)) t.push(/bob/.test(hairSeg) ? "bob cut" : "short hair");
+    [[/curly|curls/, "curly hair"], [/wavy|waves/, "wavy hair"], [/straight/, "straight hair"], [/bun/, "hair bun"], [/ponytail/, "ponytail"], [/braid/, "braid"], [/bangs|fringe/, "bangs"]]
+      .forEach(([re, tag]) => { if (re.test(hairSeg)) t.push(tag); });
+    const eyes = (en.match(/(blue|green|hazel|grey|gray|amber|dark brown|light brown|brown|black)[- ](?:\w+ )?eyes/) || [])[1];
+    if (eyes) t.push((eyes === "gray" ? "grey" : eyes.replace(/^(dark|light) /, "")) + " eyes");
+    if (/dark brown skin|deep brown skin|ebony|black woman|african/.test(en)) t.push("dark skin, dark-skinned female");
+    else if (/caramel|tan|olive|bronze|mixed-race|latina|mediterranean/.test(en)) t.push("tan skin");
+    else if (/pale|fair|porcelain|milky/.test(en)) t.push("pale skin");
+    if (/freckle/.test(en)) t.push("freckles");
+    if (/glasses/.test(en)) t.push("glasses");
+    const morph = String(ph.morph || "");
+    const MORPH_TAGS = { tres_mince: "slim, slender", mince: "slim", elancee: "tall, slender", athletique: "toned, athletic", musclee: "muscular female, toned",
+      equilibree: "", sablier: "curvy, hourglass figure, wide hips, narrow waist", pulpeuse: "curvy, voluptuous, wide hips, thick thighs",
+      poire: "wide hips, thick thighs, pear-shaped", genereuse: "curvy, voluptuous, thick thighs", ronde: "plump, chubby, thick thighs, soft belly",
+      tres_ronde: "plump, fat, chubby, thick thighs, wide hips", compacte: "petite, curvy" };
+    if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
+    const cup = String(ph.bonnet || "").toUpperCase();
+    t.push(/^[G-J]$/.test(cup) ? "gigantic breasts" : /^F$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
+    t.unshift(age >= 45 ? "mature female, milf, adult woman, " + age + " years old" : age >= 33 ? "mature female, adult woman, " + age + " years old" : "adult woman, " + age + " years old, womanly body");
+    return t.filter(Boolean).join(", ");
+  }
+  window.leaAnimeTraits = animeTraitTags;
+
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1052,8 +1092,8 @@
       topless: "topless, nude, breasts, nipples, panties only, seductive pose, sitting on bed, silk sheets, bedroom, warm light, blush, looking at viewer",
       nude: "completely nude, naked, full body, breasts, nipples, pussy, seductive pose, lying on bed, spread legs, bedroom, warm light, blush, lustful look, looking at viewer",
     };
-    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, 1girl, solo, mature female, adult woman, " + age + " years old, womanly body, " +
-      bustTag + ", " + desc + ", " + (STAGES[stage] || STAGES.lingerie);
+    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, 1girl, solo, " + animeTraitTags(c) + ", " +
+      (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200);
     const neg = "child, loli, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male, multiple girls";
     return pos + " ### " + neg;
@@ -1102,7 +1142,7 @@
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
       (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") +
-      "mature female, adult woman, " + age + " years old, womanly body, " + bustTag + ", " + desc + ", " +
+      animeTraitTags(c) + ", " +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
