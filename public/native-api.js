@@ -143,7 +143,7 @@
           let json = null;
           try { json = JSON.parse(raw); } catch (_) {}
           if (st.indexOf("error:") === 0 || (json && json.error && !json.candidates && !json.result && !json.choices && !json.success)) {
-            const extra = json && json.body ? (" | " + String(json.body).slice(0, 160)) : "";
+            const extra = json && json.body ? (" | " + String(json.body).slice(0, 420)) : "";
             return { ok: false, status: 0, json, text: raw, error: String((json && json.error) || raw).slice(0, 200) + extra };
           }
           return { ok: true, status: 200, json: json, text: raw, error: "" };
@@ -3530,6 +3530,43 @@
     }));
   }
 
+  /**
+   * Instructions trop longues pour la limite du modèle (Groq gratuit : quelques milliers de jetons par minute) :
+   * on les resserre par blocs, les moins importants d'abord. Identité, scénario, mémoire, niveau de relation,
+   * humeur, défi et format LEA_MEMORY sont gardés le plus longtemps possible.
+   */
+  function compactSystemPrompt(sys, target) {
+    sys = String(sys || "");
+    if (sys.length <= target) return sys;
+    const UP = "A-ZÉÈÊÀÂÎÔÛÇ";
+    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\\s*(:|—|\\(|$)").test(l) ||
+      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\\s+[" + UP + "'’\\-]{2,})+\\b").test(l) || /^(Nom|Âge|Rôle|Tu incarnes|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay)\b/.test(l);
+    const blocks = [];
+    for (const line of sys.split("\n")) {
+      if (!blocks.length || isHead(line)) blocks.push({ head: line, lines: [line] });
+      else blocks[blocks.length - 1].lines.push(line);
+    }
+    const PRIO = [
+      [1, /^(TES DERNIÈRES RÉPLIQUES|ANTI-RÉPÉTITION|NATUREL AVANT TOUT|LONGUEUR|COMPLETUDE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
+      [2, /^(TIERCES PERSONNES|UN SEUL LOCUTEUR|COHÉRENCE STRICTE|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
+      [3, /^(TU ES LIBRE DE TES CHOIX|INITIATIVE OBLIGATOIRE|Combine ce niveau|MOMENTS MARQUANTS|FAITS|PROMESSES)/],
+      [9, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+    ];
+    blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
+    const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
+    const cut = (b, n) => { if (b.text.length > n) b.text = b.text.slice(0, n).replace(/\s+\S*$/, "") + "…"; };
+    // 1) raccourcir les blocs secondaires ; 2) les retirer ; 3) raccourcir le reste proportionnellement
+    for (const [maxPrio, len] of [[3, 320], [5, 700], [2, 0], [3, 0], [5, 300]]) {
+      if (total() <= target) break;
+      blocks.filter((b) => b.prio <= maxPrio && b.text).forEach((b) => { if (len) cut(b, len); else b.text = ""; });
+    }
+    if (total() > target) {
+      const ratio = target / total();
+      blocks.filter((b) => b.text).forEach((b) => cut(b, Math.max(160, Math.floor(b.text.length * ratio))));
+    }
+    return blocks.filter((b) => b.text).map((b) => b.text).join("\n").slice(0, Math.max(target, 2500));
+  }
+
   async function callGroq(keys, system, messages, opts) {
     const maxTokens = (opts && opts.maxTokens) || 900;
     let lastErr = "";
@@ -3547,8 +3584,27 @@
     let hist = compactHistory(messages, 16, 600, 1400);
     const t0 = Date.now();
     const tries = [];
+    const fullSystem = system;
+    const tooLarge = new Set(); // trop grande pour ce modèle : inutile de la renvoyer avec les autres clés
+    const tpmOf = (m) => { try { return Number(localStorage.getItem("lea.groqTpm." + m)) || 0; } catch (_) { return 0; } };
+    const chars = (sys, h) => sys.length + h.reduce((n, m) => n + String(m.content || "").length + 20, 0);
+    // Ajuste instructions + historique à une limite de jetons connue (≈ 3,3 caractères par jeton en français)
+    const fitTo = (limit, perTok, mt) => {
+      const budget = Math.max(1500, (limit - mt - 300)) * (perTok || 3.3);
+      let h = compactHistory(messages, 10, 350, 900);
+      if (chars(fullSystem, h) > budget) h = compactHistory(messages, 6, 280, 700);
+      return { sys: compactSystemPrompt(fullSystem, Math.max(2500, budget - chars("", h))), hist: h };
+    };
     for (const key of keys) {
       for (const model of groqModels) {
+        if (tooLarge.has(model)) continue;
+        let mt = maxTokens;
+        // Limite déjà connue pour ce modèle : on envoie directement une requête qui tient
+        const known = tpmOf(model);
+        if (known && chars(system, hist) / 3.3 + mt > known - 200) {
+          const fit = fitTo(known, 3.3, mt = Math.min(maxTokens, 700));
+          system = fit.sys; hist = fit.hist;
+        }
         if (Date.now() - t0 > 45000) break; // au-delà, on rend la main (moteur suivant ou erreur claire)
         for (let attempt = 0; attempt < 2; attempt++) {
           const ta = Date.now();
@@ -3556,7 +3612,7 @@
             const msgs = [{ role: "system", content: system }].concat(hist);
             const r = await httpPostJson(
               "https://api.groq.com/openai/v1/chat/completions",
-              Object.assign({ model: model, messages: msgs, temperature: 0.9, max_tokens: maxTokens },
+              Object.assign({ model: model, messages: msgs, temperature: 0.9, max_tokens: mt },
                 /qwen3/i.test(model) ? { reasoning_effort: "none" } : {}), // pas de <think> (lent et visible)
               { Authorization: "Bearer " + key },
               { timeout: 25000 }
@@ -3569,10 +3625,21 @@
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
               if (attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
-              // Requête trop longue pour la limite par minute : on raccourcit l'historique et on réessaie
-              if (attempt === 0 && /too large|tokens per minute|TPM|413|reduce the length|context.?length/i.test(err)) {
-                hist = compactHistory(messages, 8, 400, 800);
-                continue;
+              // Requête trop longue pour la limite du modèle : on lit la limite, on resserre instructions
+              // et historique pour tenir dedans, et on la retient pour les prochaines requêtes
+              if (/too large|tokens per minute|TPM|413|reduce the length|context.?length/i.test(err)) {
+                const lm = err.match(/Limit\s*(\d+)/i), rq = err.match(/Requested\s*(\d+)/i);
+                const limit = lm ? Number(lm[1]) : 0;
+                if (attempt === 0) {
+                  if (limit) { try { localStorage.setItem("lea.groqTpm." + model, String(limit)); } catch (_) {} }
+                  const sent = chars(system, hist);
+                  const perTok = rq && Number(rq[1]) > mt ? sent / (Number(rq[1]) - mt) : 3.3;
+                  const fit = fitTo(limit || Math.round(sent / perTok * 0.6), perTok, mt = Math.min(maxTokens, 700));
+                  system = fit.sys; hist = fit.hist;
+                  continue;
+                }
+                tooLarge.add(model);
+                lastErr = model + " : conversation trop longue pour ce modèle même résumée (limite " + (limit || "?") + " jetons)";
               }
               if (/decommission|not.?found|does not exist/i.test(err)) {
                 markBad(model);
