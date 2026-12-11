@@ -1040,6 +1040,46 @@
    * Illustration manga (récompenses des niveaux élevés) : style anime, sans photo ni visage de référence
    * (personnage fictif uniquement décrit par sa fiche), toujours une femme adulte au corps adulte.
    */
+  /**
+   * Traits du personnage en tags d'illustration (Danbooru) : les modèles anime suivent bien mieux
+   * « blonde hair, long hair, blue eyes, curvy » qu'une phrase de description photo.
+   */
+  function animeTraitTags(c) {
+    const ph = (c && c.physique) || {};
+    const age = Math.max(18, parseInt(c && c.age, 10) || 25);
+    const en = String(ph.prompt_en || c.looks_en || "").toLowerCase().replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+    const hairSeg = (en.match(/[^,]*hair[^,]*(,[^,]*(wavy|curly|straight|bun|ponytail|braid|bangs|fringe)[^,]*)?/) || [""])[0];
+    const t = [];
+    const color = [[/platinum|white-blonde/, "platinum blonde hair"], [/strawberry/, "strawberry blonde hair"], [/blond/, "blonde hair"],
+      [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/chestnut/, "brown hair"], [/brown|brunette/, "brown hair"],
+      [/black|raven/, "black hair"], [/grey|gray|silver/, "grey hair"]].find(([re]) => re.test(hairSeg));
+    if (color) t.push(color[1]);
+    if (/very long|waist-length|hip-length/.test(hairSeg)) t.push("very long hair");
+    else if (/back-length|long/.test(hairSeg)) t.push("long hair");
+    else if (/shoulder|medium|mid-length|lob/.test(hairSeg)) t.push("medium hair");
+    else if (/pixie|short|bob/.test(hairSeg)) t.push(/bob/.test(hairSeg) ? "bob cut" : "short hair");
+    [[/curly|curls/, "curly hair"], [/wavy|waves/, "wavy hair"], [/straight/, "straight hair"], [/bun/, "hair bun"], [/ponytail/, "ponytail"], [/braid/, "braid"], [/bangs|fringe/, "bangs"]]
+      .forEach(([re, tag]) => { if (re.test(hairSeg)) t.push(tag); });
+    const eyes = (en.match(/(blue|green|hazel|grey|gray|amber|dark brown|light brown|brown|black)[- ](?:\w+ )?eyes/) || [])[1];
+    if (eyes) t.push((eyes === "gray" ? "grey" : eyes.replace(/^(dark|light) /, "")) + " eyes");
+    if (/dark brown skin|deep brown skin|ebony|black woman|african/.test(en)) t.push("dark skin, dark-skinned female");
+    else if (/caramel|tan|olive|bronze|mixed-race|latina|mediterranean/.test(en)) t.push("tan skin");
+    else if (/pale|fair|porcelain|milky/.test(en)) t.push("pale skin");
+    if (/freckle/.test(en)) t.push("freckles");
+    if (/glasses/.test(en)) t.push("glasses");
+    const morph = String(ph.morph || "");
+    const MORPH_TAGS = { tres_mince: "slim, slender", mince: "slim", elancee: "tall, slender", athletique: "toned, athletic", musclee: "muscular female, toned",
+      equilibree: "", sablier: "curvy, hourglass figure, wide hips, narrow waist", pulpeuse: "curvy, voluptuous, wide hips, thick thighs",
+      poire: "wide hips, thick thighs, pear-shaped", genereuse: "curvy, voluptuous, thick thighs", ronde: "plump, chubby, thick thighs, soft belly",
+      tres_ronde: "plump, fat, chubby, thick thighs, wide hips", compacte: "petite, curvy" };
+    if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
+    const cup = String(ph.bonnet || "").toUpperCase();
+    t.push(/^[G-J]$/.test(cup) ? "gigantic breasts" : /^F$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
+    t.unshift(age >= 45 ? "mature female, milf, adult woman, " + age + " years old" : age >= 33 ? "mature female, adult woman, " + age + " years old" : "adult woman, " + age + " years old, womanly body");
+    return t.filter(Boolean).join(", ");
+  }
+  window.leaAnimeTraits = animeTraitTags;
+
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1052,8 +1092,8 @@
       topless: "topless, nude, breasts, nipples, panties only, seductive pose, sitting on bed, silk sheets, bedroom, warm light, blush, looking at viewer",
       nude: "completely nude, naked, full body, breasts, nipples, pussy, seductive pose, lying on bed, spread legs, bedroom, warm light, blush, lustful look, looking at viewer",
     };
-    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, 1girl, solo, mature female, adult woman, " + age + " years old, womanly body, " +
-      bustTag + ", " + desc + ", " + (STAGES[stage] || STAGES.lingerie);
+    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, 1girl, solo, " + animeTraitTags(c) + ", " +
+      (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200);
     const neg = "child, loli, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male, multiple girls";
     return pos + " ### " + neg;
@@ -1102,7 +1142,7 @@
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
       (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") +
-      "mature female, adult woman, " + age + " years old, womanly body, " + bustTag + ", " + desc + ", " +
+      animeTraitTags(c) + ", " +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
@@ -3730,13 +3770,25 @@
       }
       if (hits.length) out.push("CARNET D'UNIVERS (faits établis de cette histoire, à respecter) :\n" + hits.join("\n"));
     }
+    // Personnages improvisés (vendeuse, serveuse…) : ajoutés par le joueur dans 🎬, ou introduits dans le récit
+    let npcs = [];
+    try { npcs = JSON.parse(get("lea.npcs." + charId) || "[]"); } catch (_) { npcs = []; }
+    npcs = (Array.isArray(npcs) ? npcs : []).filter((n) => n && (n.name || n.role)).slice(0, 6);
+    if (npcs.length) {
+      out.push("PERSONNAGES SECONDAIRES PRÉSENTS (tu les joues aussi quand ils interviennent, chacun avec sa propre voix et son caractère) :\n" +
+        npcs.map((n) => "- " + (n.name || "?") + (n.role ? " (" + n.role + ")" : "") + (n.desc ? " : " + String(n.desc).slice(0, 220) : "")).join("\n"));
+    }
+    out.push("TIERCES PERSONNES : si le joueur introduit quelqu'un dans la scène (vendeuse, serveuse, voisin, passante…) ou si la situation l'exige, " +
+      "tu joues aussi cette personne comme un vrai personnage : donne-lui un prénom si elle n'en a pas, une personnalité et une façon de parler à elle, différente de la tienne. " +
+      "Écris ses répliques sur une ligne à part, précédées de son prénom entre crochets ([Prénom] : « … »), puis reviens à ton propre personnage. Elle garde le même prénom et le même caractère pour la suite, et tu le notes dans les faits de la mémoire. " +
+      "Les tierces personnes sont toujours des adultes ; elles ne prennent pas ta place et ne parlent jamais à la place du joueur.");
     const guestId = get("lea.guest." + charId);
     const g = guestId && guestId !== String(charId) ? findCharById(guestId) : null;
     if (g && Number(g.age) >= 18) {
       out.push("SCÈNE À PLUSIEURS : " + g.name + " (" + g.age + " ans) est présente dans la scène et tu joues AUSSI ce personnage. " +
         "Son caractère : " + String(g.personality || g.temperament || "").replace(/\s+/g, " ").slice(0, 380) + ". " +
         "Son apparence : " + String(g.appearance || "").replace(/\s+/g, " ").slice(0, 220) + ". " +
-        "Fais parler et agir chacune à son tour, avec sa propre voix ; commence chaque réplique d'un personnage par son prénom en gras (**Prénom** :). Elles peuvent interagir entre elles et avec le joueur. Les deux sont des femmes adultes.");
+        "Fais parler et agir chacune à son tour, avec sa propre voix ; commence chaque réplique d'un personnage par son prénom entre crochets ([Prénom] :). Elles peuvent interagir entre elles et avec le joueur. Les deux sont des femmes adultes.");
     }
     return out.length ? "\n" + out.join("\n") : "";
   }
