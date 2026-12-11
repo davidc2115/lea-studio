@@ -2115,7 +2115,9 @@ public class LeaBridge {
             payload.put("slow_workers", true);
             payload.put("r2", true);
             payload.put("shared", false);
-            payload.put("replacement_filter", true);
+            // Manga : jamais de prompt « nettoyé » par AI Horde (il ne restait qu'un personnage générique, toujours le même) :
+            // une demande jugée suspecte est refusée et l'erreur est affichée.
+            payload.put("replacement_filter", !animeMode);
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
             final JSONArray photoModels = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
             if (animeMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle manga disponible sur AI Horde pour le moment.");

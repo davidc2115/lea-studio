@@ -1140,7 +1140,7 @@
     const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO women in this scene and BOTH must be in the picture. Always include \"2girls\", never \"1girl\" or \"solo\", and say what EACH woman is doing (e.g. \"one girl kissing the man, other girl undressing beside them\")" + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
-      "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
+      "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1172,10 +1172,11 @@
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const isDuo = window.leaIsDuo(c);
     // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
+    sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", (2girls:1.4), both women visible" });
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (isDuo ? (sc.withMan ? "(2girls, 1boy:1.5), " + (c.duo_blood ? "" : "ffm threesome, ") + "hetero, " : "") + duoAnimeTags(c) + ", " :
-        (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") + animeTraitTags(c) + ", ") +
+      (isDuo ? (sc.withMan ? "(2girls, 1man:1.5), " + (c.duo_blood ? "" : "ffm threesome, ") + "hetero, " : "") + duoAnimeTags(c) + ", " :
+        (sc.withMan ? "1girl, 1man, hetero, " : "1girl, solo, ") + animeTraitTags(c) + ", ") +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
