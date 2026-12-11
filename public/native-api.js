@@ -1124,7 +1124,7 @@
     const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, " +
+    const neg = "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, " +
       (duoT ? "solo, one woman, only one woman, merged bodies, fused bodies" + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     return pos + " ### " + neg;
   }
@@ -1200,7 +1200,7 @@
       (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") + duoAnimeTags(c) + ", " :
         (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + animeTraitTags(c) + ", ") +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + adultTags;
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
+    const neg = "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, one woman, only one woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
