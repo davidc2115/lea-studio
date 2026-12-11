@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/280-role-scenarios-physical-display
+      - fix/illustration-manga-ai-horde
     paths:
       - "server/**"
       - "public/**"
