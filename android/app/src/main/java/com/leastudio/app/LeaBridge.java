@@ -1045,7 +1045,6 @@ public class LeaBridge {
         final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
         final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
-        final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène manga (compatibilité : true par défaut)
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1067,7 +1066,7 @@ public class LeaBridge {
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
                         GenService.status(ctx, "Illustration manga (AI Horde)…");
-                        key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                        key = hordeGenerateBlocking("[[anime]] [[xl]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         provider = "AI Horde · manga";
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
