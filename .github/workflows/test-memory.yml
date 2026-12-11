@@ -39,5 +39,5 @@ jobs:
           node --check server/providers.js
       - name: Tester la mémoire longue durée et tous les catalogues/dialogues
         run: |
-          npm test
           node scripts/test-horde-prompts.js
+          npm test
