@@ -1292,7 +1292,7 @@
       const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
       return [p.age + " year old " + origin + " woman", skin, hair, MS[(p.physique && p.physique.morph) || ""] || "", bust].filter(Boolean).join(", ");
     };
-    const pos = "[[wide]] (photo of two women:1.5), (2 women standing side by side:1.4), both full body in frame, " + pose + ", " +
+    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
       "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
