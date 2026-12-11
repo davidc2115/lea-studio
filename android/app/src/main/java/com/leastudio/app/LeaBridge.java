@@ -788,15 +788,11 @@ public class LeaBridge {
                     }
                     String response = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
                     if (code == 429) {
-                        if (attempt >= 2) {
-                            throw new HordeHttpException(429, "AI Horde HTTP 429 après 3 tentatives: "
-                                + response.substring(0, Math.min(300, response.length())));
-                        }
-                        long delay = Math.max(hordeRetryDelayMillis(conn, attempt), 8000L * (attempt + 1));
-                        conn.disconnect();
-                        conn = null;
-                        Thread.sleep(delay);
-                        continue;
+                        // Ne jamais répéter automatiquement une soumission limitée : cela peut aggraver la pause IP.
+                        String retryAfter = conn.getHeaderField("Retry-After");
+                        throw new HordeHttpException(429, "AI Horde HTTP 429"
+                            + (retryAfter != null ? " (Retry-After: " + retryAfter + ")" : "")
+                            + ": " + response.substring(0, Math.min(300, response.length())));
                     }
                     if (code < 200 || code >= 300) {
                         throw new HordeHttpException(code, "AI Horde HTTP " + code + ": " + response.substring(0, Math.min(400, response.length())));
@@ -1044,7 +1040,7 @@ public class LeaBridge {
         final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
         final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
-        final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
+        final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence\n        final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène, fournie par le JS
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1066,7 +1062,7 @@ public class LeaBridge {
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
                         GenService.status(ctx, "Illustration manga (AI Horde)…");
-                        key = hordeGenerateBlocking("[[anime]] [[xl]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                        key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         provider = "AI Horde · manga";
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
@@ -1976,7 +1972,7 @@ public class LeaBridge {
     static final String HORDE_REFUSED = "AI Horde a refusé cette demande : son filtre de sécurité l’a jugée non conforme à ses règles. Aucune image n’a été générée.";
     static final String HORDE_AGE_RULE = "AI Horde n’accepte pas les images de personnages de 22 ans ou moins (règle de son filtre de sécurité). Rien n’a été envoyé. Pour ses photos, utilise Cloudflare.";
     static boolean hordeViolation(String low) {
-        return low.contains("violat") || low.contains("terms of service") || low.contains("corruptprompt") || low.contains("corrupt prompt");
+        return low.contains("violat") || low.contains("terms of service") || low.contains("corruptprompt") || low.contains("corrupt prompt") || low.contains("prompt rejected") || low.contains("prompt was rejected") || low.contains("filter_rejection") || low.contains("suspicious prompt");
     }
 
     /** Une génération AI Horde complète (soumission, file, téléchargement) ; renvoie la clé gallery:… */
