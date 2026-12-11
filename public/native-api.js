@@ -1080,6 +1080,12 @@
   }
   window.leaAnimeTraits = animeTraitTags;
 
+  function duoAnimeTags(c) {
+    if (!window.leaIsDuo(c)) return null;
+    const t = (p) => animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en });
+    const twins = /jumelle/i.test(String(c.duo_type || ""));
+    return "2girls, " + (twins ? "twins, identical twins, " : "") + "(left girl: " + t(c.duo[0]) + "), (right girl: " + t(c.duo[1]) + ")";
+  }
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1092,10 +1098,11 @@
       topless: "topless, nude, breasts, nipples, panties only, seductive pose, sitting on bed, silk sheets, bedroom, warm light, blush, looking at viewer",
       nude: "completely nude, naked, full body, breasts, nipples, pussy, seductive pose, lying on bed, spread legs, bedroom, warm light, blush, lustful look, looking at viewer",
     };
-    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, 1girl, solo, " + animeTraitTags(c) + ", " +
-      (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200);
-    const neg = "child, loli, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
-      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male, multiple girls";
+    const duoT = duoAnimeTags(c);
+    const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, " + (duoT ? duoT : "1girl, solo, " + animeTraitTags(c)) + ", " +
+      (STAGES[stage] || STAGES.lingerie) + (duoT ? "" : ", " + desc.slice(0, 200));
+    const neg = (duoT ? "" : "") + "child, loli, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
+      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male" + (duoT ? (c.duo_blood ? ", yuri, girl on girl, women kissing each other, women touching each other" : "") : ", multiple girls");
     return pos + " ### " + neg;
   }
 
@@ -1110,6 +1117,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
+      (window.leaIsDuo(char) ? "There are TWO women (use \"2girls\")" + (char.duo_blood ? " who are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
@@ -1141,12 +1149,12 @@
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") +
-      animeTraitTags(c) + ", " +
+      (duoAnimeTags(c) ? duoAnimeTags(c) + ", " + (sc.withMan ? "1boy, hetero, " + (c.duo_blood ? "" : "ffm threesome, ") : "") :
+        (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") + animeTraitTags(c) + ", ") +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
-      (sc.withMan ? "" : ", male, 1boy");
+      (sc.withMan ? "" : ", male, 1boy") + (c && c.duo_blood ? ", yuri, girl on girl, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
@@ -1221,6 +1229,46 @@
     const t = L[cup] || (/^[H-J]$/.test(cup) ? "BUST: she has enormous, very heavy natural breasts (" + cup + " cup), extremely busty, a massive bust that dominates her whole silhouette, the top straining to contain it." : "");
     return t ? t + " Realistic natural shape and weight, never reduced, never small. " : "";
   }
+
+  /**
+   * Duo (deux femmes) : prompt où les DEUX apparaissent, chacune avec sa fiche (gauche / droite).
+   * Pas de visage de référence (une seule photo ne peut pas servir aux deux).
+   */
+  const DUO_POSES = {
+    bretelle: "standing side by side, arms around each other's waists, playful seductive smiles at the camera",
+    penchee: "both leaning forward toward the camera side by side, hands on their knees, deep cleavage, playful looks",
+    decollete: "standing close side by side, leaning toward the camera, cleavage, sultry gazes",
+    fesses: "seen from behind side by side, looking back over their shoulders with teasing smiles",
+    cambree: "rear three-quarter view side by side, arched backs, looking back over their shoulders",
+    lit: "lying side by side on the bed, propped on their elbows, smiling at the camera",
+    assise: "sitting side by side on a sofa, legs crossed, leaning toward each other, smiling at the camera",
+    miroir: "taking a mirror selfie together, side by side",
+    mur: "leaning against a wall side by side, relaxed and confident",
+  };
+  function duoPerson(p) { return { age: p.age, physique: p.physique || {}, looks_en: p.looks_en || "", name: p.name }; }
+  function buildDuoImagePrompt(char, engine, opts) {
+    const o = opts || {};
+    const [A, B] = char.duo;
+    const twins = /jumelle/i.test(String(char.duo_type || "") + " " + (char.tags || []).join(" "));
+    const outfit = o.outfitEn || (o.outfit && window.leaChoiceText ? window.leaChoiceText("outfit", o.outfit) : "") || "stylish sexy evening outfits";
+    const place = o.placeEn || (o.place && window.leaChoiceText ? window.leaChoiceText("place", o.place) : "") || "elegant cozy interior";
+    const pose = DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
+    if (engine === "cloudflare") {
+      const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
+      return ("Photorealistic photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
+        (twins ? "They are identical twin sisters with the same face. " : "") +
+        "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
+        "Both wear " + outfit + ". Setting: " + place + ". Both stay dressed (no nudity, nipples covered). Both faces clearly visible, two distinct women, exactly two people in the picture.").slice(0, 1590);
+    }
+    const items = (p) => String((p.physique && p.physique.prompt_en) || p.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").slice(0, 300);
+    const pos = "(two adult women:1.4), (2 women side by side:1.3), full body, " + pose + ", " +
+      (twins ? "(identical twin sisters, same face:1.2), " : "") +
+      "left woman: " + A.age + " years old, " + items(A) + " BREAK right woman: " + B.age + " years old, " + items(B) + ", " +
+      "wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
+    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
+    return pos + " ### " + neg;
+  }
+  window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
 
   /** Fiche physique en langage naturel (sans pondérations) pour FLUX / Cloudflare. */
   function physiqueNaturalText(c) {
@@ -2353,7 +2401,8 @@
     let ref = null;
     let fast = false;
     try { fast = localStorage.getItem("lea.imgMode") === "rapide"; } catch (_) {}
-    if (!o.baseKey) {
+    const duo = window.leaIsDuo(char);
+    if (!o.baseKey && !duo) {
       try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose, place: o.place }); } catch (_) { ref = null; }
     }
     // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
@@ -2361,7 +2410,7 @@
     let cover = "";
     // De dos / tête tournée : coller un visage de face déformerait le profil → pas de retouche visage
     const backView = o.pose === "cambree" || o.pose === "fesses";
-    if ((ref || o.baseKey) && o.faceFix && !o.upscale && !backView && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
+    if (!duo && (ref || o.baseKey) && o.faceFix && !o.upscale && !backView && (!fast || o.baseKey)) cover = await coverAsDataUrl(char);
     const spec = {
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),
@@ -2369,7 +2418,7 @@
       prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
       meta: JSON.stringify({ outfit: o.outfit || "", pose: o.pose || "", place: o.place || "", ts: Date.now() }),
       // Pose choisie : squelette OpenPose envoyé en ControlNet (repli automatique sur la silhouette sinon)
-      control: (!o.baseKey && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
+      control: (!o.baseKey && !duo && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
       baseKey: o.baseKey || "",
       upscale: !!(o.upscale && o.baseKey),
       ref: ref || "",
@@ -2382,7 +2431,7 @@
       strength2: HORDE_FACE_DETAIL_DENOISE,
       faceDetail: true,
       // AI Horde HD (SDXL) : activé par défaut, désactivable dans Réglages › Images
-      hd: !o.baseKey && (localStorage.getItem("lea.hordeHd") || "1") === "1",
+      hd: !o.baseKey && (duo || (localStorage.getItem("lea.hordeHd") || "1") === "1"),
     };
     // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
     try {
@@ -2390,7 +2439,7 @@
       try { await resolveCloudflareAccounts(merged); } catch (_) {}
       const creds = parseCloudflareCreds(merged);
       if (creds.length && o.cfPrompt) {
-        const prepared = await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
+        const prepared = duo ? { prompt: o.cfPrompt, referenceB64: "" } : await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
         let idx = 0;
         try { idx = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
         const cred = creds[idx % creds.length];
@@ -4143,8 +4192,11 @@
         body.extra = String(body.extra || "") + (body.extra ? ", " : "") + "provocative sexy pose, seductive confident expression";
       }
       let prompt = body.prompt;
+      const duoChar = window.leaIsDuo(char);
+      const imgOpts = { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
-        prompt = buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn });
+        prompt = duoChar ? buildDuoImagePrompt(char, isHorde ? "horde" : "cloudflare", imgOpts)
+          : buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", imgOpts);
       }
       if (isHorde) {
         try {
@@ -4164,7 +4216,7 @@
               pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", { outfit: body.outfit, place: body.place, pose: body.pose, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn }),
+              cfPrompt: duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);

@@ -1981,6 +1981,11 @@ document.addEventListener("click", (e) => {
   if (x === "scene-tools") { if (state.character) sceneToolsSheet(state.character); return; }
   if (x === "scene-save") { if (state.character) sceneToolsSave(state.character); return; }
   if (x === "story-branch") { closeSheet("xs-scene"); if (state.character) branchStory(state.character); return; }
+  if (x === "tag-search") {
+    state.discover = Object.assign({}, state.discover || {}, { tag: b.dataset.tag || "", role: "", q: "" });
+    showView("discover");
+    return;
+  }
   if (x === "npc-add") { if (state.character) npcAdd(state.character); return; }
   if (x === "npc-del") {
     const c = state.character; if (!c) return;
