@@ -1107,7 +1107,7 @@ public class LeaBridge {
                                     final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.88, strength1 > 0 ? strength1 : 0.84)) : 1.0;
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
-                                    if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED)) throw xlErr;
+                                    if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
                                     key = null;
                                 }
                             }
@@ -1117,7 +1117,7 @@ public class LeaBridge {
                                     GenService.status(ctx, "Pose guidée (ControlNet)…");
                                     key = hordeGenerateBlocking("[[control:openpose]] " + prompt1, charId, charId, controlMap, hordeKey, registered, 1.0, prog);
                                 } catch (Exception controlErr) {
-                                    if (String.valueOf(controlErr.getMessage()).startsWith("Retirée") || String.valueOf(controlErr.getMessage()).startsWith(HORDE_REFUSED)) throw controlErr;
+                                    if (String.valueOf(controlErr.getMessage()).startsWith("Retirée") || String.valueOf(controlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(controlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw controlErr;
                                     key = null;
                                 }
                             }
@@ -1127,7 +1127,7 @@ public class LeaBridge {
                         // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
                         if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
                         // Refus du filtre de sécurité : pas d'envoi de la même demande ailleurs
-                        if (String.valueOf(hordeErr.getMessage()).startsWith(HORDE_REFUSED)) throw hordeErr;
+                        if (String.valueOf(hordeErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(hordeErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw hordeErr;
                         GenService.status(ctx, "AI Horde indisponible → Cloudflare…");
                         try {
                             key = cloudflareBlocking(cfFallback, charId);
@@ -1975,6 +1975,7 @@ public class LeaBridge {
 
     /** Refus du filtre de sécurité d'AI Horde : on s'arrête là (chaque nouvel essai compte comme une infraction → IP en pause). */
     static final String HORDE_REFUSED = "AI Horde a refusé cette demande : son filtre de sécurité l’a jugée non conforme à ses règles. Aucune image n’a été générée.";
+    static final String HORDE_AGE_RULE = "AI Horde n’accepte pas les images de personnages de 22 ans ou moins (règle de son filtre de sécurité). Rien n’a été envoyé. Pour ses photos, utilise Cloudflare.";
     static boolean hordeViolation(String low) {
         return low.contains("violat") || low.contains("terms of service") || low.contains("corruptprompt") || low.contains("corrupt prompt");
     }
@@ -1984,6 +1985,14 @@ public class LeaBridge {
                                          final String hordeKey, final boolean registered, final double strengthOverride,
                                          final HordeProgress progress) throws Exception {
             if (promptSafe.length() < 3) throw new IllegalArgumentException("Prompt invalide.");
+            // Règle publiée du filtre d'AI Horde : un âge de 22 ans ou moins (« 20 years old »…) dans le prompt
+            // est refusé, quel que soit le contenu. On ne retire pas l'âge pour passer : on prévient sans envoyer
+            // (un refus envoyé compte comme une infraction et met l'IP en pause).
+            {
+                String positive = promptSafe.contains("###") ? promptSafe.substring(0, promptSafe.indexOf("###")) : promptSafe;
+                java.util.regex.Matcher am = java.util.regex.Pattern.compile("\\b(0?[0-9]|1[0-9]|2[0-2])(?![0-9]) *years? *old", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(positive);
+                if (am.find()) throw new java.io.IOException(HORDE_AGE_RULE);
+            }
             // Réduire la ref pour éviter "Input payload validation failed" (limite Horde ~source)
             String refForHorde = reference;
             if (refForHorde.length() > 900000) {
