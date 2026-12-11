@@ -736,6 +736,11 @@ function formatMessageHtml(text, options) {
 
   const parts = raw.split(/\n?@@@SPEAKER:([^@]+)@@@\n?/);
   const activeName = typeof state !== "undefined" && state.character ? String(state.character.name || "") : "";
+  // Duo : chacune des deux a sa propre bulle (avant, « [Ambre] » était confondue avec « Ambre & Nora »)
+  const duoNames = typeof state !== "undefined" && state.character && Array.isArray(state.character.duo)
+    ? state.character.duo.map((p) => String(p && p.name || "").split(/\s+/)[0]).filter(Boolean) : [];
+  const nrm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const duoOf = (name) => duoNames.find((d) => nrm(d) === nrm(name) || nrm(name).split(" ")[0] === nrm(d)) || "";
   const bubbleTurns = !!(options && options.bubbleTurns);
     function isMainSpeaker(name) {
     if (!name) return true;
@@ -746,6 +751,7 @@ function formatMessageHtml(text, options) {
       .replace(/\bpersonnage principal\b/g, "")
       .replace(/[^a-z0-9]+/g, " ")
       .trim();
+    if (duoNames.length) return nrm(name) === nrm(duoNames[0]) || (!duoOf(name) && nrm(name) === nrm(activeName));
     const candidate = normalize(name);
     const active = normalize(activeName);
     if (!candidate || candidate === active) return true;
@@ -771,8 +777,9 @@ function formatMessageHtml(text, options) {
         const content = String(body || "").trim();
         if (!content) return;
         const main = isMainSpeaker(name);
-        const label = main ? (activeName || String(name || "Personnage").trim()) : String(name || "Tierce personne").trim();
-        const key = main ? "__main__" : label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const dn = duoNames.length ? duoOf(name) : "";
+        const label = dn ? dn : main ? (activeName || String(name || "Personnage").trim()) : String(name || "Tierce personne").trim();
+        const key = dn ? "__duo_" + nrm(dn) : main ? "__main__" : label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
         // Ordre chronologique : une nouvelle bulle à chaque changement de personne qui parle
         // (avant : tout ce que disait le personnage principal était regroupé avant les tierces personnes)
         const lastGroup = groups[groups.length - 1];
@@ -784,7 +791,18 @@ function formatMessageHtml(text, options) {
         }
         group.bodies.push(content);
       }
-      addTurn(activeName, parts[0]);
+      // Duo : un début sans prénom appartient à celle qui ne parle pas juste après (sinon à celle qui est nommée)
+      let lead = activeName;
+      if (duoNames.length === 2 && String(parts[0] || "").trim()) {
+        const next = duoOf(String(parts[1] || "").trim());
+        if (next) lead = duoNames.find((d) => d !== next) || duoNames[0];
+        else {
+          const t = nrm(parts[0]);
+          const pos = duoNames.map((d) => { const i = (" " + t + " ").indexOf(" " + nrm(d) + " "); return i < 0 ? 1e9 : i; });
+          lead = pos[1] < pos[0] ? duoNames[1] : duoNames[0];
+        }
+      }
+      addTurn(lead, parts[0]);
       for (let i = 1; i < parts.length; i += 2) {
         addTurn(String(parts[i] || "").trim(), parts[i + 1]);
       }
