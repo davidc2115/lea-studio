@@ -1,0 +1,32 @@
+name: Tests Léa Studio
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "public/**"
+      - "android/app/src/main/assets/www/**"
+      - "android/app/src/main/java/**"
+      - "scripts/**"
+      - "server/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/test-lea-studio.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests Node et régression AI Horde
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Installer les dépendances
+        run: npm install
+      - name: Exécuter tous les tests
+        run: npm test
