@@ -19,7 +19,9 @@ const context = {
   Math, Date, console, setTimeout, clearTimeout, Promise, URL, Blob,
   fetch: async () => { throw new Error('Unexpected network access in prompt regression test'); },
 };
-const exposed = source.replace(/\\}\\)\\(\\);\\s*$/, 'window.__reward = buildAnimePrompt; window.__scene = buildAnimeScenePrompt; window.__underage = containsUnderageAnimeTerms; window.__adultTags = normalizeAnimeAdultTags; })();');
+const closing = source.lastIndexOf('})();');
+if (closing < 0) throw new Error('Could not locate native-api.js wrapper');
+const exposed = source.slice(0, closing) + 'window.__reward = buildAnimePrompt; window.__scene = buildAnimeScenePrompt; window.__underage = containsUnderageAnimeTerms; window.__adultTags = normalizeAnimeAdultTags; ' + source.slice(closing);
 vm.runInNewContext(exposed, context, { timeout: 5000 });
 
 const reward = window.__reward({ id: 'adult-test', age: 32, physique: {} }, 'lingerie');
@@ -33,7 +35,8 @@ for (const [label, prompt] of [['reward', reward], ['scene', scene]]) {
   for (const word of blockedWords) {
     if (lower.includes(word)) throw new Error(label + ' prompt still sends moderation-trigger vocabulary: ' + word);
   }
-  if (!positive(prompt).includes('adult-only cast') || !positive(prompt).includes('clearly adult woman')) {
+  const adultPhrase = label === 'reward' ? 'clearly adult woman' : 'clearly adult characters';
+  if (!positive(prompt).includes('adult-only cast') || !positive(prompt).includes(adultPhrase)) {
     throw new Error(label + ' prompt must explicitly identify an adult-only cast');
   }
   if (!positive(prompt).includes('32 years old')) throw new Error(label + ' prompt must preserve the character age');
