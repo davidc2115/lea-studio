@@ -1158,7 +1158,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. Use only clearly adult woman/women and adult man/men terminology; never use girl, boy, teen, schoolgirl or child-coded tags. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
+      "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1173,7 +1173,7 @@
         if (!m) continue;
         const j = JSON.parse(m[0]);
         const rawTags = String(j.tags || "").replace(/[\\n#]+/g, " ").slice(0, 420);
-        if (containsUnderageAnimeTerms(rawTags) continue;
+        if (containsUnderageAnimeTerms(rawTags)) continue;
         const safeTags = normalizeAnimeAdultTags(rawTags);
         if (safeTags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, safeTags), withMan: j.withMan !== false, tags: safeTags };
       } catch (_) { /* moteur suivant */ }
