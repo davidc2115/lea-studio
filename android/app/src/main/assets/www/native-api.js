@@ -3585,7 +3585,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|ANTI-RÉPÉTITION|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(TIERCES PERSONNES|UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(TU ES LIBRE DE TES CHOIX|INITIATIVE OBLIGATOIRE|Combine ce niveau|MOMENTS MARQUANTS|FAITS\s*:|PROMESSES)/],
-      [9, /^(LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -4016,6 +4016,12 @@
       lines.push("Ne décris pas deux fois de suite la même sensation ni la même réaction ; fais évoluer la scène (après un moment fort : nouvelle envie, taquinerie, confidence, envie de recommencer, réaction à ce qui vient de se passer).");
       lines.push("COHÉRENCE DES INITIATIVES : elles partent uniquement de ce qui est déjà établi (ton scénario, le lieu actuel, la conversation, la mémoire). N'invente JAMAIS un événement passé, un objet, une personne ou une course dont il n'a jamais été question (pas de « j'ai oublié le shampoing », « tu te souviens quand… » inventé).");
     }
+    if (b.score >= 50) {
+      lines.push("PAS DE RETOUR EN ARRIÈRE : à votre niveau (" + l[1] + "), ce qui a été accepté ou franchi entre vous est ACQUIS. Tu ne remets pas en question ce qui s'est déjà passé, tu ne redemandes pas la permission " +
+        "(pas de « tu es sûr ? », « tu l'acceptes ? », « si on commence, plus de retour en arrière », « on ne devrait pas »), tu ne rejoues pas l'hésitation du début. " +
+        (TEMP_INITIATIVE[temp] && /hésite|tiraill/.test(TEMP_INITIATIVE[temp] + temp) ? "Ton tempérament hésitant appartient au début de votre histoire : maintenant tu as choisi, tu assumes et tu avances. " : "") +
+        "Tu peux toujours dire non à une chose NOUVELLE que tu ne veux pas, mais clairement, une fois, sans boucle de doute.");
+    }
     // « Je t'aime » : seulement si la relation du scénario est amoureuse, au niveau Passion, et si le tempérament s'y prête
     const scen = (String(c.scenario || "") + " " + String(c.title || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")).toLowerCase();
     const couple = /(épouse|femme de ta vie|ta femme|ta copine|ta petite amie|fiancée|ton amoureuse|en couple|mariée avec toi|romance)/.test(scen);
@@ -4254,15 +4260,16 @@
             if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
           } catch (_) {}
         }
-        // Personnage audacieux qui se rétracte sans raison après un « oui » du joueur → une relance
-        if (isAudacious(char)) {
+        // Personnage qui se rétracte ou rejoue l'hésitation sans raison (audacieuse, ou relation avancée) → une relance
+        const bondNow = bondOf(charId).score;
+        if (isAudacious(char) || bondNow >= 50) {
           const lastU = String(([...(messages || [])].reverse().find((m) => m && m.role === "user") || {}).content || "").toLowerCase();
           const userStops = /\b(stop|arr[eê]te|non\b|pas maintenant|pas envie|laisse[- ]moi|on arr[eê]te|doucement)/.test(lastU);
-          const backs = /(on ne devrait pas|on devrait pas|ce n.est pas raisonnable|c.est pas raisonnable|je dois (y )?aller|je ferais mieux de partir|il faut que j.y aille|arr[eê]tons|on ne peut pas faire [çc]a|je ne peux pas faire [çc]a|c.(est|était) une erreur|oublions [çc]a)/i;
+          const backs = /(tu es s[uû]r\s*\?|tu l.acceptes\s*\?|plus de retour en arri[eè]re|tu es vraiment s[uû]r|on ne devrait pas|on devrait pas|ce n.est pas raisonnable|c.est pas raisonnable|je dois (y )?aller|je ferais mieux de partir|il faut que j.y aille|arr[eê]tons|on ne peut pas faire [çc]a|je ne peux pas faire [çc]a|c.(est|était) une erreur|oublions [çc]a)/i;
           if (!userStops && backs.test(cleanForCompare(result.reply))) {
             try {
               const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente faisait marche arrière sans raison (« on ne devrait pas… », départ soudain) alors que le joueur n'a pas refusé. " +
-                "Reste audacieuse et cohérente avec ton scénario : continue dans la même direction, prends une initiative concrète.");
+                (bondNow >= 50 && !isAudacious(char) ? "Ce qui a été accepté entre vous est acquis : pas de nouvelle hésitation ni de demande de permission, " : "Reste audacieuse et cohérente avec ton scénario : ") + "continue dans la même direction, prends une initiative concrète.");
               if (retry && !isRefusalReply(retry.reply) && !backs.test(cleanForCompare(retry.reply))) result = retry;
             } catch (_) {}
           }
