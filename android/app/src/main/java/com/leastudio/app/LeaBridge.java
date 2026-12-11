@@ -2256,6 +2256,11 @@ public class LeaBridge {
                         }
                     } catch (Exception ignoredMsg) {}
                     String low = em.toLowerCase();
+                    if (low.contains("violat") || low.contains("terms of service") || low.contains("corrupt")) {
+                        throw new java.io.IOException(
+                            "AI Horde a refusé cette demande : son filtre de sécurité l’a jugée non conforme à ses règles. " +
+                            "Aucune image n’a été générée. Tu peux réessayer plus tard dans la scène.");
+                    }
                     if (low.contains("upfront") || (low.contains("kudos") && low.contains("demand"))) {
                         throw new java.io.IOException(
                             "AI Horde est très chargé : il demande des kudos d’avance pour cette image et ton compte n’en a pas assez. " +
