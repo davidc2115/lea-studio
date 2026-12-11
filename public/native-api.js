@@ -2118,7 +2118,7 @@
       bodyInfo.neg || "",
     ].filter(Boolean);
 
-    return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 1900);
+    return (inferred.explicit ? "[[nsfw:true]] " : "") + return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 1900);
   }
 
   function extractLooksForImage(char) {
@@ -2310,6 +2310,8 @@
 
   async function generateHordeImage(prompt, character, st, options) {
     const opts = options || {};
+    const nsfw = realisticPhotoNeedsNsfw(prompt, character, opts);
+    const flaggedPrompt = "[[nsfw:" + nsfw + "]] " + String(prompt || "");
     let referenceB64 = null;
     try {
       referenceB64 = opts.sourceB64
@@ -2346,7 +2348,7 @@
     let jobId = "";
     if (typeof window.LeaAndroid.hordeImageStartWithStrength === "function") {
       jobId = String(window.LeaAndroid.hordeImageStartWithStrength(
-        String(prompt).slice(0, 2048),
+        flaggedPrompt.slice(0, 2048),
         String(character && character.id || "lea"),
         referenceB64 || "",
         hordeKey,
@@ -2481,8 +2483,9 @@
     });
     if (!adultsOnly) return false;
     if (typeof o.nsfw === "boolean") return o.nsfw;
+    if (/\\[\\[nsfw:true\\]\\]/i.test(String(prompt || ""))) return true;
     const positive = String(prompt || "").split("###")[0].toLowerCase();
-    return /\b(?:nude|nudity|naked|fully naked|completely nude|topless|bare breasts?|exposed breasts?|nipples?|lingerie|underwear|bra and panties|panties only|thong|babydoll|negligee|culotte uniquement|seins nus|poitrine nue|nue|nu|masturbat\w*|orgasm\w*|penetrat\w*|fellatio|cunnilingus|blowjob|handjob|sexual intercourse|explicit sex|acte sexuel|rapport sexuel|masturbation|orgasme|penetration)\b/i.test(positive);
+    return /\b(?:nude|nudity|naked|fully naked|completely nude|topless|bare breasts?|exposed breasts?|nipples?|lingerie|underwear|bra and panties|panties only|thong|babydoll|negligee|culotte uniquement|seins nus|poitrine nue|nue|nu|masturbat\w*|orgasm\w*|penetrat\w*|fellatio|cunnilingus|blowjob|handjob|sexual intercourse|explicit sex|acte sexuel|rapport sexuel|masturbation|orgasme|penetration|p[ée]n[ée]tr\\w*|sc[eè]ne sexuelle|sexe explicite)\b/i.test(positive);
   }
   async function startHordePipeline(prompt, char, st, opts) {
     const o = opts || {};
