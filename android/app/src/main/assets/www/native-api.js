@@ -1138,10 +1138,9 @@
     const st = Object.assign({}, settings(), stIn || {});
     const recent = (Array.isArray(messages) ? messages : []).slice(-8)
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
-    const sys = "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
+    const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture. Use \"2women\", never girl/boy terms, and say what EACH woman is doing." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
-      "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
+      "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1155,33 +1154,13 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        const rawTags = String(j.tags || "").replace(/[\n#]+/g, " ").slice(0, 420);
-        if (containsUnderageAnimeTerms(rawTags)) continue;
-        const tags = normalizeAnimeAdultTags(rawTags);
-        if (tags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags };
+        const tags = String(j.tags || "").replace(/\b(loli|shota|child|children|kid|teen|teenager|young girl|little girl|underage|school ?girl)\b/gi, "").replace(/[\n#]+/g, " ").slice(0, 420);
+        if (tags.trim()) return { nsfw: !!j.nsfw, withMan: j.withMan !== false, tags };
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
     return { nsfw: false, withMan: true, tags: "couple, embrace, kissing, " + safeSceneOutfit(mem && mem.wardrobe) + ", " + safeScenePlace(mem && mem.scene) };
   }
-  // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
-  function animePromptNeedsNsfwFlag(modelFlag, tags) {
-    return !!modelFlag || /\b(?:nsfw|hentai|nude|naked|topless|nipples|pussy|genitals|sex|sexual|penetration|fellatio|cunnilingus|blowjob|handjob|masturbation|orgasm|cumshot|anal)\b/i.test(String(tags || ""));
-  }
-  // AI Horde NSFW prompts must use adult-only woman/man vocabulary; mirrored to Android assets.
-  function normalizeAnimeAdultTags(tags) {
-    return String(tags || "").replace(/\b2girls\b/gi, "2women").replace(/\bmultiple\s+girls\b/gi, "multiple adult women")
-      .replace(/\bgirls\b/gi, "adult women").replace(/\b1girl\b/gi, "1woman").replace(/\bgirl\b/gi, "adult woman")
-      .replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "men");
-  }
-  function containsUnderageAnimeTerms(tags) {
-    return /\b(?:child|children|kid|kids|teen|teenager|underage|minor|minors|loli|shota|preteen|schoolgirl|schoolboy|young girl|little girl)\b/i.test(String(tags || ""));
-  }
-  function animeStageNeedsNsfwFlag(stage, extra) {
-    if (extra && typeof extra.nsfw === "boolean") return extra.nsfw;
-    return stage === "lingerie" || stage === "topless" || stage === "nude";
-  }
-
   function buildAnimeScenePrompt(c, sc) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1191,17 +1170,13 @@
     const bustTag = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : "medium breasts";
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
-    const isDuo = window.leaIsDuo(c);
-    // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
-    sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
-    if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", (2women:1.4), both women visible" });
-    const adultTags = normalizeAnimeAdultTags(sc.tags);
-    const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") + duoAnimeTags(c) + ", " :
-        (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + animeTraitTags(c) + ", ") +
-      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + adultTags;
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, one woman, only one woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+    const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
+      (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") +
+      "mature female, adult woman, " + age + " years old, womanly body, " + bustTag + ", " + desc + ", " +
+      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
+    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
+      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
+      (sc.withMan ? "" : ", male, 1boy");
     return pos + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
@@ -1214,9 +1189,9 @@
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
-      prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + (promptOverride || buildAnimePrompt(char, stage))).slice(0, 2048),
+      prompt: (promptOverride || buildAnimePrompt(char, stage)).slice(0, 2048),
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
-      apiKey: resolveHordeKeyFromSt(st), anime: true, nsfw: animeStageNeedsNsfwFlag(stage, extra), faceFix: false,
+      apiKey: resolveHordeKeyFromSt(st), anime: true, faceFix: false,
     };
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
