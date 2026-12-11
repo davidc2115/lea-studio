@@ -28,7 +28,7 @@ const context = {
   fetch: async () => { throw new Error('Unexpected network access in prompt test'); },
 };
 let source = fs.readFileSync(path.join(root, 'public/native-api.js'), 'utf8');
-source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; window.__animePromptNeedsNsfwFlag = animePromptNeedsNsfwFlag; window.__animeStageNeedsNsfwFlag = animeStageNeedsNsfwFlag; window.__normalizeAnimeAdultTags = normalizeAnimeAdultTags; window.__containsUnderageAnimeTerms = containsUnderageAnimeTerms; window.__buildAnimePromptForTest = buildAnimePrompt; window.__buildAnimeScenePromptForTest = buildAnimeScenePrompt; })();');
+source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; window.__animePromptNeedsNsfwFlag = animePromptNeedsNsfwFlag; window.__animeStageNeedsNsfwFlag = animeStageNeedsNsfwFlag; window.__normalizeAnimeAdultTags = normalizeAnimeAdultTags; window.__containsUnderageAnimeTerms = containsUnderageAnimeTerms; window.__buildAnimePromptForTest = buildAnimePrompt; window.__buildAnimeScenePromptForTest = buildAnimeScenePrompt; window.__containsUnderageAnimeTermsForTest = containsUnderageAnimeTerms; })();');
 vm.runInNewContext(source, context, { timeout: 5000 });
 if (typeof window.__buildHordePrompt !== 'function') throw new Error('Could not load runtime prompt builder');
 if (window.__animePromptNeedsNsfwFlag(false, 'couple, embrace, smiling') !== false) throw new Error('A non-explicit manga scene must remain non-NSFW');
@@ -42,13 +42,16 @@ if (window.__containsUnderageAnimeTerms('adult woman, adult man') !== false) thr
 const rewardPrompt = window.__buildAnimePromptForTest({ id: 'adult-test', age: 29, physique: {} }, 'lingerie');
 const positive = (p) => String(p).split('###')[0], negative = (p) => String(p).split('###')[1] || '';
 if (/\b(?:1girl|2girls|girl|girls|1boy|boys?)\b/i.test(positive(rewardPrompt))) throw new Error('Reward prompt still contains generic girl/boy tags');
-for (const term of ['child', 'loli', 'teen', 'young girl', 'childlike', 'school uniform', 'flat chest']) if (!negative(rewardPrompt).includes(term)) throw new Error('Reward negative prompt must keep the minor-appearance safeguard: ' + term);
+for (const term of ['child', 'loli', 'shota', 'teen', 'young girl', 'childlike', 'school uniform', 'flat chest']) if (String(rewardPrompt).toLowerCase().includes(term)) throw new Error('Horde prompt must not contain moderation-trigger vocabulary, even in negative tags: ' + term);
+if (!positive(rewardPrompt).includes('adult-only cast') || !positive(rewardPrompt).includes('clearly adult woman')) throw new Error('Reward prompt must explicitly describe an adult-only cast');
+if (window.__containsUnderageAnimeTermsForTest('adult woman, teen') !== true) throw new Error('Underage scene tags must still be rejected before submission');
 if (/\b(?:hentai|nsfw)\b/i.test(positive(rewardPrompt))) throw new Error('Lingerie reward prompt must not ask for explicit content');
 const explicitRewardPrompt = window.__buildAnimePromptForTest({ id: 'adult-test', age: 29, physique: {} }, 'topless');
 if (!/\b(?:hentai|nsfw)\b/i.test(explicitRewardPrompt)) throw new Error('Explicit adult reward must carry its NSFW classification');
 const scenePrompt = window.__buildAnimeScenePromptForTest({ id: 'adult-test', age: 29, physique: {} }, { nsfw: true, withMan: true, tags: '1girl kissing 1boy' });
 if (/\b(?:1girl|2girls|girl|girls|1boy|boys?)\b/i.test(positive(scenePrompt))) throw new Error('Scene prompt still contains generic girl/boy tags');
-for (const term of ['child', 'loli', 'teen', 'young girl', 'childlike', 'school uniform', 'flat chest']) if (!negative(scenePrompt).includes(term)) throw new Error('Scene negative prompt must keep the minor-appearance safeguard: ' + term);
+for (const term of ['child', 'loli', 'shota', 'teen', 'young girl', 'childlike', 'school uniform', 'flat chest']) if (String(scenePrompt).toLowerCase().includes(term)) throw new Error('Scene prompt must not contain moderation-trigger vocabulary: ' + term);
+if (!positive(scenePrompt).includes('clearly adult characters')) throw new Error('Scene prompt must explicitly identify adult characters');
 if (!/1woman/.test(scenePrompt) || !/1man/.test(scenePrompt)) throw new Error('Scene prompt must identify adult woman and adult man');
 if (!/const HORDE_COMMON_DENOISE\s*=\s*0\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
 if (!/anime: true, nsfw: animeStageNeedsNsfwFlag/.test(source)) throw new Error('Manga jobs must pass their NSFW classification to native generation');
