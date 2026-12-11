@@ -3318,7 +3318,7 @@
     }
     if (quotaHits > 0) {
       throw new Error(
-        "Quota Gemini épuisé sur " + quotaHits + "/" + keysTried + " clé(s) essayée(s) (429). " +
+        "Quota Gemini atteint sur " + (keysTried > 1 ? "les " + keysTried + " clés essayées" : "la clé essayée") + (dayHits ? " (quota du jour sur certains modèles)" : "") + ". " +
         (validKeys.length < 2
           ? "Ajoute d'autres clés (une par ligne) dans Réglages, ou attends le reset du quota."
           : "Toutes les clés sont en limite — attends ou ajoute de nouvelles clés.") +
