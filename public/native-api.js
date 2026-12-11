@@ -1155,12 +1155,21 @@
         if (!m) continue;
         const j = JSON.parse(m[0]);
         const tags = String(j.tags || "").replace(/\b(loli|shota|child|children|kid|teen|teenager|young girl|little girl|underage|school ?girl)\b/gi, "").replace(/[\n#]+/g, " ").slice(0, 420);
-        if (tags.trim()) return { nsfw: !!j.nsfw, withMan: j.withMan !== false, tags };
+        if (tags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags };
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
     return { nsfw: false, withMan: true, tags: "couple, embrace, kissing, " + safeSceneOutfit(mem && mem.wardrobe) + ", " + safeScenePlace(mem && mem.scene) };
   }
+  // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
+  function animePromptNeedsNsfwFlag(modelFlag, tags) {
+    return !!modelFlag || /\b(?:nsfw|hentai|nude|naked|topless|nipples|pussy|genitals|explicit sex|sexual intercourse)\b/i.test(String(tags || ""));
+  }
+  function animeStageNeedsNsfwFlag(stage, extra) {
+    if (extra && typeof extra.nsfw === "boolean") return extra.nsfw;
+    return stage === "topless" || stage === "nude";
+  }
+
   function buildAnimeScenePrompt(c, sc) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1195,7 +1204,7 @@
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
       prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + (promptOverride || buildAnimePrompt(char, stage))).slice(0, 2048),
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
-      apiKey: resolveHordeKeyFromSt(st), anime: true, faceFix: false,
+      apiKey: resolveHordeKeyFromSt(st), anime: true, nsfw: animeStageNeedsNsfwFlag(stage, extra), faceFix: false,
     };
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
