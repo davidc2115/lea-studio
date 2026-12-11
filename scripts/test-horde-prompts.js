@@ -36,7 +36,7 @@ if (window.__animePromptNeedsNsfwFlag(false, 'adult woman, topless, nipples') !=
 if (window.__animeStageNeedsNsfwFlag('lingerie', null) !== false) throw new Error('Lingerie reward should not be classified as explicit by default');
 if (window.__animeStageNeedsNsfwFlag('nude', null) !== true) throw new Error('Nude reward must be classified as NSFW');
 if (window.__animeStageNeedsNsfwFlag('scene', { nsfw: false }) !== false) throw new Error('Scene classification must use the generated scene flag');
-if (!/const HORDE_COMMON_DENOISE\s*=\s*0\.48/.test(source)) throw new Error('Expected face-priority Horde denoise 0.48');
+if (!/const HORDE_COMMON_DENOISE\\s*=\\s*0\\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
 if (!/faceOnlyRef:\s*false,[\s\S]{0,80}strictFaceOnly:\s*false/.test(source)) throw new Error('Horde must use the full-frame reference to preserve body and framing');
 
 await window.__profileReferenceForTest({ cover: 'data:image/jpeg;base64,source' }, 'image/jpeg', true, true);
