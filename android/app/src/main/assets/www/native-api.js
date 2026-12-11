@@ -1080,11 +1080,24 @@
   }
   window.leaAnimeTraits = animeTraitTags;
 
+  /**
+   * Duo en manga : les modèles anime ne lient pas bien « tel trait à telle fille » avec des parenthèses
+   * (la syntaxe « (x: y) » est lue comme une pondération). On écrit donc 2girls fortement pondéré, puis
+   * une phrase par femme (gauche / droite) avec ses traits, et on interdit solo / 1girl.
+   */
+  function duoGirlPhrase(p, side) {
+    const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
+      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old)$/.test(t));
+    const age = Number(p.age) || 25;
+    const ageWord = age >= 45 ? "mature woman in her " + (Math.floor(age / 10) * 10) + "s" : age >= 33 ? "woman in her thirties" : "young adult woman in her twenties";
+    return "the " + ageWord + " on the " + side + " has " + tags.join(", ");
+  }
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
-    const t = (p) => animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en });
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    return "2girls, " + (twins ? "twins, identical twins, " : "") + "(left girl: " + t(c.duo[0]) + "), (right girl: " + t(c.duo[1]) + ")";
+    return "(2girls:1.5), (multiple girls:1.3), two women together side by side, both fully visible, " +
+      (twins ? "(identical twins:1.2), same face, " : "") +
+      duoGirlPhrase(c.duo[0], "left") + ", " + duoGirlPhrase(c.duo[1], "right");
   }
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
@@ -1098,11 +1111,16 @@
       topless: "topless, nude, breasts, nipples, panties only, seductive pose, sitting on bed, silk sheets, bedroom, warm light, blush, looking at viewer",
       nude: "completely nude, naked, full body, breasts, nipples, pussy, seductive pose, lying on bed, spread legs, bedroom, warm light, blush, lustful look, looking at viewer",
     };
+    const DUO_STAGES = {
+      lingerie: "both in lace lingerie, bras, panties, thighhighs, posing together on a bed, bedroom, soft light, blush, looking at viewer, smile",
+      topless: "both topless, breasts, nipples, panties only, sitting together on a bed, silk sheets, bedroom, warm light, blush, looking at viewer",
+      nude: "both completely nude, naked, full body, breasts, nipples, pussy, lying together on a bed side by side, bedroom, warm light, blush, lustful look, looking at viewer",
+    };
     const duoT = duoAnimeTags(c);
     const pos = "masterpiece, best quality, amazing quality, anime style, hentai, nsfw, " + (duoT ? duoT : "1girl, solo, " + animeTraitTags(c)) + ", " +
-      (STAGES[stage] || STAGES.lingerie) + (duoT ? "" : ", " + desc.slice(0, 200));
+      (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     const neg = (duoT ? "" : "") + "child, loli, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
-      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male" + (duoT ? (c.duo_blood ? ", yuri, girl on girl, women kissing each other, women touching each other" : "") : ", multiple girls");
+      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, male" + (duoT ? ", solo, 1girl, single girl, only one girl, merged bodies, fused girls" + (c.duo_blood ? ", yuri, girl on girl, women kissing each other, women touching each other" : "") : ", multiple girls");
     return pos + " ### " + neg;
   }
 
@@ -1148,13 +1166,14 @@
     const bustTag = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : "medium breasts";
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
+    if (window.leaIsDuo(c)) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl)\b,?\s*/gi, "") });
     const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
       (duoAnimeTags(c) ? duoAnimeTags(c) + ", " + (sc.withMan ? "1boy, hetero, " + (c.duo_blood ? "" : "ffm threesome, ") : "") :
         (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") + animeTraitTags(c) + ", ") +
       (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
       "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
-      (sc.withMan ? "" : ", male, 1boy") + (c && c.duo_blood ? ", yuri, girl on girl, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male, 1boy") + (window.leaIsDuo(c) ? ", solo, 1girl, single girl, only one girl, merged bodies" : "") + (c && c.duo_blood ? ", yuri, girl on girl, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
