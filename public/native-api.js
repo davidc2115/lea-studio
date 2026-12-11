@@ -2118,7 +2118,7 @@
       bodyInfo.neg || "",
     ].filter(Boolean);
 
-    return (inferred.explicit ? "[[nsfw:true]] " : "") + return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 1900);
+    return (inferred.explicit ? "[[nsfw:true]] " : "") + parts.join(" ").replace(/\s+/g, " ").trim().slice(0, 1900);
   }
 
   function extractLooksForImage(char) {
