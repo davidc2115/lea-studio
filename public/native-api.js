@@ -1059,12 +1059,67 @@
     return pos + " ### " + neg;
   }
 
-  async function startAnimeJob(char, stage, kind) {
+  /**
+   * Illustration manga de la scène en cours, avec le personnage ET le joueur : le modèle de dialogue
+   * traduit le moment présent (positions, action, état des vêtements, lieu) en tags d'illustration.
+   * Les deux sont des adultes ; aucun visage de référence (personnages dessinés).
+   */
+  async function animeSceneTags(char, mem, messages, stIn) {
+    const st = Object.assign({}, settings(), stIn || {});
+    const recent = (Array.isArray(messages) ? messages : []).slice(-8)
+      .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
+    const sys = "You turn the CURRENT moment of a French adult role-play between a woman (the character) and a man (the player) into Danbooru-style tags for one anime illustration. " +
+      "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
+      "If the man is physically present in the moment, include \"1boy, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
+      "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
+    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
+    const msgs = [{ role: "user", content: user }];
+    const tries = [];
+    const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 260 }));
+    if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
+    for (const t of tries) {
+      try {
+        const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
+        const m = raw.match(/\{[\s\S]*\}/);
+        if (!m) continue;
+        const j = JSON.parse(m[0]);
+        const tags = String(j.tags || "").replace(/\b(loli|shota|child|children|kid|teen|teenager|young girl|little girl|underage|school ?girl)\b/gi, "").replace(/[\n#]+/g, " ").slice(0, 420);
+        if (tags.trim()) return { nsfw: !!j.nsfw, withMan: j.withMan !== false, tags };
+      } catch (_) { /* moteur suivant */ }
+    }
+    // Repli : tenue et lieu connus, couple enlacé
+    return { nsfw: false, withMan: true, tags: "couple, embrace, kissing, " + safeSceneOutfit(mem && mem.wardrobe) + ", " + safeScenePlace(mem && mem.scene) };
+  }
+  function buildAnimeScenePrompt(c, sc) {
+    const ph = (c && c.physique) || {};
+    const age = Math.max(18, parseInt(c && c.age, 10) || 25);
+    const strip = (t) => String(t || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").replace(/[()]/g, "");
+    const desc = strip(ph.prompt_en || c.looks_en || "").replace(/\b(European|Latina|Asian|African|Arab|Indian)\s+woman,?\s*/i, "").slice(0, 320);
+    const cup = String(ph.bonnet || "").toUpperCase();
+    const bustTag = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : "medium breasts";
+    let man = "";
+    try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
+    const pos = "masterpiece, best quality, amazing quality, anime style, " + (sc.nsfw ? "hentai, nsfw, " : "") +
+      (sc.withMan ? "1girl, 1boy, hetero, " : "1girl, solo, ") +
+      "mature female, adult woman, " + age + " years old, womanly body, " + bustTag + ", " + desc + ", " +
+      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + sc.tags;
+    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " +
+      "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
+      (sc.withMan ? "" : ", male, 1boy");
+    return pos + " ### " + neg;
+  }
+  window.leaAnimeScene = async (char, mem, messages, st) => {
+    const sc = await animeSceneTags(char, mem, messages, st);
+    return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), sc);
+  };
+
+  async function startAnimeJob(char, stage, kind, promptOverride, extra) {
     if (!hordePipelineAvailable()) throw new Error("Illustrations manga : appli Android requise.");
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
-      prompt: buildAnimePrompt(char, stage).slice(0, 2048),
+      prompt: (promptOverride || buildAnimePrompt(char, stage)).slice(0, 2048),
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
       apiKey: resolveHordeKeyFromSt(st), anime: true, faceFix: false,
     };
@@ -3638,6 +3693,55 @@
   }
 
 
+  /**
+   * Outils de scène (fiche 🎬) : direction de scène, carnet d'univers (entrées activées par mot-clé),
+   * apparence du joueur et personnage invité (scène à plusieurs, jouée par le même modèle).
+   */
+  function findCharById(id) {
+    id = String(id || "");
+    try { if (typeof window.leaAppFindChar === "function") { const c0 = window.leaAppFindChar(id); if (c0) return c0; } } catch (_) {}
+    for (const k of Object.keys(window)) {
+      if (!/^(CAST|EXTRA_CAST|LEA_CAST_)/.test(k) || !Array.isArray(window[k])) continue;
+      const c = window[k].find((x) => x && String(x.id) === id);
+      if (c) return c;
+    }
+    try { const u = JSON.parse(localStorage.getItem("lea.userCharacters") || "[]"); const c = u.find((x) => x && String(x.id) === id); if (c) return c; } catch (_) {}
+    return null;
+  }
+  function sceneToolsBlock(charId, messages) {
+    const get = (k) => { try { return String(localStorage.getItem(k) || "").trim(); } catch (_) { return ""; } };
+    const out = [];
+    const dir = get("lea.direction." + charId);
+    if (dir) out.push("DIRECTION DE SCÈNE (voulue par le joueur, à suivre en priorité dans ta façon de jouer, sans la citer) : " + dir.slice(0, 600));
+    const looks = get("lea.userLooks");
+    if (looks) out.push("APPARENCE DU JOUEUR (pour tes descriptions) : " + looks.slice(0, 300));
+    const book = get("lea.lorebook." + charId);
+    if (book) {
+      const recent = (messages || []).slice(-4).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
+      const norm = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      const rn = norm(recent);
+      const hits = [];
+      for (const line of book.split(/\n+/)) {
+        const m = line.match(/^\s*(\*)?\s*([^:]{1,60})\s*:\s*(.+)$/);
+        if (!m) continue;
+        const keys = m[2].split(/[,/|]/).map((x) => norm(x.trim())).filter(Boolean);
+        if (m[1] || keys.some((k) => rn.includes(k))) hits.push("- " + m[2].trim() + " : " + m[3].trim());
+        if (hits.length >= 8) break;
+      }
+      if (hits.length) out.push("CARNET D'UNIVERS (faits établis de cette histoire, à respecter) :\n" + hits.join("\n"));
+    }
+    const guestId = get("lea.guest." + charId);
+    const g = guestId && guestId !== String(charId) ? findCharById(guestId) : null;
+    if (g && Number(g.age) >= 18) {
+      out.push("SCÈNE À PLUSIEURS : " + g.name + " (" + g.age + " ans) est présente dans la scène et tu joues AUSSI ce personnage. " +
+        "Son caractère : " + String(g.personality || g.temperament || "").replace(/\s+/g, " ").slice(0, 380) + ". " +
+        "Son apparence : " + String(g.appearance || "").replace(/\s+/g, " ").slice(0, 220) + ". " +
+        "Fais parler et agir chacune à son tour, avec sa propre voix ; commence chaque réplique d'un personnage par son prénom en gras (**Prénom** :). Elles peuvent interagir entre elles et avec le joueur. Les deux sont des femmes adultes.");
+    }
+    return out.length ? "\n" + out.join("\n") : "";
+  }
+  window.leaFindChar = findCharById;
+
   async function generateReply(char, messages, st, charId) {
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
@@ -3647,7 +3751,7 @@
       }
     } catch (_) {}
 
-    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char);
+    let system = buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
     const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
       .slice(-3).map((m) => cleanForCompare(m.content)).filter((t) => t.length > 20);
@@ -3957,6 +4061,12 @@
       return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, meta: r.meta, background: true };
     }
 
+    if (path === "/api/image/anime-scene" && method === "POST") {
+      const char = body.character || LEA;
+      const jobId = await window.leaAnimeScene(char, body.memory || {}, body.messages || [], body.settings || {});
+      const r = await waitHordeJob(jobId);
+      return { ok: true, image: r.galleryKey, engine: "horde", meta: r.meta, background: true };
+    }
     if (path === "/api/image/anime" && method === "POST") {
       const char = body.character || LEA;
       const jobId = await startAnimeJob(char, String(body.stage || "lingerie"), body.kind || "reward");

@@ -1274,3 +1274,13 @@ button:disabled { opacity: .6; cursor: wait; }
 .bond-list { margin: 4px 0 10px 18px; padding: 0; font-size: .9rem; }
 .bond-list li { margin: 2px 0; }
 #xs-bond .picker-card { max-height: 86vh; overflow: auto; }
+
+/* ===== Outils de message et de scène ===== */
+.msg-tools { display: flex; align-items: center; gap: 0; margin: 0 0 4px 6px; flex-wrap: wrap; }
+.msg-tools.is-me { justify-content: flex-end; margin: 0 6px 4px 0; }
+.msg-tools .msg-speak { margin: 0; padding: 2px 7px; font-size: .8rem; }
+.msg-alt-n { font-size: .74rem; color: var(--muted); min-width: 28px; text-align: center; }
+.xs-input { width: 100%; box-sizing: border-box; background: var(--card2); color: var(--text); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 10px 12px; font: inherit; margin: 4px 0 6px; }
+.xs-card h3 { margin: 14px 0 4px; font-size: .98rem; color: var(--pink2); }
+.selfie-offer { display: inline-block; margin: 4px 0 6px 8px; }
+[data-theme="light"] .xs-input { background: #faf5ff; color: #2a1340; border-color: #e4d4f3; }
