@@ -1121,10 +1121,10 @@
       nude: "both completely nude, naked, full body, breasts, nipples, pussy, lying together on a bed side by side, bedroom, warm light, blush, lustful look, looking at viewer",
     };
     const duoT = duoAnimeTags(c);
-    const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
+    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, " +
+    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, one woman, only one woman, merged bodies, fused bodies" + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     return pos + " ### " + neg;
   }
@@ -1208,13 +1208,13 @@
       ? [sc.action && "(" + fix(sc.action) + ":1.2)", sc.outfit && "(" + fix(sc.outfit) + ":1.35)", sc.place && "(" + fix(sc.place) + ":1.1)"].filter(Boolean).join(", ") + ", "
       : "";
     const rest = scenePart ? fix(sc.extra) : adultTags;
-    const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "") +
+    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "") +
       (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") : (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ")) +
       scenePart +
       (isDuo ? duoAnimeTags(c) + ", " : animeTraitTags(c) + ", ") +
-      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + rest +
+      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "") + rest +
       (isDuo ? ", (2women:1.4), both women visible" : "");
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
+    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, one woman, only one woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
