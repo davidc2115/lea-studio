@@ -1045,6 +1045,7 @@ public class LeaBridge {
         final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
         final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
+        final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène manga (compatibilité : true par défaut)
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
@@ -1066,7 +1067,7 @@ public class LeaBridge {
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
                         GenService.status(ctx, "Illustration manga (AI Horde)…");
-                        key = hordeGenerateBlocking("[[anime]] [[xl]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                        key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         provider = "AI Horde · manga";
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
@@ -2021,6 +2022,16 @@ public class LeaBridge {
             // Cadrage mi-cuisses (poses poitrine / fesses) : pas de consigne « plein pied »
             final boolean mediumFrame = promptWork.contains("[[frame:medium]]");
             promptWork = promptWork.replace("[[frame:medium]]", "").trim();
+            // Classification NSFW de la scène manga : marqueur transmis par le pipeline JS.
+            // Le défaut reste true pour les anciens appels afin de ne pas sous-déclarer du contenu adulte.
+            boolean animeNsfw = true;
+            try {
+                java.util.regex.Matcher nm = java.util.regex.Pattern.compile("\\[\\[nsfw:(true|false)\\]\\]").matcher(promptWork);
+                if (nm.find()) {
+                    animeNsfw = Boolean.parseBoolean(nm.group(1));
+                    promptWork = nm.replaceAll("").trim();
+                }
+            } catch (Exception ignored) {}
             // HD (SDXL) : 832×1216, modèles XL, pas de ControlNet (réservé au SD 1.5 sur AI Horde)
             final boolean xlMode = promptWork.contains("[[xl]]");
             promptWork = promptWork.replace("[[xl]]", "").trim();
@@ -2115,8 +2126,9 @@ public class LeaBridge {
             } else {
                 sourceB64 = null;
             }
-            payload.put("nsfw", true);
-            payload.put("censor_nsfw", false);
+            payload.put("nsfw", animeMode ? animeNsfw : true);
+            // Pour une scène classée non-NSFW, demander aussi la censure des sorties adultes inattendues.
+            payload.put("censor_nsfw", animeMode && !animeNsfw);
             payload.put("trusted_workers", false);
             // Toujours accepter les workers lents : sinon AI Horde exige des kudos d'avance pour CHAQUE image
             // (« Due to heavy demand… ») et refuse la demande dès que le compte n'en a pas assez.
