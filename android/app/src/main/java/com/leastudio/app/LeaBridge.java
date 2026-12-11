@@ -2326,6 +2326,11 @@ public class LeaBridge {
             JSONArray generations = status.optJSONArray("generations");
             if (generations == null || generations.length() == 0) throw new java.io.IOException("AI Horde a terminé sans image.");
             JSONObject generation = generations.getJSONObject(0);
+            if (generation.optBoolean("censored", false) && (animeMode || !hasRef)) {
+                // Manga ou sans photo de référence : pas de nouvelle tentative avec un prompt générique
+                // (elle produisait un personnage au hasard, sans rapport avec la scène).
+                throw new java.io.IOException("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée.");
+            }
             if (generation.optBoolean("censored", false)) {
                 // One strictly SFW retry, retaining the face reference and img2img path.
                 JSONObject retryPayload = new JSONObject(payload.toString());
