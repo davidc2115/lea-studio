@@ -1980,6 +1980,24 @@ public class LeaBridge {
         return low.contains("violat") || low.contains("terms of service") || low.contains("corruptprompt") || low.contains("corrupt prompt");
     }
 
+    /** Conserve le motif exact renvoyé par Horde pour diagnostiquer un refus sans relancer la requête. */
+    private static java.io.IOException hordeRefused(String raw) {
+        String detail = String.valueOf(raw == null ? "" : raw).trim();
+        try {
+            int brace = detail.indexOf("{");
+            if (brace >= 0) {
+                JSONObject body = new JSONObject(detail.substring(brace));
+                String message = body.optString("message", "");
+                if (!message.isEmpty()) detail = message;
+            }
+        } catch (Exception ignored) {}
+        detail = detail.replaceAll("[\\r\\n\\t]+", " ").replaceAll("\\s{2,}", " ").trim();
+        detail = detail.replaceAll("(?i)bearer\\s+[A-Za-z0-9._-]+", "Bearer [masqué]");
+        detail = detail.replaceAll("(?i)(api[_ -]?key|authorization)\\s*[:=]\\s*\\S+", "$1=[masqué]");
+        if (detail.length() > 180) detail = detail.substring(0, 180) + "…";
+        return new java.io.IOException(detail.isEmpty() ? HORDE_REFUSED : HORDE_REFUSED + " Détail AI Horde : " + detail);
+    }
+
     /** Une génération AI Horde complète (soumission, file, téléchargement) ; renvoie la clé gallery:… */
     private String hordeGenerateBlocking(final String promptSafe, final String charId, final String cid, final String reference,
                                          final String hordeKey, final boolean registered, final double strengthOverride,
@@ -2222,7 +2240,7 @@ public class LeaBridge {
                         String hm = accepted.optString("message", "refus");
                         lastSubmit = new java.io.IOException("AI Horde: " + hm);
                         String hml = hm.toLowerCase();
-                        if (hordeViolation(hml)) throw new java.io.IOException(HORDE_REFUSED);
+                        if (hordeViolation(hml)) throw hordeRefused(hm);
                         if (hml.contains("abuse") || hml.contains("timeout") || hml.contains("ip address")) {
                             throw new java.io.IOException(
                                 "Horde IP en pause (trop de requêtes). Attends sans relancer, ou passe sur Cloudflare. " + hm
@@ -2234,7 +2252,7 @@ public class LeaBridge {
                     } catch (HordeHttpException he) {
                         lastSubmit = he;
                         String msg = String.valueOf(he.getMessage()).toLowerCase();
-                        if (hordeViolation(msg)) throw new java.io.IOException(HORDE_REFUSED);
+                        if (hordeViolation(msg)) throw hordeRefused(he.getMessage());
                         // Ban IP / abuse : ne pas réessayer (aggrave le timeout)
                         if (msg.contains("abuse") || msg.contains("timeout") || msg.contains("ip address")) {
                             String em = String.valueOf(he.getMessage());
@@ -2287,7 +2305,7 @@ public class LeaBridge {
                         }
                     } catch (Exception ignoredMsg) {}
                     String low = em.toLowerCase();
-                    if (hordeViolation(low)) throw new java.io.IOException(HORDE_REFUSED);
+                    if (hordeViolation(low)) throw hordeRefused(em);
                     if (low.contains("upfront") || (low.contains("kudos") && low.contains("demand"))) {
                         throw new java.io.IOException(
                             "AI Horde est très chargé : il demande des kudos d’avance pour cette image et ton compte n’en a pas assez. " +
