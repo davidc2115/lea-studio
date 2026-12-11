@@ -1245,8 +1245,22 @@ button:disabled { opacity: .6; cursor: wait; }
 .gal-card.is-selected { outline: 3px solid var(--pink); outline-offset: -3px; border-radius: 14px; }
 .gal-card.is-selected::after { content: "✓"; position: absolute; top: 6px; left: 8px; background: var(--pink); color: #fff; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-weight: 700; }
 .gal-card { position: relative; }
-.lightbox .lb-bar2 { bottom: calc(64px + var(--safe-b)); }
-.lightbox .lb-bar3 { bottom: calc(114px + var(--safe-b)); }
+/* Boutons de la visionneuse : un seul panneau en bas, les rangées s'empilent sans jamais se chevaucher
+   (avant : 3 rangées positionnées en absolu, une rangée qui passait sur 2 lignes recouvrait la suivante) */
+.lightbox { flex-direction: column; justify-content: flex-start; padding-top: calc(64px + var(--safe-t)); }
+.lightbox img { max-height: calc(100vh - 64px - 150px - var(--safe-t) - var(--safe-b)); }
+.lb-panel {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 0 calc(12px + var(--safe-b));
+  display: flex; flex-direction: column; gap: 8px;
+  background: linear-gradient(to top, rgba(0,0,0,.92) 70%, rgba(0,0,0,0));
+}
+.lb-panel .lb-bar { position: static; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; }
+.lb-panel .lb-bar::-webkit-scrollbar { display: none; }
+.lb-panel .lb-bar > :first-child { margin-left: auto; }
+.lb-panel .lb-bar > :last-child { margin-right: auto; }
+.lb-panel .lb-btn, .lb-panel .lb-bar3 .lb-btn { white-space: nowrap; flex: 0 0 auto; padding: 7px 11px; font-size: .78rem; }
+.lightbox.is-zoomed .lb-panel { display: none; }
+.lightbox.is-zoomed { padding-top: 0; }
 .lb-bar3 .lb-btn { padding: 7px 12px; font-size: .8rem; }
 .lb-btn.is-on { background: rgba(236,72,153,.55); }
 .xs-lock { position: fixed; inset: 0; z-index: 500; background: radial-gradient(circle at 50% 30%, #2a1145, #0b0614 70%); display: grid; place-items: center; }

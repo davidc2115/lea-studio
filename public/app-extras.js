@@ -1234,7 +1234,7 @@ function lightboxExtras(key) {
   // Le visage a-t-il été recopié de la photo de référence ? Sinon, proposer la retouche
   const meta = imgMeta(key) || {};
   const rt = document.querySelector('[data-x="lb-retouch"]');
-  if (rt) rt.textContent = meta.faceFixed === false ? "⚠️ Visage non recopié · Retoucher" : "🧑 Retoucher le visage";
+  if (rt) rt.textContent = meta.faceFixed === false ? "⚠️ Visage à retoucher" : "🧑 Retoucher le visage";
   const fr = document.getElementById("lb-faceref");
   const cid = state.character && state.character.id;
   if (fr) fr.classList.toggle("is-on", !!cid && localStorage.getItem("lea.faceRefManual." + cid) === key);
