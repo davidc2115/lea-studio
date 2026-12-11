@@ -1121,7 +1121,7 @@
       nude: "both completely nude, naked, full body, breasts, nipples, pussy, lying together on a bed side by side, bedroom, warm light, blush, lustful look, looking at viewer",
     };
     const duoT = duoAnimeTags(c);
-    const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult woman, hentai, nsfw, " + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
+    const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     const neg = "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, " +
       (duoT ? "solo, one woman, only one woman, merged bodies, fused bodies" : "multiple people, extra woman");
@@ -1168,11 +1168,12 @@
     return !!modelFlag || /\b(?:nsfw|hentai|nude|naked|topless|nipples|pussy|genitals|sex|sexual|penetration|fellatio|cunnilingus|blowjob|handjob|masturbation|orgasm|cumshot|anal)\b/i.test(String(tags || ""));
   }
   function normalizeAnimeAdultTags(tags) {
-    return String(tags || "").replace(/\\b(?:multiple\\s+)?girls\\b/gi, "adult women").replace(/\\b2girls\\b/gi, "2women")
-      .replace(/\\b1girl\\b/gi, "1woman").replace(/\\bgirl\\b/gi, "adult woman").replace(/\\b1boy\\b/gi, "1man").replace(/\\bboys?\\b/gi, "men");
+    return String(tags || "").replace(/\b2girls\b/gi, "2women").replace(/\bmultiple\s+girls\b/gi, "multiple adult women")
+      .replace(/\bgirls\b/gi, "adult women").replace(/\b1girl\b/gi, "1woman").replace(/\bgirl\b/gi, "adult woman")
+      .replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "men");
   }
   function containsUnderageAnimeTerms(tags) {
-    return /\\b(?:child|children|kid|kids|teen|teenager|underage|minor|minors|loli|shota|preteen|schoolgirl|schoolboy|young girl|little girl)\\b/i.test(String(tags || ""));
+    return /\b(?:child|children|kid|kids|teen|teenager|underage|minor|minors|loli|shota|preteen|schoolgirl|schoolboy|young girl|little girl)\b/i.test(String(tags || ""));
   }
   function animeStageNeedsNsfwFlag(stage, extra) {
     if (extra && typeof extra.nsfw === "boolean") return extra.nsfw;
