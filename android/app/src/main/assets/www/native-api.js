@@ -1142,7 +1142,8 @@
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture. Use \"2women\", never girl/boy terms, and say what EACH woman is doing." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
-      "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"tags\": \"comma separated english tags, max 35 tags\"}";
+      "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
+      "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"english tags for what she is wearing right now, precise (e.g. red satin slip dress, black lace bra, barefoot) — or nude\", \"action\": \"english tags for her pose and what she is doing (and with him)\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 15)\"}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
@@ -1155,14 +1156,18 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        const rawTags = String(j.tags || "").replace(/[\n#]+/g, " ").slice(0, 420);
+        const clean = (v, n) => String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+        const outfit = clean(j.outfit, 180), action = clean(j.action, 180), place = clean(j.place, 120), extra = clean(j.tags, 220);
+        const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const tags = normalizeAnimeAdultTags(rawTags);
-        if (tags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags };
+        if (tags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
+          outfit: normalizeAnimeAdultTags(outfit), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extra) };
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
-    return { nsfw: false, withMan: true, tags: "couple, embrace, kissing, " + safeSceneOutfit(mem && mem.wardrobe) + ", " + safeScenePlace(mem && mem.scene) };
+    const fo = safeSceneOutfit(mem && mem.wardrobe), fp = safeScenePlace(mem && mem.scene);
+    return { nsfw: false, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
   function animePromptNeedsNsfwFlag(modelFlag, tags) {
@@ -1196,10 +1201,19 @@
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", (2women:1.4), both women visible" });
     const adultTags = normalizeAnimeAdultTags(sc.tags);
+    // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
+    // prompt ; avant, les tags de scène arrivaient en dernier, après les traits physiques, et se perdaient.
+    const fix = (t) => normalizeAnimeAdultTags(String(t || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man")).replace(/[()]/g, "").trim();
+    const scenePart = sc.outfit || sc.action || sc.place
+      ? [sc.action && "(" + fix(sc.action) + ":1.2)", sc.outfit && "(" + fix(sc.outfit) + ":1.35)", sc.place && "(" + fix(sc.place) + ":1.1)"].filter(Boolean).join(", ") + ", "
+      : "";
+    const rest = scenePart ? fix(sc.extra) : adultTags;
     const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") + duoAnimeTags(c) + ", " :
-        (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + animeTraitTags(c) + ", ") +
-      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + adultTags;
+      (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") : (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ")) +
+      scenePart +
+      (isDuo ? duoAnimeTags(c) + ", " : animeTraitTags(c) + ", ") +
+      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", faceless male") + ", " : "") + rest +
+      (isDuo ? ", (2women:1.4), both women visible" : "");
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, one woman, only one woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
