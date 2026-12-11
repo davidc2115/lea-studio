@@ -1123,7 +1123,7 @@
     const duoT = duoAnimeTags(c);
     const pos = "masterpiece, best quality, amazing quality, anime style, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
-    // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
+    // Les tags sous-âge sont rejetés avant l'envoi ; le prompt transmis reste formulé en adulte.
     const neg = "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, " +
       (duoT ? "solo, one woman, only one woman, merged bodies, fused bodies" + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     return pos + " ### " + neg;
