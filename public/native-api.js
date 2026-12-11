@@ -3173,15 +3173,26 @@
     let quotaHits = 0;
     const geminiT0 = Date.now();
 
-    const maxKeys = Math.min(3, validKeys.length);
+    // Toutes les clés (avant : 3 au plus), dans la limite de 40 s ; quotas du jour suivis par clé ET par modèle
+    // (chez Gemini, chaque modèle a son propre quota quotidien : une clé épuisée sur Flash peut encore servir sur Flash-Lite)
+    const maxKeys = validKeys.length;
     const modelsToTry = models.slice(0, 5);
+    const gDayKey = (k, m) => "lea.gemDayOff." + String(k).slice(-10) + "." + m;
+    const gDayOff = (k, m) => { try { return Number(localStorage.getItem(gDayKey(k, m)) || 0) > Date.now(); } catch (_) { return false; } };
+    // Remise à zéro des quotas Gemini : minuit (heure du Pacifique) ≈ 8 h UTC
+    const nextGeminiReset = () => { const d = new Date(); const r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 8, 5); return r > Date.now() ? r : r + 86400000; };
+    const gTries = [];
+    let dayHits = 0;
     for (let i = 0; i < maxKeys; i++) {
+      if (Date.now() - geminiT0 > 40000) break;
       const idx = (start + i) % validKeys.length;
       const k = validKeys[idx];
+      if (modelsToTry.every((m) => gDayOff(k, m))) continue; // tous ses modèles au quota du jour
       keysTried++;
       let keyQuota = false;
 
       for (const model of modelsToTry) {
+        if (gDayOff(k, model)) continue;
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
           try {
@@ -3236,9 +3247,16 @@
               if (/safety|threshold|invalid.?argument/i.test(full) && threshold === "BLOCK_NONE") {
                 continue; // réessayer ce modèle avec threshold=OFF
               }
+              gTries.push(model.replace(/^gemini-/, "") + " ✗");
               if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(full + " " + (r.error || ""))) {
-                keyQuota = true;
                 quotaHits++;
+                if (/PerDay|per day|daily/i.test(JSON.stringify(data.error || {}) + " " + full)) {
+                  // Quota du jour de CE modèle sur cette clé : on le met de côté et on essaie le modèle suivant
+                  try { localStorage.setItem(gDayKey(k, model), String(nextGeminiReset())); } catch (_) {}
+                  dayHits++;
+                  break;
+                }
+                keyQuota = true; // limite par minute : clé suivante
               }
               break;
             }
@@ -3263,7 +3281,8 @@
                 localStorage.setItem("lea.geminiKeyIndex", String(idx));
                 localStorage.setItem("lea.geminiLastModel", model);
               } catch (_) {}
-              llmTrace({ engine: "gemini", model, ms: Date.now() - geminiT0 });
+              gTries.push(model.replace(/^gemini-/, "") + " ✓");
+              llmTrace({ engine: "gemini", model, ms: Date.now() - geminiT0, tries: gTries });
               return clean;
             }
             const fr = cand && cand.finishReason;
@@ -3293,6 +3312,10 @@
       }
     }
 
+    llmTrace({ engine: "gemini", model: "", ms: Date.now() - geminiT0, tries: gTries, error: lastErr || (keysTried ? "" : "toutes les clés au quota du jour") });
+    if (!keysTried && validKeys.length) {
+      throw new Error("Quota du jour Gemini atteint sur toutes les clés (remise à zéro vers " + new Date(nextGeminiReset()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+    }
     if (quotaHits > 0) {
       throw new Error(
         "Quota Gemini épuisé sur " + quotaHits + "/" + keysTried + " clé(s) essayée(s) (429). " +
