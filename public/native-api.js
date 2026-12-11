@@ -1640,9 +1640,9 @@
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
-    // « breasts fully covered » faisait rétrécir les grosses poitrines (Carmen, bonnet F) : simple « clothed »,
-    // les négatifs anti-nudité restent forts
-    pos += "(wearing " + o.outfit + ":" + wO + "), (clothed:1.15), ";
+    // Le verrou « clothed » ne doit pas contredire une scène adulte explicitement nue / topless.
+    const nsfwScene = realisticPhotoNeedsNsfw([o.outfit, o.pose, o.scene, o.extraBit].join(", "), c, {});
+    pos += "(wearing " + o.outfit + ":" + wO + "), " + (nsfwScene && /nude|naked|topless|bare breasts|seins nus|poitrine nue/i.test(o.outfit) ? "" : "(clothed:1.15), ");
     // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
     if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[F-J]$/.test(cup) ? "her huge heavy breasts filling the top, very big bust, deep cleavage" : "her large heavy breasts filling the top, big bust, cleavage") + ":1.35), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
@@ -1675,7 +1675,7 @@
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
       age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
-      "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
+      nsfwScene ? "" : "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
