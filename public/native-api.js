@@ -1172,7 +1172,7 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        const rawTags = String(j.tags || "").replace(/[\\n#]+/g, " ").slice(0, 420);
+        const rawTags = String(j.tags || "").replace(/[\n#]+/g, " ").slice(0, 420);
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const safeTags = normalizeAnimeAdultTags(rawTags);
         if (safeTags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, safeTags), withMan: j.withMan !== false, tags: safeTags };
