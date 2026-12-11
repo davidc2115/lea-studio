@@ -1570,6 +1570,10 @@ function openBondInfo() {
     }).join("")}</ul>
     <label class="hint gen-check"><input type="checkbox" id="reward-on"${rewardOn("lea.rewardOn") ? " checked" : ""} /> Une image à chaque nouveau niveau</label>
     <label class="hint gen-check"><input type="checkbox" id="reward-manga"${rewardOn("lea.rewardManga") ? " checked" : ""} /> Illustrations manga explicites (niveaux Amante, Passion, Fusion)</label>
+    <h3>🔄 Recommencer</h3>
+    <p class="hint">Remet la relation au niveau Inconnue (jauge, historique et récompenses). Les conversations et les images sont gardées.</p>
+    <label class="hint gen-check"><input type="checkbox" id="bond-reset-mem" /> Effacer aussi ses souvenirs intimes (moments, relation)</label>
+    <button type="button" class="btn btn-secondary" data-x="bond-reset">🔄 Remettre l’intimité à zéro</button>
     <svg viewBox="0 0 ${W} ${H}" width="100%" height="70" preserveAspectRatio="none" style="background:rgba(255,255,255,.04);border-radius:10px"><polyline points="${pts}" fill="none" stroke="#ec4899" stroke-width="2"/></svg>
     ${b.last ? `<p class="hint">Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</p>` : ""}
     ${(() => {
@@ -1776,6 +1780,18 @@ document.addEventListener("click", (e) => {
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
   if (x === "cf-add") { addCloudflareAccount(); return; }
+  if (x === "bond-reset") {
+    const c = state.character;
+    if (!c || !window.leaResetBond) return;
+    const mem = !!(document.getElementById("bond-reset-mem") || {}).checked;
+    if (!confirm("Remettre à zéro l’intimité avec " + (c.name || "ce personnage") + " ?" + (mem ? " Ses souvenirs intimes seront aussi effacés." : ""))) return;
+    window.leaResetBond(String(c.id), mem);
+    try { const pill = document.querySelector("[data-x=\"bond-info\"]"); if (pill) { pill.dataset.shownAt = ""; } } catch (_) {}
+    try { refreshBondPill(c); } catch (_) {}
+    toast("🔄 Intimité remise à zéro avec " + String(c.name || "elle").split(" ")[0] + ".", 3500);
+    openBondInfo();
+    return;
+  }
   if (x === "reward-again") { const at = Number(b.dataset.at || 0); if (state.character && at) levelReward(state.character, at, true); return; }
   if (x === "recover-backups") { recoverFromBackups(true); return; }
   if (x === "bond-info") { openBondInfo(); return; }
