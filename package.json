@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test server/*.test.js && node scripts/test-catalogue-integrity.js && node scripts/test-horde-prompts.js"
+    "test": "node --test server/*.test.js && node scripts/test-catalogue-integrity.js && node scripts/test-horde-manga-filter.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
