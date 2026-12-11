@@ -1667,6 +1667,16 @@ function refreshBondPill(c) {
   const el = document.querySelector(".bond-pill");
   if (!el || !c || !window.leaBond) return;
   const b = window.leaBond(String(c.id));
+  // Retour après une absence : prévenir une fois
+  if (b.absence && b.absence.loss > 0) {
+    const k = "lea.absenceShown." + c.id;
+    try {
+      if (localStorage.getItem(k) !== String(b.absence.since)) {
+        localStorage.setItem(k, String(b.absence.since));
+        toast("💔 " + b.absence.days + " jours sans nouvelles : " + String(c.name || "elle").split(" ")[0] + " s'est un peu refroidie (−" + b.absence.loss + ")", 5000);
+      }
+    } catch (_) {}
+  }
   const fresh = b.at && Date.now() - b.at < 15000;
   const d = fresh ? b.last : 0;
   el.innerHTML = "💞 " + escapeHtml(b.label) + " · " + b.score +
@@ -1676,6 +1686,12 @@ function refreshBondPill(c) {
     const up = b.levelChange.indexOf("up:") === 0;
     toast((up ? "💞 Nouveau niveau avec " : "💔 Votre relation se refroidit : ") + (up ? (c.name || "elle").split(" ")[0] + " : " : "") + b.levelChange.slice(b.levelChange.indexOf(":") + 1), 5000);
     if (up && b.levelAt) levelReward(c, b.levelAt);
+  } else if (fresh && b.defiDone && el.dataset.defiAt !== String(b.at)) {
+    el.dataset.defiAt = String(b.at);
+    toast("🎯 Défi réussi : « " + b.defiDone + " » · +4 de complicité", 4500);
+  } else if (fresh && b.moodHit && el.dataset.moodAt !== String(b.at)) {
+    el.dataset.moodAt = String(b.at);
+    toast((window.leaMoodInfo ? window.leaMoodInfo(String(c.id), c.temperament || "").emoji + " " : "") + "Humeur du jour : " + b.moodHit, 3500);
   } else if (fresh && b.streakBonus && el.dataset.streakAt !== String(b.at)) {
     el.dataset.streakAt = String(b.at);
     if (b.streak > 1) toast("🔥 " + b.streak + " jours d’affilée avec " + (c.name || "elle").split(" ")[0] + " : +" + b.streakBonus + " de complicité", 3500);
@@ -1761,49 +1777,119 @@ function tastesHtml() {
 function openBondInfo() {
   const c = state.character;
   if (!c || !window.leaBond) return;
-  const b = window.leaBond(String(c.id));
+  const id = String(c.id);
+  const b = window.leaBond(id);
   const first = String(c.name || "Elle").split(" ")[0];
-  const hist = b.hist.length > 1 ? b.hist : [[0, b.score], [1, b.score]];
-  const W = 280, H = 60;
-  const pts = hist.map((h, i) => (i / (hist.length - 1) * W).toFixed(1) + "," + (H - h[1] / 100 * H).toFixed(1)).join(" ");
+  const cover = c.cover || (c.gallery && c.gallery[0]) || "";
   const levels = (window.leaBondLevels || []).map((x) => [x.at, x.label]);
+  const mood = window.leaMoodInfo ? window.leaMoodInfo(id, c.temperament || "") : null;
+  const ch = window.leaChallenge ? window.leaChallenge(id) : { current: null, done: [], total: 0 };
   const reac = { accepte: "a accepté ta dernière proposition", refuse: "a refusé ta dernière proposition", hesite: "hésite encore" }[b.reaction] || "";
-  const html = `<div class="xs-sheet-body">
-    <h2>💞 ${escapeHtml(first)} et toi</h2>
-    <p><strong>${escapeHtml(b.label)}</strong> · ${b.score}/100${b.next < 100 ? " · prochain niveau à " + b.next : ""}${window.leaMood ? " · humeur du jour : <strong>" + escapeHtml(window.leaMood(String(c.id), c.temperament || "")) + "</strong>" : ""}</p>
-    <div class="bond-bar"><span style="width:${b.score}%"></span></div>
-    <div class="xs-chips" style="margin:8px 0">${levels.map(([n, l]) => `<span class="dsc-chip${b.score >= n ? " is-on" : ""}">${l}</span>`).join("")}</div>
-    <p class="hint">${b.streak > 1 ? "🔥 " + b.streak + " jours d’affilée · " : ""}${b.msgs} échanges</p>
-    <h3>🎁 Récompenses de niveau</h3>
-    <ul class="bond-list">${levels.filter(([n]) => n > 0).map(([n, l]) => {
-      const r = window.leaLevelReward ? window.leaLevelReward(n) : null;
-      if (!r) return "";
-      const got = b.score >= n;
-      const what = r.anime ? ({ lingerie: "illustration manga en lingerie", topless: "illustration manga seins nus", nude: "illustration manga nue (explicite)" }[r.anime]) : "photo : " + r.outfitEn.split(",")[0];
-      return `<li>${got ? "🔓" : "🔒"} <strong>${l}</strong> — ${escapeHtml(what)}${got ? ` <button type="button" class="btn btn-secondary btn-mini" data-x="reward-again" data-at="${n}">Refaire</button>` : ""}</li>`;
-    }).join("")}</ul>
-    <label class="hint gen-check"><input type="checkbox" id="reward-on"${rewardOn("lea.rewardOn") ? " checked" : ""} /> Une image à chaque nouveau niveau</label>
-    <label class="hint gen-check"><input type="checkbox" id="reward-manga"${rewardOn("lea.rewardManga") ? " checked" : ""} /> Illustrations manga explicites (niveaux Amante, Passion, Fusion)</label>
-    <h3>🔄 Recommencer</h3>
-    <p class="hint">Remet la relation au niveau Inconnue (jauge, historique et récompenses). Les conversations et les images sont gardées.</p>
-    <label class="hint gen-check"><input type="checkbox" id="bond-reset-mem" /> Effacer aussi ses souvenirs intimes (moments, relation)</label>
-    <button type="button" class="btn btn-secondary" data-x="bond-reset">🔄 Remettre l’intimité à zéro</button>
-    <svg viewBox="0 0 ${W} ${H}" width="100%" height="70" preserveAspectRatio="none" style="background:rgba(255,255,255,.04);border-radius:10px"><polyline points="${pts}" fill="none" stroke="#ec4899" stroke-width="2"/></svg>
-    ${b.last ? `<p class="hint">Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</p>` : ""}
-    ${(() => {
-      let m = {}; try { m = JSON.parse(localStorage.getItem("lea.memory." + c.id) || "{}") || {}; } catch (_) {}
-      const list = (v) => String(v || "").split(/\s*·\s*|\n+/).map((x) => x.trim()).filter(Boolean);
-      const mo = list(m.moments), pr = list(m.promises);
-      return (mo.length ? `<h3>📖 Vos moments marquants</h3><ul class="bond-list">${mo.map((x) => "<li>" + escapeHtml(x) + "</li>").join("")}</ul>` : `<p class="hint">📖 Vos moments marquants apparaîtront ici au fil de l’histoire.</p>`) +
-        (pr.length ? `<h3>🤝 Promesses</h3><ul class="bond-list">${pr.map((x) => "<li>" + escapeHtml(x) + "</li>").join("")}</ul>` : "");
-    })()}
-    <p class="hint">Elle juge elle-même chacun de tes messages selon son caractère : l'humour, l'attention, le respect de ses refus et l'audace au bon moment la rapprochent ; la grossièreté, l'insistance après un non ou trop de précipitation l'éloignent. Plus vous êtes proches, plus elle prend d'initiatives — et elle reste libre de dire non.</p>
-    <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="bond-close">Fermer</button></div>
+  // Jauge circulaire
+  const R = 52, C = 2 * Math.PI * R, off = C * (1 - b.score / 100);
+  // Courbe d'évolution
+  const hist = b.hist.length > 1 ? b.hist : [[0, b.score], [1, b.score]];
+  const W = 300, H = 70;
+  const pts = hist.map((h, i) => (i / (hist.length - 1) * W).toFixed(1) + "," + (H - h[1] / 100 * H).toFixed(1)).join(" ");
+  const span = b.next > b.levelAt0 ? b.next - b.levelAt0 : 1;
+  const inLevel = b.next < 100 ? Math.max(0, Math.min(100, Math.round((b.score - b.levelAt0) / span * 100))) : 100;
+  let m = {}; try { m = JSON.parse(localStorage.getItem("lea.memory." + id) || "{}") || {}; } catch (_) {}
+  const list = (v) => String(v || "").split(/\s*·\s*|\n+/).map((x) => x.trim()).filter(Boolean);
+  const mo = list(m.moments), pr = list(m.promises);
+  const rewardTxt = (n) => {
+    const r = window.leaLevelReward ? window.leaLevelReward(n) : null;
+    if (!r) return "";
+    return r.anime ? ({ lingerie: "illustration manga en lingerie", topless: "illustration manga seins nus", nude: "illustration manga nue (explicite)" }[r.anime]) : "photo : " + r.outfitEn.split(",")[0];
+  };
+  const absence = b.absence && b.absence.loss > 0 && Date.now() - (b.absence.since || 0) < 30 * 86400000 ? b.absence : null;
+  const html = `
+  <div class="rel-page">
+    <header class="rel-hero">
+      <div class="rel-hero-bg" style="background-image:url('${escapeHtml(resolveImgSrc(cover))}')"></div>
+      <button type="button" class="rel-close" data-x="bond-close" aria-label="Fermer">✕</button>
+      <div class="rel-ring">
+        <svg viewBox="0 0 120 120" width="148" height="148">
+          <defs><linearGradient id="relg" x1="0" x2="1"><stop offset="0" stop-color="#ec4899"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+          <circle cx="60" cy="60" r="${R}" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="9"/>
+          <circle class="rel-ring-arc" cx="60" cy="60" r="${R}" fill="none" stroke="url(#relg)" stroke-width="9" stroke-linecap="round"
+            stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}" style="--off:${off.toFixed(1)}" transform="rotate(-90 60 60)"/>
+        </svg>
+        <div class="rel-ring-photo kenburns" style="background-image:url('${escapeHtml(resolveImgSrc(cover))}')"></div>
+      </div>
+      <h2>${escapeHtml(first)} et toi</h2>
+      <div class="rel-level">💞 <strong>${escapeHtml(b.label)}</strong> · ${b.score}/100</div>
+      ${b.next < 100 ? `<div class="rel-next"><div class="bond-bar"><span style="width:${inLevel}%"></span></div><small>Prochain palier à ${b.next}${rewardTxt(b.next) ? " · 🎁 " + escapeHtml(rewardTxt(b.next)) : ""}</small></div>` : `<small>Palier maximal atteint ✨</small>`}
+    </header>
+
+    <section class="rel-card rel-desc"><p>${escapeHtml(b.desc || "")}</p></section>
+
+    ${mood ? `<section class="rel-card rel-mood">
+      <div class="rel-card-icon">${mood.emoji}</div>
+      <div><h3>Humeur du jour : ${escapeHtml(mood.name)}</h3><p>${escapeHtml(mood.effect)}</p><small>Elle change chaque jour.</small></div>
+    </section>` : ""}
+
+    ${absence ? `<section class="rel-card rel-absence">
+      <div class="rel-card-icon">💔</div>
+      <div><h3>Elle s'est refroidie</h3><p>${absence.days} jours sans nouvelles : −${absence.loss} de complicité${absence.levelDown ? " (retour à « " + escapeHtml(absence.levelDown) + " »)" : ""}. Elle te le fera sentir… à toi de la reconquérir.</p></div>
+    </section>` : ""}
+
+    <section class="rel-card rel-challenge">
+      <div class="rel-card-icon">🎯</div>
+      <div><h3>Défi du moment</h3>
+        ${ch.current ? `<p class="rel-challenge-text">${escapeHtml(ch.current.text)}</p><small>Réussi au fil de la conversation : +4 de complicité. C'est elle qui juge.</small>` : `<p>Tous les défis de ce palier sont réussis 🎉</p>`}
+        <small class="rel-challenge-count">${ch.done.length} / ${ch.total} défis réussis</small>
+      </div>
+    </section>
+
+    <section class="rel-stats">
+      <div><strong>${b.msgs}</strong><small>échanges</small></div>
+      <div><strong>${b.streak > 1 ? "🔥 " + b.streak : b.streak || 0}</strong><small>jours d'affilée</small></div>
+      <div><strong>${ch.done.length}</strong><small>défis</small></div>
+    </section>
+
+    <section class="rel-card">
+      <h3>📈 Évolution</h3>
+      <svg viewBox="0 0 ${W} ${H}" width="100%" height="80" preserveAspectRatio="none" class="rel-chart">
+        <polyline points="0,${H} ${pts} ${W},${H}" fill="rgba(236,72,153,.15)" stroke="none"/>
+        <polyline points="${pts}" fill="none" stroke="#ec4899" stroke-width="2"/>
+      </svg>
+      ${b.last ? `<small>Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</small>` : ""}
+    </section>
+
+    <section class="rel-card">
+      <h3>🗺️ Les paliers</h3>
+      <ol class="rel-steps">${levels.map(([n, l], i) => {
+        const got = b.score >= n, cur = b.label === l;
+        const rw = rewardTxt(n);
+        return `<li class="${got ? "is-got" : ""}${cur ? " is-cur" : ""}" style="--i:${i}">
+          <span class="rel-dot">${got ? (cur ? "💞" : "✓") : "🔒"}</span>
+          <div><strong>${escapeHtml(l)}</strong> <small>${n}</small>${rw ? `<br><small>🎁 ${escapeHtml(rw)}</small>` : ""}
+          ${got && rw && n > 0 ? ` <button type="button" class="btn btn-secondary btn-mini" data-x="reward-again" data-at="${n}">Refaire</button>` : ""}</div></li>`;
+      }).join("")}</ol>
+    </section>
+
+    ${ch.done.length ? `<section class="rel-card"><h3>🏅 Défis réussis</h3><ul class="bond-list">${ch.done.slice().reverse().map((d) => `<li>${escapeHtml(d.text)} <small>· ${new Date(d.at).toLocaleDateString("fr-FR")}</small></li>`).join("")}</ul></section>` : ""}
+    <section class="rel-card">
+      ${mo.length ? `<h3>📖 Vos moments marquants</h3><ul class="bond-list">${mo.map((x) => "<li>" + escapeHtml(x) + "</li>").join("")}</ul>` : `<p class="hint">📖 Vos moments marquants apparaîtront ici au fil de l'histoire.</p>`}
+      ${pr.length ? `<h3>🤝 Promesses</h3><ul class="bond-list">${pr.map((x) => "<li>" + escapeHtml(x) + "</li>").join("")}</ul>` : ""}
+    </section>
+
+    <details class="rel-card rel-settings">
+      <summary>⚙️ Réglages et remise à zéro</summary>
+      <label class="hint gen-check"><input type="checkbox" id="reward-on"${rewardOn("lea.rewardOn") ? " checked" : ""} /> Une image à chaque nouveau niveau</label>
+      <label class="hint gen-check"><input type="checkbox" id="reward-manga"${rewardOn("lea.rewardManga") ? " checked" : ""} /> Illustrations manga explicites (niveaux Amante, Passion, Fusion)</label>
+      <p class="hint">Remet la relation au niveau Inconnue (jauge, historique, défis et récompenses). Les conversations et les images sont gardées.</p>
+      <label class="hint gen-check"><input type="checkbox" id="bond-reset-mem" /> Effacer aussi ses souvenirs intimes (moments, relation)</label>
+      <button type="button" class="btn btn-secondary" data-x="bond-reset">🔄 Remettre l'intimité à zéro</button>
+    </details>
+    <p class="hint rel-foot">Elle juge elle-même chacun de tes messages selon son caractère et son humeur. Plus de 2 jours sans nouvelles, elle se refroidit un peu chaque jour (jamais plus d'un palier).</p>
   </div>`;
   let el = document.getElementById("xs-bond");
-  if (!el) { el = document.createElement("div"); el.id = "xs-bond"; el.className = "picker"; document.body.appendChild(el); }
-  el.innerHTML = `<div class="picker-card">${html}</div>`;
-  el.onclick = (e) => { if (e.target === el || e.target.closest("[data-x=bond-close]")) el.remove(); };
+  if (!el) { el = document.createElement("div"); el.id = "xs-bond"; document.body.appendChild(el); }
+  el.className = "rel-overlay";
+  el.innerHTML = html;
+  el.onclick = (e) => { if (e.target.closest("[data-x=bond-close]")) { el.classList.add("is-leaving"); setTimeout(() => el.remove(), 220); } };
+  requestAnimationFrame(() => { const arc = el.querySelector(".rel-ring-arc"); if (arc) arc.style.strokeDashoffset = arc.style.getPropertyValue("--off"); });
 }
 
 // ---------- Vitesse des images, état AI Horde, diagnostic texte ----------
