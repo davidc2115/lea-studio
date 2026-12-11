@@ -2479,7 +2479,7 @@
     const people = window.leaIsDuo && window.leaIsDuo(char) ? (char.duo || []) : [char || {}];
     const adultsOnly = people.length > 0 && people.every((p) => {
       const age = parseInt(p && p.age, 10);
-      return Number.isFinite(age) ? age >= 18 : true;
+      return Number.isFinite(age) && age >= 18;
     });
     if (!adultsOnly) return false;
     if (typeof o.nsfw === "boolean") return o.nsfw;
