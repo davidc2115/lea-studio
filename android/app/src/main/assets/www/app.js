@@ -1040,6 +1040,26 @@ function formatMessageHtml(text, options) {
   try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
   const roleCounts = {};
   meta.forEach((m) => { roleCounts[m.role.key] = (roleCounts[m.role.key] || 0) + 1; });
+  const lastChatTs = new Map();
+  try { readSavedChats().forEach((e) => { if (e.messages.length > 1 && !(lastChatTs.get(e.id) > e.latest)) lastChatTs.set(e.id, e.latest); }); } catch (_) {}
+  const bondCache = new Map();
+  function bondScoreOf(id) {
+    id = String(id);
+    if (!bondCache.has(id)) {
+      let v = -1;
+      try { if (localStorage.getItem("lea.bond." + id) && window.leaBond) v = window.leaBond(id).score; } catch (_) {}
+      bondCache.set(id, v);
+    }
+    return bondCache.get(id);
+  }
+  // Coup de cœur du jour : un personnage avec photo, différent chaque jour
+  const withPhoto = characters.filter((x) => x.cover || (Array.isArray(x.gallery) && x.gallery.length));
+  let featured = null;
+  if (withPhoto.length) {
+    const day = new Date().toISOString().slice(0, 10);
+    let h = 7; for (let i = 0; i < day.length; i++) h = (h * 31 + day.charCodeAt(i)) >>> 0;
+    featured = withPhoto[h % withPhoto.length];
+  }
   const chip = (group, value, label, active) =>
     `<button type="button" class="dsc-chip${active ? " is-on" : ""}" data-group="${group}" data-value="${escapeHtml(value)}">${escapeHtml(label)}</button>`;
 
@@ -1062,6 +1082,24 @@ function formatMessageHtml(text, options) {
         </button>`;
       }).join("")}</div>
     </div>
+    ${featured ? (() => {
+      const fsrc = resolveImgSrc(featured.cover || featured.gallery[0]);
+      const fm = meta.get(String(featured.id));
+      return `<section class="dsc-featured" id="dsc-featured" data-character-id="${escapeHtml(featured.id)}">
+        <div class="dsc-featured-img kenburns" style="background-image:url('${escapeHtml(fsrc)}')"></div>
+        <div class="dsc-featured-shade"></div>
+        <div class="dsc-featured-info">
+          <span class="dsc-featured-badge">✨ Coup de cœur du jour</span>
+          <strong>${escapeHtml(featured.name || "")}${featured.age ? " · " + escapeHtml(featured.age) + " ans" : ""}</strong>
+          <small>${escapeHtml(discoverTitle(featured))}</small>
+          <div class="dsc-featured-actions">
+            <button type="button" class="btn btn-primary btn-mini" data-feat="chat">💬 Discuter</button>
+            <button type="button" class="btn btn-secondary btn-mini" data-feat="profile">Voir le profil</button>
+            ${fm && fm.role ? `<span class="dsc-featured-role">${escapeHtml(fm.role.label)}</span>` : ""}
+          </div>
+        </div>
+      </section>`;
+    })() : ""}
     <div class="dsc-head">
       <div class="dsc-chips dsc-roles">
         <button type="button" class="dsc-chip dsc-create" data-x="creator">＋ Créer</button>
@@ -1077,6 +1115,8 @@ function formatMessageHtml(text, options) {
         <button type="button" class="dsc-toggle${f.open ? " is-open" : ""}" id="dsc-toggle">⚙️ Filtres<span id="dsc-count"></span></button>
         <select id="dsc-sort" class="dsc-sort" aria-label="Trier">
           <option value="pertinence"${f.sort === "pertinence" ? " selected" : ""}>Pertinence</option>
+          <option value="intimite"${f.sort === "intimite" ? " selected" : ""}>💞 Intimité</option>
+          <option value="recents"${f.sort === "recents" ? " selected" : ""}>💬 Conversations récentes</option>
           <option value="nom"${f.sort === "nom" ? " selected" : ""}>Nom A→Z</option>
           <option value="age-asc"${f.sort === "age-asc" ? " selected" : ""}>Âge ↑</option>
           <option value="age-desc"${f.sort === "age-desc" ? " selected" : ""}>Âge ↓</option>
@@ -1102,6 +1142,7 @@ function formatMessageHtml(text, options) {
   const metaEl = $("discover-search-meta");
   let results = [];
   let shown = 0;
+  let cardSeq = 0;
 
   function cardHtml(item) {
     const m = meta.get(String(item.id));
@@ -1110,11 +1151,13 @@ function formatMessageHtml(text, options) {
     const id = escapeHtml(item.id);
     const canDelete = String(item.id) !== "lea" && (state.importedCharacters || []).some((x) => String(x.id) === String(item.id));
     const sub = [m.morph, m.hair].filter(Boolean).join(" · ");
-    return `<article class="dsc-card${String(item.id) === String(c.id) ? " is-active" : ""}" data-character-id="${id}" tabindex="0">
+    const bs = bondScoreOf(item.id);
+    const bondBadge = bs >= 0 && window.leaBond ? `<span class="dsc-bond">💞 ${escapeHtml(window.leaBond(String(item.id)).label)}</span>` : "";
+    return `<article class="dsc-card dsc-anim${String(item.id) === String(c.id) ? " is-active" : ""}" data-character-id="${id}" tabindex="0" style="--d:${(cardSeq++ % DISCOVER_PAGE) * 35}ms">
       <div class="dsc-media" style="--hue:${avatarHue(item.id)}">
         ${src ? `<img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" onerror="this.remove()" />` : ""}
         <span class="dsc-initials" aria-hidden="true">${escapeHtml(initials(item.name))}</span>
-        <span class="dsc-role">${escapeHtml(m.role.label)}</span>
+        <span class="dsc-role">${escapeHtml(m.role.label)}</span>${bondBadge}
         <button type="button" class="dsc-chat" data-character-id="${id}" aria-label="Discuter avec ${escapeHtml(item.name || "")}">💬</button>
         <button type="button" class="dsc-fav${favorites.indexOf(String(item.id)) >= 0 ? " is-on" : ""}" data-character-id="${id}" aria-label="Favori">${favorites.indexOf(String(item.id)) >= 0 ? "★" : "☆"}</button>
         ${canDelete ? `<button type="button" class="dsc-del" data-character-id="${id}" aria-label="Supprimer">🗑️</button>` : ""}
@@ -1155,6 +1198,8 @@ function formatMessageHtml(text, options) {
     if (f.sort === "nom") out.sort(byName);
     else if (f.sort === "age-asc") out.sort((a, b) => (Number(a.item.age) || 0) - (Number(b.item.age) || 0) || byName(a, b));
     else if (f.sort === "age-desc") out.sort((a, b) => (Number(b.item.age) || 0) - (Number(a.item.age) || 0) || byName(a, b));
+    else if (f.sort === "intimite") out.sort((a, b) => bondScoreOf(b.item.id) - bondScoreOf(a.item.id) || byName(a, b));
+    else if (f.sort === "recents") out.sort((a, b) => (lastChatTs.get(String(b.item.id)) || 0) - (lastChatTs.get(String(a.item.id)) || 0) || a.order - b.order);
     else if (tokens.length) out.sort((a, b) => b.score - a.score || a.order - b.order);
     return out.map((r) => r.item);
   }
@@ -1178,6 +1223,8 @@ function formatMessageHtml(text, options) {
     const active = [f.role, f.tag, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
+    const featEl = $("dsc-featured");
+    if (featEl) featEl.classList.toggle("hidden", !!f.q || active > 0);
     const nFilters = [f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
     if (metaEl) metaEl.textContent = results.length + (results.length > 1 ? " personnages" : " personnage") + (f.q || active ? " trouvé" + (results.length > 1 ? "s" : "") : "");
     const countEl = $("dsc-count");
@@ -1279,6 +1326,11 @@ function formatMessageHtml(text, options) {
     if (card) openCharacter(card.dataset.characterId, "profile");
   };
 
+  const feat = $("dsc-featured");
+  if (feat) feat.onclick = (e) => {
+    const b = e.target.closest("[data-feat]");
+    openCharacter(feat.dataset.characterId, b && b.dataset.feat === "chat" ? "chat" : "profile");
+  };
   root.querySelectorAll(".dsc-chip").forEach((b) => {
     b.onclick = () => {
       const g = b.dataset.group;
@@ -1334,7 +1386,28 @@ function formatMessageHtml(text, options) {
 }
 
 
+/** Photo de profil animée : lent zoom (CSS) et diaporama en fondu entre les photos de sa galerie. */
+function startProfileSlideshow(c) {
+  clearInterval(window.__profSlide);
+  const pics = [c.cover].concat(Array.isArray(c.gallery) ? c.gallery : []).filter(Boolean)
+    .filter((x, i, a) => a.indexOf(x) === i).slice(0, 8);
+  if (pics.length < 2) return;
+  let i = 0;
+  window.__profSlide = setInterval(() => {
+    const img = document.getElementById("prof-cover");
+    if (!img || state.view !== "profile") { clearInterval(window.__profSlide); return; }
+    i = (i + 1) % pics.length;
+    const next = new Image();
+    next.onload = () => {
+      img.classList.add("is-fading");
+      setTimeout(() => { img.src = next.src; img.classList.remove("is-fading"); img.style.animation = "none"; void img.offsetWidth; img.style.animation = ""; }, 450);
+    };
+    next.src = resolveImgSrc(pics[i]);
+  }, 6500);
+}
+
 function renderProfile() {
+  setTimeout(() => { try { if (state.character) startProfileSlideshow(state.character); } catch (_) {} }, 300);
   const c = state.character;
   const root = $("view-profile");
   if (!root) return;
@@ -1394,7 +1467,7 @@ function renderProfile() {
 
   root.innerHTML = `
     <div class="hero-card prof-hero" style="margin-bottom:12px">
-      ${coverSrc ? `<img class="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(c.name)}" style="max-height:36vh" onerror="this.classList.add('cover-broken');this.removeAttribute('src');this.alt='Image indisponible';" />` : `<div class="cover prof-avatar" role="img" aria-label="Pas encore de photo" style="--hue:${avatarHue(c.id)}"><span class="prof-avatar-initials">${escapeHtml(initials(c.name))}</span><span class="prof-avatar-hint">Pas encore de photo · onglet « Créer »</span></div>`}
+      ${coverSrc ? `<img class="cover kb-img" id="prof-cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(c.name)}" style="max-height:36vh" onerror="this.classList.add('cover-broken');this.removeAttribute('src');this.alt='Image indisponible';" />` : `<div class="cover prof-avatar" role="img" aria-label="Pas encore de photo" style="--hue:${avatarHue(c.id)}"><span class="prof-avatar-initials">${escapeHtml(initials(c.name))}</span><span class="prof-avatar-hint">Pas encore de photo · onglet « Créer »</span></div>`}
       <div class="hero-gradient">
         <h1>💜 ${escapeHtml(c.name)}</h1>
         <div class="meta">${escapeHtml(c.age == null ? "Âge non renseigné" : c.age + " ans")}${roleLabel ? " · " + escapeHtml(roleLabel) : ""}${c.estimatedAge ? ` · Estimation visuelle : ${escapeHtml(c.estimatedAge)} ans (indicative)` : ""}</div>
@@ -2057,6 +2130,7 @@ function renderChat() {
     showView("profile");
   };
   $("chat-open-profile") && ($("chat-open-profile").onclick = openProfile);
+  setTimeout(() => { try { if (typeof refreshBondPill === "function") refreshBondPill(c); } catch (_) {} }, 700);
   $("chat-open-profile-info") && ($("chat-open-profile-info").onclick = (e) => { if (e && e.target && e.target.closest(".bond-pill")) return; openProfile(); });
   const resetChat = async () => {
        if (!confirm("Recommencer la conversation avec " + c.name + " ? L’ancienne sera effacée.")) return;

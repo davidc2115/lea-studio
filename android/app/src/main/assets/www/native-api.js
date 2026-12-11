@@ -2886,7 +2886,7 @@
       "MOMENTS MARQUANTS: " + (m.moments || "—"),
       m.story ? "HISTOIRE JUSQU'ICI (résumé des échanges plus anciens, à respecter) : " + m.story : "",
       "Après la réponse de roleplay UNIQUEMENT, ajoute un bloc technique invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue visible, toujours à la toute fin).",
-      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, moments, affinite, reaction, suggestions.",
+      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, moments, affinite, reaction, suggestions, defi.",
       "moments = TOUS les moments marquants de votre histoire, cumulatifs (premier regard troublant, premier baiser, première fois, dispute, réconciliation, aveu, cadeau…), chacun en quelques mots. Rappelle-les parfois naturellement dans la conversation.",
       "suggestions = 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, variées (une tendre ou drôle, une audacieuse, une qui change de direction), adaptées à la scène actuelle, à la 1re personne du joueur, avec *geste* éventuel. Format : [\"…\", \"…\", \"…\"].",
       "OBLIGATOIRE À CHAQUE TOUR : \"affinite\" = entier de -10 à +5 = ce que le DERNIER message du joueur te fait ressentir envers lui, selon TON tempérament et votre niveau (gentil, drôle, attentionné, audacieux au bon moment → positif ; grossier, insistant après ton refus, indifférent, trop pressé pour ce niveau → négatif ; 0 si neutre). Et \"reaction\" = \"accepte\", \"refuse\", \"hesite\" ou \"neutre\" selon ta réponse à ce qu'il propose ou fait.",
@@ -2933,6 +2933,7 @@
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           const af = Number(parsed.affinite != null ? parsed.affinite : parsed.affinity);
           if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || "") };
+          if (parsed.defi === true || parsed.defi === "true") lastAffinity = Object.assign(lastAffinity || { delta: 0, reaction: "" }, { defi: true });
           if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
@@ -3664,9 +3665,57 @@
   ];
   window.leaBondLevels = BOND_LEVELS.map((x) => ({ at: x[0], label: x[1] }));
   function bondOf(charId) {
-    try { const b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); if (b && typeof b.score === "number") return b; } catch (_) {}
-    return { score: 8, msgs: 0 };
+    let b = null;
+    try { b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); } catch (_) {}
+    if (!b || typeof b.score !== "number") return { score: 8, msgs: 0 };
+    return applyAbsence(charId, b);
   }
+  /**
+   * Absence : au-delà de 2 jours sans échange, la complicité baisse un peu chaque jour (1,5/jour, 12 au plus par absence),
+   * sans jamais descendre sous le palier précédent. Elle te le fera sentir à ton retour.
+   */
+  const ABSENCE_GRACE_DAYS = 2, ABSENCE_PER_DAY = 1.5, ABSENCE_MAX = 12;
+  function applyAbsence(charId, b) {
+    if (!b.at || b.score <= 10) return b;
+    const days = Math.floor((Date.now() - b.at) / 86400000);
+    if (days <= ABSENCE_GRACE_DAYS) return b;
+    const due = Math.min(ABSENCE_MAX, (days - ABSENCE_GRACE_DAYS) * ABSENCE_PER_DAY);
+    const already = b.absence && b.absence.since === b.at ? Number(b.absence.loss) || 0 : 0;
+    if (due <= already) return b;
+    const idx = BOND_LEVELS.findIndex((x) => x === bondLevel(b.score));
+    const floor = BOND_LEVELS[Math.max(0, idx - 1)][0];
+    const before = b.score;
+    b.score = Math.max(floor, b.score - (due - already));
+    const lvB = bondLevel(before)[1], lvA = bondLevel(b.score)[1];
+    b.absence = { since: b.at, days, loss: Math.round((already + before - b.score) * 10) / 10, levelDown: lvB !== lvA ? lvA : "", noticed: false };
+    try { localStorage.setItem("lea.bond." + charId, JSON.stringify(b)); } catch (_) {}
+    return b;
+  }
+
+  /** Défis : un par palier, propre à chaque personnage ; réussi = bonus de complicité et un souvenir. */
+  const CHALLENGES = {
+    0: ["La faire rire", "Lui faire un compliment sincère sur autre chose que son physique", "Lui poser une question sur sa vie et écouter vraiment la réponse"],
+    10: ["Lui proposer un verre ou une sortie", "Découvrir ce qui la passionne", "La taquiner avec humour sans la vexer"],
+    20: ["Lui confier quelque chose de personnel", "Lui proposer un rendez-vous dans un lieu original", "Lui reparler d'un détail qu'elle t'a confié"],
+    30: ["Lui dire précisément ce qui te plaît chez elle", "Oser un geste tendre (main, joue, épaule)", "Lui faire une surprise"],
+    40: ["L'embrasser au bon moment", "La rassurer quand elle doute", "L'emmener dans un endroit plus intime"],
+    50: ["Lui murmurer ce que tu imagines avec elle", "La laisser mener la scène", "La faire languir avant de céder"],
+    60: ["Lui demander son fantasme", "Lui offrir un massage", "Choisir ensemble une tenue pour elle"],
+    70: ["La surprendre par un message brûlant", "Proposer un nouveau lieu pour vous retrouver", "Réaliser l'une de ses envies"],
+    80: ["Lui dire ce qu'elle représente pour toi", "Imaginer ensemble un week-end à deux", "La laisser tout décider pour une soirée"],
+    92: ["Partager avec elle un fantasme secret", "Lui écrire quelques mots rien que pour elle", "Inventer un rituel rien qu'à vous"],
+  };
+  function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function currentChallenge(charId, b) {
+    const lvl = bondLevel(b.score)[0];
+    const pool = CHALLENGES[lvl] || CHALLENGES[0];
+    const done = Array.isArray(b.defis) ? b.defis : [];
+    const doneHere = done.filter((d) => d.lvl === lvl).map((d) => d.text);
+    const start = hashStr(String(charId) + "|" + lvl) % pool.length;
+    for (let i = 0; i < pool.length; i++) { const t = pool[(start + i) % pool.length]; if (doneHere.indexOf(t) < 0) return { lvl, text: t }; }
+    return null; // tous réussis à ce palier
+  }
+  window.leaChallenge = (charId) => { const b = bondOf(String(charId)); const ch = currentChallenge(String(charId), b); return { current: ch, done: Array.isArray(b.defis) ? b.defis : [], total: Object.values(CHALLENGES).reduce((n, l) => n + l.length, 0) }; };
   /** Remise à zéro de l'intimité avec un personnage (jauge, historique, récompenses ; option : souvenirs intimes). */
   window.leaResetBond = (charId, alsoMemory) => {
     charId = String(charId || "");
@@ -3689,13 +3738,13 @@
     }
   };
   function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
-  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0 }; };
+  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], desc: l[2], levelAt0: l[0], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0, defiDone: b.defiDone || "", moodHit: b.moodHit || "", absence: b.absence || null }; };
   /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */
   /**
    * Affinité : le personnage juge lui-même le dernier message (champ « affinite » de LEA_MEMORY,
    * selon son tempérament et votre niveau). Les mots-clés ne servent plus que de filet de sécurité.
    */
-  function updateBond(charId, userText, modelAff) {
+  function updateBond(charId, userText, modelAff, char) {
     const b = bondOf(charId);
     const t = String(userText || "").toLowerCase();
     const before = b.score;
@@ -3709,8 +3758,28 @@
       if (/haha|mdr|lol|😂|😄|😉|rire|drôle/.test(t)) d += 0.6;
     }
     if (/connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0)) d = Math.min(d, -6);
+    // Humeur du jour : ce qui la touche aujourd'hui compte davantage
+    const mood = MOOD_EFFECTS[moodOf(String(charId), String((char && char.temperament) || ""))[0]];
+    b.moodHit = "";
+    if (mood) {
+      if (d > 0) d *= mood.mult;
+      if (mood.re && mood.re.test(t) && d > -3) { d += mood.bonus; b.moodHit = mood.hit; }
+      if (mood.malus && mood.malus.test(t)) { d -= 2; b.moodHit = mood.malusHit; }
+    }
     // Plus la relation est forte, plus elle progresse lentement (mais une blessure compte toujours)
     if (d > 0) d *= b.score > 80 ? 0.4 : b.score > 60 ? 0.6 : 1;
+    // Défi du palier réussi (jugé par le personnage) : bonus et souvenir
+    b.defiDone = "";
+    if (modelAff && modelAff.defi) {
+      const ch = currentChallenge(charId, b);
+      if (ch) {
+        b.defis = (Array.isArray(b.defis) ? b.defis : []).concat([{ lvl: ch.lvl, text: ch.text, at: Date.now() }]).slice(-40);
+        b.defiDone = ch.text;
+        d += 4;
+      }
+    }
+    // Retour après une absence : elle l'a remarqué (consigne envoyée une seule fois)
+    if (b.absence && !b.absence.noticed) b.absence.noticed = true;
     // Assiduité : 1er échange du jour = petit bonus, plus fort si vous vous parlez plusieurs jours d'affilée
     const today = new Date().toISOString().slice(0, 10);
     if (b.day !== today) {
@@ -3774,6 +3843,19 @@
     ["boudeuse", "légèrement boudeuse, il faudra la faire sourire avant qu'elle se détende"],
     ["sentimentale", "sentimentale, touchée par les petites attentions"],
   ];
+  /** Effet de chaque humeur sur la jauge : ce qui la touche ce jour-là (re) et ce qui l'agace (malus). */
+  const MOOD_EFFECTS = {
+    "joueuse": { emoji: "😜", mult: 1, re: /haha|mdr|lol|😂|😜|😉|défi|parie|cap ou pas|joue|taquin/, bonus: 1.2, hit: "ton humour l'a fait craquer", effect: "L'humour et les défis la font fondre aujourd'hui." },
+    "câline": { emoji: "🥰", mult: 1.1, re: /câlin|calin|serre|blotti|bisou|tendre|douce|caresse|dans mes bras|contre moi/, bonus: 1.5, hit: "ta tendresse l'a touchée", effect: "Elle a besoin de tendresse : câlins et douceur comptent double." },
+    "fatiguée": { emoji: "😴", mult: 0.9, re: /repose|dors|fatigu|prends soin|massage|tranquille|je m'occupe/, bonus: 1.2, hit: "tu as pris soin d'elle", effect: "Prendre soin d'elle la touche ; elle progresse un peu moins vite." },
+    "électrique": { emoji: "⚡", mult: 1.15, re: /on sort|on y va|viens|allons|surprise|maintenant|tout de suite|aventure/, bonus: 1.2, hit: "ton énergie l'a emportée", effect: "Elle veut de l'action : propose, surprends, bouge." },
+    "jalouse": { emoji: "😒", mult: 1, re: /que toi|seulement toi|tu es la seule|la plus belle|personne d'autre/, bonus: 1.8, hit: "tu l'as rassurée sur sa place", effect: "Elle veut se sentir unique ; évite de parler d'autres femmes.", malus: /\b(une autre|ma collègue|mon ex|cette fille|une amie)\b/, malusHit: "elle n'a pas aimé que tu parles d'une autre" },
+    "rêveuse": { emoji: "💭", mult: 1, re: /raconte|confie|rêve|imagine|envie de|parle-moi|souvenir/, bonus: 1.2, hit: "elle s'est confiée", effect: "Elle se confie plus facilement : pose-lui des questions." },
+    "audacieuse": { emoji: "🔥", mult: 1.1, re: /ose|embrass|déshabill|envie de toi|j'ai envie|viens là|approche/, bonus: 1, hit: "ton audace lui a plu", effect: "Elle ose plus que d'habitude : l'audace au bon moment paie." },
+    "boudeuse": { emoji: "😤", mult: 0.7, re: /pardon|désolé|excuse|sourire|fais-moi un sourire|qu'est-ce qui ne va pas|ça va \?/, bonus: 2, hit: "tu as réussi à la dérider", effect: "Elle boude : il faudra la faire sourire avant qu'elle se détende." },
+    "sentimentale": { emoji: "🌹", mult: 1, re: /merci|attention|fleur|cadeau|pensé à toi|tu comptes|important/, bonus: 1.5, hit: "ta petite attention l'a émue", effect: "Les petites attentions la touchent particulièrement." },
+  };
+  window.leaMoodInfo = (charId, temp) => { const m = moodOf(String(charId), String(temp || "")); const e = MOOD_EFFECTS[m[0]] || {}; return { name: m[0], text: m[1], emoji: e.emoji || "💞", effect: e.effect || "" }; };
   const MOOD_BIAS = { coquine: [0, 6, 3], provocatrice: [0, 6, 3], taquine_joueuse: [0, 3, 7], timide_curieuse: [5, 1, 8], timide_romantique: [1, 8, 5],
     dominante: [6, 3, 2], jalouse_possessive: [4, 1, 8], sensuelle_lente: [1, 2, 5], froide_distante: [7, 2, 5], douce_maternelle: [1, 8, 5] };
   function moodOf(charId, temp) {
@@ -3798,6 +3880,11 @@
       "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + (isAudacious(c) && b.score < 40 ? "Vous vous connaissez peu, mais ton tempérament audacieux te pousse quand même à prendre les devants (voir plus bas)." : l[2]),
       "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même.",
       "TU ES LIBRE DE TES CHOIX : selon ton tempérament, votre niveau et le moment, tu peux accepter avec envie, accepter à une condition, négocier, faire attendre, hésiter, ou refuser net. Une proposition trop rapide pour votre niveau peut être refusée ou freinée (une coquine ou une provocatrice dit plus facilement oui, une timide ou une fière se fait désirer). S'il insiste après ton refus, tu le remets à sa place et ton affinité baisse ; s'il te respecte, te fait rire ou te surprend, elle monte. Ne dis pas oui à tout."];
+    const ch = currentChallenge(String(charId), b);
+    if (ch) lines.push("DÉFI DU JOUEUR à ce niveau (il le voit dans l'appli) : « " + ch.text + " ». Ne le mentionne jamais. Si son DERNIER message le réalise vraiment et sincèrement (pas juste en le citant), ajoute \"defi\": true dans LEA_MEMORY.");
+    if (b.absence && !b.absence.noticed) {
+      lines.push("RETOUR APRÈS UNE ABSENCE : il ne t'a donné aucune nouvelle depuis " + b.absence.days + " jours. Tu le lui fais sentir dès cette réplique, à ta façon (reproche, bouderie, ironie, soulagement, besoin d'être rassurée), puis tu peux te laisser reconquérir.");
+    }
     const auda = isAudacious(c);
     if (auda) {
       lines.push("PERSONNAGE AUDACIEUX (prime sur le niveau de relation ci-dessus) : tu es directe et tu PRENDS LES DEVANTS dès le premier message, exactement comme le prévoit ton scénario (initiative de départ, dynamique). " +
@@ -4110,7 +4197,7 @@
       const generated = await generateReply(char, genMessages, st, charId);
       if (!body.surprise) {
         const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user");
-        updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity);
+        updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity, char);
       }
       const reply = generated.reply;
       let memPatch = generated.memoryUpdate || null;
