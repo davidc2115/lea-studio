@@ -3214,9 +3214,11 @@
             const body = {
               systemInstruction: { parts: [{ text: system }] },
               contents,
+              // La réflexion des modèles 3.x consomme la même limite : 2048 coupait ou raccourcissait les réponses
               generationConfig: Object.assign({
-                temperature: 0.9,
-                maxOutputTokens: 2048,
+                temperature: 1.0,
+                topP: 0.95,
+                maxOutputTokens: 6144,
               }, thinkCfg ? { thinkingConfig: thinkCfg } : {}),
               safetySettings: [
                 { category: "HARM_CATEGORY_HARASSMENT", threshold },
@@ -4191,6 +4193,17 @@
   }
 
   window.leaStoryFacts = storyFacts;
+  /**
+   * Gemini suit moins bien la forme que les modèles de Groq : tout en italique, peu de paroles, pas de pensées,
+   * réponses courtes et sages. Consigne de forme et de ton dédiée, avec un exemple (forme seulement).
+   */
+  const GEMINI_STYLE = "\nFORMAT ET TON (obligatoire, comme dans le reste de la conversation) :\n" +
+    "- 3 à 5 paragraphes courts, 120 à 250 mots ; ne t'arrête pas après une seule phrase.\n" +
+    "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
+    "- Paroles HORS astérisques : au moins deux répliques parlées, ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
+    "- Une pensée intime entre (parenthèses).\n" +
+    "- Exemple de FORME uniquement (n'en reprends pas le contenu) :\n" +
+    "*Je m'approche, un sourire en coin.*\nTu croyais vraiment que j'allais te laisser filer comme ça ?\n(Il n'a aucune idée de ce que je prépare…)\n*Je glisse un doigt le long de ton bras.* Viens. J'ai une idée.";
   async function generateReply(char, messages, st, charId) {
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
@@ -4255,7 +4268,7 @@
     }
 
     async function callOne(eng, sys) {
-      if (eng === "gemini" && geminiKeys.length) return extractMemoryEnvelope(await callGemini(geminiKeys, sys, hist));
+      if (eng === "gemini" && geminiKeys.length) return extractMemoryEnvelope(await callGemini(geminiKeys, sys + GEMINI_STYLE, hist));
       if (eng === "openai" && openaiKeys.length) return extractMemoryEnvelope(await callOpenAI(openaiKeys, sys, hist));
       if (eng === "groq" && groqKeys.length) return extractMemoryEnvelope(await callGroq(groqKeys, sys, hist));
       return null;
@@ -4315,6 +4328,20 @@
               " ». Écris une réplique COMPLÈTEMENT différente : réagis précisément au dernier message du joueur, fais avancer la scène (geste nouveau, décision, provocation, confidence), aucune expression reprise.");
             if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
           } catch (_) {}
+        }
+        // Gemini : réponse trop courte ou entièrement en italique (sans paroles) → une relance avec la consigne de forme
+        if (eng === "gemini") {
+          const txt = String(result.reply || "");
+          const spoken = txt.replace(/\*[^*]*\*/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+          if (txt.length < 220 || spoken.length < 40) {
+            try {
+              const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente était " + (txt.length < 220 ? "beaucoup trop courte" : "entièrement en italique, sans paroles") +
+                ". Écris une réponse complète de 3 à 5 paragraphes, avec des gestes courts entre *astérisques*, au moins deux répliques PARLÉES hors astérisques et une pensée entre (parenthèses).");
+              const rt = String((retry && retry.reply) || "");
+              const rs = rt.replace(/\*[^*]*\*/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+              if (retry && !isRefusalReply(rt) && rt.length > txt.length && rs.length >= spoken.length) result = retry;
+            } catch (_) {}
+          }
         }
         // Personnage qui se rétracte ou rejoue l'hésitation sans raison (audacieuse, ou relation avancée) → une relance
         const bondNow = bondOf(charId).score;
