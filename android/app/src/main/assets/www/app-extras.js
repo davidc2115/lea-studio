@@ -744,6 +744,12 @@ function scenePhotoChooser(c) {
     <p class="hint">L’illustration est dessinée d’après la conversation en cours (positions, tenues, lieu), sans photo de référence, sur AI Horde (gratuit). Les deux personnages sont toujours des adultes.</p>
     <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-photo">Fermer</button>`);
 }
+/** Erreur d'image : le motif exact d'un refus d'AI Horde passe en premier (sinon il était coupé). */
+function imageErrorText(e, max) {
+  const m = String((e && e.message) || e || "");
+  const motif = m.match(/Motif AI Horde : « ([\s\S]*?) »/);
+  return motif ? "refus d'AI Horde — " + motif[1] : m.slice(0, max || 200);
+}
 async function generateMangaScene(c) {
   if (state.sceneImageRunning) return;
   const charId = String(c.id);
@@ -760,7 +766,7 @@ async function generateMangaScene(c) {
     persistImageToCharacter(charId, stored, c);
     appendSceneImageToChat(charId, stored);
   } catch (e) {
-    toast("🎨 Illustration non générée : " + String(e.message || e).slice(0, 120), 6000);
+    toast("🎨 Illustration non générée : " + imageErrorText(e, 220), 15000);
   } finally {
     state.sceneImageRunning = false;
     if (typing) { typing.classList.add("hidden"); typing.textContent = ""; }
@@ -1727,7 +1733,7 @@ async function levelReward(c, at, force) {
     toast("🎁 Récompense de " + first + " ajoutée à la conversation et à sa galerie.", 4000);
   } catch (e) {
     try { localStorage.removeItem(flag); } catch (_) {}
-    toast("🎁 Récompense non générée : " + String(e.message || e).slice(0, 100) + " (réessaie depuis 💞)", 6000);
+    toast("🎁 Récompense non générée : " + imageErrorText(e, 160) + " (réessaie depuis 💞)", 15000);
   }
 }
 function rewardCaption(charId, text) {

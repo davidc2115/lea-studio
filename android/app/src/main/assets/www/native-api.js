@@ -2540,7 +2540,7 @@
           const raw = result.slice(6);
           let detail = raw;
           try { detail = String(JSON.parse(raw).error || raw); } catch (_) {}
-          throw new Error(detail.slice(0, 220));
+          throw new Error(detail.slice(0, 600));
         }
         const raw = result.indexOf("done:") === 0 ? result.slice(5) : result;
         let data = null;
