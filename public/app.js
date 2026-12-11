@@ -578,7 +578,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
-        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION,
+        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -625,6 +625,8 @@ function findBundledCharacterForPrompt(id) {
         cover: bundled.cover || c.cover || "",
         gallery: Array.isArray(bundled.gallery) && bundled.gallery.length ? bundled.gallery : c.gallery,
         physique: bundled.physique || c.physique || null,
+        duo: Array.isArray(bundled.duo) ? bundled.duo : c.duo,
+        duo_blood: typeof bundled.duo_blood === "boolean" ? bundled.duo_blood : c.duo_blood,
       }) : c;
       const coverPath = String(source.cover || "").trim();
       const galleryPaths = Array.isArray(source.gallery) ? source.gallery.slice(0, 12) : [];
@@ -654,6 +656,9 @@ function findBundledCharacterForPrompt(id) {
         prompt_cloudflare: source.prompt_cloudflare || "",
         prompt_horde: source.prompt_horde || "",
         estimatedAge: source.estimatedAge || null,
+        // Duo : les deux fiches physiques (images où les deux apparaissent, dialogue à deux voix)
+        duo: Array.isArray(source.duo) ? source.duo : undefined,
+        duo_blood: source.duo_blood === true,
         system_extra: source.system_extra,
         // Tempérament et réactions propres : n'étaient pas transmis au dialogue (personnages trop semblables)
         temperament: source.temperament || c.temperament || "",
@@ -801,7 +806,9 @@ function formatMessageHtml(text, options) {
       ["babysitter", "Babysitter", /babysitter/],
       ["mere-ami", "Mère d’un ami", /mere d un ami|mere d ami/],
       ["amie", "Amie", /^(?:ton )?amie$/],
-      ["autre", "Autre", /autre/],
+      ["duo", "👯 Duos", /^duo$/],
+      ["rencontre", "Rencontre", /rencontre|inconnue|\bbar\b|boite de nuit|discotheque|restaurant|serveuse|barmaid|vendeuse|plage|croisiere|train de nuit|salle de sport|festival/],
+      ["creation", "Mes créations", /^creation$/],
     ];
     const DISCOVER_MORPHS = ["très mince", "mince", "élancée", "athlétique", "musclée", "silhouette naturelle", "sablier",
       "pulpeuse", "en poire", "généreuse", "ronde", "très ronde", "compacte"];
@@ -818,6 +825,21 @@ function formatMessageHtml(text, options) {
     function normText(v) {
       return String(v || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/œ/g, "oe").replace(/æ/g, "ae").toLowerCase().replace(/[-_’\x27]/g, " ");
     }
+    // Tags affichés et filtrables (comme sur les sites de roleplay) ; les tags techniques sont masqués
+    const HIDDEN_TAGS = /^(nsfw|adulte|personnage inedit|nouveau personnage|autorisation initiatives flirt scenario|attirance pour le joueur|flirt reciproque|relation professionnelle|2 femmes)$/;
+    function visibleTags(c) {
+      const seen = new Set();
+      const out = [];
+      for (const t of (Array.isArray(c && c.tags) ? c.tags : [])) {
+        const label = String(typeof t === "string" ? t : (t && (t.name || t.label)) || "").trim();
+        const n = normText(label);
+        if (!label || n.length > 32 || HIDDEN_TAGS.test(n) || seen.has(n)) continue;
+        seen.add(n);
+        out.push(label);
+      }
+      return out;
+    }
+    window.leaVisibleTags = visibleTags;
     function isAudaciousProfile(c) {
       const id = String((c && c.id) || "");
       const adult = Number(c && c.age) >= 18;
@@ -841,7 +863,7 @@ function formatMessageHtml(text, options) {
     function discoverRole(c) {
       const character = c || {};
       const scenario = String(character.scenario || "");
-      const explicitScenarioRole = (scenario.match(/R[oô]le : ([^\\n]+)/) || [])[1] || "";
+      const explicitScenarioRole = (scenario.match(/R[oô]le : ([^\n]+)/) || [])[1] || "";
       const roleHint = normText(character.role_hint || character.role || character.category || "");
       const roleAliases = {
         "meilleure amie de ta fille": "amie-fille",
@@ -887,7 +909,9 @@ function formatMessageHtml(text, options) {
       if (explicitRelationshipSources.some((source) => /^(?:une |ton )?amie(?: de longue date)?$/.test(source))) {
         return { key: "amie", label: "Amie" };
       }
-      return { key: "autre", label: character.sourceScenario != null ? "Importé" : "Autre" };
+      // Plus de section « Autre » : les créations et imports ont la leur, le reste va dans « Rencontre »
+      if (character.sourceScenario != null || character.imported || character.userCreated || /^(user|custom|import|perso)[-_]/.test(String(character.id || ""))) return { key: "creation", label: "Mes créations" };
+      return { key: "rencontre", label: "Rencontre" };
     }
     function discoverMorph(c) {
       if (c.physique && c.physique.morphologie) return String(c.physique.morphologie);
@@ -943,7 +967,7 @@ function formatMessageHtml(text, options) {
       return h;
     }
     function initials(name) {
-      return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+      return String(name || "?").split(/\s+/).filter((w) => w && w !== "&").slice(0, 2).map((w) => w[0].toUpperCase()).join("");
     }
 
     function loadFavorites() {
@@ -984,9 +1008,14 @@ function formatMessageHtml(text, options) {
   });
   const meta = new Map();
   characters.forEach((item, order) => {
-    meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item) });
+    const vt = visibleTags(item);
+    meta.set(String(item.id), { order, role: discoverRole(item), morph: discoverMorph(item), hair: discoverHair(item), ix: discoverIndex(item), tags: vt, tagset: new Set(vt.map(normText)) });
   });
-  const f = state.discover = Object.assign({ q: "", role: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
+  // Tags les plus fréquents : une rangée de filtres
+  const tagFreq = new Map();
+  meta.forEach((m) => m.tags.forEach((t) => { const n = normText(t); const e = tagFreq.get(n) || { label: t, n: 0 }; e.n++; tagFreq.set(n, e); }));
+  const topTags = [...tagFreq.values()].filter((e) => e.n >= 3).sort((a, b) => b.n - a.n).slice(0, 40);
+  const f = state.discover = Object.assign({ q: "", role: "", tag: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
   const favorites = loadFavorites();
   let recent = [];
   try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
@@ -999,7 +1028,7 @@ function formatMessageHtml(text, options) {
     <div class="dsc-sticky">
       <div class="dsc-search">
         <span class="dsc-search-icon" aria-hidden="true">🔍</span>
-        <input type="search" id="discover-search" placeholder="Nom, rôle, physique, caractère…" autocomplete="off" value="${escapeHtml(f.q)}" />
+        <input type="search" id="discover-search" placeholder="Nom, rôle, physique, #tag…" autocomplete="off" value="${escapeHtml(f.q)}" />
         <button type="button" class="dsc-clear${f.q ? "" : " hidden"}" id="dsc-clear" aria-label="Effacer">✕</button>
       </div>
     </div>
@@ -1023,8 +1052,8 @@ function formatMessageHtml(text, options) {
         ${chip("reve", "1", "✨ Silhouettes de rêve", f.reve)}
         ${chip("audacieuse", "1", "🔥 Audacieuse", f.audacieuse)}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
-        ${roleCounts.autre ? chip("role", "autre", "Autres", f.role === "autre") : ""}
       </div>
+      <div class="dsc-chips dsc-tagrow">${f.tag && !topTags.some((e) => normText(e.label) === normText(f.tag)) ? chip("tag", f.tag, "#" + f.tag, true) : ""}${topTags.map((e) => chip("tag", e.label, "#" + e.label, normText(f.tag) === normText(e.label))).join("")}</div>
       <div class="dsc-bar">
         <button type="button" class="dsc-toggle${f.open ? " is-open" : ""}" id="dsc-toggle">⚙️ Filtres<span id="dsc-count"></span></button>
         <select id="dsc-sort" class="dsc-sort" aria-label="Trier">
@@ -1075,16 +1104,22 @@ function formatMessageHtml(text, options) {
         <div class="dsc-name">${escapeHtml(item.name || "Sans nom")}${item.age ? `<span class="dsc-age">${escapeHtml(item.age)}</span>` : ""}</div>
         <div class="dsc-title">${escapeHtml(discoverTitle(item))}</div>
         ${sub ? `<div class="dsc-sub">${escapeHtml(sub)}</div>` : ""}
+        ${m.tags.length ? `<div class="dsc-tags">${m.tags.slice(0, 3).map((t) => `<span class="dsc-tag" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       </div>
     </article>`;
   }
 
   function compute() {
-    const tokens = normText(f.q).split(/[\s,]+/).filter((t) => t.length > 0);
+    // « #tag » dans la recherche = filtre exact sur un tag
+    const rawTokens = String(f.q || "").split(/[\s,]+/).filter(Boolean);
+    const hashTags = rawTokens.filter((t) => t.startsWith("#") && t.length > 1).map((t) => normText(t.slice(1)));
+    const tokens = rawTokens.filter((t) => !t.startsWith("#")).map(normText).filter((t) => t.length > 0);
     const out = [];
     for (const item of characters) {
       const m = meta.get(String(item.id));
       if (f.role && m.role.key !== f.role) continue;
+      if (f.tag && !m.tagset.has(normText(f.tag))) continue;
+      if (hashTags.length && !hashTags.every((h) => [...m.tagset].some((t) => t === h || t.startsWith(h)))) continue;
       if (f.audacieuse && !isAudaciousProfile(item)) continue;
       if (f.morph && m.morph !== f.morph) continue;
       if (f.hair && m.hair !== f.hair) continue;
@@ -1121,7 +1156,7 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.tag, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
     const nFilters = [f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : ""].filter(Boolean).length;
@@ -1137,7 +1172,7 @@ function formatMessageHtml(text, options) {
   }
 
   function resetFilters() {
-    Object.assign(f, { q: "", role: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
+    Object.assign(f, { q: "", role: "", tag: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
     renderDiscover();
   }
 
@@ -1208,6 +1243,15 @@ function formatMessageHtml(text, options) {
       fav.textContent = on ? "★" : "☆";
       favorites.splice(0, favorites.length, ...loadFavorites());
       if (f.fav && !on) refresh(true);
+      return;
+    }
+    const tg = e.target.closest(".dsc-tag");
+    if (tg) {
+      e.stopPropagation();
+      f.tag = tg.dataset.tag || "";
+      root.querySelectorAll('.dsc-chip[data-group="tag"]').forEach((x) => x.classList.toggle("is-on", normText(x.dataset.value) === normText(f.tag)));
+      refresh();
+      try { root.scrollIntoView({ block: "start" }); } catch (_) {}
       return;
     }
     const chat = e.target.closest(".dsc-chat");
@@ -1307,7 +1351,7 @@ function renderProfile() {
   const ph = c.physique || null;
   const chestSize = String((ph && (ph.taille_poitrine || ph.poitrine || ph.breast_size)) || c.breast_size || c.Poitrine || c.poitrine || "").trim();
   const roleLabel = ((String(c.scenario || "").match(/R[oô]le : ([^\n]+)/) || [])[1] || "").trim();
-  const firstName = String(c.name || "").split(/\s+/)[0] || "elle";
+  const firstName = Array.isArray(c.duo) ? String(c.name || "") : (String(c.name || "").split(/\s+/)[0] || "elle");
   const summaryChips = ph ? [
     ["🧍", ph.morphologie], ["📏", ph.taille_cm ? (ph.taille_cm / 100).toFixed(2).replace(".", ",") + " m" : ""],
     ["💕", chestSize ? "Poitrine " + chestSize : ""], ["💇", String(ph.cheveux || "").split(",")[0]],
@@ -1339,6 +1383,7 @@ function renderProfile() {
       </div>
     </div>
     ${!edit && summaryChips ? `<div class="prof-chips">${summaryChips}</div>` : ""}
+    ${!edit && typeof window.leaVisibleTags === "function" && window.leaVisibleTags(c).length ? `<div class="prof-tags">${window.leaVisibleTags(c).map((t) => `<button type="button" class="dsc-tag prof-tag" data-x="tag-search" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join("")}</div>` : ""}
     ${!edit ? `<div class="prof-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" class="prof-tab${tab === k ? " is-active" : ""}" data-tab="${k}">${escapeHtml(l)}</button>`).join("")}</div>` : ""}
     ${edit ? `
       <div class="section">
@@ -1935,6 +1980,14 @@ function renderChat() {
     }
   })();
   ensureChatStarted().then(() => {
+    // Conversation pas encore commencée (seulement l'ancien accueil) : on met l'accueil à jour
+    try {
+      const ms = state.chat && state.chat.messages;
+      if (ms && ms.length === 1 && ms[0].role === "assistant" && c.greeting && ms[0].content !== c.greeting && !ms[0].spont && !ms[0].image) {
+        ms[0].content = c.greeting;
+        localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
+      }
+    } catch (_) {}
     paintMessages();
     renderChatHistory();
     const first = (state.chat.messages || [])[0];
@@ -3108,7 +3161,7 @@ function mergeAllCasts() {
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
-    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION,
+    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -3136,6 +3189,9 @@ function mergeAllCasts() {
     const PACK_MIGRATIONS = [
       ["scenarios-uniques-v1", ["scenario", "greeting", "title"]],
       ["physique-v1", ["appearance", "body", "looks_en", "Poitrine", "poitrine", "tags", "physique", "prompt_horde", "prompt_cloudflare"]],
+      // Scénarios audacieux réécrits (déc. 2026) : une ancienne copie locale gardait l'ancien accueil ou l'ancien
+      // scénario, d'où un message d'accueil qui ne correspondait plus à l'histoire
+      ["audacieuses-scenes-v3", ["scenario", "greeting", "title", "system_extra", "opening_action", "personality"]],
     ];
     if (ov && typeof ov === "object") {
       let done = [];
@@ -3277,7 +3333,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);
