@@ -2107,7 +2107,8 @@ function paintMessages() {
       const spont = m.spont ? (m.voice
         ? `<div class="msg-spont">🎙️ Note vocale <button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}">▶ Écouter</button></div>`
         : '<div class="msg-spont">💌 Message spontané</div>') : "";
-      return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${spont + img + text + speak}</div>`;
+      const pending = m.photoPending && !m.image ? '<div class="msg-spont">📷 Sa photo arrive… (AI Horde)</div>' : "";
+      return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${spont + img + text + pending + speak}</div>`;
     })
     .join("");
   const last = msgs[msgs.length - 1];
