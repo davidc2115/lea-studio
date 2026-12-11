@@ -2045,9 +2045,9 @@ public class LeaBridge {
             // Cadrage mi-cuisses (poses poitrine / fesses) : pas de consigne « plein pied »
             final boolean mediumFrame = promptWork.contains("[[frame:medium]]");
             promptWork = promptWork.replace("[[frame:medium]]", "").trim();
-            // Classification NSFW de la scène manga : marqueur transmis par le pipeline JS.
-            // Le défaut reste true pour les anciens appels afin de ne pas sous-déclarer du contenu adulte.
-            boolean animeNsfw = true;
+            // Classification NSFW explicite transmise par le pipeline JS pour chaque scène photo.
+            // Défaut false : une photo réaliste ordinaire reste SFW ; le manga conserve son propre mode.
+            boolean animeNsfw = false;
             try {
                 java.util.regex.Matcher nm = java.util.regex.Pattern.compile("\\[\\[nsfw:(true|false)\\]\\]").matcher(promptWork);
                 if (nm.find()) {
@@ -2149,14 +2149,12 @@ public class LeaBridge {
             } else {
                 sourceB64 = null;
             }
-            // Comme avant les duos : contenu adulte accepté, sans censure demandée par l'appli
-            // (la censure « SFW » ajoutée dans #66 floutait des scènes habillées). Le classifieur anti-mineurs
-            // d'AI Horde reste actif de son côté, quoi qu'on demande.
-            // Photos réalistes (visage repris de la photo de profil) : toujours habillées → requête SFW et censure
-            // de toute sortie nue par AI Horde. Seules les illustrations manga acceptent le contenu adulte.
-            payload.put("nsfw", animeMode);
-            // Pour une scène classée non-NSFW, demander aussi la censure des sorties adultes inattendues.
-            payload.put("censor_nsfw", !animeMode);
+            // Le marqueur de scène pilote aussi les photos réalistes : une scène adulte explicitement décrite
+            // est déclarée NSFW, une scène ordinaire reste SFW. Le filtre anti-mineurs d'AI Horde reste actif.
+            final boolean requestNsfw = animeMode || animeNsfw;
+            payload.put("nsfw", requestNsfw);
+            // La censure ne s'applique qu'aux scènes SFW ; elle reste active pour toute scène ordinaire.
+            payload.put("censor_nsfw", !requestNsfw);
             payload.put("trusted_workers", false);
             // Toujours accepter les workers lents : sinon AI Horde exige des kudos d'avance pour CHAQUE image
             // (« Due to heavy demand… ») et refuse la demande dès que le compte n'en a pas assez.
