@@ -52,7 +52,7 @@ for (const term of ['child', 'loli', 'teen', 'young girl', 'childlike', 'school 
 if (!/1woman/.test(scenePrompt) || !/1man/.test(scenePrompt)) throw new Error('Scene prompt must identify adult woman and adult man');
 if (!/const HORDE_COMMON_DENOISE\s*=\s*0\.58/.test(source)) throw new Error('Expected current Horde common denoise 0.58');
 if (!/anime: true, nsfw: animeStageNeedsNsfwFlag/.test(source)) throw new Error('Manga jobs must pass their NSFW classification to native generation');
-if (!/animePromptNeedsNsfwFlag\(j\.nsfw, tags\)/.test(source)) throw new Error('Scene tags must be checked against the model NSFW flag');
+if (!/animePromptNeedsNsfwFlag\(j\.nsfw, safeTags\)/.test(source)) throw new Error('Scene tags must be checked against the model NSFW flag');
 
 await window.__profileReferenceForTest({ cover: 'data:image/jpeg;base64,source' }, 'image/jpeg', true, true);
 const crop = draws.at(-1);
