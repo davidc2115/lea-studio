@@ -4383,6 +4383,9 @@
       return { dataUrl };
     }
 
+    // Événement (message spontané déjà ajouté à la conversation par l'appli) : rien à générer.
+    // Avant, cette route tombait dans la route du chat et faisait répondre le personnage (message en double).
+    if (/^\/api\/chat\/[^/]+\/events$/.test(path)) return { ok: true };
     if (path.indexOf("/api/chat/") === 0) {
       const charId = decodeURIComponent(path.slice("/api/chat/".length).split(/[/?]/)[0] || "lea");
       const key = "lea.chat." + charId;

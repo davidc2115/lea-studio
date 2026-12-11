@@ -2152,9 +2152,11 @@ public class LeaBridge {
             // Comme avant les duos : contenu adulte accepté, sans censure demandée par l'appli
             // (la censure « SFW » ajoutée dans #66 floutait des scènes habillées). Le classifieur anti-mineurs
             // d'AI Horde reste actif de son côté, quoi qu'on demande.
-            payload.put("nsfw", true);
+            // Photos réalistes (visage repris de la photo de profil) : toujours habillées → requête SFW et censure
+            // de toute sortie nue par AI Horde. Seules les illustrations manga acceptent le contenu adulte.
+            payload.put("nsfw", animeMode);
             // Pour une scène classée non-NSFW, demander aussi la censure des sorties adultes inattendues.
-            payload.put("censor_nsfw", false);
+            payload.put("censor_nsfw", !animeMode);
             payload.put("trusted_workers", false);
             // Toujours accepter les workers lents : sinon AI Horde exige des kudos d'avance pour CHAQUE image
             // (« Due to heavy demand… ») et refuse la demande dès que le compte n'en a pas assez.
