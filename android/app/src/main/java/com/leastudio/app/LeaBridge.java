@@ -2081,11 +2081,17 @@ public class LeaBridge {
             if (mediumFrame) baseNegative = baseNegative.replace("headshot, bust crop, ", "headshot, ");
             // « extreme obese » contredirait les fiches très rondes : seulement sans fiche physique.
             if (extraNegative.isEmpty()) baseNegative = "extreme obese, " + baseNegative;
-            payload.put("prompt", faceMode
+            if (animeMode) {
+                // Manga : pas d'habillage « photo » (ses « full length head to feet, shoes visible » et son négatif
+                // « anime, manga » donnaient des images de chaussures en paysage).
+                payload.put("prompt", positivePart + ", " + (wideMode ? "wide shot, cowboy shot, both faces visible, " : "face visible, ")
+                    + "detailed face ### " + (extraNegative.isEmpty() ? "" : extraNegative + ", ")
+                    + "feet focus, foot focus, shoes focus, close-up, out of frame, head out of frame, cropped, lowres, bad anatomy");
+            } else payload.put("prompt", faceMode
                 ? "RAW photo, photorealistic close-up portrait photograph, " + positivePart + ", detailed eyes, natural skin texture, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative
                 : "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), "
-                + (mediumFrame ? "medium shot, sensual framing, " : "full length head to feet, shoes visible, ")
+                + (mediumFrame ? "medium shot, sensual framing, " : wideMode ? "wide shot, both women framed from head to knees, both faces visible, " : "full length head to feet, shoes visible, ")
                 + "natural lighting, natural skin texture, film grain, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
             payload.put("params", params);

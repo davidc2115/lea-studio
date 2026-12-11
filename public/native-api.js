@@ -1087,10 +1087,14 @@
    */
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
-      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old)$/.test(t)).slice(0, 6);
-    const age = Number(p.age) || 25;
-    const ageWord = age >= 45 ? "mature woman in her " + (Math.floor(age / 10) * 10) + "s" : age >= 33 ? "woman in her thirties" : "young adult woman in her twenties";
-    return "the " + ageWord + " on the " + side + " has " + tags.join(", ");
+      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
+    // Morphologie et poitrine renforcées : ce sont elles que le modèle perdait en premier
+    const MORPH = /^(slim|slender|tall|toned|athletic|muscular female|curvy|hourglass figure|wide hips|narrow waist|voluptuous|thick thighs|pear-shaped|plump|chubby|soft belly|fat|petite)$/;
+    const body = tags.filter((t) => MORPH.test(t)), bust = tags.filter((t) => /breasts$/.test(t));
+    const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
+    if (body.length) rest.push("(" + body.join(", ") + ":1.3)");
+    if (bust.length) rest.push("(" + bust.join(", ") + ":1.25)");
+    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 33 ? "woman in her thirties" : "young adult woman in her twenties") + " on the " + side + " has " + rest.join(", ");
   }
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
@@ -1288,11 +1292,14 @@
       const origin = (parts[0] || "").replace(/\s*woman$/i, "");
       const skin = parts.find((x) => /skin/.test(x)) || "";
       const hair = parts.find((x) => /hair/.test(x)) || "";
+      // Morphologie : le segment « corps » de la fiche (avec son poids), sinon le mot-clé de la fiche
+      const bodySeg = (String((p.physique && p.physique.prompt_en) || p.looks_en || "").match(/\([^()]*(?:body|figure|build|frame|physique|plus-size)[^()]*:[0-9.]+\)/i) || [""])[0];
       const MS = { tres_mince: "very slim", mince: "slim", elancee: "tall slender", athletique: "athletic toned", musclee: "muscular", equilibree: "average build",
         sablier: "curvy hourglass figure", pulpeuse: "voluptuous curvy", poire: "pear-shaped with wide hips", genereuse: "full-figured curvy", ronde: "plump chubby", tres_ronde: "plus-size", compacte: "petite curvy" };
       const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
       const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
-      return [p.age + " year old " + origin + " woman", skin, hair, MS[(p.physique && p.physique.morph) || ""] || "", bust].filter(Boolean).join(", ");
+      const ms = MS[(p.physique && p.physique.morph) || ""] || "";
+      return [p.age + " year old " + origin + " woman", skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
     };
     const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
