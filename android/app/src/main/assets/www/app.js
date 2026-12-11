@@ -768,9 +768,12 @@ function formatMessageHtml(text, options) {
         const main = isMainSpeaker(name);
         const label = main ? (activeName || String(name || "Personnage").trim()) : String(name || "Tierce personne").trim();
         const key = main ? "__main__" : label.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        let group = bySpeaker.get(key);
+        // Ordre chronologique : une nouvelle bulle à chaque changement de personne qui parle
+        // (avant : tout ce que disait le personnage principal était regroupé avant les tierces personnes)
+        const lastGroup = groups[groups.length - 1];
+        let group = lastGroup && lastGroup.key === key ? lastGroup : null;
         if (!group) {
-          group = { name: label, bodies: [] };
+          group = { name: label, bodies: [], key };
           bySpeaker.set(key, group);
           groups.push(group);
         }

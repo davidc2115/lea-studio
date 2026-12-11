@@ -665,6 +665,13 @@ function sceneToolsSheet(c) {
       <button type="button" class="btn btn-secondary" data-x="guest-pick">${guest ? "🔁 Changer d’invitée" : "➕ Inviter un personnage"}</button>
       ${guest ? '<button type="button" class="btn btn-secondary" data-x="guest-clear">✕ Retirer</button>' : ""}
     </div>
+    <h3>👤 Personnage improvisé</h3>
+    <p class="hint">Fais entrer quelqu’un dans la scène (vendeuse, serveuse, voisin…) : ${escapeHtml(first)} le joue aussi, avec sa propre voix. Tu peux aussi simplement l’introduire dans ton message (*une serveuse s’approche*).</p>
+    <div id="xs-npc-list">${npcListHtml(id)}</div>
+    <input id="xs-npc-name" class="xs-input" placeholder="Prénom (facultatif : elle en inventera un)" />
+    <input id="xs-npc-role" class="xs-input" placeholder="Rôle : vendeuse de lingerie, serveuse du restaurant…" />
+    <input id="xs-npc-desc" class="xs-input" placeholder="Caractère / apparence (facultatif) : taquine, la trentaine, rousse…" />
+    <button type="button" class="btn btn-secondary" data-x="npc-add">➕ Faire entrer ce personnage</button>
     <h3>🌿 Autre suite</h3>
     <p class="hint">Copie l’histoire en cours pour essayer une autre direction ; l’original reste dans 📚.</p>
     <button type="button" class="btn btn-secondary" data-x="story-branch">🌿 Bifurquer ici</button>
@@ -674,6 +681,29 @@ function sceneToolsSheet(c) {
       <button type="button" class="btn btn-primary" data-x="scene-save">Enregistrer</button>
       <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-scene">Fermer</button>
     </div>`);
+}
+function npcsOf(id) { try { const a = JSON.parse(localStorage.getItem("lea.npcs." + id) || "[]"); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+function npcListHtml(id) {
+  const list = npcsOf(id);
+  if (!list.length) return "";
+  return '<div class="xs-list">' + list.map((n, i) =>
+    `<div class="xs-story"><span class="xs-story-main"><strong>${escapeHtml(n.name || "Sans prénom")}</strong><span>${escapeHtml([n.role, n.desc].filter(Boolean).join(" · "))}</span></span>` +
+    `<button type="button" class="xs-icon" data-x="npc-del" data-i="${i}" aria-label="Retirer">✕</button></div>`).join("") + "</div>";
+}
+function npcAdd(c) {
+  const id = String(c.id);
+  const v = (k) => ((document.getElementById(k) || {}).value || "").trim();
+  const n = { name: v("xs-npc-name"), role: v("xs-npc-role"), desc: v("xs-npc-desc") };
+  if (!n.name && !n.role) { toast("Indique au moins un prénom ou un rôle.", 2500); return; }
+  const list = npcsOf(id); list.push(n);
+  try { localStorage.setItem("lea.npcs." + id, JSON.stringify(list.slice(-6))); } catch (_) {}
+  closeSheet("xs-scene");
+  // Le personnage entre dans la scène : une ligne de narration envoyée comme message du joueur
+  const input = document.getElementById("chat-input");
+  if (input) {
+    input.value = "*" + (n.name ? n.name : "Une " + (n.role || "inconnue")) + (n.name && n.role ? ", " + n.role + "," : "") + " entre dans la scène.*";
+    if (typeof sendMessage === "function") sendMessage();
+  }
 }
 function sceneToolsSave(c) {
   const id = String(c.id);
@@ -1951,6 +1981,14 @@ document.addEventListener("click", (e) => {
   if (x === "scene-tools") { if (state.character) sceneToolsSheet(state.character); return; }
   if (x === "scene-save") { if (state.character) sceneToolsSave(state.character); return; }
   if (x === "story-branch") { closeSheet("xs-scene"); if (state.character) branchStory(state.character); return; }
+  if (x === "npc-add") { if (state.character) npcAdd(state.character); return; }
+  if (x === "npc-del") {
+    const c = state.character; if (!c) return;
+    const list = npcsOf(String(c.id)); list.splice(Number(b.dataset.i), 1);
+    try { localStorage.setItem("lea.npcs." + c.id, JSON.stringify(list)); } catch (_) {}
+    const box = document.getElementById("xs-npc-list"); if (box) box.innerHTML = npcListHtml(String(c.id));
+    return;
+  }
   if (x === "guest-pick") { if (state.character) guestPicker(state.character); return; }
   if (x === "guest-set") {
     const c = state.character; if (!c) return;

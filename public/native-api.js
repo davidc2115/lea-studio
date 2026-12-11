@@ -3730,13 +3730,25 @@
       }
       if (hits.length) out.push("CARNET D'UNIVERS (faits établis de cette histoire, à respecter) :\n" + hits.join("\n"));
     }
+    // Personnages improvisés (vendeuse, serveuse…) : ajoutés par le joueur dans 🎬, ou introduits dans le récit
+    let npcs = [];
+    try { npcs = JSON.parse(get("lea.npcs." + charId) || "[]"); } catch (_) { npcs = []; }
+    npcs = (Array.isArray(npcs) ? npcs : []).filter((n) => n && (n.name || n.role)).slice(0, 6);
+    if (npcs.length) {
+      out.push("PERSONNAGES SECONDAIRES PRÉSENTS (tu les joues aussi quand ils interviennent, chacun avec sa propre voix et son caractère) :\n" +
+        npcs.map((n) => "- " + (n.name || "?") + (n.role ? " (" + n.role + ")" : "") + (n.desc ? " : " + String(n.desc).slice(0, 220) : "")).join("\n"));
+    }
+    out.push("TIERCES PERSONNES : si le joueur introduit quelqu'un dans la scène (vendeuse, serveuse, voisin, passante…) ou si la situation l'exige, " +
+      "tu joues aussi cette personne comme un vrai personnage : donne-lui un prénom si elle n'en a pas, une personnalité et une façon de parler à elle, différente de la tienne. " +
+      "Écris ses répliques sur une ligne à part, précédées de son prénom entre crochets ([Prénom] : « … »), puis reviens à ton propre personnage. Elle garde le même prénom et le même caractère pour la suite, et tu le notes dans les faits de la mémoire. " +
+      "Les tierces personnes sont toujours des adultes ; elles ne prennent pas ta place et ne parlent jamais à la place du joueur.");
     const guestId = get("lea.guest." + charId);
     const g = guestId && guestId !== String(charId) ? findCharById(guestId) : null;
     if (g && Number(g.age) >= 18) {
       out.push("SCÈNE À PLUSIEURS : " + g.name + " (" + g.age + " ans) est présente dans la scène et tu joues AUSSI ce personnage. " +
         "Son caractère : " + String(g.personality || g.temperament || "").replace(/\s+/g, " ").slice(0, 380) + ". " +
         "Son apparence : " + String(g.appearance || "").replace(/\s+/g, " ").slice(0, 220) + ". " +
-        "Fais parler et agir chacune à son tour, avec sa propre voix ; commence chaque réplique d'un personnage par son prénom en gras (**Prénom** :). Elles peuvent interagir entre elles et avec le joueur. Les deux sont des femmes adultes.");
+        "Fais parler et agir chacune à son tour, avec sa propre voix ; commence chaque réplique d'un personnage par son prénom entre crochets ([Prénom] :). Elles peuvent interagir entre elles et avec le joueur. Les deux sont des femmes adultes.");
     }
     return out.length ? "\n" + out.join("\n") : "";
   }
