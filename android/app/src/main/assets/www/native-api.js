@@ -1186,7 +1186,7 @@
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
-      prompt: (promptOverride || buildAnimePrompt(char, stage)).slice(0, 2048),
+      prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + (promptOverride || buildAnimePrompt(char, stage))).slice(0, 2048),
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
       apiKey: resolveHordeKeyFromSt(st), anime: true, faceFix: false,
     };
@@ -1274,16 +1274,28 @@
     const pose = DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
     if (engine === "cloudflare") {
       const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
-      return ("Photorealistic photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
+      return ("[[wide]] Photorealistic wide photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
         "Both wear " + outfit + ". Setting: " + place + ". Both stay dressed (no nudity, nipples covered). Both faces clearly visible, two distinct women, exactly two people in the picture.").slice(0, 1590);
     }
-    const items = (p) => String((p.physique && p.physique.prompt_en) || p.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").slice(0, 300);
-    const pos = "(two adult women:1.4), (2 women side by side:1.3), full body, " + pose + ", " +
+    // Description courte par femme : une description longue noyait la consigne « deux femmes » (une seule dessinée)
+    const short = (p) => {
+      const en = String((p.physique && p.physique.prompt_en) || p.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+      const parts = en.split(/,\s*/);
+      const origin = (parts[0] || "").replace(/\s*woman$/i, "");
+      const skin = parts.find((x) => /skin/.test(x)) || "";
+      const hair = parts.find((x) => /hair/.test(x)) || "";
+      const MS = { tres_mince: "very slim", mince: "slim", elancee: "tall slender", athletique: "athletic toned", musclee: "muscular", equilibree: "average build",
+        sablier: "curvy hourglass figure", pulpeuse: "voluptuous curvy", poire: "pear-shaped with wide hips", genereuse: "full-figured curvy", ronde: "plump chubby", tres_ronde: "plus-size", compacte: "petite curvy" };
+      const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
+      const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
+      return [p.age + " year old " + origin + " woman", skin, hair, MS[(p.physique && p.physique.morph) || ""] || "", bust].filter(Boolean).join(", ");
+    };
+    const pos = "[[wide]] (photo of two women:1.5), (2 women standing side by side:1.4), both full body in frame, " + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
-      "left woman: " + A.age + " years old, " + items(A) + " BREAK right woman: " + B.age + " years old, " + items(B) + ", " +
-      "wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
+      "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
+      "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
     const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
     return pos + " ### " + neg;
   }

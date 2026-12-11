@@ -573,15 +573,17 @@ public class LeaBridge {
                         conn.setRequestProperty("User-Agent", "LeaStudio/3.2 (Android)");
                         conn.setRequestProperty("Connection", "close");
                         int seed = (int) ((System.nanoTime() ^ System.currentTimeMillis() ^ (long) (Math.random() * 1e12)) & 0x7fffffff);
-                        String promptClean = promptSafe.replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "").trim();
+                        // [[wide]] : duo, image en paysage pour que les deux tiennent côte à côte
+                        final boolean cfWide = promptSafe.contains("[[wide]]");
+                        String promptClean = promptSafe.replace("[[wide]]", "").replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "").trim();
                         if (isFlux2) {
                             String flux2Prompt = promptClean.length() > 1600 ? promptClean.substring(0, 1600) : promptClean;
                             String boundary = "----LeaStudioCF" + id + "_" + mi;
                             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                             ByteArrayOutputStream multipart = new ByteArrayOutputStream();
                             writeMultipartField(multipart, boundary, "prompt", flux2Prompt);
-                            writeMultipartField(multipart, boundary, "width", "768");
-                            writeMultipartField(multipart, boundary, "height", "1024");
+                            writeMultipartField(multipart, boundary, "width", cfWide ? "1024" : "768");
+                            writeMultipartField(multipart, boundary, "height", cfWide ? "768" : "1024");
                             if (isFlux2Dev) {
                                 // flux-2-dev accepte steps, guidance et seed ; flux-2-klein-* les rejette en 400
                                 writeMultipartField(multipart, boundary, "steps", "25");
@@ -2016,6 +2018,9 @@ public class LeaBridge {
             promptWork = promptWork.replace("[[xl]]", "").trim();
             final boolean animeMode = promptWork.contains("[[anime]]");
             promptWork = promptWork.replace("[[anime]]", "").trim();
+            // Duo : image en paysage pour que les deux femmes tiennent côte à côte (en portrait, le modèle n'en dessinait qu'une)
+            final boolean wideMode = promptWork.contains("[[wide]]");
+            promptWork = promptWork.replace("[[wide]]", "").trim();
             final boolean upscaleMode = promptWork.contains("[[upscale]]");
             promptWork = promptWork.replace("[[upscale]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
@@ -2110,7 +2115,8 @@ public class LeaBridge {
             if (animeMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle manga disponible sur AI Horde pour le moment.");
             if (xlMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle HD (SDXL) disponible.");
             if (xlMode) {
-                params.put("width", 832); params.put("height", 1216);
+                if (wideMode) { params.put("width", 1216); params.put("height", 832); }
+                else { params.put("width", 832); params.put("height", 1216); }
                 params.put("steps", 28); params.put("cfg_scale", animeMode ? 6.0 : 5.5);
                 params.put("clip_skip", animeMode ? 2 : 1);
                 if (animeMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
