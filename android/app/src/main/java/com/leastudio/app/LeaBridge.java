@@ -1040,7 +1040,8 @@ public class LeaBridge {
         final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
         final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
-        final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence\n        final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène, fournie par le JS
+        final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
+        final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène, fournie par le JS
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
