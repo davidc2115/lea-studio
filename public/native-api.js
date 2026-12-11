@@ -2356,7 +2356,7 @@
       ) || "");
     } else if (typeof window.LeaAndroid.hordeImageStart === "function") {
       jobId = String(window.LeaAndroid.hordeImageStart(
-        String(prompt).slice(0, 2048),
+        flaggedPrompt.slice(0, 2048),
         String(character && character.id || "lea"),
         referenceB64 || "",
         hordeKey
@@ -2483,7 +2483,7 @@
     });
     if (!adultsOnly) return false;
     if (typeof o.nsfw === "boolean") return o.nsfw;
-    if (/\\[\\[nsfw:true\\]\\]/i.test(String(prompt || ""))) return true;
+    if (String(prompt || "").toLowerCase().includes("[[nsfw:true]]")) return true;
     const positive = String(prompt || "").split("###")[0].toLowerCase();
     return /\b(?:nude|nudity|naked|fully naked|completely nude|topless|bare breasts?|exposed breasts?|nipples?|lingerie|underwear|bra and panties|panties only|thong|babydoll|negligee|culotte uniquement|seins nus|poitrine nue|nue|nu|masturbat\w*|orgasm\w*|penetrat\w*|fellatio|cunnilingus|blowjob|handjob|sexual intercourse|explicit sex|acte sexuel|rapport sexuel|masturbation|orgasme|penetration|p[ée]n[ée]tr\\w*|sc[eè]ne sexuelle|sexe explicite)\b/i.test(positive);
   }
