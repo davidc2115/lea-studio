@@ -4169,7 +4169,7 @@
         content: "(Hors scène — consigne de mise en scène, ne pas y répondre directement : environ " + hours +
           " heure(s) ont passé sans nouvelles. Tu lui envoies spontanément un SMS, de toi-même, en restant dans ton rôle et dans la suite logique de votre histoire. " +
           "Évoque un détail précis de votre dernière conversation ou un moment marquant, et donne-lui envie de revenir (selon ton humeur du jour et votre niveau). " +
-          "1 à 3 phrases courtes, ton naturel et taquin, tu peux évoquer une photo que tu lui envoies avec. Pas d'actions entre astérisques, pas de narration : uniquement le texte du SMS.)",
+          "1 à 3 phrases courtes, ton naturel et taquin" + (body.photo === false ? ". N'évoque AUCUNE photo (tu n'en envoies pas)" : ", tu peux évoquer une photo que tu lui envoies avec") + ". Pas d'actions entre astérisques, pas de narration : uniquement le texte du SMS.)",
       };
       const generated = await generateReply(char, msgs.concat([cue]), st, charId);
       let text = String(generated.reply || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\*[^*]{0,200}\*/g, "").trim();

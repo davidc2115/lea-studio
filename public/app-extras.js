@@ -868,28 +868,59 @@ async function prepareSpontFor(id, opts) {
   const st = Object.assign({}, loadSettings() || {});
   const res = await api("/api/spontaneous/compose", {
     method: "POST",
-    body: JSON.stringify({ character: promptCharacterPayload(c), settings: st, messages: msgs, hours: Math.round(hours * jitter) }),
+    body: JSON.stringify({ character: promptCharacterPayload(c), settings: st, messages: msgs, hours: Math.round(hours * jitter), photo: !!prefs.photo }),
   });
   if (!res || !res.text) throw new Error("Pas de texte généré.");
   let imageJobId = "";
   if (prefs.photo && hordePipelineOk()) {
-    const key = resolveHordeApiKey ? resolveHordeApiKey() : "";
-    if (key) st.hordeApiKey = key;
-    try {
-      const q = await hordeEnqueue({
-        character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
-        settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES),
-        pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit", "decollete", "fesses", "mur"]), faceFix: true, kind: "spont",
-      });
-      imageJobId = (q && q.jobId) || "";
-    } catch (_) { imageJobId = ""; }
+    try { imageJobId = (await spontPhotoEnqueue(c, st) || {}).jobId || ""; } catch (_) { imageJobId = ""; }
   }
   cancelSpontFor(id);
   a.spontSchedule(JSON.stringify({
     id: "sp" + Date.now().toString(36) + "_" + id, charId: String(id), name: String(c.name || ""),
-    text: res.text, imageJobId, imageKey: "", fireAt, basisTs, createdAt: Date.now(),
+    text: res.text, imageJobId, wantsPhoto: !!prefs.photo, imageKey: "", fireAt, basisTs, createdAt: Date.now(),
   }));
   return { fireAt, withPhoto: !!imageJobId };
+}
+
+/** Photo d'un message spontané (même réglages au départ et pour la nouvelle tentative). */
+function spontPhotoEnqueue(c, stIn) {
+  const st = Object.assign({}, stIn || loadSettings() || {});
+  const key = typeof resolveHordeApiKey === "function" ? resolveHordeApiKey() : "";
+  if (key) st.hordeApiKey = key;
+  return hordeEnqueue({
+    character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
+    settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES),
+    pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit", "decollete", "fesses", "mur"]), faceFix: true, kind: "spont",
+  });
+}
+
+/**
+ * Message livré sans sa photo (génération échouée, trop lente, ou appli fermée par Android) :
+ * on la refait une fois à l'ouverture et on la rattache au message.
+ */
+async function spontPhotoRetry(charId, eventId) {
+  const c = findCharacterById(charId);
+  if (!c || !hordePipelineOk()) return;
+  const patch = (fn) => {
+    const chat = state.character && String(state.character.id) === String(charId) && state.chat ? state.chat : xLoad("lea.chat." + charId, { messages: [] });
+    const m = (chat.messages || []).find((x) => String(x.spontId || "") === eventId);
+    if (!m) return;
+    fn(m);
+    localStorage.setItem("lea.chat." + charId, JSON.stringify(chat));
+    if (state.view === "chat" && state.character && String(state.character.id) === String(charId)) { try { paintMessages(); } catch (_) {} }
+  };
+  try {
+    const q = await spontPhotoEnqueue(c);
+    const r = await hordeAwait(q);
+    const img = r && (r.image || r.galleryKey);
+    if (!img) throw new Error("pas d'image");
+    const stored = persistGeneratedImage(charId, img);
+    persistImageToCharacter(charId, stored, c, { noAutoCover: true });
+    patch((m) => { m.image = stored; delete m.photoPending; });
+  } catch (_) {
+    patch((m) => { delete m.photoPending; });
+  }
 }
 
 /** Quand tu quittes l'appli : prépare les messages des personnages activés (sans gaspiller la file d'images). */
@@ -937,6 +968,8 @@ function adoptSpontaneous() {
       // Une fois sur trois, le message arrive comme une note vocale (lue avec la voix du personnage)
       if (!img && (Number(d.firedAt) || 0) % 3 === 0) msg.voice = true;
       if (img.indexOf("gallery:") === 0) msg.image = img;
+      const needPhoto = !msg.image && (d.wantsPhoto || String(d.imageJobId || ""));
+      if (needPhoto) { msg.photoPending = true; delete msg.voice; }
       if (state.character && String(state.character.id) === id && state.chat) {
         state.chat.messages = state.chat.messages || [];
         if (!state.chat.messages.some((m) => String(m.id || m.spontId || "") === msg.id || String(m.spontId || "") === eventId)) {
@@ -958,6 +991,10 @@ function adoptSpontaneous() {
       n++;
     } catch (_) {}
     try { a.spontAck(d.id); } catch (_) {}
+    try {
+      const eid = String(d.id || ("spont-" + d.charId + "-" + (Number(d.firedAt) || 0)));
+      if (!String(d.imageKey || "").startsWith("gallery:") && (d.wantsPhoto || String(d.imageJobId || ""))) setTimeout(() => spontPhotoRetry(String(d.charId), eid), 1500);
+    } catch (_) {}
   }
   return n;
 }
