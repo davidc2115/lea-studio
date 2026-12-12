@@ -34,7 +34,10 @@ test("non-twin family duos keep age and appearance contrast instructions", () =>
   for (const duo of family) {
     const prompt = window.leaDuoAnimeTags(duo);
     const [a, b] = duo.duo;
-    if (Math.abs(Number(a.age) - Number(b.age)) >= 8) {
+    const gap = Math.abs(Number(a.age) - Number(b.age));
+    if (gap >= 2 && gap < 8) assert.ok(prompt.includes("slightly different ages"), `${duo.id}: missing subtle age contrast`);
+    if (gap >= 4 && gap < 8) assert.ok(prompt.includes("slightly older than her companion"), `${duo.id}: missing subtle maturity cue`);
+    if (gap >= 8) {
       assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
       assert.ok(prompt.includes("mature face, older than her companion"), `${duo.id}: missing older-character maturity cue`);
     }
