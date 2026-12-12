@@ -1143,7 +1143,7 @@
   function duoOlderTags(c, i) {
     if (/jumelle/i.test(String(c.duo_type || ""))) return "";
     const a = Number(c.duo[i].age) || 0, b = Number(c.duo[1 - i].age) || 0;
-    if (!a || !b || a - b < 4) return "";\n    if (a - b < 8) return ", slightly older than her companion, subtly more mature face";
+    if (!a || !b || a - b < 4) return ""; if (a - b < 8) return ", slightly older than her companion, subtly more mature face";
     return ", (mature female:1.2), " + (a >= 35 ? "(milf:1.15), " : "") + "mature face, older than her companion" + (a >= 45 ? ", subtle laugh lines" : "");
   }
   function buildAnimePrompt(c, stage) {
