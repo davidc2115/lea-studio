@@ -1233,7 +1233,25 @@
     const twins = /jumelle/i.test(String(c.duo_type || ""));
     return "(2women:1.3), exactly two women, two adult women together side by side, both fully visible, " +
       (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
-      duoGirlPhrase(c.duo[0], "left") + duoOlderTags(c, 0) + ", " + duoGirlPhrase(c.duo[1], "right") + duoOlderTags(c, 1);
+      duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + ", " + r + duoOlderTags(c, 1));
+  }
+  /**
+   * Poitrines : la taille de la plus forte « déborde » sur l'autre (les deux sortent énormes). Quand l'écart est net
+   * (2 tailles ou plus), la plus petite descend d'un cran et est appuyée, la plus forte est moins pondérée.
+   */
+  function duoBustBalance(left, right, twins, join) {
+    const RANK = ["small breasts", "medium breasts", "large breasts", "huge breasts", "gigantic breasts"];
+    const re = /\(((?:small|medium|large|huge|gigantic) breasts):1\.1\)/;
+    const ml = left.match(re), mr = right.match(re);
+    if (twins || !ml || !mr) return join(left, right);
+    const rl = RANK.indexOf(ml[1]), rr = RANK.indexOf(mr[1]);
+    if (Math.abs(rl - rr) < 2) return join(left, right);
+    const small = rl < rr ? "l" : "r";
+    const smallTag = (m, rank) => "(" + RANK[Math.max(0, rank - 1)] + ":1.3)";
+    const bigTag = (m) => "(" + m[1] + ":1.0)";
+    const L = small === "l" ? left.replace(re, smallTag(ml, rl)) : left.replace(re, bigTag(ml));
+    const R = small === "r" ? right.replace(re, smallTag(mr, rr)) : right.replace(re, bigTag(mr));
+    return join(L, R);
   }
   /**
    * Écart d'âge d'au moins 8 ans (hors jumelles) : on marque la plus âgée comme plus mûre, y compris dans les duos familiaux. Les petits écarts restent explicitement indiqués.
