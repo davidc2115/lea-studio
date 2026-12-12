@@ -111,7 +111,7 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(ageBlock.includes("fine forehead lines"));
   assert.ok(ageBlock.includes("visible nasolabial folds"));
   assert.ok(ageBlock.includes("RIGHT woman Elsa Martin, exactly 26 years old"));
-  assert.ok(ageBlock.includes("younger adult face"));
+  assert.ok(ageBlock.includes("youthful adult face"));
   assert.ok(ageBlock.includes("strong visible difference in facial maturity") && ageBlock.includes("unmistakably the older adult woman") && ageBlock.includes("middle-aged adult woman in her late forties or early fifties"));
   const tagPrompt = window.leaDuoAnimeTags(duo);
   assert.ok(tagPrompt.includes("oval face"), "Inès face shape must be passed to the manga model");
