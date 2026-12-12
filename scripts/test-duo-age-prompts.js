@@ -117,16 +117,16 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(!tagPrompt.includes("milf"), "duo prompt must not rely on sexualized age labels");
   const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
   const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
-  const finalSceneContext = {
+  const finalPromptContext = {
     window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) },
     localStorage: { getItem: () => "" },
     normalizeAnimeAdultTags: (s) => String(s || ""),
     animeTraitTags: () => "adult woman",
     duoAnimeTags: window.leaDuoAnimeTags
   };
-  vm.runInNewContext(api.slice(ageStart, ageEnd), finalSceneContext);
-  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", finalSceneContext);
-  const finalPrompt = ("[[wide]] " + finalSceneContext.window.build(duo, {
+  vm.runInNewContext(api.slice(ageStart, ageEnd), finalPromptContext);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", finalPromptContext);
+  const finalPrompt = ("[[wide]] " + finalPromptContext.window.build(duo, {
     tags: "both women visible", outfit: "casual clothes", action: "standing together",
     place: "indoors", extra: "", withMan: false
   })).slice(0, 2048);
