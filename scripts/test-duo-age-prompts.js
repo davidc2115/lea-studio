@@ -195,3 +195,5 @@ test("duo conversation prompt locks two separate women and keeps left/right scen
   assert.ok(api.includes("LEFT woman: ...; RIGHT woman: ..."));
   assert.ok(api.includes("const splitDuoPair = (value, fallbackText) =>"));
 });
+
+// Ensure CI revalidates the final prompt-order and assertion corrections.
