@@ -135,3 +135,41 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(finalPrompt.includes("fine forehead expression lines"), "final Horde prompt must retain the older woman's visible age cues");
   assert.ok(finalPrompt.includes("younger adult face"), "final Horde prompt must retain the younger adult woman's contrasting face cues");
 });
+
+
+test("conversation duo scene keeps the player in POV and never draws a visible man", () => {
+  const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
+  const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
+  const identityStart = api.indexOf("  function duoSceneIdentityBlock(");
+  const identityEnd = api.indexOf("  function duoAgeVisualBlock(", identityStart);
+  assert.ok(sceneStart >= 0 && sceneEnd > sceneStart);
+  assert.ok(identityStart >= 0 && identityEnd > identityStart);
+  const ctx = {
+    window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) },
+    localStorage: { getItem: () => "" },
+    normalizeAnimeAdultTags: (s) => String(s || ""),
+    animeTraitTags: () => "adult woman",
+    duoAnimeTags: window.leaDuoAnimeTags
+  };
+  vm.runInNewContext(api.slice(identityStart, identityEnd), ctx);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", ctx);
+  const duo = duos.find((d) => !/jumelle/i.test(d.duo_type || "") && Math.abs(Number(d.duo[0].age) - Number(d.duo[1].age)) >= 15);
+  assert.ok(duo, "a large-age-gap duo must exist");
+  const prompt = ("[[wide]] " + ctx.window.build(duo, {
+    nsfw: false, withMan: true,
+    tags: "two adult women, adult man standing beside them",
+    outfit: "left woman in a dress, right woman in a blouse",
+    action: "adult man standing beside the women, both women looking at him",
+    place: "indoors", extra: "adult man visible in the background"
+  })).slice(0, 2048);
+  const positive = prompt.split(" ### ")[0];
+  const negative = prompt.split(" ### ")[1] || "";
+  assert.ok(positive.includes("first-person POV from the viewer"));
+  assert.ok(positive.includes("viewer behind the camera and not visible"));
+  assert.ok(positive.includes("exactly two adult women in frame"));
+  assert.ok(positive.includes("both women's faces visible"));
+  assert.ok(!/\b(?:adult man|handsome man|male figure|visible man|man's face)\b/i.test(positive),
+    "positive prompt must not request a visible male character");
+  assert.ok(/visible man/.test(negative) && /male body/.test(negative) && /third character/.test(negative),
+    "negative prompt must explicitly exclude a visible man and any third character");
+});
