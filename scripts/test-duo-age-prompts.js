@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const api = fs.readFileSync("public/native-api.js", "utf8");
+const catalogue = fs.readFileSync("public/characters-duos.js", "utf8");
+const start = api.indexOf("  function animeTraitTags(");
+const end = api.indexOf("  function buildAnimePrompt(", start);
+assert.ok(start >= 0 && end > start, "duo prompt helpers must remain present");
+const window = { leaIsDuo: (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2) };
+vm.runInNewContext(api.slice(start, end) + "\nwindow.leaDuoAnimeTags = duoAnimeTags;", { window });
+vm.runInNewContext(catalogue, { window });
+
+const duos = window.LEA_CAST_DUOS;
+assert.ok(Array.isArray(duos) && duos.length > 0, "duo catalogue must load");
+
+test("every duo prompt transmits both characters' exact adult ages", () => {
+  for (const duo of duos) {
+    assert.equal(duo.duo.length, 2, duo.id);
+    for (const person of duo.duo) {
+      assert.ok(Number(person.age) >= 18, `${duo.id}: ${person.name} must be an adult`);
+    }
+    const prompt = window.leaDuoAnimeTags(duo);
+    for (const person of duo.duo) {
+      assert.ok(prompt.includes(`exactly ${person.age} years old`), `${duo.id}: missing exact age for ${person.name}`);
+    }
+  }
+});
+
+test("non-twin family duos keep age and appearance contrast instructions", () => {
+  const family = duos.filter((d) => d.duo_blood && !/jumelle/i.test(d.duo_type || ""));
+  assert.ok(family.length > 0, "family duos must exist");
+  for (const duo of family) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    const [a, b] = duo.duo;
+    const gap = Math.abs(Number(a.age) - Number(b.age));
+    if (gap >= 2 && gap < 8) assert.ok(prompt.includes("slightly different ages"), `${duo.id}: missing subtle age contrast`);
+    if (gap >= 4 && gap < 8) assert.ok(prompt.includes("slightly older than her companion"), `${duo.id}: missing subtle maturity cue`);
+    if (gap >= 8) {
+      assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
+      assert.ok(prompt.includes("mature face, older than her companion"), `${duo.id}: missing older-character maturity cue`);
+    }
+  }
+});
+
+test("twins remain visually identical and same-aged without disabling exact ages", () => {
+  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
+  assert.ok(twins.length > 0, "twin duos must exist");
+  for (const duo of twins) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
+    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
+  }
+});
+
+test("conversation scene prompts preserve both exact ages and visual age cues", () => {
+  const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
+  const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
+  assert.ok(sceneStart >= 0 && sceneEnd > sceneStart, "conversation scene prompt builder must remain present");
+  const sceneWindow = { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) };
+  const ageStart = api.indexOf("  function duoAgeVisualBlock(");
+  const ageEnd = api.indexOf("  function duoGirlPhrase(", ageStart);
+  assert.ok(ageStart >= 0 && ageEnd > ageStart, "real age visual helper must remain present");
+  const sceneContext = {
+    window: sceneWindow,
+    localStorage: { getItem: () => "" },
+    normalizeAnimeAdultTags: (s) => String(s || ""),
+    animeTraitTags: () => "adult woman",
+    duoAnimeTags: window.leaDuoAnimeTags
+  };
+  vm.runInNewContext(api.slice(ageStart, ageEnd), sceneContext);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", sceneContext);
+  const cases = duos.filter((d) => !/jumelle/i.test(d.duo_type || "") && Number(d.duo[0].age) !== Number(d.duo[1].age));
+  assert.ok(cases.length > 0, "different-age duos must exist");
+  for (const duo of cases) {
+    const prompt = sceneWindow.build(duo, { tags: "both women visible", outfit: "casual clothes", action: "standing together", place: "indoors", extra: "", withMan: false });
+    const bounded = ("[[wide]] " + prompt).slice(0, 2048);
+    for (const person of duo.duo) {
+      assert.ok(bounded.includes("exactly " + person.age + " years old"), duo.id + ": final conversation prompt lost " + person.name + "'s age");
+    }
+    assert.ok(bounded.indexOf("AGE AND IDENTITY LOCK") >= 0 && bounded.indexOf("AGE AND IDENTITY LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
+    const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
+    if (gap < 4) assert.ok(bounded.includes("do not exaggerate a small age gap"), duo.id + ": near-age duo must not receive exaggerated visual age contrast");
+    if (gap >= 4) assert.ok(bounded.includes("Make the adult age contrast readable"), duo.id + ": larger age gap needs a maturity cue");
+    if (gap >= 15) assert.ok(/clearly the older adult woman/.test(bounded), duo.id + ": large age gap needs explicit older/younger ordering");
+  }
+});
+
+test("conversation prompt keeps twins identical and does not apply age contrast to them", () => {
+  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
+  assert.ok(twins.length > 0);
+  for (const duo of twins) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
+    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
+  }
+});

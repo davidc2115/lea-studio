@@ -1,0 +1,25 @@
+name: Léa Studio duo regression tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "public/native-api.js"
+      - "public/characters-duos.js"
+      - "scripts/test-duo-age-prompts.js"
+      - "package.json"
+      - ".github/workflows/test-duo-age-prompts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm test

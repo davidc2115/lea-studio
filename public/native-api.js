@@ -1085,6 +1085,42 @@
    * (la syntaxe « (x: y) » est lue comme une pondération). On écrit donc 2girls fortement pondéré, puis
    * une phrase par femme (gauche / droite) avec ses traits, et on interdit solo / 1girl.
    */
+  // Bloc d'âge dédié aux illustrations manga conversationnelles : placé en tête du prompt
+  // pour survivre à la limite Horde de 2048 caractères, même si les détails de scène sont coupés.
+  function duoAgeVisualBlock(c) {
+    if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
+    const people = c.duo.map((p, i) => {
+      const age = Math.max(18, parseInt(p.age, 10) || 25);
+      const side = i === 0 ? "LEFT" : "RIGHT";
+      let visual = age < 25
+        ? "young adult facial features, clearly adult woman"
+        : age < 35
+          ? "adult facial features, subtle natural definition"
+          : age < 45
+            ? "more mature adult facial features, gently defined features"
+            : "mature adult facial features, natural age lines";
+      return side + " woman: exactly " + age + " years old, " + visual;
+    });
+    const a = Math.max(18, parseInt(c.duo[0].age, 10) || 25);
+    const b = Math.max(18, parseInt(c.duo[1].age, 10) || 25);
+    const gap = Math.abs(a - b);
+    let contrast = "";
+    if (!/jumelle/i.test(String(c.duo_type || "")) && gap >= 4) {
+      contrast = gap >= 15
+        ? (a > b ? "LEFT is clearly the older adult woman, RIGHT is clearly the younger adult woman" : "RIGHT is clearly the older adult woman, LEFT is clearly the younger adult woman")
+        : (a > b ? "LEFT is slightly older than RIGHT" : "RIGHT is slightly older than LEFT");
+    }
+    const twins = /jumelle/i.test(String(c.duo_type || ""));
+    const guidance = twins
+      ? "Keep the twins identical in age and facial appearance."
+      : gap < 4
+        ? "Preserve both exact ages with natural subtle variation; do not exaggerate a small age gap."
+        : "Make the adult age contrast readable through facial maturity without exaggerating or making either woman look underage.";
+    return "AGE AND IDENTITY LOCK: " + people.join("; ") +
+      (contrast ? "; " + contrast : "") +
+      (twins ? "; identical adult twin sisters, same age and same facial appearance" : "") +
+      ". " + guidance + " ";
+  }
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
       .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
@@ -1094,7 +1130,9 @@
     const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
     if (body.length) rest.push("(" + body.join(", ") + ":1.15)");
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.1)"); // plus fort, la taille se reportait sur l'autre femme
-    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 30 ? "woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s, " + Number(p.age) + " years old" : "adult woman, " + (Number(p.age) || 25) + " years old") + " on the " + side + " has " + rest.join(", ");
+    const exactAge = Math.max(18, parseInt(p.age, 10) || 25);
+    const ageLabel = exactAge >= 45 ? "mature adult woman" : exactAge >= 35 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : exactAge >= 25 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : "adult woman";
+    return "the " + ageLabel + ", exactly " + exactAge + " years old, on the " + side + " has " + rest.join(", ");
   }
   /**
    * Les modèles manga « fusionnent » deux personnes : la seconde reprend la poitrine, les cheveux, la silhouette de
@@ -1124,25 +1162,25 @@
     const sa = skin(ta), sb = skin(tb);
     if (sa && sb && sa !== sb) out.push("different skin tones");
     const agA = Number(a.age) || 0, agB = Number(b.age) || 0;
-    if (agA && agB && Math.abs(agA - agB) >= 8) out.push("(age difference:1.2)");
+    if (agA && agB && Math.abs(agA - agB) >= 2) out.push(Math.abs(agA - agB) >= 8 ? "(age difference:1.2), clearly different ages" : "(age difference:1.1), slightly different ages");
     return out.length ? "two different-looking women, " + out.join(", ") + ", " : "";
   }
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
     const twins = /jumelle/i.test(String(c.duo_type || ""));
     return "(2women:1.3), exactly two women, two adult women together side by side, both fully visible, " +
-      (twins ? "(identical twins:1.2), same face, " : c.duo_blood ? "" : duoContrastTags(c.duo[0], c.duo[1])) +
+      (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
       duoGirlPhrase(c.duo[0], "left") + duoOlderTags(c, 0) + ", " + duoGirlPhrase(c.duo[1], "right") + duoOlderTags(c, 1);
   }
   /**
-   * Écart d'âge d'au moins 8 ans (hors jumelles et duos de la même famille) : le modèle dessine sinon deux femmes du
-   * même âge. On marque seulement la plus âgée comme plus mûre (jamais l'autre comme plus jeune).
+   * Écart d'âge d'au moins 8 ans (hors jumelles) : on marque la plus âgée comme plus mûre, y compris dans les duos familiaux. Les petits écarts restent explicitement indiqués.
    */
   function duoOlderTags(c, i) {
-    if (c.duo_blood || /jumelle/i.test(String(c.duo_type || ""))) return "";
+    if (/jumelle/i.test(String(c.duo_type || ""))) return "";
     const a = Number(c.duo[i].age) || 0, b = Number(c.duo[1 - i].age) || 0;
-    if (!a || !b || a - b < 8) return "";
-    return ", (mature female:1.2), " + (a >= 35 ? "(milf:1.15), " : "") + "mature face, older than her companion" + (a >= 45 ? ", subtle laugh lines" : "");
+    if (!a || !b || a - b < 4) return "";
+    if (a - b < 8) return ", slightly older than her companion, subtly more mature adult face";
+    return ", (mature adult face:1.2), mature face, older than her companion" + (a >= 45 ? ", subtle natural age lines" : "");
   }
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
@@ -1267,7 +1305,7 @@
       // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
-      ? head + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
+      ? head + duoAgeVisualBlock(c) + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
         (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
