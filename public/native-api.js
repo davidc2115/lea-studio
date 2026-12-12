@@ -1137,8 +1137,7 @@
       duoGirlPhrase(c.duo[0], "left") + duoOlderTags(c, 0) + ", " + duoGirlPhrase(c.duo[1], "right") + duoOlderTags(c, 1);
   }
   /**
-   * Écart d'âge d'au moins 8 ans (hors jumelles et duos de la même famille) : le modèle dessine sinon deux femmes du
-   * même âge. On marque seulement la plus âgée comme plus mûre (jamais l'autre comme plus jeune).
+   * Écart d'âge d'au moins 8 ans (hors jumelles) : on marque la plus âgée comme plus mûre, y compris dans les duos familiaux. Les petits écarts restent explicitement indiqués.
    */
   function duoOlderTags(c, i) {
     if (/jumelle/i.test(String(c.duo_type || ""))) return "";
