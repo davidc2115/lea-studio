@@ -184,3 +184,14 @@ test("conversation duo POV appears only for explicit intimate scenes", () => {
   assert.ok(/full male body/.test(explicitNegative));
   assert.ok(/third character/.test(explicitNegative));
 });
+
+
+test("duo conversation prompt locks two separate women and keeps left/right scene details", () => {
+  assert.ok(api.includes("exactly 2 adult women, two separate female characters"));
+  assert.ok(api.includes("LEFT woman fully present, RIGHT woman fully present"));
+  assert.ok(api.includes("cropped second woman, missing second woman"));
+  assert.ok(api.includes("two separately specified outfits"));
+  assert.ok(api.includes("two separately specified poses and actions"));
+  assert.ok(api.includes("LEFT woman: ...; RIGHT woman: ..."));
+  assert.ok(api.includes("const splitDuoPair = (value) =>"));
+});
