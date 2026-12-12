@@ -1090,26 +1090,37 @@
   function duoAgeVisualBlock(c) {
     if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
     const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
-    const band = (age) => age < 25 ? "young adult face, smooth adult skin"
-      : age < 35 ? "youthful adult face, mature adult features"
-      : age < 45 ? "adult face in late thirties/early forties, subtle expression lines"
-      : age < 55 ? "middle-aged adult face, fine eye and mouth lines, subtle nasolabial folds"
-      : "mature adult face, natural age lines and mature skin texture";
+    const profile = (age) => {
+      if (age < 25) return "(young adult woman:1.3), youthful adult facial proportions, smooth adult skin, no visible wrinkles";
+      if (age < 35) return "(adult woman in her twenties or early thirties:1.3), youthful adult face, smooth firm adult skin, no visible crow's feet or age lines";
+      if (age < 45) return "(adult woman in her late thirties or early forties:1.3), mature adult facial structure, subtle forehead expression lines, faint lines around the eyes";
+      if (age < 55) return "(middle-aged adult woman in her late forties or early fifties:1.4), visibly mature facial structure, fine forehead lines, subtle crow's feet, visible nasolabial folds, natural mature skin texture";
+      return "(mature adult woman over fifty-five:1.4), distinctly mature facial structure, natural crow's feet, forehead lines, deeper nasolabial folds, age-appropriate skin texture";
+    };
     const left = ageOf(c.duo[0]), right = ageOf(c.duo[1]), gap = Math.abs(left - right);
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    const describe = (side, age) => "(" + side + " woman, exactly " + age + ", " + band(age) + ":1.3)";
+    const describe = (side, person, age) => side + " woman " + String(person.name || "") +
+      ", exactly " + age + " years old, " + profile(age);
+    const people = describe("LEFT", c.duo[0], left) + "; " + describe("RIGHT", c.duo[1], right);
     let contrast = "";
     if (!twins && gap >= 4) {
-      const older = left > right ? "LEFT" : "RIGHT", younger = left > right ? "RIGHT" : "LEFT";
+      const older = left > right ? "LEFT" : "RIGHT";
+      const younger = left > right ? "RIGHT" : "LEFT";
+      const olderAge = Math.max(left, right), youngerAge = Math.min(left, right);
       contrast = gap >= 15
-        ? "; (" + older + " clearly older than " + younger + ":1.35), (" + older + " age " + Math.max(left, right) + ", " + band(Math.max(left, right)) + ":1.3), (" + younger + " age " + Math.min(left, right) + ", " + band(Math.min(left, right)) + ":1.3)"
-        : "; " + older + " visibly older than " + younger + ", natural facial maturity contrast";
+        ? "; (clearly visible age contrast:1.4), " + older + " is unmistakably the older adult woman, age " + olderAge +
+          ", while " + younger + " is the younger adult woman, age " + youngerAge +
+          "; do not give them the same youthful face"
+        : "; " + older + " is visibly more mature than " + younger + ", with a natural adult facial age difference";
     }
-    const rule = twins ? "; identical adult twins, same age and same face"
-      : gap < 4 ? "; preserve subtle natural age difference, do not exaggerate"
-      : gap >= 15 ? "; strong visible facial age contrast, never give both women the same youthful face; both clearly adult"
-      : "; visible age-appropriate facial maturity difference; both clearly adult";
-    return "AGE LOCK: " + describe("LEFT", left) + "; " + describe("RIGHT", right) + contrast + rule + ". ";
+    const rule = twins
+      ? "; identical adult twin sisters, same age and same facial appearance"
+      : gap < 4
+        ? "; preserve their exact ages with subtle natural differences, do not exaggerate a small age gap"
+        : gap >= 15
+          ? "; strong visible difference in facial maturity and skin texture, both women clearly adult"
+          : "; show a visible but natural difference in adult facial maturity, both women clearly adult";
+    return "AGE AND FACE AGE-READABILITY LOCK: " + people + contrast + rule + ". ";
   }
 
   function duoGirlPhrase(p, side) {
