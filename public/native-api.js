@@ -4176,14 +4176,14 @@
     const isDuoC = Array.isArray(c.duo) && c.duo.length === 2;
     const t = (role + " " + lien).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     let who = "";
-    if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père.";
-    else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère.";
-    else if (/amie de ta fille/.test(t)) who = "Tu es la meilleure amie de SA FILLE. Sa fille est ton amie ; lui est le père de ton amie. « Ta fille » = ton amie, jamais toi.";
-    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille.";
-    else if (/femme de ton pere|epouse de ton pere/.test(t)) who = "Tu es la femme de SON PÈRE (sa belle-mère) : son père est ton mari ; lui est le fils de ton mari, pas ton fils.";
-    else if (/belle.?s(oe|œ)ur/.test(t)) who = /femme de ton frere|epouse de ton frere/.test(t) ? "Tu es sa belle-sœur : la femme de SON FRÈRE. Son frère est ton mari." : /s(oe|œ)ur de ta (femme|compagne)/.test(t) ? "Tu es sa belle-sœur : la sœur de SA FEMME (ou compagne). Sa femme est ta sœur." : "Tu es sa belle-sœur (lien par alliance, tel que le dit ton scénario).";
+    if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père. MOTS À EMPLOYER : « mon mari » ou « ton fils » pour son fils ; « mon beau-père » pour lui.";
+    else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère. MOTS À EMPLOYER : « ma mère » ou « ta femme » pour elle ; jamais « mon père » pour lui (il est ton beau-père).";
+    else if (/amie de ta fille/.test(t)) who = "Tu es la meilleure amie de SA FILLE. Sa fille est ton amie ; lui est le père de ton amie. « Ta fille » = ton amie, jamais toi. MOTS À EMPLOYER : « ta fille » ou « mon amie » pour elle ; jamais « mon père » pour lui.";
+    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille. MOTS À EMPLOYER : « ma fille » ou « ta compagne » pour elle.";
+    else if (/femme de ton pere|epouse de ton pere/.test(t)) who = "Tu es la femme de SON PÈRE (sa belle-mère) : son père est ton mari ; lui est le fils de ton mari, pas ton fils. MOTS À EMPLOYER : « mon mari » ou « ton père » pour son père — JAMAIS « mon père » (ce n'est pas ton père).";
+    else if (/belle.?s(oe|œ)ur/.test(t)) who = /femme de ton frere|epouse de ton frere/.test(t) ? "Tu es sa belle-sœur : la femme de SON FRÈRE. Son frère est ton mari. MOTS À EMPLOYER : « mon mari » ou « ton frère » pour lui." : /s(oe|œ)ur de ta (femme|compagne)/.test(t) ? "Tu es sa belle-sœur : la sœur de SA FEMME (ou compagne). Sa femme est ta sœur. MOTS À EMPLOYER : « ma sœur » ou « ta femme » pour elle." : "Tu es sa belle-sœur (lien par alliance, tel que le dit ton scénario).";
     else if (/tante/.test(t)) who = "Tu es sa tante (" + (/alliance/.test(t) ? "par alliance" : "sœur de l'un de ses parents, ou selon ton scénario") + ") ; lui est ton neveu.";
-    else if (/mere d.?un ami/.test(t)) who = "Tu es la mère de son ami : ton fils est son ami ; lui est l'ami de ton fils, pas ton fils.";
+    else if (/mere d.?un ami/.test(t)) who = "Tu es la mère de son ami : ton fils est son ami ; lui est l'ami de ton fils, pas ton fils. MOTS À EMPLOYER : « mon fils » ou « ton ami » pour lui.";
     else if (/secretaire/.test(t)) who = "Tu es SA secrétaire : il est ton patron.";
     else if (/collegue/.test(t)) who = "Tu es sa collègue de travail.";
     else if (/voisine/.test(t)) who = "Tu es sa voisine : chacun a son propre logement.";
@@ -4199,7 +4199,7 @@
     if (start) lines.push("- Situation de départ : " + start.slice(0, 340));
     lines.push("- Ce que le scénario dit de TOI (ton logement, ta famille, ton travail, tes problèmes) reste à toi ; ce qu'il dit du joueur reste à lui. Ne les échange jamais : ton logement n'est pas le sien, ta famille n'est pas la sienne.");
     const youAre = isDuoC ? "vous êtes " + c.duo.map((p) => String(p.name || "").split(" ")[0]).join(" et ") : "tu es " + first + (role ? " (vu par le joueur : « " + role + " »)" : "");
-    return { block: lines.join("\n"), reminder: "RAPPEL DES RÔLES : " + youAre + "." + (who ? " " + ((who.split(".")[1] || "").trim() || who.replace(/\.$/, "")) + "." : "") + " Ne confonds jamais ce qui est à toi et ce qui est au joueur." };
+    return { block: lines.join("\n"), reminder: "RAPPEL DES RÔLES : " + youAre + "." + (who ? (() => { const core = (who.split(".")[1] || "").trim() || who.replace(/\.$/, ""); const words = /MOTS À EMPLOYER/.test(who) && !/MOTS À EMPLOYER/.test(core) ? " " + who.slice(who.indexOf("MOTS À EMPLOYER")) : ""; return " " + core + "." + words; })() : "") + " Ne confonds jamais ce qui est à toi et ce qui est au joueur." };
   }
 
   window.leaStoryFacts = storyFacts;
