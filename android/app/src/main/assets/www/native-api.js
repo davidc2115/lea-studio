@@ -1362,26 +1362,30 @@
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
+    // Duo conversation: the player is always the camera POV, never a third visible character.
+    // Keep scene details short so both individual identities remain intact within the Horde prompt budget.
+    const duoCleanScene = (value) => String(value || "")
+      .replace(/\b(?:1man|adult man|handsome man|male figure|man's face|male body|male torso|man)\b/gi, "")
+      .replace(/\b(?:his|him)\b/gi, "the viewer")
+      .replace(/\b(?:on the viewer's lap|on his lap|on the man's lap)\b/gi, "interacting with the viewer")
+      .replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+    const duoPOVPart = isDuo
+      ? "first-person POV from the viewer, viewer behind the camera and not visible, exactly two adult women in frame, only the two women are depicted, "
+      : "";
     const pos = isDuo
-      // Duo : trois personnages, le modèle n'en dessine qu'un ; l'homme devient donc le point de vue (pov, ses mains),
-      // et l'image ne contient que les deux femmes, comme les images de niveau qui, elles, réussissent.
-      // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
-      // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
-      // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
-      ? head + duoSceneIdentityBlock(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
-        (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
+      ? head + duoSceneIdentityBlock(c) + duoPOVPart + "(both women clearly visible side by side:1.15), " +
+        duoCleanScene(duoScenePart) + (rest ? duoCleanScene(rest) + ", " : "") + "both women's faces visible"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
-    if (isDuo) neg = "child, loli, shota, teen, young girl, childlike, underage, school uniform, flat chest, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, blurry, lowres, worst quality, text, watermark, signature, photo, realistic, 3d, speech bubble, comic panels, monochrome, chibi, solo, merged bodies, fused bodies, three women, extra woman, extra person, crowd, clones, same face, identical twins, same body, same hair";
+    if (isDuo) neg = "child, loli, shota, teen, young girl, childlike, underage, school uniform, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, blurry, lowres, worst quality, text, watermark, signature, photo, realistic, 3d, speech bubble, comic panels, monochrome, chibi, solo, merged bodies, fused bodies, one woman, one girl, three women, extra woman, extra person, crowd, visible man, male figure, man's face, male head, male torso, male body, third character, clones, same face, identical twins, same body, same hair";
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     let posOut = pos;
     const promptBudget = 2040 - neg.length - 14;
     if (isDuo) {
       // Ne jamais tronquer le bloc d'âge : retirer d'abord les détails de scène et les tags secondaires.
-      const core = head + duoSceneIdentityBlock(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
-        (sc.withMan ? "pov, the viewer is the man, " : "");
+      const core = head + duoSceneIdentityBlock(c) + "first-person POV from the viewer, viewer behind camera and not visible, exactly two adult women in frame, only the two women are depicted, (both women clearly visible side by side:1.15), ";
       const optional = duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus";
       posOut = core + optional.slice(0, Math.max(0, promptBudget - core.length));
       if (core.length > promptBudget) {
@@ -3806,8 +3810,8 @@
     sys = String(sys || "");
     if (sys.length <= target) return sys;
     const UP = "A-ZÉÈÊÀÂÎÔÛÇ";
-    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\\s*(:|—|\\(|$)").test(l) ||
-      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\\s+[" + UP + "'’\\-]{2,})+\\b").test(l) || /^(Nom|Âge|Rôle|Tu incarnes|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay)\b/.test(l);
+    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\s*(:|—|\\(|$)").test(l) ||
+      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\s+[" + UP + "'’\\-]{2,})+\b").test(l) || /^(Nom|Âge|Rôle|Tu incarnes|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay)\b/.test(l);
     const blocks = [];
     for (const line of sys.split("\n")) {
       if (!blocks.length || isHead(line)) blocks.push({ head: line, lines: [line] });
@@ -4511,7 +4515,7 @@
       if (/(^|\n)\s*(?:La |Le |Ma |Mon |Sa |Son |Ta |Ton )?(?:fille|femme|m[eè]re|s[oe]ur|belle-?m[eè]re|Claire|Ami)[^\n]{0,20}:/i.test(s)) return true;
       for (const tag of tags) {
         const name = String(tag).replace(/[\[\]:]/g, "").trim();
-        if (name && new RegExp("\\[" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]\\s*:", "i").test(s)) return true;
+        if (name && new RegExp("\\[" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]\s*:", "i").test(s)) return true;
       }
       return false;
     }
