@@ -77,7 +77,7 @@ test("conversation scene prompts preserve both exact ages and visual age cues", 
     const prompt = sceneWindow.build(duo, { tags: "both women visible", outfit: "casual clothes", action: "standing together", place: "indoors", extra: "", withMan: false });
     const bounded = ("[[wide]] " + prompt).slice(0, 2048);
     for (const person of duo.duo) {
-      assert.ok(bounded.includes("exactly " + person.age"), duo.id + ": final conversation prompt lost " + person.name + "'s age");
+      assert.ok(bounded.includes("exactly " + person.age), duo.id + ": final conversation prompt lost " + person.name + "'s age");
     }
     assert.ok(bounded.indexOf("AGE LOCK") >= 0 && bounded.indexOf("AGE LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
     const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
