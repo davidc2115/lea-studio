@@ -1089,40 +1089,41 @@
   // pour survivre à la limite Horde de 2048 caractères, même si les détails de scène sont coupés.
   function duoAgeVisualBlock(c) {
     if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
-    const people = c.duo.map((p, i) => {
-      const age = Math.max(18, parseInt(p.age, 10) || 25);
-      const side = i === 0 ? "LEFT" : "RIGHT";
-      let visual = age < 30
-        ? "clearly adult woman in her twenties, youthful adult face, smooth firm adult skin, no visible age lines"
-        : age < 40
-          ? "adult woman in her thirties, subtly mature facial features, faint expression lines"
-          : age < 45
-            ? "adult woman in her early forties, visibly mature adult face, fine lines around the eyes and mouth"
-            : "middle-aged adult woman, visibly mature facial features, fine expression lines around the eyes and mouth, subtle nasolabial folds, mature eyelids";
-      return side + " woman: exactly " + age + " years old, " + visual;
-    });
-    const a = Math.max(18, parseInt(c.duo[0].age, 10) || 25);
-    const b = Math.max(18, parseInt(c.duo[1].age, 10) || 25);
+    const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
+    const ageBand = (age) => age < 25 ? "young adult woman in her twenties, youthful adult facial features, smooth adult skin"
+      : age < 35 ? "adult woman in her late twenties or early thirties, youthful but fully adult facial features"
+      : age < 45 ? "adult woman in her late thirties or early forties, subtly mature facial features, light expression lines"
+      : age < 55 ? "middle-aged adult woman in her late forties or early fifties, visibly mature facial features, fine lines around the eyes and mouth, subtle nasolabial folds"
+      : "mature adult woman in her late fifties or older, distinctly mature facial features, natural expression lines and age-related skin texture";
+    const a = ageOf(c.duo[0]), b = ageOf(c.duo[1]);
     const gap = Math.abs(a - b);
-    let contrast = "";
-    if (!/jumelle/i.test(String(c.duo_type || "")) && gap >= 4) {
-      contrast = gap >= 15
-        ? (a > b ? "LEFT is clearly the older adult woman, RIGHT is clearly the younger adult woman" : "RIGHT is clearly the older adult woman, LEFT is clearly the younger adult woman")
-        : (a > b ? "LEFT is slightly older than RIGHT" : "RIGHT is slightly older than LEFT");
-    }
     const twins = /jumelle/i.test(String(c.duo_type || ""));
+    const people = c.duo.map((p, i) => {
+      const age = ageOf(p), side = i === 0 ? "LEFT" : "RIGHT";
+      return "(" + side + " woman, exactly " + age + " years old, " + ageBand(age) + ":1.25)";
+    });
+    let contrast = "";
+    if (!twins && gap >= 4) {
+      const olderSide = a > b ? "LEFT" : "RIGHT";
+      const youngerSide = a > b ? "RIGHT" : "LEFT";
+      const olderAge = Math.max(a, b), youngerAge = Math.min(a, b);
+      contrast = gap >= 15
+        ? "(" + olderSide + " is clearly older, age " + olderAge + ", " + ageBand(olderAge) + ":1.3), (" + youngerSide + " is clearly younger, age " + youngerAge + ", " + ageBand(youngerAge) + ":1.3), strong visible facial age contrast"
+        : olderSide + " is older than " + youngerSide + ", show a natural but visible difference in adult facial maturity";
+    }
     const guidance = twins
-      ? "Keep the twins identical in age and facial appearance."
+      ? "Identical adult twin sisters: same age and same facial appearance."
       : gap < 4
-        ? "Preserve both exact ages with natural subtle variation; do not exaggerate a small age gap."
+        ? "Preserve the exact ages with natural subtle variation; do not exaggerate this small age gap."
         : gap >= 15
-          ? "The age gap must be unmistakable in their faces: the older woman must look middle-aged with visible fine expression lines; the younger woman must look like a woman in her twenties with smooth adult skin and no visible age lines. Both remain clearly adult."
-          : "Show a visible but natural difference in adult facial maturity, without making either woman look underage.";
-    return "AGE AND IDENTITY LOCK: " + people.join("; ") +
+          ? "The age difference must be clearly visible in the faces and skin texture; do not give both women the same youthful face. Both are adults."
+          : "Show a visible, age-appropriate difference in adult facial maturity; both remain clearly adult.";
+    return "AGE AND FACE DIFFERENTIATION LOCK: " + people.join("; ") +
       (contrast ? "; " + contrast : "") +
       (twins ? "; identical adult twin sisters, same age and same facial appearance" : "") +
       ". " + guidance + " ";
   }
+
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
       .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|mature female|milf|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
