@@ -1087,6 +1087,56 @@
    */
   // Bloc d'âge dédié aux illustrations manga conversationnelles : placé en tête du prompt
   // pour survivre à la limite Horde de 2048 caractères, même si les détails de scène sont coupés.
+  // Conversation manga: preserve two independent adult identities before adding scene details.
+  function duoSceneIdentityBlock(c) {
+    if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
+    const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
+    const clean = (v, max) => String(v || "").replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+    const faceShape = (p) => {
+      const v = clean(p.physique && p.physique.visage, 70).toLowerCase();
+      if (/ovale/.test(v)) return "oval face";
+      if (/diamant|losange/.test(v)) return "diamond-shaped face, high cheekbones";
+      if (/rond/.test(v)) return "round face";
+      if (/c[œo]ur/.test(v)) return "heart-shaped face";
+      if (/carr[ée]/.test(v)) return "soft square face";
+      if (/long/.test(v)) return "long face";
+      if (/triangulaire/.test(v)) return "triangular face";
+      return "";
+    };
+    const ageFace = (age) => age >= 55
+      ? "distinctly mature adult face, natural crow's feet, forehead expression lines, subtle nasolabial folds, mature eyelids and age-appropriate skin texture"
+      : age >= 45
+        ? "visibly mature adult face, fine forehead expression lines, subtle crow's feet, nasolabial folds, mature eyelids and natural mature skin texture"
+        : age >= 35
+          ? "adult face with subtle mature features and faint expression lines"
+          : "younger adult face, smooth adult skin, youthful adult facial proportions, no visible age lines";
+    const person = (p, side) => {
+      const age = ageOf(p), ph = p.physique || {};
+      const details = [
+        faceShape(p), clean(ph.cheveux, 90), clean(ph.yeux, 55),
+        clean(ph.peau, 55), ph.taille_cm ? String(Number(ph.taille_cm)) + " cm tall" : ""
+      ].filter(Boolean).join(", ");
+      return side + " woman " + clean(p.name, 45) + ", exactly " + age + " years old, " + ageFace(age) +
+        (details ? "; distinctive identity: " + details : "");
+    };
+    const left = ageOf(c.duo[0]), right = ageOf(c.duo[1]), gap = Math.abs(left - right);
+    const twins = /jumelle/i.test(String(c.duo_type || ""));
+    let contrast = "";
+    if (!twins && gap >= 15) {
+      contrast = "; unmistakable adult age contrast: the " + (left > right ? "LEFT" : "RIGHT") +
+        " woman is visibly older and more mature, the " + (left > right ? "RIGHT" : "LEFT") +
+        " woman is visibly younger; do not give them the same face or the same apparent age";
+    } else if (!twins && gap >= 4) {
+      contrast = "; show a natural but clearly perceptible difference in adult facial maturity, not the same apparent age";
+    } else if (!twins) {
+      contrast = "; keep their apparent ages close and do not invent a large age difference";
+    } else {
+      contrast = "; identical adult twins, same age and same facial appearance";
+    }
+    return "TWO DISTINCT ADULT CHARACTER IDENTITIES — preserve left/right assignment. " +
+      person(c.duo[0], "LEFT") + ". " + person(c.duo[1], "RIGHT") + contrast + ". ";
+  }
+
   function duoAgeVisualBlock(c) {
     if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
     const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
@@ -1318,7 +1368,7 @@
       // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
-      ? head + duoAgeVisualBlock(c) + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
+      ? head + duoSceneIdentityBlock(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
         (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
@@ -1330,7 +1380,7 @@
     const promptBudget = 2040 - neg.length - 14;
     if (isDuo) {
       // Ne jamais tronquer le bloc d'âge : retirer d'abord les détails de scène et les tags secondaires.
-      const core = head + duoAgeVisualBlock(c) + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
+      const core = head + duoSceneIdentityBlock(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
         (sc.withMan ? "pov, the viewer is the man, " : "");
       const optional = duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus";
       posOut = core + optional.slice(0, Math.max(0, promptBudget - core.length));
