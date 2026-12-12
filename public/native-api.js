@@ -1365,10 +1365,10 @@
     // Duo conversation: the player is always the camera POV, never a third visible character.
     // Keep scene details short so both individual identities remain intact within the Horde prompt budget.
     const duoCleanScene = (value) => String(value || "")
-      .replace(/\\b(?:1man|adult man|handsome man|male figure|man's face|male body|male torso|man)\\b/gi, "")
-      .replace(/\\b(?:his|him)\\b/gi, "the viewer")
-      .replace(/\\b(?:on the viewer's lap|on his lap|on the man's lap)\\b/gi, "interacting with the viewer")
-      .replace(/,\\s*,/g, ",").replace(/\\s{2,}/g, " ").replace(/^[\\s,]+|[\\s,]+$/g, "").trim();
+      .replace(/\b(?:1man|adult man|handsome man|male figure|man's face|male body|male torso|man)\b/gi, "")
+      .replace(/\b(?:his|him)\b/gi, "the viewer")
+      .replace(/\b(?:on the viewer's lap|on his lap|on the man's lap)\b/gi, "interacting with the viewer")
+      .replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
     const duoPOVPart = isDuo
       ? "first-person POV from the viewer, viewer behind the camera and not visible, exactly two adult women in frame, only the two women are depicted, "
       : "";
@@ -3810,8 +3810,8 @@
     sys = String(sys || "");
     if (sys.length <= target) return sys;
     const UP = "A-ZÉÈÊÀÂÎÔÛÇ";
-    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\\s*(:|—|\\(|$)").test(l) ||
-      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\\s+[" + UP + "'’\\-]{2,})+\\b").test(l) || /^(Nom|Âge|Rôle|Tu incarnes|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay)\b/.test(l);
+    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\s*(:|—|\\(|$)").test(l) ||
+      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\s+[" + UP + "'’\\-]{2,})+\b").test(l) || /^(Nom|Âge|Rôle|Tu incarnes|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay)\b/.test(l);
     const blocks = [];
     for (const line of sys.split("\n")) {
       if (!blocks.length || isHead(line)) blocks.push({ head: line, lines: [line] });
@@ -4515,7 +4515,7 @@
       if (/(^|\n)\s*(?:La |Le |Ma |Mon |Sa |Son |Ta |Ton )?(?:fille|femme|m[eè]re|s[oe]ur|belle-?m[eè]re|Claire|Ami)[^\n]{0,20}:/i.test(s)) return true;
       for (const tag of tags) {
         const name = String(tag).replace(/[\[\]:]/g, "").trim();
-        if (name && new RegExp("\\[" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]\\s*:", "i").test(s)) return true;
+        if (name && new RegExp("\\[" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]\s*:", "i").test(s)) return true;
       }
       return false;
     }
