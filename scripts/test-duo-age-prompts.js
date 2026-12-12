@@ -79,11 +79,11 @@ test("conversation scene prompts preserve both exact ages and visual age cues", 
     for (const person of duo.duo) {
       assert.ok(bounded.includes("exactly " + person.age), duo.id + ": final conversation prompt lost " + person.name + "'s age");
     }
-    assert.ok(bounded.indexOf("AGE LOCK") >= 0 && bounded.indexOf("AGE LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
+    assert.ok(bounded.indexOf("AGE AND FACE AGE-READABILITY LOCK") >= 0 && bounded.indexOf("AGE AND FACE AGE-READABILITY LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
     const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
-    if (gap < 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("do not exaggerate"), duo.id + ": near-age duo must not receive exaggerated visual age contrast");
-    if (gap >= 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("visibly older than") || bounded.includes("visible age-appropriate facial maturity difference") || bounded.includes("strong visible facial age contrast"), duo.id + ": larger age gap needs a maturity cue");
-    if (gap >= 15 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(/clearly older than/.test(bounded), duo.id + ": large age gap needs explicit older/younger ordering");
+    if (gap < 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("do not exaggerate a small age gap"), duo.id + ": near-age duo must not receive exaggerated visual age contrast");
+    if (gap >= 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("visibly more mature than") || bounded.includes("visible but natural difference in adult facial maturity") || bounded.includes("strong visible difference in facial maturity"), duo.id + ": larger age gap needs a maturity cue");
+    if (gap >= 15 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(/unmistakably the older adult woman/.test(bounded), duo.id + ": large age gap needs explicit older/younger ordering");
   }
 });
 
@@ -108,11 +108,11 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   vm.runInNewContext(api.slice(ageStart, ageEnd) + "\nwindow.ageBlock = duoAgeVisualBlock;", finalSceneContext);
   const ageBlock = finalSceneContext.window.ageBlock(duo);
   assert.ok(ageBlock.includes("LEFT woman, exactly 49"));
-  assert.ok(ageBlock.includes("fine eye and mouth lines"));
-  assert.ok(ageBlock.includes("subtle nasolabial folds"));
+  assert.ok(ageBlock.includes("fine forehead lines"));
+  assert.ok(ageBlock.includes("visible nasolabial folds"));
   assert.ok(ageBlock.includes("RIGHT woman, exactly 26"));
   assert.ok(ageBlock.includes("youthful adult face"));
-  assert.ok(ageBlock.includes("strong visible facial age contrast") && ageBlock.includes("middle-aged adult face"));
+  assert.ok(ageBlock.includes("strong visible difference in facial maturity") && ageBlock.includes("middle-aged adult woman in her late forties or early fifties"));
   const tagPrompt = window.leaDuoAnimeTags(duo);
   assert.ok(!tagPrompt.includes("milf"), "duo prompt must not rely on sexualized age labels");
   const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
@@ -130,6 +130,6 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
     tags: "both women visible", outfit: "casual clothes", action: "standing together",
     place: "indoors", extra: "", withMan: false
   })).slice(0, 2048);
-  assert.ok(finalPrompt.includes("fine eye and mouth lines"), "final Horde prompt must retain the older woman's visible age cues");
+  assert.ok(finalPrompt.includes("fine forehead lines"), "final Horde prompt must retain the older woman's visible age cues");
   assert.ok(finalPrompt.includes("youthful adult face"), "final Horde prompt must retain the younger adult woman's contrasting face cues");
 });
