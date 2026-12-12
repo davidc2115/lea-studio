@@ -53,3 +53,42 @@ test("twins remain visually identical and same-aged without disabling exact ages
     assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
   }
 });
+
+test("conversation scene prompts preserve both exact ages and visual age cues", () => {
+  const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
+  const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
+  assert.ok(sceneStart >= 0 && sceneEnd > sceneStart, "conversation scene prompt builder must remain present");
+  const sceneWindow = { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) };
+  const sceneContext = {
+    window: sceneWindow,
+    localStorage: { getItem: () => "" },
+    normalizeAnimeAdultTags: (s) => String(s || ""),
+    animeTraitTags: () => "adult woman",
+    duoAnimeTags: window.leaDuoAnimeTags,
+    duoAgeVisualBlock: (d) => {
+      const ages = d.duo.map((p, i) => (i ? "RIGHT" : "LEFT") + " woman: exactly " + p.age + " years old");
+      return "AGE AND IDENTITY LOCK: " + ages.join("; ") + ". ";
+    }
+  };
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nsceneWindow.build = buildAnimeScenePrompt;", sceneContext);
+  const cases = duos.filter((d) => !/jumelle/i.test(d.duo_type || "") && Number(d.duo[0].age) !== Number(d.duo[1].age));
+  assert.ok(cases.length > 0, "different-age duos must exist");
+  for (const duo of cases) {
+    const prompt = sceneWindow.build(duo, { tags: "both women visible", outfit: "casual clothes", action: "standing together", place: "indoors", extra: "", withMan: false });
+    const bounded = ("[[wide]] " + prompt).slice(0, 2048);
+    for (const person of duo.duo) {
+      assert.ok(bounded.includes("exactly " + person.age + " years old"), duo.id + ": final conversation prompt lost " + person.name + "'s age");
+    }
+    assert.ok(bounded.indexOf("AGE AND IDENTITY LOCK") < bounded.indexOf("standing together"), duo.id + ": age block must precede scene tags");
+  }
+});
+
+test("conversation prompt keeps twins identical and does not apply age contrast to them", () => {
+  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
+  assert.ok(twins.length > 0);
+  for (const duo of twins) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
+    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
+  }
+});
