@@ -1141,7 +1141,7 @@
       [/rond/, "round face"], [/c[œo]ur/, "heart-shaped face"],
       [/long/, "long face"], [/triangulaire/, "triangular face"]
     ];
-    const face = (faceMap.find(([re]) => re.test(faceRaw)) || [null, ""]).[1];
+    const face = (faceMap.find(([re]) => re.test(faceRaw)) || [null, ""])[1];
     if (face) rest.push("(" + face + ":1.2)");
     const exactAge = Math.max(18, parseInt(p.age, 10) || 25);
     const ageLabel = exactAge >= 45 ? "mature adult woman" : exactAge >= 35 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : exactAge >= 25 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : "adult woman";
