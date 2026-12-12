@@ -1096,11 +1096,42 @@
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.25)");
     return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 33 ? "woman in her thirties, " + Number(p.age) + " years old" : "adult woman, " + (Number(p.age) || 25) + " years old") + " on the " + side + " has " + rest.join(", ");
   }
+  /**
+   * Les modèles manga « fusionnent » deux personnes : la seconde reprend la poitrine, les cheveux, la silhouette de
+   * la première. On nomme donc explicitement chaque différence (« une blonde et une rousse », « une petite poitrine
+   * et une très grosse »…) en tête de prompt, là où le modèle y prête le plus attention.
+   */
+  function duoContrastTags(a, b) {
+    const ta = animeTraitTags({ age: a.age, physique: a.physique, looks_en: a.looks_en }).split(/,\s*/);
+    const tb = animeTraitTags({ age: b.age, physique: b.physique, looks_en: b.looks_en }).split(/,\s*/);
+    const pick = (t, re) => t.find((x) => re.test(x)) || "";
+    const out = [];
+    const color = (t) => pick(t, /^(?:blonde|platinum blonde|brown|black|red|auburn|silver|grey|white|pink|blue|light brown|dark brown|ginger|strawberry blonde)\b.* hair$/);
+    const len = (t) => pick(t, /^(?:very long|long|medium|short) hair$|^bob cut$/);
+    const ca = color(ta), cb = color(tb);
+    if (ca && cb && ca !== cb) out.push("(one woman with " + ca + " and the other with " + cb + ":1.35), different hair colors");
+    const la = len(ta), lb = len(tb);
+    if (la && lb && la !== lb) out.push("(one with " + la + ", the other with " + lb + ":1.2), different hairstyles");
+    const bust = (t) => pick(t, /breasts$/);
+    const RANK = { "small breasts": 1, "medium breasts": 2, "large breasts": 3, "huge breasts": 4, "gigantic breasts": 5 };
+    const ba = bust(ta), bb = bust(tb);
+    if (ba && bb && ba !== bb) out.push("(one woman with " + ba + " and the other with " + bb + ":1.35)" + (Math.abs((RANK[ba] || 0) - (RANK[bb] || 0)) >= 2 ? ", (breast size difference:1.3)" : ", breast size difference"));
+    const body = (t) => /plump|chubby|fat/.test(t.join(",")) ? "plump" : /curvy|voluptuous|thick thighs|wide hips/.test(t.join(",")) ? "curvy" : /slim|slender|petite/.test(t.join(",")) ? "slim" : /athletic|toned|muscular/.test(t.join(",")) ? "athletic" : "";
+    const ya = body(ta), yb = body(tb);
+    if (ya && yb && ya !== yb) out.push("(one " + ya + " woman and one " + yb + " woman:1.3), different body types");
+    if (/tall/.test(ta.join(",")) !== /tall/.test(tb.join(","))) out.push("height difference");
+    const skin = (t) => pick(t, /skin$/);
+    const sa = skin(ta), sb = skin(tb);
+    if (sa && sb && sa !== sb) out.push("(one with " + sa + ", the other with " + sb + ":1.2)");
+    const agA = Number(a.age) || 0, agB = Number(b.age) || 0;
+    if (agA && agB && Math.abs(agA - agB) >= 12) out.push("(one mature woman and one adult woman in her " + (Math.floor(Math.min(agA, agB) / 10) * 10) + "s:1.2), age difference");
+    return out.length ? "(two different-looking women:1.3), " + out.join(", ") + ", " : "";
+  }
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
     const twins = /jumelle/i.test(String(c.duo_type || ""));
     return "(2women:1.5), (multiple adult women:1.3), two adult women together side by side, both fully visible, " +
-      (twins ? "(identical twins:1.2), same face, " : "") +
+      (twins ? "(identical twins:1.2), same face, " : c.duo_blood ? "" : duoContrastTags(c.duo[0], c.duo[1])) +
       duoGirlPhrase(c.duo[0], "left") + ", " + duoGirlPhrase(c.duo[1], "right");
   }
   function buildAnimePrompt(c, stage) {
@@ -1125,7 +1156,7 @@
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
-      (duoT ? "solo, one woman, only one woman, merged bodies, fused bodies" + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
+      (duoT ? "solo, merged bodies, fused bodies" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     return pos + " ### " + neg;
   }
 
@@ -1230,8 +1261,13 @@
         (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "(2women:1.4), both women visible, both faces visible, (female focus:1.2)"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (2men:1.4), multiple men, two men, male focus, man's face, male body in frame, androgynous" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
-    return pos + " ### " + neg;
+      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (2men:1.4), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+    // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
+    // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
+    let posOut = pos;
+    if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
+    if (posOut.length + neg.length + 14 > 2040) posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
+    return posOut + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
     const sc = await animeSceneTags(char, mem, messages, st);
