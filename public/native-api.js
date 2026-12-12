@@ -1094,7 +1094,7 @@
     const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
     if (body.length) rest.push("(" + body.join(", ") + ":1.3)");
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.25)");
-    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 33 ? "woman in her thirties, " + Number(p.age) + " years old" : "adult woman, " + (Number(p.age) || 25) + " years old") + " on the " + side + " has " + rest.join(", ");
+    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 30 ? "woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s, " + Number(p.age) + " years old" : "adult woman, " + (Number(p.age) || 25) + " years old") + " on the " + side + " has " + rest.join(", ");
   }
   /**
    * Les modèles manga « fusionnent » deux personnes : la seconde reprend la poitrine, les cheveux, la silhouette de
@@ -1124,7 +1124,7 @@
     const sa = skin(ta), sb = skin(tb);
     if (sa && sb && sa !== sb) out.push("(one with " + sa + ", the other with " + sb + ":1.2)");
     const agA = Number(a.age) || 0, agB = Number(b.age) || 0;
-    if (agA && agB && Math.abs(agA - agB) >= 12) out.push("(one mature woman and one adult woman in her " + (Math.floor(Math.min(agA, agB) / 10) * 10) + "s:1.2), age difference");
+    if (agA && agB && Math.abs(agA - agB) >= 8) out.push("(one mature woman in her " + (Math.floor(Math.max(agA, agB) / 10) * 10) + "s and one woman in her " + (Math.floor(Math.min(agA, agB) / 10) * 10) + "s:1.35), (age difference:1.3)");
     return out.length ? "(two different-looking women:1.3), " + out.join(", ") + ", " : "";
   }
   function duoAnimeTags(c) {
@@ -1132,7 +1132,17 @@
     const twins = /jumelle/i.test(String(c.duo_type || ""));
     return "(2women:1.5), (multiple adult women:1.3), two adult women together side by side, both fully visible, " +
       (twins ? "(identical twins:1.2), same face, " : c.duo_blood ? "" : duoContrastTags(c.duo[0], c.duo[1])) +
-      duoGirlPhrase(c.duo[0], "left") + ", " + duoGirlPhrase(c.duo[1], "right");
+      duoGirlPhrase(c.duo[0], "left") + duoOlderTags(c, 0) + ", " + duoGirlPhrase(c.duo[1], "right") + duoOlderTags(c, 1);
+  }
+  /**
+   * Écart d'âge d'au moins 8 ans (hors jumelles et duos de la même famille) : le modèle dessine sinon deux femmes du
+   * même âge. On marque seulement la plus âgée comme plus mûre (jamais l'autre comme plus jeune).
+   */
+  function duoOlderTags(c, i) {
+    if (c.duo_blood || /jumelle/i.test(String(c.duo_type || ""))) return "";
+    const a = Number(c.duo[i].age) || 0, b = Number(c.duo[1 - i].age) || 0;
+    if (!a || !b || a - b < 8) return "";
+    return ", (mature female:1.35), (older woman:1.25), mature face, " + (a >= 45 ? "milf, subtle laugh lines, " : "") + "elegant mature beauty";
   }
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
