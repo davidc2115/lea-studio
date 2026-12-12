@@ -108,7 +108,7 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   vm.runInNewContext(api.slice(ageStart, ageEnd) + "\nwindow.ageBlock = duoAgeVisualBlock;", finalSceneContext);
   const ageBlock = finalSceneContext.window.ageBlock(duo);
   assert.ok(ageBlock.includes("LEFT woman Inès Martin, exactly 49 years old"));
-  assert.ok(ageBlock.includes("fine forehead expression lines"));
+  assert.ok(ageBlock.includes("fine forehead lines"));
   assert.ok(ageBlock.includes("visible nasolabial folds"));
   assert.ok(ageBlock.includes("RIGHT woman Elsa Martin, exactly 26 years old"));
   assert.ok(ageBlock.includes("younger adult face"));
@@ -193,5 +193,5 @@ test("duo conversation prompt locks two separate women and keeps left/right scen
   assert.ok(api.includes("two separately specified outfits"));
   assert.ok(api.includes("two separately specified poses and actions"));
   assert.ok(api.includes("LEFT woman: ...; RIGHT woman: ..."));
-  assert.ok(api.includes("const splitDuoPair = (value) =>"));
+  assert.ok(api.includes("const splitDuoPair = (value, fallbackText) =>"));
 });
