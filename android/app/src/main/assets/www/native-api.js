@@ -1140,7 +1140,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture. Use \"2women\", never girl/boy terms, and say what EACH woman is doing." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
+      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\" (e.g. outfit: \"left woman wearing red satin dress, right woman wearing black lace lingerie\"; action: \"left woman sitting on his lap, right woman kneeling beside them\")" + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"english tags for what she is wearing right now, precise (e.g. red satin slip dress, black lace bra, barefoot) — or nude\", \"action\": \"english tags for her pose and what she is doing (and with him)\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 15)\"}";
@@ -1203,19 +1203,26 @@
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
     // prompt ; avant, les tags de scène arrivaient en dernier, après les traits physiques, et se perdaient.
-    const fix = (t) => normalizeAnimeAdultTags(String(t || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man")).replace(/[()]/g, "").trim();
+    // Duo : on retire tout ce qui ramène à « une seule femme » (solo, 1woman, couple…) des tags de scène.
+    const DUO_SOLO = /\b(1girl|1woman|solo(?: focus)?|single (?:girl|woman)|one woman|2girls|2women|multiple girls|couple)\b,?\s*/gi;
+    const fix = (t) => normalizeAnimeAdultTags(String(t || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man")).replace(isDuo ? DUO_SOLO : /$^/, "").replace(/[()]/g, "").replace(/,\s*,/g, ",").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+    // Poids plus faibles en duo : une tenue ou une pose écrite pour une seule femme, fortement pondérée,
+    // faisait dessiner un couple (1 femme + l'homme) au lieu des deux femmes.
+    const W = isDuo ? { a: 1.1, o: 1.15, p: 1.05 } : { a: 1.2, o: 1.35, p: 1.1 };
     const scenePart = sc.outfit || sc.action || sc.place
-      ? [sc.action && "(" + fix(sc.action) + ":1.2)", sc.outfit && "(" + fix(sc.outfit) + ":1.35)", sc.place && "(" + fix(sc.place) + ":1.1)"].filter(Boolean).join(", ") + ", "
+      ? [sc.action && fix(sc.action) && "(" + fix(sc.action) + ":" + W.a + ")", sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":" + W.o + ")", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":" + W.p + ")"].filter(Boolean).join(", ") + ", "
       : "";
     const rest = scenePart ? fix(sc.extra) : adultTags;
-    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") : (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ")) +
-      scenePart +
-      (isDuo ? duoAnimeTags(c) + ", " : animeTraitTags(c) + ", ") +
-      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "") + rest +
-      (isDuo ? ", (2women:1.4), both women visible" : "");
+    const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
+    const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
+    // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
+    // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
+    const pos = isDuo
+      ? head + (sc.withMan ? "(three people:1.3), (2women, 1man:1.5), two adult women and one adult man together, the man in the center with one woman on each side, all three fully visible, hetero, " : "(2women:1.5), ") +
+        duoAnimeTags(c) + ", " + scenePart + manPart + rest + ", (2women:1.4), both women visible"
+      : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, one woman, only one woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, 1woman, one woman, only one woman, couple, two people only, missing woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
