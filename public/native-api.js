@@ -1085,6 +1085,36 @@
    * (la syntaxe « (x: y) » est lue comme une pondération). On écrit donc 2girls fortement pondéré, puis
    * une phrase par femme (gauche / droite) avec ses traits, et on interdit solo / 1girl.
    */
+  // Bloc d'âge dédié aux illustrations manga conversationnelles : placé en tête du prompt
+  // pour survivre à la limite Horde de 2048 caractères, même si les détails de scène sont coupés.
+  function duoAgeVisualBlock(c) {
+    if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
+    const people = c.duo.map((p, i) => {
+      const age = Math.max(18, parseInt(p.age, 10) || 25);
+      const side = i === 0 ? "LEFT" : "RIGHT";
+      let visual = age < 25
+        ? "young adult facial features, clearly adult woman"
+        : age < 35
+          ? "adult facial features, subtle natural definition"
+          : age < 45
+            ? "more mature adult facial features, gently defined features"
+            : "mature adult facial features, natural age lines";
+      return side + " woman: exactly " + age + " years old, " + visual;
+    });
+    const a = Math.max(18, parseInt(c.duo[0].age, 10) || 25);
+    const b = Math.max(18, parseInt(c.duo[1].age, 10) || 25);
+    const gap = Math.abs(a - b);
+    let contrast = "";
+    if (!/jumelle/i.test(String(c.duo_type || "")) && gap >= 4) {
+      contrast = gap >= 15
+        ? (a > b ? "LEFT is clearly the older adult woman, RIGHT is clearly the younger adult woman" : "RIGHT is clearly the older adult woman, LEFT is clearly the younger adult woman")
+        : (a > b ? "LEFT is slightly older than RIGHT" : "RIGHT is slightly older than LEFT");
+    }
+    return "AGE AND IDENTITY LOCK: " + people.join("; ") +
+      (contrast ? "; " + contrast : "") +
+      (/jumelle/i.test(String(c.duo_type || "")) ? "; identical adult twin sisters, same age and same facial appearance" : "") +
+      ". Keep these age differences visible and do not make both women look the same age. ";
+  }
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
       .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
@@ -1268,7 +1298,7 @@
       // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
-      ? head + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
+      ? head + duoAgeVisualBlock(c) + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
         (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
