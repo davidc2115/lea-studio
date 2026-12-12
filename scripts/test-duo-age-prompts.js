@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const api = fs.readFileSync("public/native-api.js", "utf8");
+const catalogue = fs.readFileSync("public/characters-duos.js", "utf8");
+const start = api.indexOf("  function animeTraitTags(");
+const end = api.indexOf("  function buildAnimePrompt(", start);
+assert.ok(start >= 0 && end > start, "duo prompt helpers must remain present");
+const window = { leaIsDuo: (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2) };
+vm.runInNewContext(api.slice(start, end) + "\nwindow.leaDuoAnimeTags = duoAnimeTags;", { window });
+vm.runInNewContext(catalogue, { window });
+
+const duos = window.LEA_CAST_DUOS;
+assert.ok(Array.isArray(duos) && duos.length > 0, "duo catalogue must load");
+
+test("every duo prompt transmits both characters' exact adult ages", () => {
+  for (const duo of duos) {
+    assert.equal(duo.duo.length, 2, duo.id);
+    for (const person of duo.duo) {
+      assert.ok(Number(person.age) >= 18, `${duo.id}: ${person.name} must be an adult`);
+    }
+    const prompt = window.leaDuoAnimeTags(duo);
+    for (const person of duo.duo) {
+      assert.ok(prompt.includes(`exactly ${person.age} years old`), `${duo.id}: missing exact age for ${person.name}`);
+    }
+  }
+});
+
+test("non-twin family duos keep age and appearance contrast instructions", () => {
+  const family = duos.filter((d) => d.duo_blood && !/jumelle/i.test(d.duo_type || ""));
+  assert.ok(family.length > 0, "family duos must exist");
+  for (const duo of family) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    const [a, b] = duo.duo;
+    if (Math.abs(Number(a.age) - Number(b.age)) >= 8) {
+      assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
+      assert.ok(prompt.includes("mature face, older than her companion"), `${duo.id}: missing older-character maturity cue`);
+    }
+  }
+});
+
+test("twins remain visually identical and same-aged without disabling exact ages", () => {
+  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
+  assert.ok(twins.length > 0, "twin duos must exist");
+  for (const duo of twins) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
+    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
+  }
+});
