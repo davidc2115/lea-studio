@@ -1357,16 +1357,18 @@
     const rest = scenePart ? fix(sc.extra) : adultTags;
     // Duo : tenue et lieu seulement, en poids faible ; l'action est simplifiée (le cadrage reste « les deux ensemble »)
     const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above|straddling\s*\w*|on (?:the viewer's|his|the man's) lap)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
-    const splitDuoPair = (value) => {
+    const splitDuoPair = (value, fallbackText) => {
       const raw = fix(value);
       const left = raw.match(/\bLEFT\s+woman\s*:\s*([\s\S]*?)(?=;\s*RIGHT\s+woman\s*:|$)/i);
       const right = raw.match(/\bRIGHT\s+woman\s*:\s*([\s\S]*?)$/i);
-      return left && right
-        ? "LEFT woman: " + left[1].trim().slice(0, 150) + "; RIGHT woman: " + right[1].trim().slice(0, 150)
-        : raw.slice(0, 180);
+      if (left && right) {
+        return "LEFT woman: " + left[1].trim().slice(0, 150) + "; RIGHT woman: " + right[1].trim().slice(0, 150);
+      }
+      const shared = (raw || fallbackText).slice(0, 150);
+      return "LEFT woman: " + shared + "; RIGHT woman: " + shared;
     };
-    const duoOutfitPair = splitDuoPair(sc.outfit);
-    const duoActionPair = splitDuoPair(sc.action);
+    const duoOutfitPair = splitDuoPair(sc.outfit, "wearing her current scene-appropriate outfit");
+    const duoActionPair = splitDuoPair(sc.action, "present in the same scene with her own clearly visible pose");
     const duoScenePart = isDuo
       ? [
           duoOutfitPair && "(two separately specified outfits: " + duoOutfitPair + ":1.05)",
