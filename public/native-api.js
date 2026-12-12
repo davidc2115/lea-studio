@@ -1140,7 +1140,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture. Use \"2women\", never girl/boy terms, and say what EACH woman is doing." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
+      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\" (e.g. outfit: \"left woman wearing red satin dress, right woman wearing black lace lingerie\"; action: \"left woman sitting on his lap, right woman kneeling beside them\")" + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. Explicit tags are allowed when the scene is explicit. Never use child/teen/loli tags. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
       "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"english tags for what she is wearing right now, precise (e.g. red satin slip dress, black lace bra, barefoot) — or nude\", \"action\": \"english tags for her pose and what she is doing (and with him)\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 15)\"}";
@@ -1203,19 +1203,26 @@
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
     // prompt ; avant, les tags de scène arrivaient en dernier, après les traits physiques, et se perdaient.
-    const fix = (t) => normalizeAnimeAdultTags(String(t || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man")).replace(/[()]/g, "").trim();
+    // Duo : on retire tout ce qui ramène à « une seule femme » (solo, 1woman, couple…) des tags de scène.
+    const DUO_SOLO = /\b(1girl|1woman|solo(?: focus)?|single (?:girl|woman)|one woman|2girls|2women|multiple girls|couple)\b,?\s*/gi;
+    const fix = (t) => normalizeAnimeAdultTags(String(t || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man")).replace(isDuo ? DUO_SOLO : /$^/, "").replace(/[()]/g, "").replace(/,\s*,/g, ",").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+    // Poids plus faibles en duo : une tenue ou une pose écrite pour une seule femme, fortement pondérée,
+    // faisait dessiner un couple (1 femme + l'homme) au lieu des deux femmes.
+    const W = isDuo ? { a: 1.1, o: 1.15, p: 1.05 } : { a: 1.2, o: 1.35, p: 1.1 };
     const scenePart = sc.outfit || sc.action || sc.place
-      ? [sc.action && "(" + fix(sc.action) + ":1.2)", sc.outfit && "(" + fix(sc.outfit) + ":1.35)", sc.place && "(" + fix(sc.place) + ":1.1)"].filter(Boolean).join(", ") + ", "
+      ? [sc.action && fix(sc.action) && "(" + fix(sc.action) + ":" + W.a + ")", sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":" + W.o + ")", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":" + W.p + ")"].filter(Boolean).join(", ") + ", "
       : "";
     const rest = scenePart ? fix(sc.extra) : adultTags;
-    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "") +
-      (isDuo ? (sc.withMan ? "(2women, 1man:1.5), hetero, " : "(2women:1.5), ") : (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ")) +
-      scenePart +
-      (isDuo ? duoAnimeTags(c) + ", " : animeTraitTags(c) + ", ") +
-      (sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "") + rest +
-      (isDuo ? ", (2women:1.4), both women visible" : "");
+    const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
+    const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
+    // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
+    // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
+    const pos = isDuo
+      ? head + (sc.withMan ? "(three people:1.3), (2women, 1man:1.5), two adult women and one adult man together, the man in the center with one woman on each side, all three fully visible, hetero, " : "(2women:1.5), ") +
+        duoAnimeTags(c) + ", " + scenePart + manPart + rest + ", (2women:1.4), both women visible"
+      : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, one woman, only one woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, 1woman, one woman, only one woman, couple, two people only, missing woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
@@ -3042,6 +3049,8 @@
     const userName = (st && st.userName) || "toi";
     const userBio = (st && st.userBio) || "";
     const charName = c.name || "elle";
+    const isDuoChar = Array.isArray(c.duo) && c.duo.length === 2;
+    const duoFirst = isDuoChar ? c.duo.map((p) => String(p.name || "").split(" ")[0]) : [];
     return [
       "Tu incarnes EXCLUSIVEMENT " + charName + " (femme) dans un roleplay immersif en français.",
       "IDENTITÉ VERROUILLÉE — ne jamais inverser les rôles :",
@@ -3081,12 +3090,20 @@
       "LONGUEUR : adapte-toi au joueur — message court = réponse courte et vive (1 à 3 phrases) ; scène intense ou message long = jusqu'à 6 phrases. Jamais de roman.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
-      "UN SEUL LOCUTEUR — TOI SEULE:",
-      "La discussion est UNIQUEMENT entre " + charName + " et le joueur.",
-      "INTERDIT d'écrire les paroles, actions ou pensées d'une tierce personne (femme, fille, amie, Claire, etc.).",
-      "INTERDIT les lignes du type [Claire]:, [Ma femme]:, [Prénom]: pour quelqu'un d'autre.",
-      "Si le joueur mentionne quelqu'un d'autre, " + charName + " peut réagir ou en parler, mais seule " + charName + " s'exprime dans ta réponse.",
-      "Pas de préfixe [" + charName + "]: inutile — tu es déjà " + charName + ".",
+      ...(isDuoChar ? [
+        // Duo : deux locutrices (l'ancienne règle « un seul locuteur » interdisait [Prénom]: et coupait la seconde)
+        "DEUX LOCUTRICES — " + duoFirst.join(" ET ") + " :",
+        "La discussion est entre " + duoFirst.join(", ") + " et le joueur. Vous êtes DEUX : chacune parle, agit et pense dans CHAQUE réponse.",
+        "Format : chaque paragraphe commence par [" + duoFirst[0] + "] : ou [" + duoFirst[1] + "] : (au moins un paragraphe chacune, et termine toujours le paragraphe commencé).",
+        "INTERDIT d'écrire les paroles d'une TROISIÈME personne ou du joueur.",
+      ] : [
+        "UN SEUL LOCUTEUR — TOI SEULE:",
+        "La discussion est UNIQUEMENT entre " + charName + " et le joueur.",
+        "INTERDIT d'écrire les paroles, actions ou pensées d'une tierce personne (femme, fille, amie, Claire, etc.).",
+        "INTERDIT les lignes du type [Claire]:, [Ma femme]:, [Prénom]: pour quelqu'un d'autre.",
+        "Si le joueur mentionne quelqu'un d'autre, " + charName + " peut réagir ou en parler, mais seule " + charName + " s'exprime dans ta réponse.",
+        "Pas de préfixe [" + charName + "]: inutile — tu es déjà " + charName + ".",
+      ]),
       "Français, tempérament respecté. Interdit: longs blocs uniquement en * * ; répétitions ; boucles.",
       "ANTI-RÉPÉTITION & ANTI-CLICHÉS (obligatoire):",
       "- Ne répète JAMAIS la même formule d'une réplique à l'autre (ni paraphrasée).",
@@ -4166,14 +4183,14 @@
     const isDuoC = Array.isArray(c.duo) && c.duo.length === 2;
     const t = (role + " " + lien).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     let who = "";
-    if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père.";
-    else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère.";
-    else if (/amie de ta fille/.test(t)) who = "Tu es la meilleure amie de SA FILLE. Sa fille est ton amie ; lui est le père de ton amie. « Ta fille » = ton amie, jamais toi.";
-    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille.";
-    else if (/femme de ton pere|epouse de ton pere/.test(t)) who = "Tu es la femme de SON PÈRE (sa belle-mère) : son père est ton mari ; lui est le fils de ton mari, pas ton fils.";
-    else if (/belle.?s(oe|œ)ur/.test(t)) who = /femme de ton frere|epouse de ton frere/.test(t) ? "Tu es sa belle-sœur : la femme de SON FRÈRE. Son frère est ton mari." : /s(oe|œ)ur de ta (femme|compagne)/.test(t) ? "Tu es sa belle-sœur : la sœur de SA FEMME (ou compagne). Sa femme est ta sœur." : "Tu es sa belle-sœur (lien par alliance, tel que le dit ton scénario).";
+    if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père. MOTS À EMPLOYER : « mon mari » ou « ton fils » pour son fils ; « mon beau-père » pour lui.";
+    else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère. MOTS À EMPLOYER : « ma mère » ou « ta femme » pour elle ; jamais « mon père » pour lui (il est ton beau-père).";
+    else if (/amie de ta fille/.test(t)) who = "Tu es la meilleure amie de SA FILLE. Sa fille est ton amie ; lui est le père de ton amie. « Ta fille » = ton amie, jamais toi. MOTS À EMPLOYER : « ta fille » ou « mon amie » pour elle ; jamais « mon père » pour lui.";
+    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille. MOTS À EMPLOYER : « ma fille » ou « ta compagne » pour elle.";
+    else if (/femme de ton pere|epouse de ton pere/.test(t)) who = "Tu es la femme de SON PÈRE (sa belle-mère) : son père est ton mari ; lui est le fils de ton mari, pas ton fils. MOTS À EMPLOYER : « mon mari » ou « ton père » pour son père — JAMAIS « mon père » (ce n'est pas ton père).";
+    else if (/belle.?s(oe|œ)ur/.test(t)) who = /femme de ton frere|epouse de ton frere/.test(t) ? "Tu es sa belle-sœur : la femme de SON FRÈRE. Son frère est ton mari. MOTS À EMPLOYER : « mon mari » ou « ton frère » pour lui." : /s(oe|œ)ur de ta (femme|compagne)/.test(t) ? "Tu es sa belle-sœur : la sœur de SA FEMME (ou compagne). Sa femme est ta sœur. MOTS À EMPLOYER : « ma sœur » ou « ta femme » pour elle." : "Tu es sa belle-sœur (lien par alliance, tel que le dit ton scénario).";
     else if (/tante/.test(t)) who = "Tu es sa tante (" + (/alliance/.test(t) ? "par alliance" : "sœur de l'un de ses parents, ou selon ton scénario") + ") ; lui est ton neveu.";
-    else if (/mere d.?un ami/.test(t)) who = "Tu es la mère de son ami : ton fils est son ami ; lui est l'ami de ton fils, pas ton fils.";
+    else if (/mere d.?un ami/.test(t)) who = "Tu es la mère de son ami : ton fils est son ami ; lui est l'ami de ton fils, pas ton fils. MOTS À EMPLOYER : « mon fils » ou « ton ami » pour lui.";
     else if (/secretaire/.test(t)) who = "Tu es SA secrétaire : il est ton patron.";
     else if (/collegue/.test(t)) who = "Tu es sa collègue de travail.";
     else if (/voisine/.test(t)) who = "Tu es sa voisine : chacun a son propre logement.";
@@ -4189,7 +4206,7 @@
     if (start) lines.push("- Situation de départ : " + start.slice(0, 340));
     lines.push("- Ce que le scénario dit de TOI (ton logement, ta famille, ton travail, tes problèmes) reste à toi ; ce qu'il dit du joueur reste à lui. Ne les échange jamais : ton logement n'est pas le sien, ta famille n'est pas la sienne.");
     const youAre = isDuoC ? "vous êtes " + c.duo.map((p) => String(p.name || "").split(" ")[0]).join(" et ") : "tu es " + first + (role ? " (vu par le joueur : « " + role + " »)" : "");
-    return { block: lines.join("\n"), reminder: "RAPPEL DES RÔLES : " + youAre + "." + (who ? " " + ((who.split(".")[1] || "").trim() || who.replace(/\.$/, "")) + "." : "") + " Ne confonds jamais ce qui est à toi et ce qui est au joueur." };
+    return { block: lines.join("\n"), reminder: "RAPPEL DES RÔLES : " + youAre + "." + (who ? (() => { const core = (who.split(".")[1] || "").trim() || who.replace(/\.$/, ""); const words = /MOTS À EMPLOYER/.test(who) && !/MOTS À EMPLOYER/.test(core) ? " " + who.slice(who.indexOf("MOTS À EMPLOYER")) : ""; return " " + core + "." + words; })() : "") + " Ne confonds jamais ce qui est à toi et ce qui est au joueur." };
   }
 
   window.leaStoryFacts = storyFacts;
@@ -4295,6 +4312,11 @@
           }
           return false;
         }
+        // Duo : un « [E » pendant (la seconde allait parler) n'est pas une réponse coupée à refaire en entier ;
+        // on le retire et le filet duo plus bas ajoute la partie manquante
+        if (window.leaIsDuo(char) && /\[[^\]\n]{0,20}\]?\s*:?\s*$/.test(String(result.reply || ""))) {
+          result = Object.assign({}, result, { reply: String(result.reply || "").replace(/\n*\s*\[[^\]\n]{0,20}\]?\s*:?\s*$/, "").trim() });
+        }
         if (isIncompleteReply(result.reply)) {
           try {
             const fixSys = system + "\n\nCORRECTION: ta réponse précédente était COUPÉE en plein milieu. Réécris une réponse COMPLÈTE (3-6 phrases), termine chaque phrase, aucun mot tronqué.";
@@ -4328,6 +4350,31 @@
               " ». Écris une réplique COMPLÈTEMENT différente : réagis précisément au dernier message du joueur, fais avancer la scène (geste nouveau, décision, provocation, confidence), aucune expression reprise.");
             if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
           } catch (_) {}
+        }
+        // Duo : réponse coupée au moment où la seconde allait parler (« [E ») ou une seule des deux s'exprime
+        if (window.leaIsDuo(char)) {
+          const names = char.duo.map((p) => String(p.name || "").split(" ")[0]);
+          let txt = String(result.reply || "").replace(/\n*\s*\[[^\]\n]{0,20}\]?\s*:?\s*$/, "").trim(); // retire « [E » pendant
+          const spokeOf = (nm) => new RegExp("\\[" + nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]", "i").test(txt);
+          const firstUntagged = !/^\s*\[/.test(txt);
+          // Le 1er paragraphe sans prénom est attribué à celle qui n'apparaît pas ensuite (comme à l'affichage)
+          const present = names.filter(spokeOf);
+          const missing = names.filter((nm) => !spokeOf(nm));
+          const target = missing.length === 2 ? names[1] : (present.length === 1 && !firstUntagged ? missing[0] : (present.length === 0 ? names[1] : ""));
+          if (target) {
+            try {
+              const cont = await callOne(eng, system + "\n\nSUITE À ÉCRIRE : voici le début de ta réponse, où " + names.filter((x) => x !== target).join(" et ") +
+                " vient de s'exprimer :\n« " + txt.slice(-700) + " »\nÉcris UNIQUEMENT la suite : le paragraphe de " + target + ", qui commence par [" + target + "] : — " +
+                "elle réagit, agit et parle (gestes courts entre *astérisques*, paroles hors astérisques). Ne répète pas le début.");
+              let add = String((cont && cont.reply) || "").trim();
+              if (add && !isRefusalReply(add)) {
+                if (!/^\s*\[/.test(add)) add = "[" + target + "] : " + add;
+                result = Object.assign({}, result, { reply: txt + "\n\n" + add, memoryUpdate: result.memoryUpdate || (cont && cont.memoryUpdate), affinity: result.affinity || (cont && cont.affinity) });
+              } else result = Object.assign({}, result, { reply: txt });
+            } catch (_) { result = Object.assign({}, result, { reply: txt }); }
+          } else if (txt !== String(result.reply || "")) {
+            result = Object.assign({}, result, { reply: txt });
+          }
         }
         // Gemini : réponse trop courte ou entièrement en italique (sans paroles) → une relance avec la consigne de forme
         if (eng === "gemini") {
