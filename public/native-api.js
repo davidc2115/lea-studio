@@ -1244,15 +1244,29 @@
     const re = /\(((?:small|medium|large|huge|gigantic) breasts):1\.1\)/;
     const ml = left.match(re), mr = right.match(re);
     if (twins || !ml || !mr) return join(left, right);
-    const rl = RANK.indexOf(ml[1]), rr = RANK.indexOf(mr[1]);
-    if (Math.abs(rl - rr) < 2) return join(left, right);
-    const small = rl < rr ? "l" : "r";
-    const smallTag = (m, rank) => "(" + RANK[Math.max(0, rank - 1)] + ":1.3)";
-    const bigTag = (m) => "(" + m[1] + ":1.0)";
-    const L = small === "l" ? left.replace(re, smallTag(ml, rl)) : left.replace(re, bigTag(ml));
-    const R = small === "r" ? right.replace(re, smallTag(mr, rr)) : right.replace(re, bigTag(mr));
-    return join(L, R);
+    let rl = RANK.indexOf(ml[1]), rr = RANK.indexOf(mr[1]);
+    if (rl === rr) return join(left, right);
+    // Le modèle grossit tout le monde : la plus forte est plafonnée à « huge » (gigantic exclu dans le négatif),
+    // la plus petite descend d'un cran quand l'écart est net, pour que la différence reste visible.
+    const gap = Math.abs(rl - rr);
+    if (rl > rr) { rl = Math.min(rl, 3); if (gap >= 2) rr = Math.max(1, rr - 1); } else { rr = Math.min(rr, 3); if (gap >= 2) rl = Math.max(1, rl - 1); }
+    const hair = (t) => (t.match(/\b((?:platinum |strawberry |light |dark )?(?:blonde|brown|black|red|auburn|silver|grey|white|pink|blue|ginger)) hair\b/) || [])[1] || "";
+    const tag = (rank, small) => "(" + RANK[rank] + ":" + (small ? "1.3" : "1.05") + ")";
+    const L = left.replace(re, tag(rl, rl < rr)), R = right.replace(re, tag(rr, rr < rl));
+    // Chaque taille attachée à la couleur de cheveux de sa propriétaire : le modèle relie mieux deux traits écrits ensemble
+    const hl = hair(left), hr = hair(right);
+    const bind = hl && hr && hl !== hr ? "(" + hl + "-haired woman with " + RANK[rl] + ":1.2), (" + hr + "-haired woman with " + RANK[rr] + ":1.2), " : "";
+    return bind + join(L, R);
   }
+  /** Négatif « poitrines » d'un duo : plus de gigantic quand la plus forte a été plafonnée. */
+  function duoBustNeg(c) {
+    if (!window.leaIsDuo(c) || c.duo_blood || /jumelle/i.test(String(c.duo_type || ""))) return "";
+    const t = (p) => animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en });
+    const a = t(c.duo[0]), b = t(c.duo[1]);
+    const ba = (a.match(/(\w+) breasts/) || [])[1], bb = (b.match(/(\w+) breasts/) || [])[1];
+    return ba && bb && ba !== bb ? ", (gigantic breasts:1.2), hyper breasts, oversized breasts, same breast size" : "";
+  }
+
   /**
    * Écart d'âge d'au moins 8 ans (hors jumelles) : on marque la plus âgée comme plus mûre, y compris dans les duos familiaux. Les petits écarts restent explicitement indiqués.
    */
@@ -1285,7 +1299,7 @@
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
-      (duoT ? "solo, merged bodies, fused bodies, (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
+      (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     return pos + " ### " + neg;
   }
 
@@ -1401,7 +1415,7 @@
         (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     let posOut = pos;
