@@ -1094,7 +1094,9 @@
     const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
     if (body.length) rest.push("(" + body.join(", ") + ":1.15)");
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.1)"); // plus fort, la taille se reportait sur l'autre femme
-    const exactAge = Math.max(18, parseInt(p.age, 10) || 25);\n    const ageLabel = exactAge >= 45 ? "mature adult woman" : exactAge >= 35 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : exactAge >= 25 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : "adult woman";\n    return "the " + ageLabel + ", exactly " + exactAge + " years old, on the " + side + " has " + rest.join(", ");
+    const exactAge = Math.max(18, parseInt(p.age, 10) || 25);
+    const ageLabel = exactAge >= 45 ? "mature adult woman" : exactAge >= 35 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : exactAge >= 25 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : "adult woman";
+    return "the " + ageLabel + ", exactly " + exactAge + " years old, on the " + side + " has " + rest.join(", ");
   }
   /**
    * Les modèles manga « fusionnent » deux personnes : la seconde reprend la poitrine, les cheveux, la silhouette de
