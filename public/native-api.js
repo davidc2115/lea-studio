@@ -1132,6 +1132,17 @@
     const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
     if (body.length) rest.push("(" + body.join(", ") + ":1.15)");
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.1)"); // plus fort, la taille se reportait sur l'autre femme
+    // Les formes de visage sont présentes dans les fiches duo, mais animeTraitTags ne les extrayait pas :
+    // le modèle recevait les cheveux et les silhouettes, puis inventait deux visages presque identiques.
+    const faceRaw = String(p.physique && p.physique.visage || "").toLowerCase();
+    const faceMap = [
+      [/ovale/, "oval face"], [/carr[ée]/, "soft square face"],
+      [/diamant|losange/, "diamond-shaped face with high cheekbones"],
+      [/rond/, "round face"], [/c[œo]ur/, "heart-shaped face"],
+      [/long/, "long face"], [/triangulaire/, "triangular face"]
+    ];
+    const face = (faceMap.find(([re]) => re.test(faceRaw)) || [null, ""]).[1];
+    if (face) rest.push("(" + face + ":1.2)");
     const exactAge = Math.max(18, parseInt(p.age, 10) || 25);
     const ageLabel = exactAge >= 45 ? "mature adult woman" : exactAge >= 35 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : exactAge >= 25 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : "adult woman";
     return "the " + ageLabel + ", exactly " + exactAge + " years old, on the " + side + " has " + rest.join(", ");
