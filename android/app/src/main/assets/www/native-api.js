@@ -1389,8 +1389,8 @@
       const optional = duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus";
       posOut = core + optional.slice(0, Math.max(0, promptBudget - core.length));
       if (core.length > promptBudget) {
-        const compactCore = head + duoAgeVisualBlock(c) + ", exactly two adult women, both faces visible, one on the left and one on the right, ";
-        posOut = compactCore + duoAnimeTags(c).slice(0, Math.max(0, promptBudget - compactCore.length));
+        const compactCore = head + duoSceneIdentityBlock(c) + duoPOVPart + "exactly two adult women, both faces visible, one on the left and one on the right, ";
+        posOut = compactCore.slice(0, Math.max(0, promptBudget));
       }
     } else {
       if (posOut.length > promptBudget && rest) posOut = posOut.replace(rest + ", ", "");
