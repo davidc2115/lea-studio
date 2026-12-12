@@ -105,7 +105,7 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   const sceneContext = { window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) } };
   const ageStart = api.indexOf("  function duoAgeVisualBlock(");
   const ageEnd = api.indexOf("  function duoGirlPhrase(", ageStart);
-  vm.runInNewContext(api.slice(ageStart, ageEnd) + "\\nwindow.ageBlock = duoAgeVisualBlock;", sceneContext);
+  vm.runInNewContext(api.slice(ageStart, ageEnd) + "\nwindow.ageBlock = duoAgeVisualBlock;", sceneContext);
   const ageBlock = sceneContext.window.ageBlock(duo);
   assert.ok(ageBlock.includes("LEFT woman: exactly 49 years old"));
   assert.ok(ageBlock.includes("fine expression lines around the eyes and mouth"));
