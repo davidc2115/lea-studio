@@ -1213,6 +1213,9 @@
       ? [sc.action && fix(sc.action) && "(" + fix(sc.action) + ":" + W.a + ")", sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":" + W.o + ")", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":" + W.p + ")"].filter(Boolean).join(", ") + ", "
       : "";
     const rest = scenePart ? fix(sc.extra) : adultTags;
+    // Duo : tenue et lieu seulement, en poids faible ; l'action est simplifiée (le cadrage reste « les deux ensemble »)
+    const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above|straddling\s*\w*|on (?:the viewer's|his|the man's) lap)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
+    const duoScenePart = isDuo ? [sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":1.1)", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":1.0)", duoAct && "(" + duoAct + ":0.85)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
@@ -1220,8 +1223,11 @@
     const pos = isDuo
       // Duo : trois personnages, le modèle n'en dessine qu'un ; l'homme devient donc le point de vue (pov, ses mains),
       // et l'image ne contient que les deux femmes, comme les images de niveau qui, elles, réussissent.
-      ? head + "(2women:1.5), (two adult women:1.4), multiple females, female focus, " + (sc.withMan ? "(pov:1.2), first-person view, the viewer is the man, pov hands, hetero, " : "") +
-        duoAnimeTags(c) + ", " + scenePart + rest + ", (2women:1.4), both women visible, (female focus:1.2)"
+      // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
+      // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
+      // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
+      ? head + duoAnimeTags(c) + ", (both women together side by side facing the viewer:1.3), posing together, group shot, " +
+        (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "(2women:1.4), both women visible, both faces visible, (female focus:1.2)"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (2men:1.4), multiple men, two men, male focus, man's face, male body in frame, androgynous" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
@@ -4548,7 +4554,10 @@
       }
       // POST
       if (body.init && body.messages) {
-        save(key, { messages: body.messages });
+        // Le message d'accueil ne remplace JAMAIS une conversation existante (ou présente dans un fichier illisible)
+        const existing = load(key, { messages: [] });
+        if ((existing.messages || []).length > 1 || (window.leaKvStored && window.leaKvStored(key) && !(existing.messages || []).length)) return { messages: existing.messages || [] };
+        save(key, Object.assign({}, existing, { messages: body.messages }));
         return { messages: body.messages };
       }
       const chat = load(key, { messages: [] });
@@ -4583,7 +4592,8 @@
       const asst = { role: "assistant", content: reply, ts: Date.now() };
       if (generated.suggestions && generated.suggestions.length) asst.suggest = generated.suggestions;
       messages.push(asst);
-      save(key, { messages });
+      // On garde les repères de l'histoire (storyId, localOnly…) ; avant, ils étaient effacés à chaque réponse
+      { const prev = load(key, { messages: [] }); save(key, Object.assign({}, prev && typeof prev === "object" ? prev : {}, { messages })); }
       // Résumé « histoire jusqu'ici » des messages sortis de la fenêtre (24), tous les 20 messages, sans bloquer.
       // Différé de 25 s : ne pas consommer le quota de jetons au moment où tu réponds
       setTimeout(() => { try { maybeSummarizeStory(char, messages, st, charId); } catch (_) {} }, 25000);

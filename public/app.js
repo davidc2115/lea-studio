@@ -1792,6 +1792,20 @@ async function ensureChatStarted() {
   // diffère du message d'accueil actuel : la fiche a pu évoluer depuis la conversation.
   // Une ancienne ouverture reste un message historique, pas un motif de réinitialisation.
   if (!state.chat.messages || !state.chat.messages.length) {
+    // Conversation vide en apparence : avant d'écrire le message d'accueil (qui écraserait tout), on vérifie
+    // qu'elle n'existe pas ailleurs — fichier natif momentanément illisible, ou copie de secours de CETTE histoire.
+    const rescued = rescueLostChat(c.id, activeStoryId);
+    if (rescued === "unreadable") {
+      state.chat = { messages: [], storyId: activeStoryId };
+      toast("⚠️ Conversation momentanément illisible : rien n'a été effacé. Reviens dans un instant.", 7000);
+      return;
+    }
+    if (rescued) {
+      state.chat = rescued;
+      try { localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat)); } catch (_) {}
+      toast("💾 Conversation récupérée depuis la copie de secours.", 5000);
+      return;
+    }
     // Inject greeting as first message, en conservant l'identité de l'histoire active.
     const greet = c.greeting || "Salut…";
     const greetChat = {
@@ -1815,6 +1829,27 @@ async function ensureChatStarted() {
     if (localOnly) state.chat.localOnly = true;
     localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
   }
+}
+
+/**
+ * Conversation introuvable : fichier natif présent mais illisible → "unreadable" (ne rien écrire) ;
+ * sinon la plus longue copie de secours de la même histoire (lea.storydata.<id>.<histoire> ou « Conversation récupérée »
+ * plus récente), ou null s'il n'y en a pas.
+ */
+function rescueLostChat(id, storyId) {
+  const key = "lea.chat." + id;
+  if (typeof window.leaKvStored === "function" && window.leaKvStored(key)) {
+    try { const again = JSON.parse(localStorage.getItem(key) || "null"); if (again && Array.isArray(again.messages) && again.messages.length) return Object.assign({}, again, { storyId }); } catch (_) {}
+    return "unreadable";
+  }
+  let best = null;
+  try {
+    const raw = localStorage.getItem("lea.storydata." + id + "." + storyId);
+    const d = raw ? JSON.parse(raw) : null;
+    const chat = d && d.chat ? (typeof d.chat === "string" ? JSON.parse(d.chat) : d.chat) : null;
+    if (chat && Array.isArray(chat.messages) && chat.messages.length > 1) best = chat;
+  } catch (_) {}
+  return best ? Object.assign({}, best, { storyId, localOnly: true }) : null;
 }
 
 function resolveCharacterForChat(id) {

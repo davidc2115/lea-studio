@@ -72,8 +72,11 @@ Storage.prototype.getItem = function (key) {
   if (v !== KV_STUB || !isLS(this)) return v;
   if (kvCache.has(key)) return kvCache.get(key);
   let r = null;
-  try { r = String(window.LeaAndroid.kvRead(key)); } catch (_) { r = null; }
-  if (r === "\u0000none") r = null;
+  for (let i = 0; i < 2 && r == null; i++) {
+    try { r = String(window.LeaAndroid.kvRead(key)); } catch (_) { r = "\u0000error"; }
+    if (r === "\u0000error") { r = null; window.__leaKvErr = window.__leaKvErr || {}; window.__leaKvErr[key] = Date.now(); }
+    else if (r === "\u0000none") { r = null; break; }
+  }
   if (r != null) { if (kvCache.size > 40) kvCache.delete(kvCache.keys().next().value); kvCache.set(key, r); }
   return r;
 };
@@ -100,6 +103,8 @@ function leaFreeStorage() {
   return freed;
 }
 window.leaFreeStorage = leaFreeStorage;
+/** Vrai si la valeur existe dans un fichier natif (même si sa lecture vient d'échouer) : ne jamais l'écraser par du vide. */
+window.leaKvStored = (key) => { try { return rawGetItem.call(localStorage, key) === KV_STUB; } catch (_) { return false; } };
 let storageWarned = 0;
 Storage.prototype.setItem = function (key, value) {
   if (!isLS(this)) return rawSetItem.call(this, key, value);
