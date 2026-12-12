@@ -1092,13 +1092,13 @@
     const people = c.duo.map((p, i) => {
       const age = Math.max(18, parseInt(p.age, 10) || 25);
       const side = i === 0 ? "LEFT" : "RIGHT";
-      let visual = age < 25
-        ? "young adult facial features, clearly adult woman"
-        : age < 35
-          ? "adult facial features, subtle natural definition"
+      let visual = age < 30
+        ? "clearly adult woman in her twenties, youthful adult face, smooth firm adult skin, no visible age lines"
+        : age < 40
+          ? "adult woman in her thirties, subtly mature facial features, faint expression lines"
           : age < 45
-            ? "more mature adult facial features, gently defined features"
-            : "mature adult facial features, natural age lines";
+            ? "adult woman in her early forties, visibly mature adult face, fine lines around the eyes and mouth"
+            : "middle-aged adult woman, visibly mature facial features, fine expression lines around the eyes and mouth, subtle nasolabial folds, mature eyelids";
       return side + " woman: exactly " + age + " years old, " + visual;
     });
     const a = Math.max(18, parseInt(c.duo[0].age, 10) || 25);
@@ -1115,7 +1115,9 @@
       ? "Keep the twins identical in age and facial appearance."
       : gap < 4
         ? "Preserve both exact ages with natural subtle variation; do not exaggerate a small age gap."
-        : "Make the adult age contrast readable through facial maturity without exaggerating or making either woman look underage.";
+        : gap >= 15
+          ? "The age gap must be unmistakable in their faces: the older woman must look middle-aged with visible fine expression lines; the younger woman must look like a woman in her twenties with smooth adult skin and no visible age lines. Both remain clearly adult."
+          : "Show a visible but natural difference in adult facial maturity, without making either woman look underage.";
     return "AGE AND IDENTITY LOCK: " + people.join("; ") +
       (contrast ? "; " + contrast : "") +
       (twins ? "; identical adult twin sisters, same age and same facial appearance" : "") +
@@ -1123,7 +1125,7 @@
   }
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
-      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
+      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|mature female|milf|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
     // Morphologie et poitrine renforcées : ce sont elles que le modèle perdait en premier
     const MORPH = /^(slim|slender|tall|toned|athletic|muscular female|curvy|hourglass figure|wide hips|narrow waist|voluptuous|thick thighs|pear-shaped|plump|chubby|soft belly|fat|petite)$/;
     const body = tags.filter((t) => MORPH.test(t)), bust = tags.filter((t) => /breasts$/.test(t));
