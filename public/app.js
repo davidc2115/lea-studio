@@ -1463,6 +1463,36 @@ function renderProfile() {
         ${(ph.signes || []).length ? `<div><dt>Signes</dt><dd>${escapeHtml(ph.signes.join(" · "))}</dd></div>` : ""}
       </dl>
     </div>` : "";
+  // Duo : une présentation pour CHACUNE des deux femmes (avant : seule la première, via c.physique / c.appearance)
+  const duoList = Array.isArray(c.duo) && c.duo.length === 2 ? c.duo : null;
+  const duoFirst = (p) => String((p && p.name) || "").split(/\s+/)[0] || "Elle";
+  const chipsOf = (p2) => {
+    const q = (p2 && p2.physique) || null;
+    if (!q) return "";
+    const chest = String(q.taille_poitrine || q.poitrine || q.breast_size || "").trim();
+    return [["🧍", q.morphologie], ["📏", q.taille_cm ? (q.taille_cm / 100).toFixed(2).replace(".", ",") + " m" : ""],
+      ["💕", chest ? "Poitrine " + chest : ""], ["💇", String(q.cheveux || "").split(",")[0]], ["👁️", String(q.yeux || "").split(",")[0]]]
+      .filter((x) => x[1]).map((x) => `<span class="prof-chip"><span aria-hidden="true">${x[0]}</span>${escapeHtml(x[1])}</span>`).join("");
+  };
+  const physCardOf = (q, title) => q ? `
+    <div class="section prof-physique">
+      <h2>🧬 ${escapeHtml(title)}</h2>
+      <dl class="prof-dl">
+        <div><dt>Morphologie</dt><dd>${escapeHtml(q.morphologie || "")}</dd></div>
+        <div><dt>Taille</dt><dd>${q.taille_cm ? escapeHtml((q.taille_cm / 100).toFixed(2).replace(".", ",") + " m") : "—"}</dd></div>
+        <div><dt>Poitrine</dt><dd>${escapeHtml(String(q.taille_poitrine || q.poitrine || q.breast_size || "").trim() || "—")}</dd></div>
+        <div><dt>Cheveux</dt><dd>${escapeHtml(q.cheveux || "")}</dd></div>
+        <div><dt>Yeux</dt><dd>${escapeHtml(q.yeux || "")}</dd></div>
+        <div><dt>Peau</dt><dd>${escapeHtml(q.peau || "")}</dd></div>
+        <div><dt>Visage</dt><dd>${escapeHtml(q.visage || "")}</dd></div>
+        ${(q.signes || []).length ? `<div><dt>Signes</dt><dd>${escapeHtml(q.signes.join(" · "))}</dd></div>` : ""}
+      </dl>
+    </div>` : "";
+  const duoChips = duoList ? duoList.map((p2) => { const h = chipsOf(p2); return h ? `<div class="prof-chips prof-chips--duo"><span class="prof-chip prof-chip--name">${escapeHtml(duoFirst(p2))}${p2.age ? " · " + escapeHtml(p2.age + " ans") : ""}</span>${h}</div>` : ""; }).join("") : "";
+  const duoPhysique = duoList ? duoList.map((p2) => physCardOf(p2.physique, duoFirst(p2) + (p2.age ? " — " + p2.age + " ans" : "")) +
+    (p2.appearance ? `<div class="section"><h2>✨ ${escapeHtml(duoFirst(p2))} — descriptif physique</h2><div class="body-text">${escapeHtml(p2.appearance)}</div></div>` : "")).join("") : "";
+  const duoTemper = duoList ? `<div class="section"><h2>👯 Les deux</h2><div class="body-text">${duoList.map((p2) =>
+    escapeHtml(String(p2.name || duoFirst(p2)) + (p2.age ? ", " + p2.age + " ans" : "") + (p2.role ? " — " + p2.role : "") + (p2.temperament ? " · tempérament : " + String(p2.temperament).replace(/_/g, " et ").replace(/\bfiere\b/g, "fière").replace(/\bpudique\b/g, "pudique") : ""))).join("<br>")}</div></div>` : "";
   const TABS = [["histoire", "Histoire"], ["physique", "Physique"], ["caractere", "Caractère"], ["galerie", "Galerie (" + gallery.length + ")"], ["images", "Créer"]];
 
   root.innerHTML = `
@@ -1470,11 +1500,11 @@ function renderProfile() {
       ${coverSrc ? `<img class="cover kb-img" id="prof-cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(c.name)}" style="max-height:36vh" onerror="this.classList.add('cover-broken');this.removeAttribute('src');this.alt='Image indisponible';" />` : `<div class="cover prof-avatar" role="img" aria-label="Pas encore de photo" style="--hue:${avatarHue(c.id)}"><span class="prof-avatar-initials">${escapeHtml(initials(c.name))}</span><span class="prof-avatar-hint">Pas encore de photo · onglet « Créer »</span></div>`}
       <div class="hero-gradient">
         <h1>💜 ${escapeHtml(c.name)}</h1>
-        <div class="meta">${escapeHtml(c.age == null ? "Âge non renseigné" : c.age + " ans")}${roleLabel ? " · " + escapeHtml(roleLabel) : ""}${c.estimatedAge ? ` · Estimation visuelle : ${escapeHtml(c.estimatedAge)} ans (indicative)` : ""}</div>
+        <div class="meta">${escapeHtml(duoList && duoList.every((p2) => p2.age) ? duoList.map((p2) => duoFirst(p2) + " " + p2.age + " ans").join(" · ") : c.age == null ? "Âge non renseigné" : c.age + " ans")}${roleLabel ? " · " + escapeHtml(roleLabel) : ""}${c.estimatedAge ? ` · Estimation visuelle : ${escapeHtml(c.estimatedAge)} ans (indicative)` : ""}</div>
         ${c.title ? `<div class="prof-title">${escapeHtml(c.title)}</div>` : ""}
       </div>
     </div>
-    ${!edit && summaryChips ? `<div class="prof-chips">${summaryChips}</div>` : ""}
+    ${!edit && duoChips ? duoChips : !edit && summaryChips ? `<div class="prof-chips">${summaryChips}</div>` : ""}
     ${!edit && typeof window.leaVisibleTags === "function" && window.leaVisibleTags(c).length ? `<div class="prof-tags">${window.leaVisibleTags(c).map((t) => `<button type="button" class="dsc-tag prof-tag" data-x="tag-search" data-tag="${escapeHtml(t)}">#${escapeHtml(t)}</button>`).join("")}</div>` : ""}
     ${!edit ? `<div class="prof-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" class="prof-tab${tab === k ? " is-active" : ""}" data-tab="${k}">${escapeHtml(l)}</button>`).join("")}</div>` : ""}
     ${edit ? `
@@ -1494,12 +1524,12 @@ function renderProfile() {
     ` : ""}
     ${P("histoire", field("scenario", "Scénario", "📖", true) + field("greeting", "Message d'accueil", "💌", true))}
     ${edit ? field("personality", "Tempérament & caractère", "🎭", true) + field("reactions", "Réactions selon son tempérament", "🎬", true) : ""}
-    ${P("physique", (edit ? "" : physiqueCard) + field("appearance", "Descriptif physique", "✨", true) + ((c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : "") + ((!ph && (c.Poitrine || c.bustEstimate)) ? `
+    ${P("physique", (!edit && duoPhysique) ? duoPhysique : (edit ? "" : physiqueCard) + field("appearance", "Descriptif physique", "✨", true) + ((c.nonHumanTraits || edit) ? field("nonHumanTraits", "Traits non humains", "👽", true) : "") + ((!ph && (c.Poitrine || c.bustEstimate)) ? `
       <div class="section">
         <h2>📏 Taille de poitrine</h2>
         <div class="body-text">${c.Poitrine ? `Valeur de la fiche : ${escapeHtml(c.Poitrine)}` : `Estimation visuelle indicative : ${escapeHtml(c.bustEstimate)}`}</div>
       </div>` : ""))}
-    ${P("caractere", (edit ? "" : field("personality", "Tempérament & caractère", "🎭", true) + (c.reactions ? field("reactions", "Réactions selon son tempérament", "🎬", true) : "")) + (c.sourceScenario != null ? `
+    ${P("caractere", (edit ? "" : duoTemper + field("personality", "Tempérament & caractère", "🎭", true) + (c.reactions ? field("reactions", "Réactions selon son tempérament", "🎬", true) : "")) + (c.sourceScenario != null ? `
       <div class="section">
         <h2>📥 Fiche source conservée</h2>
         <p class="hint">Origine : <a href="${escapeHtml(c.sourceUrl || "#")}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.source || "Import")}</a></p>
