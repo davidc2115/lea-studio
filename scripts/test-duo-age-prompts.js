@@ -114,6 +114,8 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(ageBlock.includes("youthful adult face"));
   assert.ok(ageBlock.includes("strong visible difference in facial maturity") && ageBlock.includes("unmistakably the older adult woman") && ageBlock.includes("middle-aged adult woman in her late forties or early fifties"));
   const tagPrompt = window.leaDuoAnimeTags(duo);
+  assert.ok(tagPrompt.includes("oval face"), "Inès face shape must be passed to the manga model");
+  assert.ok(tagPrompt.includes("diamond-shaped face with high cheekbones"), "Elsa face shape must be passed to the manga model");
   assert.ok(!tagPrompt.includes("milf"), "duo prompt must not rely on sexualized age labels");
   const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
   const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
