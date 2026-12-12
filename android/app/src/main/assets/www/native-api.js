@@ -488,6 +488,29 @@
     cuisine: [[206, 200, 190], [140, 130, 120]],
   };
 
+  /**
+   * Scène décrite en texte libre (« city street near a bike rack », « sitting on the edge of the bed ») : on retrouve
+   * le lieu et la position pour la toile de départ. Sans ça, fond gris uni et silhouette debout : AI Horde en garde
+   * une partie et la photo sortait grise, délavée, le visage collé sur le gris (effet « voile »).
+   */
+  function layoutFromSceneText(placeEn, poseEn, lightEn) {
+    const p = String(placeEn || "").toLowerCase(), q = String(poseEn || "").toLowerCase(), l = String(lightEn || "").toLowerCase() + " " + p;
+    const place = /beach|sea\b|ocean|seaside|pool|swimming/.test(p) ? "plage"
+      : /hotel|motel|suite/.test(p) ? "hotel"
+      : /bedroom|\bbed\b/.test(p) ? "chambre"
+      : /kitchen/.test(p) ? "cuisine"
+      : /office|desk|meeting|workplace/.test(p) ? "bureau"
+      : /living room|sofa|couch|lounge|salon/.test(p) ? "salon"
+      : /street|city|park|garden|outdoor|outside|terrace|balcony|forest|road|sidewalk|square|bike|car\b|parking|market|campus|bus stop|station/.test(p) ? "exterieur"
+      : "";
+    const pose = /lying|lies\b|lie down|laying|stretched out/.test(q) ? "lit"
+      : /sitting|seated|sits\b|kneel|on (?:his|the viewer's|your) lap|crouch|squat/.test(q) ? "assise"
+      : /lean|bent|bending|bends/.test(q) ? "penchee" : "";
+    const dark = /night|evening|dark|candle|dim|moonlight|neon/.test(l);
+    return { place, pose, dark };
+  }
+  window.leaLayoutFromSceneText = layoutFromSceneText;
+
   async function profileLayoutReferenceB64(char, outfitRgb, layout) {
     const faceB64 = await profileReferenceImageB64(char, "image/jpeg", true, true);
     if (!faceB64) return null;
@@ -514,7 +537,9 @@
     r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
     // Fond neutre (pas la couleur de peau : sinon tenues brunes/chair à chaque fois)
     const lay = layout || {};
-    const bg = LAYOUT_PLACE[lay.place] || [[150, 146, 142], [78, 74, 72]];
+    // Lieu inconnu : intérieur chaud neutre (l'ancien gris uni rendait des photos grises et délavées)
+    let bg = LAYOUT_PLACE[lay.place] || [[182, 166, 148], [104, 90, 78]];
+    if (lay.dark) bg = bg.map((c3) => c3.map((v) => Math.round(v * 0.6)));
     const grad = ctx.createLinearGradient(0, 0, 0, H);
     grad.addColorStop(0, "rgb(" + bg[0].join(",") + ")");
     grad.addColorStop(1, "rgb(" + bg[1].join(",") + ")");
@@ -2532,7 +2557,7 @@
       referenceB64 = opts.sourceB64
         ? opts.sourceB64
         : opts.layoutRef
-        ? await profileLayoutReferenceB64(character, opts.outfitRgb || null)
+        ? await profileLayoutReferenceB64(character, opts.outfitRgb || null, opts.layout || null)
         : await profileReferenceJpegB64(character, !!opts.faceOnlyRef, !!opts.strictFaceOnly);
     } catch (refErr) {
       referenceB64 = null;
@@ -2696,7 +2721,8 @@
     try { fast = localStorage.getItem("lea.imgMode") === "rapide"; } catch (_) {}
     const duo = window.leaIsDuo(char);
     if (!o.baseKey && !duo) {
-      try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose, place: o.place }); } catch (_) { ref = null; }
+      const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
+      try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark }); } catch (_) { ref = null; }
     }
     // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
     const layoutDenoise = /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
@@ -4927,6 +4953,7 @@
               faceFix: hasCoverPipe && body.faceFix !== false,
               facePrompt: buildHordeFacePrompt(char),
               pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
+              poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
               cfPrompt: duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts),
@@ -4945,6 +4972,7 @@
             requireRef: false,
             layoutRef: true,
             outfitRgb: outfitColorFromPrompt(prompt),
+            layout: (() => { const t = layoutFromSceneText(body.placeEn, body.poseEn, body.lightEn); return { pose: body.pose || t.pose, place: body.place || t.place, dark: t.dark }; })(),
           });
           // Seconde passe « visage fidèle » (si photo de profil et visages détectés)
           let faceFixed = false;
