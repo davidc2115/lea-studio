@@ -933,9 +933,19 @@ async function spontPhotoRetry(charId, eventId) {
 async function prepareSpontaneous() {
   const ids = spontEnabledIds();
   if (!ids.length || !LA() || !LA().spontSchedule) return;
+  // Messages déjà livrés mais pas encore ajoutés : on les ajoute d'abord, pour en tenir compte ci-dessous
+  try { adoptSpontaneous(); } catch (_) {}
   const pending = spontPending();
   const todo = ids.filter((id) => {
     if (chatOf(id).length < 2) return false; // il faut une conversation commencée
+    // Un seul message spontané tant que tu n'as pas répondu : si un message spontané est arrivé après ton
+    // dernier message, aucun autre n'est préparé (et un éventuel message en attente est annulé)
+    const msgs = chatOf(id);
+    const lastUserTs = msgs.filter((m) => m.role === "user").reduce((mx, m) => Math.max(mx, Number(m.ts) || 0), 0);
+    if (msgs.some((m) => m.spont && (Number(m.ts) || 0) >= lastUserTs)) {
+      if (pending.some((x) => String(x.charId) === String(id))) { try { cancelSpontFor(id); } catch (_) {} }
+      return false;
+    }
     const p = pending.find((x) => String(x.charId) === String(id));
     if (!p) return true;
     const basis = chatOf(id).reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0);
@@ -976,9 +986,16 @@ function adoptSpontaneous() {
       if (img.indexOf("gallery:") === 0) msg.image = img;
       const needPhoto = !msg.image && (d.wantsPhoto || String(d.imageJobId || ""));
       if (needPhoto) { msg.photoPending = true; delete msg.voice; }
+      // Jamais deux fois le même message, ni un second message spontané tant que tu n'as pas répondu au premier
+      const refuse = (list) => {
+        const lastUserTs = list.filter((m) => m.role === "user").reduce((mx, m) => Math.max(mx, Number(m.ts) || 0), 0);
+        return list.some((m) => String(m.id || m.spontId || "") === msg.id || String(m.spontId || "") === eventId ||
+          (m.role === "assistant" && String(m.content || "").trim() === msg.content.trim()) ||
+          (m.spont && (Number(m.ts) || 0) >= lastUserTs));
+      };
       if (state.character && String(state.character.id) === id && state.chat) {
         state.chat.messages = state.chat.messages || [];
-        if (!state.chat.messages.some((m) => String(m.id || m.spontId || "") === msg.id || String(m.spontId || "") === eventId)) {
+        if (!refuse(state.chat.messages)) {
           state.chat.messages.push(msg);
         }
         localStorage.setItem("lea.chat." + id, JSON.stringify(state.chat));
@@ -986,7 +1003,7 @@ function adoptSpontaneous() {
       } else {
         const saved = xLoad("lea.chat." + id, { messages: [] });
         saved.messages = Array.isArray(saved.messages) ? saved.messages : [];
-        if (!saved.messages.some((m) => String(m.id || "") === msg.id || String(m.spontId || "") === eventId)) saved.messages.push(msg);
+        if (!refuse(saved.messages)) saved.messages.push(msg);
         xSave("lea.chat." + id, saved);
       }
       // Persist the spontaneous event server-side without asking the character to answer it.

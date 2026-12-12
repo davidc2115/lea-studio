@@ -3042,6 +3042,8 @@
     const userName = (st && st.userName) || "toi";
     const userBio = (st && st.userBio) || "";
     const charName = c.name || "elle";
+    const isDuoChar = Array.isArray(c.duo) && c.duo.length === 2;
+    const duoFirst = isDuoChar ? c.duo.map((p) => String(p.name || "").split(" ")[0]) : [];
     return [
       "Tu incarnes EXCLUSIVEMENT " + charName + " (femme) dans un roleplay immersif en français.",
       "IDENTITÉ VERROUILLÉE — ne jamais inverser les rôles :",
@@ -3081,12 +3083,20 @@
       "LONGUEUR : adapte-toi au joueur — message court = réponse courte et vive (1 à 3 phrases) ; scène intense ou message long = jusqu'à 6 phrases. Jamais de roman.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
-      "UN SEUL LOCUTEUR — TOI SEULE:",
-      "La discussion est UNIQUEMENT entre " + charName + " et le joueur.",
-      "INTERDIT d'écrire les paroles, actions ou pensées d'une tierce personne (femme, fille, amie, Claire, etc.).",
-      "INTERDIT les lignes du type [Claire]:, [Ma femme]:, [Prénom]: pour quelqu'un d'autre.",
-      "Si le joueur mentionne quelqu'un d'autre, " + charName + " peut réagir ou en parler, mais seule " + charName + " s'exprime dans ta réponse.",
-      "Pas de préfixe [" + charName + "]: inutile — tu es déjà " + charName + ".",
+      ...(isDuoChar ? [
+        // Duo : deux locutrices (l'ancienne règle « un seul locuteur » interdisait [Prénom]: et coupait la seconde)
+        "DEUX LOCUTRICES — " + duoFirst.join(" ET ") + " :",
+        "La discussion est entre " + duoFirst.join(", ") + " et le joueur. Vous êtes DEUX : chacune parle, agit et pense dans CHAQUE réponse.",
+        "Format : chaque paragraphe commence par [" + duoFirst[0] + "] : ou [" + duoFirst[1] + "] : (au moins un paragraphe chacune, et termine toujours le paragraphe commencé).",
+        "INTERDIT d'écrire les paroles d'une TROISIÈME personne ou du joueur.",
+      ] : [
+        "UN SEUL LOCUTEUR — TOI SEULE:",
+        "La discussion est UNIQUEMENT entre " + charName + " et le joueur.",
+        "INTERDIT d'écrire les paroles, actions ou pensées d'une tierce personne (femme, fille, amie, Claire, etc.).",
+        "INTERDIT les lignes du type [Claire]:, [Ma femme]:, [Prénom]: pour quelqu'un d'autre.",
+        "Si le joueur mentionne quelqu'un d'autre, " + charName + " peut réagir ou en parler, mais seule " + charName + " s'exprime dans ta réponse.",
+        "Pas de préfixe [" + charName + "]: inutile — tu es déjà " + charName + ".",
+      ]),
       "Français, tempérament respecté. Interdit: longs blocs uniquement en * * ; répétitions ; boucles.",
       "ANTI-RÉPÉTITION & ANTI-CLICHÉS (obligatoire):",
       "- Ne répète JAMAIS la même formule d'une réplique à l'autre (ni paraphrasée).",
@@ -4295,6 +4305,11 @@
           }
           return false;
         }
+        // Duo : un « [E » pendant (la seconde allait parler) n'est pas une réponse coupée à refaire en entier ;
+        // on le retire et le filet duo plus bas ajoute la partie manquante
+        if (window.leaIsDuo(char) && /\[[^\]\n]{0,20}\]?\s*:?\s*$/.test(String(result.reply || ""))) {
+          result = Object.assign({}, result, { reply: String(result.reply || "").replace(/\n*\s*\[[^\]\n]{0,20}\]?\s*:?\s*$/, "").trim() });
+        }
         if (isIncompleteReply(result.reply)) {
           try {
             const fixSys = system + "\n\nCORRECTION: ta réponse précédente était COUPÉE en plein milieu. Réécris une réponse COMPLÈTE (3-6 phrases), termine chaque phrase, aucun mot tronqué.";
@@ -4328,6 +4343,31 @@
               " ». Écris une réplique COMPLÈTEMENT différente : réagis précisément au dernier message du joueur, fais avancer la scène (geste nouveau, décision, provocation, confidence), aucune expression reprise.");
             if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
           } catch (_) {}
+        }
+        // Duo : réponse coupée au moment où la seconde allait parler (« [E ») ou une seule des deux s'exprime
+        if (window.leaIsDuo(char)) {
+          const names = char.duo.map((p) => String(p.name || "").split(" ")[0]);
+          let txt = String(result.reply || "").replace(/\n*\s*\[[^\]\n]{0,20}\]?\s*:?\s*$/, "").trim(); // retire « [E » pendant
+          const spokeOf = (nm) => new RegExp("\\[" + nm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\]", "i").test(txt);
+          const firstUntagged = !/^\s*\[/.test(txt);
+          // Le 1er paragraphe sans prénom est attribué à celle qui n'apparaît pas ensuite (comme à l'affichage)
+          const present = names.filter(spokeOf);
+          const missing = names.filter((nm) => !spokeOf(nm));
+          const target = missing.length === 2 ? names[1] : (present.length === 1 && !firstUntagged ? missing[0] : (present.length === 0 ? names[1] : ""));
+          if (target) {
+            try {
+              const cont = await callOne(eng, system + "\n\nSUITE À ÉCRIRE : voici le début de ta réponse, où " + names.filter((x) => x !== target).join(" et ") +
+                " vient de s'exprimer :\n« " + txt.slice(-700) + " »\nÉcris UNIQUEMENT la suite : le paragraphe de " + target + ", qui commence par [" + target + "] : — " +
+                "elle réagit, agit et parle (gestes courts entre *astérisques*, paroles hors astérisques). Ne répète pas le début.");
+              let add = String((cont && cont.reply) || "").trim();
+              if (add && !isRefusalReply(add)) {
+                if (!/^\s*\[/.test(add)) add = "[" + target + "] : " + add;
+                result = Object.assign({}, result, { reply: txt + "\n\n" + add, memoryUpdate: result.memoryUpdate || (cont && cont.memoryUpdate), affinity: result.affinity || (cont && cont.affinity) });
+              } else result = Object.assign({}, result, { reply: txt });
+            } catch (_) { result = Object.assign({}, result, { reply: txt }); }
+          } else if (txt !== String(result.reply || "")) {
+            result = Object.assign({}, result, { reply: txt });
+          }
         }
         // Gemini : réponse trop courte ou entièrement en italique (sans paroles) → une relance avec la consigne de forme
         if (eng === "gemini") {
