@@ -1194,7 +1194,7 @@
     const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies, (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     return pos + " ### " + neg;
   }
@@ -1301,11 +1301,25 @@
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+    if (isDuo) neg = "child, loli, shota, teen, young girl, childlike, underage, school uniform, flat chest, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, blurry, lowres, worst quality, text, watermark, signature, photo, realistic, 3d, speech bubble, comic panels, monochrome, chibi, solo, merged bodies, fused bodies, three women, extra woman, extra person, crowd, clones, same face, identical twins, same body, same hair";
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     let posOut = pos;
-    if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
-    if (posOut.length + neg.length + 14 > 2040) posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
+    const promptBudget = 2040 - neg.length - 14;
+    if (isDuo) {
+      // Ne jamais tronquer le bloc d'âge : retirer d'abord les détails de scène et les tags secondaires.
+      const core = head + duoAgeVisualBlock(c) + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
+        (sc.withMan ? "pov, the viewer is the man, " : "");
+      const optional = duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus";
+      posOut = core + optional.slice(0, Math.max(0, promptBudget - core.length));
+      if (core.length > promptBudget) {
+        const compactCore = head + duoAgeVisualBlock(c) + ", exactly two adult women, both faces visible, one on the left and one on the right, ";
+        posOut = compactCore + duoAnimeTags(c).slice(0, Math.max(0, promptBudget - compactCore.length));
+      }
+    } else {
+      if (posOut.length > promptBudget && rest) posOut = posOut.replace(rest + ", ", "");
+      if (posOut.length > promptBudget) posOut = posOut.slice(0, Math.max(0, promptBudget)).replace(/,[^,]*$/, "");
+    }
     return posOut + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
