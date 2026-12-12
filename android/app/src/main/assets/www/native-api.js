@@ -3084,9 +3084,9 @@
       "Format (sans écrire les mots action, dialogue, pensée) : gestes entre * *, paroles en texte normal, ressenti intérieur entre ( ).",
       "NATUREL AVANT TOUT : écris comme une vraie personne qui parle, pas comme un roman.",
       "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; UNE pensée intime ( ) par réponse.",
-      "- Français oral et vivant : phrases courtes, « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
+      "- Français oral et vivant : « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
       "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
-      "- Varie l'ordre et la forme : parfois une réplique d'une seule phrase, parfois parole puis geste, parfois geste seul ; jamais le même moule deux fois de suite.",
+      "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite, mais toujours une réponse développée.",
       "LONGUEUR : 3 à 5 paragraphes courts (environ 100 à 220 mots), même si le joueur écrit peu ; jamais une seule phrase, jamais tout en narration. Chaque réponse contient des gestes *courts*, au moins deux répliques PARLÉES et une pensée (entre parenthèses).",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
@@ -3750,7 +3750,7 @@
               }
               if (rateLimited) {
                 // Quota de cette clé pour la minute : on passe à la clé suivante (sans raccourcir ni écarter le modèle)
-                if (keys.length === 1 && attempt === 0 && wait && Number(wait[1]) <= 8) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
+                if (usable.indexOf(key) === usable.length - 1 && attempt === 0 && wait && Number(wait[1]) <= 15) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
                 lastErr = model + " : quota de la minute atteint sur toutes les clés, réessaie dans un instant";
                 break;
               }
@@ -3787,11 +3787,11 @@
             const text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
             const clean = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<think>[\s\S]*$/i, "").trim();
             const finish = data.choices && data.choices[0] && data.choices[0].finish_reason;
-            if (finish === "length" && attempt < 2 && mt < 3000) {
+            if (finish === "length" && attempt < 2 && mt < 2000) {
               // Coupée par la limite de jetons (ou mangée par une réflexion cachée) : même modèle, deux fois plus de place
               if (clean && (!groqPartial || clean.length > groqPartial.length)) groqPartial = clean;
               tries.push(model.split("/").pop() + " coupée");
-              mt = Math.min(3000, mt * 2);
+              mt = Math.min(2000, Math.round(mt * 1.8));
               continue;
             }
             if (clean) {
@@ -4244,7 +4244,7 @@
   function replyQualityIssue(t, char) {
     const s = String(t || "").trim();
     if (replyIsCut(s)) return "coupee";
-    if (s.length < (window.leaIsDuo(char) ? 320 : 260)) return "courte";
+    if (s.length < (window.leaIsDuo(char) ? 480 : 400)) return "courte";
     if (replySpoken(s).length < 40) return "italique";
     return "";
   }
@@ -4351,7 +4351,7 @@
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       if (eng === "gemini" && geminiKeys.length) return extractMemoryEnvelope(await callGemini(geminiKeys, sys + GEMINI_STYLE, hist));
       if (eng === "openai" && openaiKeys.length) return extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + GEMINI_STYLE, hist));
-      if (eng === "groq" && groqKeys.length) return extractMemoryEnvelope(await callGroq(groqKeys, sys + GEMINI_STYLE, hist, { maxTokens: 1400 }));
+      if (eng === "groq" && groqKeys.length) return extractMemoryEnvelope(await callGroq(groqKeys, sys + GEMINI_STYLE, hist, { maxTokens: 1000 }));
       return null;
     }
 
@@ -4401,12 +4401,19 @@
         {
           const issue = replyQualityIssue(result.reply, char);
           if (issue) {
-            try {
-              const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte", italique: "entièrement en narration, sans paroles" }[issue];
-              const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente était " + why +
-                ". Écris une réponse COMPLÈTE de 3 à 5 paragraphes courts : des gestes courts entre *astérisques*, au moins deux répliques PARLÉES hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.");
-              if (retry && !isRefusalReply(retry.reply) && replyScore(retry.reply, char) > replyScore(result.reply, char)) result = retry;
-            } catch (_) {}
+            const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (une ou deux phrases)", italique: "entièrement en narration, sans paroles" }[issue];
+            const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
+              ". Écris une réponse COMPLÈTE et développée de 3 à 5 paragraphes courts (au moins 100 mots) : des gestes courts entre *astérisques*, au moins deux répliques PARLÉES hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
+            const hasKeys = (e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length);
+            // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
+            const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
+            for (const re of retryEngines) {
+              try {
+                const retry = await callOne(re, fixSys);
+                if (retry && !isRefusalReply(retry.reply) && replyScore(retry.reply, char) > replyScore(result.reply, char)) result = retry;
+              } catch (_) {}
+              if (!replyQualityIssue(result.reply, char)) break;
+            }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
           const laterEngine = order.slice(order.indexOf(eng) + 1).some((e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
