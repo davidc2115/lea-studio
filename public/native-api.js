@@ -1410,7 +1410,7 @@
       ? "(exactly 2 adult women, two separate female characters, both women in the SAME image and SAME scene, LEFT woman fully present, RIGHT woman fully present, both faces visible, both bodies separately visible, no single-woman crop:1.35), "
       : "";
     const pos = isDuo
-      ? head + duoCountLock + duoSceneIdentityBlock(c) + duoPOVPart +
+      ? head + duoCountLock + duoPOVPart + duoSceneIdentityBlock(c) +
         "(two distinct women side by side or in two clearly readable positions, both simultaneously visible:1.25), " +
         duoCleanScene(duoScenePart, duoExplicitPOV) + (rest ? duoCleanScene(rest, duoExplicitPOV) + ", " : "") +
         (duoExplicitPOV ? "viewer perspective, no third character" : "both women's faces visible, two-person composition")
