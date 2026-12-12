@@ -1424,11 +1424,11 @@
     const promptBudget = 2040 - neg.length - 14;
     if (isDuo) {
       // Ne jamais tronquer le bloc d'âge : retirer d'abord les détails de scène et les tags secondaires.
-      const core = head + duoCountLock + duoSceneIdentityBlock(c) + duoPOVPart + "exactly two adult women in frame, LEFT and RIGHT women both separately visible, both faces visible, ";
+      const core = head + duoCountLock + duoPOVPart + duoSceneIdentityBlock(c) + "exactly two adult women in frame, LEFT and RIGHT women both separately visible, both faces visible, ";
       const optional = duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus";
       posOut = core + optional.slice(0, Math.max(0, promptBudget - core.length));
       if (core.length > promptBudget) {
-        const compactCore = head + duoCountLock + duoSceneIdentityBlock(c) + duoPOVPart + "exactly two adult women, LEFT and RIGHT both visible, two separate characters, ";
+        const compactCore = head + duoCountLock + duoPOVPart + duoSceneIdentityBlock(c) + "exactly two adult women, LEFT and RIGHT both visible, two separate characters, ";
         posOut = compactCore.slice(0, Math.max(0, promptBudget));
       }
     } else {
