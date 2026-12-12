@@ -177,7 +177,7 @@ test("conversation duo POV appears only for explicit intimate scenes", () => {
   const explicitPositive = explicit.split(" ### ")[0];
   const explicitNegative = explicit.split(" ### ")[1] || "";
   assert.ok(explicitPositive.includes("first-person POV from the viewer"));
-  assert.ok(explicitPositive.includes("only the viewer's interacting hands and forearms may be visible"));
+  assert.ok(explicitPositive.includes("only relevant parts of the viewer may enter the frame in first-person perspective"));
   assert.ok(explicitPositive.includes("exactly two adult women in frame"));
   assert.ok(!/visible man|male head|male torso/i.test(explicitPositive));
   assert.ok(/male face or head/.test(explicitPositive));
