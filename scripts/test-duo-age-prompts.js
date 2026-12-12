@@ -102,11 +102,11 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(duo, "Inès & Elsa test duo must exist");
   assert.equal(Number(duo.duo[0].age), 49);
   assert.equal(Number(duo.duo[1].age), 26);
-  const sceneContext = { window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) } };
+  const finalSceneContext = { window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) } };
   const ageStart = api.indexOf("  function duoAgeVisualBlock(");
   const ageEnd = api.indexOf("  function duoGirlPhrase(", ageStart);
-  vm.runInNewContext(api.slice(ageStart, ageEnd) + "\nwindow.ageBlock = duoAgeVisualBlock;", sceneContext);
-  const ageBlock = sceneContext.window.ageBlock(duo);
+  vm.runInNewContext(api.slice(ageStart, ageEnd) + "\nwindow.ageBlock = duoAgeVisualBlock;", finalSceneContext);
+  const ageBlock = finalSceneContext.window.ageBlock(duo);
   assert.ok(ageBlock.includes("LEFT woman: exactly 49 years old"));
   assert.ok(ageBlock.includes("fine expression lines around the eyes and mouth"));
   assert.ok(ageBlock.includes("subtle nasolabial folds"));
@@ -117,16 +117,16 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(!tagPrompt.includes("milf"), "duo prompt must not rely on sexualized age labels");
   const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
   const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
-  const sceneContext = {
+  const finalSceneContext = {
     window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) },
     localStorage: { getItem: () => "" },
     normalizeAnimeAdultTags: (s) => String(s || ""),
     animeTraitTags: () => "adult woman",
     duoAnimeTags: window.leaDuoAnimeTags
   };
-  vm.runInNewContext(api.slice(ageStart, ageEnd), sceneContext);
-  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", sceneContext);
-  const finalPrompt = ("[[wide]] " + sceneContext.window.build(duo, {
+  vm.runInNewContext(api.slice(ageStart, ageEnd), finalSceneContext);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", finalSceneContext);
+  const finalPrompt = ("[[wide]] " + finalSceneContext.window.build(duo, {
     tags: "both women visible", outfit: "casual clothes", action: "standing together",
     place: "indoors", extra: "", withMan: false
   })).slice(0, 2048);
