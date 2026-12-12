@@ -1218,11 +1218,11 @@
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
     const pos = isDuo
-      ? head + (sc.withMan ? "(three people:1.3), (2women, 1man:1.5), two adult women and one adult man together, the man in the center with one woman on each side, all three fully visible, hetero, " : "(2women:1.5), ") +
-        duoAnimeTags(c) + ", " + scenePart + manPart + rest + ", (2women:1.4), both women visible"
+      ? head + "(2women:1.5), (two adult women:1.4), multiple females, female focus, " + (sc.withMan ? "with one adult man, 1man, three people, the man between the two women, hetero, " : "") +
+        duoAnimeTags(c) + ", " + scenePart + manPart + rest + ", (2women:1.4), both women visible, (female focus:1.2)"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, 1woman, one woman, only one woman, couple, two people only, missing woman, merged bodies" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (2men:1.4), multiple men, two men, male focus, extra men, androgynous" : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return pos + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
