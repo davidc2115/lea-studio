@@ -80,6 +80,10 @@ test("conversation scene prompts preserve both exact ages and visual age cues", 
       assert.ok(bounded.includes("exactly " + person.age + " years old"), duo.id + ": final conversation prompt lost " + person.name + "'s age");
     }
     assert.ok(bounded.indexOf("AGE AND IDENTITY LOCK") >= 0 && bounded.indexOf("AGE AND IDENTITY LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
+    const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
+    if (gap < 4) assert.ok(bounded.includes("do not exaggerate a small age gap"), duo.id + ": near-age duo must not receive exaggerated visual age contrast");
+    if (gap >= 4) assert.ok(bounded.includes("Make the adult age contrast readable"), duo.id + ": larger age gap needs a maturity cue");
+    if (gap >= 15) assert.ok(/clearly the older adult woman/.test(bounded), duo.id + ": large age gap needs explicit older/younger ordering");
   }
 });
 
