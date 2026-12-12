@@ -2417,7 +2417,9 @@ async function generateSceneImage(c) {
         character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
         settings: st, extra: "", outfit: "", place: "",
         outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
-        pose: (window.leaPoseFromText && window.leaPoseFromText(((state.chat && state.chat.messages) || []).slice(-2).map((m) => m.content || "").join(" "))) || "",
+        // Ce qu'elle fait, son expression et la lumière de la scène (lus dans la conversation) ; sinon pose par mots-clés
+        poseEn: (desc && desc.poseEn) || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
+        pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(((state.chat && state.chat.messages) || []).slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
     });
