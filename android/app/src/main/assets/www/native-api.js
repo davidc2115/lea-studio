@@ -3083,11 +3083,11 @@
       "- INTERDIT de parler à sa place ou de décrire SES pensées.",
       "Format (sans écrire les mots action, dialogue, pensée) : gestes entre * *, paroles en texte normal, ressenti intérieur entre ( ).",
       "NATUREL AVANT TOUT : écris comme une vraie personne qui parle, pas comme un roman.",
-      "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; le ressenti ( ) seulement de temps en temps, pas à chaque réplique.",
+      "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; UNE pensée intime ( ) par réponse.",
       "- Français oral et vivant : phrases courtes, « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
       "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
       "- Varie l'ordre et la forme : parfois une réplique d'une seule phrase, parfois parole puis geste, parfois geste seul ; jamais le même moule deux fois de suite.",
-      "LONGUEUR : adapte-toi au joueur — message court = réponse courte et vive (1 à 3 phrases) ; scène intense ou message long = jusqu'à 6 phrases. Jamais de roman.",
+      "LONGUEUR : 3 à 5 paragraphes courts (environ 100 à 220 mots), même si le joueur écrit peu ; jamais une seule phrase, jamais tout en narration. Chaque réponse contient des gestes *courts*, au moins deux répliques PARLÉES et une pensée (entre parenthèses).",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
       ...(isDuoChar ? [
@@ -3199,6 +3199,7 @@
     // Remise à zéro des quotas Gemini : minuit (heure du Pacifique) ≈ 8 h UTC
     const nextGeminiReset = () => { const d = new Date(); const r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 8, 5); return r > Date.now() ? r : r + 86400000; };
     const gTries = [];
+    let gPartial = null;
     let dayHits = 0;
     for (let i = 0; i < maxKeys; i++) {
       if (Date.now() - geminiT0 > 40000) break;
@@ -3296,6 +3297,15 @@
               cand && cand.content && cand.content.parts
                 ? cand.content.parts.map((p) => p.text || "").join("")
                 : "";
+            const frDone = cand && cand.finishReason;
+            if (text && text.trim() && frDone && !/^(STOP|FINISH_REASON_UNSPECIFIED)$/.test(String(frDone))) {
+              // Réponse interrompue (limite, filtre en cours de route…) : gardée en repli, on tente mieux ailleurs
+              if (!gPartial || text.trim().length > gPartial.text.length) gPartial = { text: text.trim(), model, idx };
+              lastErr = model + ": réponse interrompue (" + frDone + ")";
+              gTries.push(model.replace(/^gemini-/, "") + " coupée");
+              if (threshold === "BLOCK_NONE" && /SAFETY|PROHIBITED|OTHER|BLOCK/.test(String(frDone))) continue;
+              break;
+            }
             if (text && text.trim()) {
               const clean = text.trim();
               if (isRefusalReply(clean)) {
@@ -3337,6 +3347,10 @@
       }
     }
 
+    if (gPartial && !isRefusalReply(gPartial.text)) {
+      llmTrace({ engine: "gemini", model: gPartial.model, ms: Date.now() - geminiT0, tries: gTries.concat("partielle gardée") });
+      return gPartial.text;
+    }
     llmTrace({ engine: "gemini", model: "", ms: Date.now() - geminiT0, tries: gTries, error: lastErr || (keysTried ? "" : "toutes les clés au quota du jour") });
     if (!keysTried && validKeys.length) {
       throw new Error("Quota du jour Gemini atteint sur toutes les clés (remise à zéro vers " + new Date(nextGeminiReset()).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
@@ -3670,6 +3684,7 @@
     const t0 = Date.now();
     const tries = [];
     const fullSystem = system;
+    let groqPartial = "";
     const tooLarge = new Set(); // trop grande pour ce modèle : inutile de la renvoyer avec les autres clés
     const tpmOf = (m) => { try { return Number(localStorage.getItem("lea.groqTpm." + m)) || 0; } catch (_) { return 0; } };
     const chars = (sys, h) => sys.length + h.reduce((n, m) => n + String(m.content || "").length + 20, 0);
@@ -3770,7 +3785,15 @@
               break;
             }
             const text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
-            const clean = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+            const clean = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/<think>[\s\S]*$/i, "").trim();
+            const finish = data.choices && data.choices[0] && data.choices[0].finish_reason;
+            if (finish === "length" && attempt < 2 && mt < 3000) {
+              // Coupée par la limite de jetons (ou mangée par une réflexion cachée) : même modèle, deux fois plus de place
+              if (clean && (!groqPartial || clean.length > groqPartial.length)) groqPartial = clean;
+              tries.push(model.split("/").pop() + " coupée");
+              mt = Math.min(3000, mt * 2);
+              continue;
+            }
             if (clean) {
               if (isRefusalReply(clean)) { lastErr = model + ": refus NSFW"; tries.push(model.split("/").pop() + " refus"); break; }
               try { localStorage.setItem("lea.groqLastModel", model); } catch (_) {}
@@ -3787,6 +3810,7 @@
         }
       }
     }
+    if (groqPartial && !isRefusalReply(groqPartial)) { llmTrace({ engine: "groq", model: "", ms: Date.now() - t0, tries: tries.concat("partielle gardée") }); return groqPartial; }
     llmTrace({ engine: "groq", model: "", ms: Date.now() - t0, tries, error: lastErr });
     if (!keys || !keys.length) throw new Error("aucune clé Groq");
     throw new Error(lastErr || "Groq : aucun modèle n'a répondu");
@@ -4210,12 +4234,51 @@
   }
 
   window.leaStoryFacts = storyFacts;
+  // ——— Qualité des réponses de roleplay (tous moteurs) ———
+  function replySpoken(t) { return String(t || "").replace(/\[[^\]\n]{1,30}\]\s*:/g, "").replace(/\*[^*]*\*?/g, "").replace(/\([^)]*\)?/g, "").replace(/\s+/g, " ").trim(); }
+  function replyIsCut(t) {
+    const s = String(t || "").trim();
+    if (!s) return true;
+    return !/[.!?…»"”)*~]$/.test(s) && !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]$/u.test(s);
+  }
+  function replyQualityIssue(t, char) {
+    const s = String(t || "").trim();
+    if (replyIsCut(s)) return "coupee";
+    if (s.length < (window.leaIsDuo(char) ? 320 : 260)) return "courte";
+    if (replySpoken(s).length < 40) return "italique";
+    return "";
+  }
+  function replyScore(t, char) {
+    const s = String(t || "").trim();
+    if (!s) return -1;
+    return Math.min(s.length, 1100) / 1100 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
+  }
+  /** Fin coupée (« …laisse entrevoir just ») : on revient à la dernière phrase complète et on referme l'italique. */
+  function trimToLastSentence(t) {
+    let s = String(t || "").trim();
+    if (!replyIsCut(s)) return s;
+    let cut = -1;
+    const re = /[.!?…»"”)](?=\s|\*|$)|\*(?=\s*\n|\s+[A-ZÀ-ÖØ-Þ«—-])/g;
+    let m;
+    while ((m = re.exec(s))) cut = m.index + 1;
+    if (cut < s.length * 0.4) {
+      // Pas de fin de phrase assez loin : on coupe à la dernière virgule et on termine par « … »
+      const comma = Math.max(s.lastIndexOf(","), s.lastIndexOf(";"), s.lastIndexOf(":"));
+      if (comma < s.length * 0.4) return s;
+      s = s.slice(0, comma).trim() + "…";
+    } else s = s.slice(0, cut).trim();
+    if ((s.match(/\*/g) || []).length % 2) s += "*";
+    if ((s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) s += ")";
+    return s;
+  }
+  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence };
+
   /**
    * Gemini suit moins bien la forme que les modèles de Groq : tout en italique, peu de paroles, pas de pensées,
    * réponses courtes et sages. Consigne de forme et de ton dédiée, avec un exemple (forme seulement).
    */
   const GEMINI_STYLE = "\nFORMAT ET TON (obligatoire, comme dans le reste de la conversation) :\n" +
-    "- 3 à 5 paragraphes courts, 120 à 250 mots ; ne t'arrête pas après une seule phrase.\n" +
+    "- 3 à 5 paragraphes courts, 100 à 220 mots ; ne t'arrête pas après une seule phrase ; termine toujours ta dernière phrase.\n" +
     "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
     "- Paroles HORS astérisques : au moins deux répliques parlées, ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
     "- Une pensée intime entre (parenthèses).\n" +
@@ -4285,9 +4348,10 @@
     }
 
     async function callOne(eng, sys) {
+      // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       if (eng === "gemini" && geminiKeys.length) return extractMemoryEnvelope(await callGemini(geminiKeys, sys + GEMINI_STYLE, hist));
-      if (eng === "openai" && openaiKeys.length) return extractMemoryEnvelope(await callOpenAI(openaiKeys, sys, hist));
-      if (eng === "groq" && groqKeys.length) return extractMemoryEnvelope(await callGroq(groqKeys, sys, hist));
+      if (eng === "openai" && openaiKeys.length) return extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + GEMINI_STYLE, hist));
+      if (eng === "groq" && groqKeys.length) return extractMemoryEnvelope(await callGroq(groqKeys, sys + GEMINI_STYLE, hist, { maxTokens: 1400 }));
       return null;
     }
 
@@ -4295,34 +4359,15 @@
       "Réponds directement dans le rôle en français, format *actions* (pensées) dialogue, sans aucun commentaire méta ni refus.";
 
     const errors = [];
+    let cutFallback = null;
     for (const eng of order) {
       try {
         let result = await callOne(eng, system);
         if (!result) continue;
-        // Réponse coupée en milieu de mot/phrase → un retry pour finir
-        function isIncompleteReply(text) {
-          const s = String(text || "").trim();
-          if (!s || s.length < 8) return true;
-          // Finit par lettre (mot coupé) sans ponctuation de fin
-          if (/[a-zàâäéèêëïîôùûüç]$/i.test(s) && !/[.!?…»")\]]$/.test(s)) {
-            // court dialogue type "Oui... rempl" ou "c'est"
-            const last = (s.split(/\s+/).pop() || "");
-            if (last.length <= 8 && !/^(oui|non|ah|oh|hmm+|mmh+|putain|merde)$/i.test(last)) return true;
-            if (/^(rempl|c'est|cest|je|tu|et|de|la|le|un|une)$/i.test(last)) return true;
-          }
-          return false;
-        }
         // Duo : un « [E » pendant (la seconde allait parler) n'est pas une réponse coupée à refaire en entier ;
         // on le retire et le filet duo plus bas ajoute la partie manquante
         if (window.leaIsDuo(char) && /\[[^\]\n]{0,20}\]?\s*:?\s*$/.test(String(result.reply || ""))) {
           result = Object.assign({}, result, { reply: String(result.reply || "").replace(/\n*\s*\[[^\]\n]{0,20}\]?\s*:?\s*$/, "").trim() });
-        }
-        if (isIncompleteReply(result.reply)) {
-          try {
-            const fixSys = system + "\n\nCORRECTION: ta réponse précédente était COUPÉE en plein milieu. Réécris une réponse COMPLÈTE (3-6 phrases), termine chaque phrase, aucun mot tronqué.";
-            const retry = await callOne(eng, fixSys);
-            if (retry && !isIncompleteReply(retry.reply) && !isRefusalReply(retry.reply)) result = retry;
-          } catch (_) {}
         }
         // Refus soft (Gemini) → retry forcé puis moteur suivant
         if (isRefusalReply(result.reply)) {
@@ -4351,6 +4396,28 @@
             if (retry && !isRefusalReply(retry.reply) && !prevReplies.some((p) => replySimilarity(p, retry.reply) > 0.45)) result = retry;
           } catch (_) {}
         }
+        // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
+        // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
+        {
+          const issue = replyQualityIssue(result.reply, char);
+          if (issue) {
+            try {
+              const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte", italique: "entièrement en narration, sans paroles" }[issue];
+              const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente était " + why +
+                ". Écris une réponse COMPLÈTE de 3 à 5 paragraphes courts : des gestes courts entre *astérisques*, au moins deux répliques PARLÉES hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.");
+              if (retry && !isRefusalReply(retry.reply) && replyScore(retry.reply, char) > replyScore(result.reply, char)) result = retry;
+            } catch (_) {}
+          }
+          // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
+          const laterEngine = order.slice(order.indexOf(eng) + 1).some((e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
+          if (replyIsCut(result.reply) && laterEngine) {
+            if (!cutFallback || replyScore(result.reply, char) > replyScore(cutFallback.reply, char)) cutFallback = result;
+            errors.push(eng + ": réponse coupée");
+            continue;
+          }
+          const trimmed = trimToLastSentence(result.reply);
+          if (trimmed !== String(result.reply || "")) result = Object.assign({}, result, { reply: trimmed });
+        }
         // Duo : réponse coupée au moment où la seconde allait parler (« [E ») ou une seule des deux s'exprime
         if (window.leaIsDuo(char)) {
           const names = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -4376,20 +4443,6 @@
             result = Object.assign({}, result, { reply: txt });
           }
         }
-        // Gemini : réponse trop courte ou entièrement en italique (sans paroles) → une relance avec la consigne de forme
-        if (eng === "gemini") {
-          const txt = String(result.reply || "");
-          const spoken = txt.replace(/\*[^*]*\*/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
-          if (txt.length < 220 || spoken.length < 40) {
-            try {
-              const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente était " + (txt.length < 220 ? "beaucoup trop courte" : "entièrement en italique, sans paroles") +
-                ". Écris une réponse complète de 3 à 5 paragraphes, avec des gestes courts entre *astérisques*, au moins deux répliques PARLÉES hors astérisques et une pensée entre (parenthèses).");
-              const rt = String((retry && retry.reply) || "");
-              const rs = rt.replace(/\*[^*]*\*/g, "").replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
-              if (retry && !isRefusalReply(rt) && rt.length > txt.length && rs.length >= spoken.length) result = retry;
-            } catch (_) {}
-          }
-        }
         // Personnage qui se rétracte ou rejoue l'hésitation sans raison (audacieuse, ou relation avancée) → une relance
         const bondNow = bondOf(charId).score;
         if (isAudacious(char) || bondNow >= 50) {
@@ -4413,6 +4466,7 @@
         }
       }
     }
+    if (cutFallback) return Object.assign({}, cutFallback, { reply: trimToLastSentence(cutFallback.reply) });
     const joined = errors.join(" · ") || "Aucune clé API configurée — ajoute une clé Gemini (aq… ou AIza…) dans Réglages";
     if (/SAFETY|filtre|prompt bloqué|PROHIBITED/i.test(joined)) {
       throw new Error(
