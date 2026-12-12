@@ -2178,7 +2178,7 @@ public class LeaBridge {
             if (xlMode) {
                 if (wideMode) { params.put("width", 1216); params.put("height", 832); }
                 else { params.put("width", 832); params.put("height", 1216); }
-                params.put("steps", 28); params.put("cfg_scale", animeMode ? 6.0 : 5.5);
+                params.put("steps", 28); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
                 params.put("clip_skip", animeMode ? 2 : 1);
                 if (animeMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
             }
