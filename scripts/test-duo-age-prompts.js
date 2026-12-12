@@ -79,7 +79,7 @@ test("conversation scene prompts preserve both exact ages and visual age cues", 
     for (const person of duo.duo) {
       assert.ok(bounded.includes("exactly " + person.age + " years old"), duo.id + ": final conversation prompt lost " + person.name + "'s age");
     }
-    assert.ok(bounded.indexOf("AGE AND IDENTITY LOCK") < bounded.indexOf("casual clothes"), duo.id + ": age block must precede scene tags");
+    assert.ok(bounded.indexOf("AGE AND IDENTITY LOCK") >= 0 && bounded.indexOf("AGE AND IDENTITY LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
   }
 });
 
