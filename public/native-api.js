@@ -1126,7 +1126,7 @@
     const sa = skin(ta), sb = skin(tb);
     if (sa && sb && sa !== sb) out.push("different skin tones");
     const agA = Number(a.age) || 0, agB = Number(b.age) || 0;
-    if (agA && agB && Math.abs(agA - agB) >= 8) out.push("(age difference:1.2)");
+    if (agA && agB && Math.abs(agA - agB) >= 2) out.push(Math.abs(agA - agB) >= 8 ? "(age difference:1.2), clearly different ages" : "(age difference:1.1), slightly different ages");
     return out.length ? "two different-looking women, " + out.join(", ") + ", " : "";
   }
   function duoAnimeTags(c) {
@@ -1143,7 +1143,7 @@
   function duoOlderTags(c, i) {
     if (/jumelle/i.test(String(c.duo_type || ""))) return "";
     const a = Number(c.duo[i].age) || 0, b = Number(c.duo[1 - i].age) || 0;
-    if (!a || !b || a - b < 8) return "";
+    if (!a || !b || a - b < 4) return "";\n    if (a - b < 8) return ", slightly older than her companion, subtly more mature face";
     return ", (mature female:1.2), " + (a >= 35 ? "(milf:1.15), " : "") + "mature face, older than her companion" + (a >= 45 ? ", subtle laugh lines" : "");
   }
   function buildAnimePrompt(c, stage) {
