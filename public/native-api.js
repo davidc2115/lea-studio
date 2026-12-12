@@ -1090,38 +1090,26 @@
   function duoAgeVisualBlock(c) {
     if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
     const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
-    const ageBand = (age) => age < 25 ? "young adult woman in her twenties, youthful adult facial features, smooth adult skin"
-      : age < 35 ? "adult woman in her late twenties or early thirties, youthful but fully adult facial features"
-      : age < 45 ? "adult woman in her late thirties or early forties, subtly mature facial features, light expression lines"
-      : age < 55 ? "middle-aged adult woman in her late forties or early fifties, visibly mature facial features, fine lines around the eyes and mouth, subtle nasolabial folds"
-      : "mature adult woman in her late fifties or older, distinctly mature facial features, natural expression lines and age-related skin texture";
-    const a = ageOf(c.duo[0]), b = ageOf(c.duo[1]);
-    const gap = Math.abs(a - b);
+    const band = (age) => age < 25 ? "young adult face, smooth adult skin"
+      : age < 35 ? "youthful adult face, mature adult features"
+      : age < 45 ? "adult face in late thirties/early forties, subtle expression lines"
+      : age < 55 ? "middle-aged adult face, fine eye and mouth lines, subtle nasolabial folds"
+      : "mature adult face, natural age lines and mature skin texture";
+    const left = ageOf(c.duo[0]), right = ageOf(c.duo[1]), gap = Math.abs(left - right);
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    const people = c.duo.map((p, i) => {
-      const age = ageOf(p), side = i === 0 ? "LEFT" : "RIGHT";
-      return "(" + side + " woman, exactly " + age + " years old, " + ageBand(age) + ":1.25)";
-    });
+    const describe = (side, age) => "(" + side + " woman, exactly " + age + ", " + band(age) + ":1.3)";
     let contrast = "";
     if (!twins && gap >= 4) {
-      const olderSide = a > b ? "LEFT" : "RIGHT";
-      const youngerSide = a > b ? "RIGHT" : "LEFT";
-      const olderAge = Math.max(a, b), youngerAge = Math.min(a, b);
+      const older = left > right ? "LEFT" : "RIGHT", younger = left > right ? "RIGHT" : "LEFT";
       contrast = gap >= 15
-        ? "(" + olderSide + " is clearly older, age " + olderAge + ", " + ageBand(olderAge) + ":1.3), (" + youngerSide + " is clearly younger, age " + youngerAge + ", " + ageBand(youngerAge) + ":1.3), strong visible facial age contrast"
-        : olderSide + " is older than " + youngerSide + ", show a natural but visible difference in adult facial maturity";
+        ? "; (" + older + " clearly older than " + younger + ":1.35), (" + older + " age " + Math.max(left, right) + ", " + band(Math.max(left, right)) + ":1.3), (" + younger + " age " + Math.min(left, right) + ", " + band(Math.min(left, right)) + ":1.3)"
+        : "; " + older + " visibly older than " + younger + ", natural facial maturity contrast";
     }
-    const guidance = twins
-      ? "Identical adult twin sisters: same age and same facial appearance."
-      : gap < 4
-        ? "Preserve the exact ages with natural subtle variation; do not exaggerate this small age gap."
-        : gap >= 15
-          ? "The age difference must be clearly visible in the faces and skin texture; do not give both women the same youthful face. Both are adults."
-          : "Show a visible, age-appropriate difference in adult facial maturity; both remain clearly adult.";
-    return "AGE AND FACE DIFFERENTIATION LOCK: " + people.join("; ") +
-      (contrast ? "; " + contrast : "") +
-      (twins ? "; identical adult twin sisters, same age and same facial appearance" : "") +
-      ". " + guidance + " ";
+    const rule = twins ? "; identical adult twins, same age and same face"
+      : gap < 4 ? "; preserve subtle natural age difference, do not exaggerate"
+      : gap >= 15 ? "; strong visible facial age contrast, never give both women the same youthful face; both clearly adult"
+      : "; visible age-appropriate facial maturity difference; both clearly adult";
+    return "AGE LOCK: " + describe("LEFT", left) + "; " + describe("RIGHT", right) + contrast + rule + ". ";
   }
 
   function duoGirlPhrase(p, side) {
