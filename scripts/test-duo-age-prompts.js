@@ -82,8 +82,8 @@ test("conversation scene prompts preserve both exact ages and visual age cues", 
     assert.ok(bounded.indexOf("AGE LOCK") >= 0 && bounded.indexOf("AGE LOCK") < 500, duo.id + ": age block must stay near the beginning of the bounded final prompt");
     const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
     if (gap < 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("do not exaggerate"), duo.id + ": near-age duo must not receive exaggerated visual age contrast");
-    if (gap >= 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("show a natural but visible difference") || bounded.includes("age difference must be clearly visible"), duo.id + ": larger age gap needs a maturity cue");
-    if (gap >= 15 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(/is clearly older/.test(bounded), duo.id + ": large age gap needs explicit older/younger ordering");
+    if (gap >= 4 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(bounded.includes("visibly older than") || bounded.includes("visible age-appropriate facial maturity difference") || bounded.includes("strong visible facial age contrast"), duo.id + ": larger age gap needs a maturity cue");
+    if (gap >= 15 && !/jumelle/i.test(duo.duo_type || "")) assert.ok(/clearly older than/.test(bounded), duo.id + ": large age gap needs explicit older/younger ordering");
   }
 });
 
