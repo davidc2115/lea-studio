@@ -125,7 +125,7 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
     duoAnimeTags: window.leaDuoAnimeTags
   };
   vm.runInNewContext(api.slice(ageStart, ageEnd), sceneContext);
-  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\\nwindow.build = buildAnimeScenePrompt;", sceneContext);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", sceneContext);
   const finalPrompt = ("[[wide]] " + sceneContext.window.build(duo, {
     tags: "both women visible", outfit: "casual clothes", action: "standing together",
     place: "indoors", extra: "", withMan: false
