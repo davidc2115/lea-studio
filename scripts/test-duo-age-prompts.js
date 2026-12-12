@@ -70,7 +70,7 @@ test("conversation scene prompts preserve both exact ages and visual age cues", 
     duoAnimeTags: window.leaDuoAnimeTags
   };
   vm.runInNewContext(api.slice(ageStart, ageEnd), sceneContext);
-  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nsceneWindow.build = buildAnimeScenePrompt;", sceneContext);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", sceneContext);
   const cases = duos.filter((d) => !/jumelle/i.test(d.duo_type || "") && Number(d.duo[0].age) !== Number(d.duo[1].age));
   assert.ok(cases.length > 0, "different-age duos must exist");
   for (const duo of cases) {
