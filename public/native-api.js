@@ -1094,7 +1094,7 @@
     const rest = tags.filter((t) => !MORPH.test(t) && !/breasts$/.test(t));
     if (body.length) rest.push("(" + body.join(", ") + ":1.15)");
     if (bust.length) rest.push("(" + bust.join(", ") + ":1.1)"); // plus fort, la taille se reportait sur l'autre femme
-    return "the " + (Number(p.age) >= 45 ? "mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s" : Number(p.age) >= 30 ? "woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s, " + Number(p.age) + " years old" : "adult woman, " + (Number(p.age) || 25) + " years old") + " on the " + side + " has " + rest.join(", ");
+    const exactAge = Math.max(18, parseInt(p.age, 10) || 25);\n    const ageLabel = exactAge >= 45 ? "mature adult woman" : exactAge >= 35 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : exactAge >= 25 ? "adult woman in her " + (Math.floor(exactAge / 10) * 10) + "s" : "adult woman";\n    return "the " + ageLabel + ", exactly " + exactAge + " years old, on the " + side + " has " + rest.join(", ");
   }
   /**
    * Les modèles manga « fusionnent » deux personnes : la seconde reprend la poitrine, les cheveux, la silhouette de
@@ -1131,7 +1131,7 @@
     if (!window.leaIsDuo(c)) return null;
     const twins = /jumelle/i.test(String(c.duo_type || ""));
     return "(2women:1.3), exactly two women, two adult women together side by side, both fully visible, " +
-      (twins ? "(identical twins:1.2), same face, " : c.duo_blood ? "" : duoContrastTags(c.duo[0], c.duo[1])) +
+      (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
       duoGirlPhrase(c.duo[0], "left") + duoOlderTags(c, 0) + ", " + duoGirlPhrase(c.duo[1], "right") + duoOlderTags(c, 1);
   }
   /**
@@ -1139,7 +1139,7 @@
    * même âge. On marque seulement la plus âgée comme plus mûre (jamais l'autre comme plus jeune).
    */
   function duoOlderTags(c, i) {
-    if (c.duo_blood || /jumelle/i.test(String(c.duo_type || ""))) return "";
+    if (/jumelle/i.test(String(c.duo_type || ""))) return "";
     const a = Number(c.duo[i].age) || 0, b = Number(c.duo[1 - i].age) || 0;
     if (!a || !b || a - b < 8) return "";
     return ", (mature female:1.2), " + (a >= 35 ? "(milf:1.15), " : "") + "mature face, older than her companion" + (a >= 45 ? ", subtle laugh lines" : "");
