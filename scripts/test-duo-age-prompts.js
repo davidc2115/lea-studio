@@ -112,7 +112,7 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(ageBlock.includes("subtle nasolabial folds"));
   assert.ok(ageBlock.includes("RIGHT woman, exactly 26"));
   assert.ok(ageBlock.includes("youthful adult face"));
-  assert.ok(ageBlock.includes("age difference must be clearly visible") && ageBlock.includes("middle-aged adult woman"));
+  assert.ok(ageBlock.includes("age difference must be clearly visible") && ageBlock.includes("middle-aged adult face"));
   const tagPrompt = window.leaDuoAnimeTags(duo);
   assert.ok(!tagPrompt.includes("milf"), "duo prompt must not rely on sexualized age labels");
   const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
