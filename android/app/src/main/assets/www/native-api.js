@@ -1216,7 +1216,7 @@
     const bust = (t) => pick(t, /breasts$/);
     const RANK = { "small breasts": 1, "medium breasts": 2, "large breasts": 3, "huge breasts": 4, "gigantic breasts": 5 };
     const ba = bust(ta), bb = bust(tb);
-    if (ba && bb && ba !== bb) out.push(Math.abs((RANK[ba] || 0) - (RANK[bb] || 0)) >= 2 ? "(breast size difference:1.2), one much bustier than the other" : "breast size difference");
+    if (ba && bb && ba !== bb) out.push("breast size difference");
     const body = (t) => /plump|chubby|fat/.test(t.join(",")) ? "plump" : /curvy|voluptuous|thick thighs|wide hips/.test(t.join(",")) ? "curvy" : /slim|slender|petite/.test(t.join(",")) ? "slim" : /athletic|toned|muscular/.test(t.join(",")) ? "athletic" : "";
     const ya = body(ta), yb = body(tb);
     if (ya && yb && ya !== yb) out.push("(different body types:1.25)");
@@ -1226,7 +1226,7 @@
     if (sa && sb && sa !== sb) out.push("different skin tones");
     const agA = Number(a.age) || 0, agB = Number(b.age) || 0;
     if (agA && agB && Math.abs(agA - agB) >= 2) out.push(Math.abs(agA - agB) >= 8 ? "(age difference:1.2), clearly different ages" : "(age difference:1.1), slightly different ages");
-    return out.length ? "two different-looking women, " + out.join(", ") + ", " : "";
+    return out.length ? out.join(", ") + ", " : "";
   }
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
@@ -1411,8 +1411,8 @@
       // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
-      ? head + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.15), posing together, " +
-        (sc.withMan ? "pov, the viewer is the man, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
+      // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
+      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.1), " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
@@ -1420,6 +1420,10 @@
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
+    // Duo encore trop long : on retire d'abord les détails secondaires (forme du visage, cadrage, « both faces »)
+    // plutôt que de couper la scène en fin de prompt
+    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(/, \([a-z -]*face[a-z ,-]*:1\.2\)/g, "");
+    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", (both women side by side facing the viewer:1.1)", "").replace(", both faces visible, female focus", "");
     if (posOut.length + neg.length + 14 > 2040) posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
     return posOut + " ### " + neg;
   }
