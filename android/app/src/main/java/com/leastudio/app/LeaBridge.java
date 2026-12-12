@@ -2683,8 +2683,16 @@ public class LeaBridge {
                 fos.write((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
                 fos.getFD().sync();
             }
-            if (f.exists() && !f.delete()) { /* écrasé par renameTo ci-dessous */ }
-            return tmp.renameTo(f);
+            // Jamais de fenêtre sans fichier : l'ancien devient .bak, le nouveau prend sa place,
+            // et en cas d'échec on remet l'ancien (avant : supprimé d'abord → conversation perdue si le renommage échouait)
+            File bak = new File(dir, f.getName() + ".bak");
+            if (f.exists()) { if (bak.exists()) bak.delete(); if (!f.renameTo(bak)) { copyFile(f, bak); } }
+            if (tmp.renameTo(f)) return true;
+            copyFile(tmp, f);
+            tmp.delete();
+            if (f.isFile() && f.length() == (value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length)) return true;
+            if (bak.isFile()) { f.delete(); bak.renameTo(f); }
+            return false;
         } catch (Exception e) {
             if (tmp != null) try { tmp.delete(); } catch (Exception ignored) {}
             return false;
@@ -2695,19 +2703,37 @@ public class LeaBridge {
     @JavascriptInterface
     public String kvRead(String key) {
         File f = kvFile(key);
-        if (f == null || !f.isFile()) return "\u0000none";
-        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
-            byte[] bytes = new byte[(int) f.length()];
-            int off = 0, n;
-            while (off < bytes.length && (n = in.read(bytes, off, bytes.length - off)) > 0) off += n;
-            return new String(bytes, 0, off, StandardCharsets.UTF_8);
-        } catch (Exception e) { return "\u0000none"; }
+        if (f == null) return "\u0000none";
+        File bak = new File(f.getParentFile(), f.getName() + ".bak");
+        // Fichier absent mais copie .bak présente (écriture interrompue) : on lit la copie
+        if (!f.isFile()) { if (!bak.isFile()) return "\u0000none"; f = bak; }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+                byte[] bytes = new byte[(int) f.length()];
+                int off = 0, n;
+                while (off < bytes.length && (n = in.read(bytes, off, bytes.length - off)) > 0) off += n;
+                return new String(bytes, 0, off, StandardCharsets.UTF_8);
+            } catch (Throwable e) {
+                // Lecture ratée (mémoire, fichier occupé) : ce n'est PAS « absent » — l'appli ne doit pas l'écraser
+                if (attempt == 0 && bak.isFile() && f != bak) { f = bak; continue; }
+            }
+        }
+        return "\u0000error";
+    }
+
+    private static void copyFile(File from, File to) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
+            byte[] buf = new byte[65536]; int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.getFD().sync();
+        } catch (Exception ignored) {}
     }
 
     @JavascriptInterface
     public void kvDelete(String key) {
         File f = kvFile(key);
         if (f != null && f.isFile()) f.delete();
+        if (f != null) { File bak = new File(f.getParentFile(), f.getName() + ".bak"); if (bak.isFile()) bak.delete(); }
     }
 
     /** Espace utilisé par l'appli (images + données) et libre sur le téléphone, en Mo. */
