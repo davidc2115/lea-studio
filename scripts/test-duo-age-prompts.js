@@ -137,7 +137,7 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
 });
 
 
-test("conversation duo scene keeps the player in POV and never draws a visible man", () => {
+test("conversation duo POV appears only for explicit intimate scenes", () => {
   const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
   const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
   const identityStart = api.indexOf("  function duoSceneIdentityBlock(");
@@ -148,28 +148,39 @@ test("conversation duo scene keeps the player in POV and never draws a visible m
     window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) },
     localStorage: { getItem: () => "" },
     normalizeAnimeAdultTags: (s) => String(s || ""),
-    animeTraitTags: () => "adult woman",
-    duoAnimeTags: window.leaDuoAnimeTags
+    animeTraitTags: () => "adult woman"
   };
   vm.runInNewContext(api.slice(identityStart, identityEnd), ctx);
   vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\nwindow.build = buildAnimeScenePrompt;", ctx);
   const duo = duos.find((d) => !/jumelle/i.test(d.duo_type || "") && Math.abs(Number(d.duo[0].age) - Number(d.duo[1].age)) >= 15);
   assert.ok(duo, "a large-age-gap duo must exist");
-  const prompt = ("[[wide]] " + ctx.window.build(duo, {
-    nsfw: false, withMan: true,
-    tags: "two adult women, adult man standing beside them",
+  const common = {
+    tags: "two adult women",
     outfit: "left woman in a dress, right woman in a blouse",
-    action: "adult man standing beside the women, both women looking at him",
-    place: "indoors", extra: "adult man visible in the background"
+    place: "indoors", extra: ""
+  };
+  const ordinary = ("[[wide]] " + ctx.window.build(duo, {
+    ...common, nsfw: false, withMan: true,
+    action: "both women standing together and smiling at the viewer"
   })).slice(0, 2048);
-  const positive = prompt.split(" ### ")[0];
-  const negative = prompt.split(" ### ")[1] || "";
-  assert.ok(positive.includes("first-person POV from the viewer"));
-  assert.ok(positive.includes("viewer behind the camera and not visible"));
-  assert.ok(positive.includes("exactly two adult women in frame"));
-  assert.ok(positive.includes("both women's faces visible"));
-  assert.ok(!/\b(?:adult man|handsome man|male figure|visible man|man's face)\b/i.test(positive),
-    "positive prompt must not request a visible male character");
-  assert.ok(/visible man/.test(negative) && /male body/.test(negative) && /third character/.test(negative),
-    "negative prompt must explicitly exclude a visible man and any third character");
+  const ordinaryPositive = ordinary.split(" ### ")[0];
+  const ordinaryNegative = ordinary.split(" ### ")[1] || "";
+  assert.ok(ordinaryPositive.includes("non-explicit scene"));
+  assert.ok(ordinaryPositive.includes("no viewer body and no visible man"));
+  assert.ok(!ordinaryPositive.includes("first-person POV from the viewer"));
+  assert.ok(/viewer's hands/.test(ordinaryNegative), "ordinary scene excludes viewer body parts");
+
+  const explicit = ("[[wide]] " + ctx.window.build(duo, {
+    ...common, nsfw: true, withMan: true,
+    action: "explicit sexual intercourse, both women interacting intimately with the viewer"
+  })).slice(0, 2048);
+  const explicitPositive = explicit.split(" ### ")[0];
+  const explicitNegative = explicit.split(" ### ")[1] || "";
+  assert.ok(explicitPositive.includes("first-person POV from the viewer"));
+  assert.ok(explicitPositive.includes("only the viewer's interacting hands and forearms may be visible"));
+  assert.ok(explicitPositive.includes("exactly two adult women in frame"));
+  assert.ok(!/visible man|male head|male torso/i.test(explicitPositive));
+  assert.ok(/male face or head/.test(explicitPositive));
+  assert.ok(/full male body/.test(explicitNegative));
+  assert.ok(/third character/.test(explicitNegative));
 });
