@@ -1110,10 +1110,16 @@
         ? (a > b ? "LEFT is clearly the older adult woman, RIGHT is clearly the younger adult woman" : "RIGHT is clearly the older adult woman, LEFT is clearly the younger adult woman")
         : (a > b ? "LEFT is slightly older than RIGHT" : "RIGHT is slightly older than LEFT");
     }
+    const twins = /jumelle/i.test(String(c.duo_type || ""));
+    const guidance = twins
+      ? "Keep the twins identical in age and facial appearance."
+      : gap < 4
+        ? "Preserve both exact ages with natural subtle variation; do not exaggerate a small age gap."
+        : "Make the adult age contrast readable through facial maturity without exaggerating or making either woman look underage.";
     return "AGE AND IDENTITY LOCK: " + people.join("; ") +
       (contrast ? "; " + contrast : "") +
-      (/jumelle/i.test(String(c.duo_type || "")) ? "; identical adult twin sisters, same age and same facial appearance" : "") +
-      ". Keep these age differences visible and do not make both women look the same age. ";
+      (twins ? "; identical adult twin sisters, same age and same facial appearance" : "") +
+      ". " + guidance + " ";
   }
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
