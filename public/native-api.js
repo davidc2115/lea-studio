@@ -1385,7 +1385,7 @@
     };
     const duoPOVPart = isDuo
       ? (duoExplicitPOV
-        ? "explicit intimate scene, first-person POV from the viewer, only the viewer's interacting hands and forearms may be visible, no male face or head, exactly two adult women in frame, "
+        ? "explicit intimate scene, first-person POV from the viewer, only relevant parts of the viewer may enter the frame in first-person perspective (hands, forearms, legs or lap), no male face, head or full figure, exactly two adult women in frame, "
         : "non-explicit scene, two adult women clearly visible, no viewer body and no visible man, exactly two adult women in frame, ")
       : "";
     const pos = isDuo
