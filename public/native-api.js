@@ -1362,34 +1362,51 @@
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
-    // Duo conversation: the player is always the camera POV, never a third visible character.
-    // Keep scene details short so both individual identities remain intact within the Horde prompt budget.
-    const duoCleanScene = (value) => String(value || "")
-      .replace(/\b(?:1man|adult man|handsome man|male figure|man's face|male body|male torso|man)\b/gi, "")
-      .replace(/\b(?:his|him)\b/gi, "the viewer")
-      .replace(/\b(?:on the viewer's lap|on his lap|on the man's lap)\b/gi, "interacting with the viewer")
-      .replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+    // POV is conditional: ordinary scenes show only the two women; intimate explicit scenes
+    // may include the viewer's interacting hands/forearms as a first-person camera perspective.
+    const duoSceneText = [sc.action, sc.tags, sc.extra].filter(Boolean).join(" ");
+    const duoExplicitPOV = isDuo && (
+      /\b(?:sex|sexual|intercourse|penetrat\w*|oral sex|fellatio|cunnilingus|blowjob|handjob|masturbat\w*|orgasm|cumshot|genitals|pussy|between (?:his|the viewer's) legs|on (?:his|the viewer's) lap|touching (?:him|the viewer)|stroking|fondling|intimate caress|erotic contact)\b/i.test(duoSceneText)
+    );
+    const duoCleanScene = (value, pov) => {
+      let text = String(value || "");
+      if (pov) {
+        text = text
+          .replace(/\b(?:1man|adult man|handsome man|male figure|the man)\b/gi, "the viewer")
+          .replace(/\b(?:his hands|his arms)\b/gi, "the viewer's hands and forearms")
+          .replace(/\b(?:his|him)\b/gi, "the viewer");
+      } else {
+        text = text
+          .replace(/\b(?:1man|adult man|handsome man|male figure|man's face|male body|male torso|man)\b/gi, "")
+          .replace(/\b(?:his|him)\b/gi, "")
+          .replace(/\b(?:on the viewer's lap|on his lap|on the man's lap)\b/gi, "");
+      }
+      return text.replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "").trim();
+    };
     const duoPOVPart = isDuo
-      ? "first-person POV from the viewer, viewer behind the camera and not visible, exactly two adult women in frame, only the two women are depicted, "
+      ? (duoExplicitPOV
+        ? "explicit intimate scene, first-person POV from the viewer, only the viewer's interacting hands and forearms may be visible, no male face or head, exactly two adult women in frame, "
+        : "non-explicit scene, two adult women clearly visible, no viewer body and no visible man, exactly two adult women in frame, ")
       : "";
     const pos = isDuo
-      ? head + duoSceneIdentityBlock(c) + duoPOVPart + "(both women clearly visible side by side:1.15), " +
-        duoCleanScene(duoScenePart) + (rest ? duoCleanScene(rest) + ", " : "") + "both women's faces visible"
+      ? head + duoSceneIdentityBlock(c) + duoPOVPart + "(both women clearly visible in the scene:1.15), " +
+        duoCleanScene(duoScenePart, duoExplicitPOV) + (rest ? duoCleanScene(rest, duoExplicitPOV) + ", " : "") +
+        (duoExplicitPOV ? "viewer perspective, no third character" : "both women's faces visible")
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard" +
       (sc.withMan ? "" : ", male figure") + (isDuo ? ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
-    if (isDuo) neg = "child, loli, shota, teen, young girl, childlike, underage, school uniform, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, blurry, lowres, worst quality, text, watermark, signature, photo, realistic, 3d, speech bubble, comic panels, monochrome, chibi, solo, merged bodies, fused bodies, one woman, one girl, three women, extra woman, extra person, crowd, visible man, male figure, man's face, male head, male torso, male body, third character, clones, same face, identical twins, same body, same hair";
+    if (isDuo) neg = "child, loli, shota, teen, young girl, childlike, underage, school uniform, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, blurry, lowres, worst quality, text, watermark, signature, photo, realistic, 3d, speech bubble, comic panels, monochrome, chibi, solo, merged bodies, fused bodies, one woman, one girl, three women, extra woman, extra person, crowd, visible man, male figure, man's face, male head, male torso, full male body, third character, clones, same face, identical twins, same body, same hair" + (duoExplicitPOV ? ", extra arms, extra hands, extra limbs" : ", viewer's hands, viewer's arms, male hands, male arms");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     let posOut = pos;
     const promptBudget = 2040 - neg.length - 14;
     if (isDuo) {
       // Ne jamais tronquer le bloc d'âge : retirer d'abord les détails de scène et les tags secondaires.
-      const core = head + duoSceneIdentityBlock(c) + "first-person POV from the viewer, viewer behind camera and not visible, exactly two adult women in frame, only the two women are depicted, (both women clearly visible side by side:1.15), ";
+      const core = head + duoSceneIdentityBlock(c) + duoPOVPart + "exactly two adult women in frame, both women clearly visible, ";
       const optional = duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus";
       posOut = core + optional.slice(0, Math.max(0, promptBudget - core.length));
       if (core.length > promptBudget) {
-        const compactCore = head + duoSceneIdentityBlock(c) + duoPOVPart + "exactly two adult women, both faces visible, one on the left and one on the right, ";
+        const compactCore = head + duoSceneIdentityBlock(c) + duoPOVPart + "exactly two adult women, both clearly visible, one on the left and one on the right, ";
         posOut = compactCore.slice(0, Math.max(0, promptBudget));
       }
     } else {
