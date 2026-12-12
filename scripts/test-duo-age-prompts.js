@@ -115,4 +115,21 @@ test("Ines 49 and Elsa 26 receive unmistakably different adult face descriptions
   assert.ok(ageBlock.includes("age gap must be unmistakable") || ageBlock.includes("must look middle-aged"));
   const tagPrompt = window.leaDuoAnimeTags(duo);
   assert.ok(!tagPrompt.includes("milf"), "duo prompt must not rely on sexualized age labels");
+  const sceneStart = api.indexOf("  function buildAnimeScenePrompt(");
+  const sceneEnd = api.indexOf("  window.leaAnimeScene", sceneStart);
+  const sceneContext = {
+    window: { leaIsDuo: (d) => !!(d && Array.isArray(d.duo) && d.duo.length === 2) },
+    localStorage: { getItem: () => "" },
+    normalizeAnimeAdultTags: (s) => String(s || ""),
+    animeTraitTags: () => "adult woman",
+    duoAnimeTags: window.leaDuoAnimeTags
+  };
+  vm.runInNewContext(api.slice(ageStart, ageEnd), sceneContext);
+  vm.runInNewContext(api.slice(sceneStart, sceneEnd) + "\\nwindow.build = buildAnimeScenePrompt;", sceneContext);
+  const finalPrompt = ("[[wide]] " + sceneContext.window.build(duo, {
+    tags: "both women visible", outfit: "casual clothes", action: "standing together",
+    place: "indoors", extra: "", withMan: false
+  })).slice(0, 2048);
+  assert.ok(finalPrompt.includes("fine expression lines around the eyes and mouth"), "final Horde prompt must retain the older woman's visible age cues");
+  assert.ok(finalPrompt.includes("smooth firm adult skin, no visible age lines"), "final Horde prompt must retain the younger adult woman's contrasting face cues");
 });
