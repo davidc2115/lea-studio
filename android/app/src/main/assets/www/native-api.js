@@ -485,7 +485,7 @@
   const LAYOUT_PLACE = {
     chambre: [[176, 150, 128], [88, 68, 58]], salon: [[172, 160, 140], [96, 84, 72]], plage: [[150, 190, 222], [214, 196, 158]],
     hotel: [[150, 128, 108], [70, 56, 48]], bureau: [[168, 174, 184], [92, 96, 104]], exterieur: [[146, 176, 206], [84, 112, 76]],
-    cuisine: [[206, 200, 190], [140, 130, 120]],
+    cuisine: [[206, 200, 190], [140, 130, 120]], sdb: [[214, 220, 222], [150, 160, 166]],
   };
 
   /**
@@ -495,7 +495,8 @@
    */
   function layoutFromSceneText(placeEn, poseEn, lightEn) {
     const p = String(placeEn || "").toLowerCase(), q = String(poseEn || "").toLowerCase(), l = String(lightEn || "").toLowerCase() + " " + p;
-    const place = /beach|sea\b|ocean|seaside|pool|swimming/.test(p) ? "plage"
+    const place = /bathroom|\bbath\b|bathtub|tub\b|shower|jacuzzi|spa\b/.test(p) ? "sdb"
+      : /beach|sea\b|ocean|seaside|pool|swimming/.test(p) ? "plage"
       : /hotel|motel|suite/.test(p) ? "hotel"
       : /bedroom|\bbed\b/.test(p) ? "chambre"
       : /kitchen/.test(p) ? "cuisine"
@@ -2725,7 +2726,10 @@
       try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark }); } catch (_) { ref = null; }
     }
     // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
-    const layoutDenoise = /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
+    // Image de la scène : la toile ne doit donner qu'un cadrage — à 0,78 AI Horde gardait son fond uni et sa silhouette
+    // raide (rendu plat, visage « collé ») ; le visage est de toute façon refait par la 2e passe.
+    const layoutDenoise = o.kind === "scene" ? 0.9
+      : /^(lit|assise|penchee|cambree)$/.test(String(o.pose || "")) ? 0.86 : (o.place ? 0.82 : HORDE_LAYOUT_DENOISE);
     let cover = "";
     // De dos / tête tournée : coller un visage de face déformerait le profil → pas de retouche visage
     const backView = o.pose === "cambree" || o.pose === "fesses";

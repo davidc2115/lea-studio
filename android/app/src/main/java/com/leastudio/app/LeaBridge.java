@@ -1104,7 +1104,7 @@ public class LeaBridge {
                                     // et la coiffure du personnage sont conservés, la tenue et la pose suivent le texte.
                                     // Sans elle, SDXL inventait une autre femme (corps, âge, visage).
                                     final boolean xlRef = ref.length() > 100;
-                                    final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.88, strength1 > 0 ? strength1 : 0.84)) : 1.0;
+                                    final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.92, strength1 > 0 ? strength1 : 0.84)) : 1.0;
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
