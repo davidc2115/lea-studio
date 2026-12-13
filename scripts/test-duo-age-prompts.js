@@ -76,10 +76,10 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
       assert.ok(full.length <= 2048, `${duo.id}: prompt too long (${full.length})`);
       const [pos] = full.split(" ### ");
       assert.ok(pos.includes("exactly two adult women"), `${duo.id}: two-women lock missing`);
-      assert.ok(pos.includes("AGE AND FACE AGE-READABILITY LOCK"), `${duo.id}: visible age lock missing`);
+      assert.ok(pos.includes("AGE LOCK: LEFT"), `${duo.id}: visible age lock missing`);
       for (const [i, person] of duo.duo.entries()) {
         assert.ok(pos.includes(`exactly ${person.age} years old`), `${duo.id}: missing age of ${person.name}`);
-        assert.ok(pos.includes(`${i === 0 ? "LEFT" : "RIGHT"} woman ${person.name}, exactly ${person.age} years old`), `${duo.id}: age not bound to the correct side for ${person.name}`);
+        assert.ok(pos.includes(`${i === 0 ? "LEFT" : "RIGHT"} ${person.name} exactly ${person.age} years old`), `${duo.id}: age not bound to the correct side for ${person.name}`);
       }
       assert.ok(pos.includes("green hoodie") && pos.includes("wooden cabin"), `${duo.id}: scene details lost`);
     }
