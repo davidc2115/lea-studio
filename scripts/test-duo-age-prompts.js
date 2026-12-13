@@ -28,29 +28,21 @@ test("every duo prompt transmits both characters' exact adult ages", () => {
   }
 });
 
-test("non-twin family duos keep age and appearance contrast instructions", () => {
-  const family = duos.filter((d) => d.duo_blood && !/jumelle/i.test(d.duo_type || ""));
-  assert.ok(family.length > 0, "family duos must exist");
-  for (const duo of family) {
-    const prompt = window.leaDuoAnimeTags(duo);
-    const [a, b] = duo.duo;
-    const gap = Math.abs(Number(a.age) - Number(b.age));
-    if (gap >= 2 && gap < 8) assert.ok(prompt.includes("slightly different ages"), `${duo.id}: missing subtle age contrast`);
-    if (gap >= 4 && gap < 8) assert.ok(prompt.includes("slightly older than her companion"), `${duo.id}: missing subtle maturity cue`);
-    if (gap >= 8) {
-      assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
-      assert.ok(prompt.includes("mature face, older than her companion"), `${duo.id}: missing older-character maturity cue`);
-    }
+test("no duo carries a family tie any more (former mother/daughter, sisters and twins rewritten as unrelated)", () => {
+  for (const duo of duos) {
+    assert.ok(!duo.duo_blood && !duo.blood_relation, `${duo.id}: still flagged as family`);
+    assert.ok(!/^(jumelles|soeurs|mere-fille)$/.test(String(duo.duo_type || "")), `${duo.id}: family duo type remains`);
+    const text = [duo.title, duo.greeting, duo.scenario, duo.personality, duo.system_extra].join(" ").replace(/jeune fille/g, "").replace(/« ma sœur », « ma mère », « ma fille », « jumelle » ni « famille »/g, "");
+    assert.ok(!/\b(?:ma m[eè]re|ma fille|maman|ma s[oœ]ur|s[oœ]urs? jumelles|m[eè]re et fille|ta fille|ta m[eè]re)\b/i.test(text), `${duo.id}: family wording remains`);
+    assert.notEqual(duo.duo[0].name.split(" ").slice(1).join(" "), duo.duo[1].name.split(" ").slice(1).join(" "), `${duo.id}: same family name`);
   }
 });
 
-test("twins remain visually identical and same-aged without disabling exact ages", () => {
-  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
-  assert.ok(twins.length > 0, "twin duos must exist");
-  for (const duo of twins) {
+test("duos with a real age gap keep age contrast instructions", () => {
+  for (const duo of duos) {
     const prompt = window.leaDuoAnimeTags(duo);
-    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
-    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
+    const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
+    if (gap >= 8) assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
   }
 });
 

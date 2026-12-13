@@ -1055,7 +1055,7 @@
    * Le dictionnaire mot à mot ratait les tenues inhabituelles (bal masqué → peignoir). Renvoie
    * { outfitEn, placeEn } en anglais, toujours habillé ; null si aucun moteur ne répond.
    */
-  async function sceneDescribe(mem, messages, stIn) {
+  async function sceneDescribe(mem, messages, stIn, charIn) {
     const st = Object.assign({}, settings(), stIn || {});
     const recent = (Array.isArray(messages) ? messages : []).slice(-8)
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 600)).join("\n");
@@ -1068,6 +1068,7 @@
       "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
       "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
       "Set pov to true if the man is physically with her in the moment. " +
+      (window.leaIsDuo(charIn) ? "There are TWO women: " + String(charIn.duo[0].name || "").split(" ")[0] + " (LEFT) and " + String(charIn.duo[1].name || "").split(" ")[0] + " (RIGHT). The outfit MUST describe each one: \"LEFT woman: ...; RIGHT woman: ...\" (max 40 words), and the pose both of them. " : "") +
       "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 20 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1081,7 +1082,7 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
+        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 260);
         const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
         if (/\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
         // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
@@ -2851,6 +2852,12 @@
     let fast = false;
     try { fast = localStorage.getItem("lea.imgMode") === "rapide"; } catch (_) {}
     const duo = window.leaIsDuo(char);
+    let duoRef = "";
+    if (!o.baseKey && duo) {
+      // Duo réaliste : sans image de départ, le format paysage donnait souvent 3 femmes ; la toile à deux
+      // silhouettes (cheveux, peau, tenue de chacune) impose deux personnes et leur place
+      try { duoRef = duoMangaLayoutB64(char, { place: o.placeEn || o.place, outfit: o.outfitEn || "", action: o.poseEn || "", extra: o.lightEn || "" }); } catch (_) { duoRef = ""; }
+    }
     if (!o.baseKey && !duo) {
       const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
       try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: o.kind === "scene" }); } catch (_) { ref = null; }
@@ -2874,9 +2881,9 @@
       control: (!o.baseKey && !duo && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
       baseKey: o.baseKey || "",
       upscale: !!(o.upscale && o.baseKey),
-      ref: ref || "",
+      ref: ref || duoRef || "",
       apiKey: resolveHordeKeyFromSt(Object.assign({}, settings(), st || {})),
-      strength: ref ? layoutDenoise : 1.0,
+      strength: ref ? layoutDenoise : duoRef ? 0.82 : 1.0,
       faceFix: !!cover,
       cover: cover,
       // 2e passe = gros plan du visage seul (512×512), recollé ensuite : le corps de la 1re passe ne bouge plus
