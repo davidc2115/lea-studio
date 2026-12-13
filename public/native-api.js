@@ -1413,9 +1413,11 @@
           outfit: normalizeAnimeAdultTags(outfit), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extra) };
       } catch (_) { /* moteur suivant */ }
     }
-    // Repli : tenue et lieu connus, couple enlacé
+    // Repli : conserver les derniers éléments réellement décrits au lieu de réutiliser une pose générique.
     const fo = safeSceneOutfit(mem && mem.wardrobe), fp = safeScenePlace(mem && mem.scene);
-    return { nsfw: false, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
+    const recentFallback = String(recent || "").replace(/[\r\n]+/g, ", ").slice(-360);
+    const fallbackAction = recentFallback || "both adult women in distinct natural poses, scene-accurate interaction";
+    return { nsfw: false, withMan: true, tags: [fo, fp, fallbackAction].filter(Boolean).join(", "), outfit: fo, place: fp, action: fallbackAction, extra: "" };
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
   function animePromptNeedsNsfwFlag(modelFlag, tags) {
@@ -1461,13 +1463,13 @@
       ? [sc.action && fix(sc.action) && "(" + fix(sc.action) + ":" + W.a + ")", sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":" + W.o + ")", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":" + W.p + ")"].filter(Boolean).join(", ") + ", "
       : "";
     // Duo : pas de cadrage « une seule personne » venu des tags de scène (gros plan, contre-plongée, portrait…)
-    const rest = scenePart ? (isDuo ? fix(sc.extra).split(/\s*,\s*/).filter((x) => x && !/close-?up|from below|from above|upper body|portrait|face focus|leaning forward|bent over|dutch angle/i.test(x)).join(", ") : fix(sc.extra)) : adultTags;
+    const rest = scenePart ? (isDuo ? fix(sc.extra).split(/\s*,\s*/).filter((x) => x && !/close-?up|from below|from above|upper body|portrait|face focus|dutch angle/i.test(x)).join(", ") : fix(sc.extra)) : adultTags;
     // Duo : tenue et lieu seulement, en poids faible ; l'action est simplifiée (le cadrage reste « les deux ensemble »)
-    const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above|straddling\s*\w*|on (?:the viewer's|his|the man's) lap)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
+    const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
     const cut = (t, n) => t.length > n ? t.slice(0, n).replace(/[,;\s][^,;]*$/, "") : t;
     // « LEFT woman: red dress » → « woman on the left wearing red dress » (formulation que le modèle relie mieux)
     const sides = (t, verb) => String(t || "").replace(/\b(left|right) woman\s*:\s*/gi, (m0, side) => "woman on the " + side.toLowerCase() + (verb ? " " + verb + " " : " "));
-    const duoScenePart = isDuo ? [sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 60) + ":1.0)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.2)", duoAct && "(" + cut(sides(duoAct), 120) + ":0.9)"].filter(Boolean).join(", ") + ", " : "";
+    const duoScenePart = isDuo ? [sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 60) + ":1.0)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.2)", duoAct && "(" + cut(sides(duoAct), 180) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
@@ -1479,7 +1481,7 @@
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
-      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.1), " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
+      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + "exactly two women, exactly two adult women, both clearly visible, distinct natural poses, scene-accurate body positions, " + c.duo.map((p, i) => "adult woman, exactly " + Math.max(18, parseInt(p.age, 10) || 25) + " years old, " + (i === 0 ? "left woman" : "right woman")).join(", ") + ", " + duoScenePart + duoAnimeTags(c) + ", " + (rest ? rest + ", " : "") + "both faces visible, coherent interaction, dynamic composition"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
