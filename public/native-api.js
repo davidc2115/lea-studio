@@ -1273,21 +1273,27 @@
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    return "(2women:1.3), exactly two adult women in the same scene, both fully visible, clearly separated left and right, " +
-      (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
-      duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + ", " + r + duoOlderTags(c, 1));
+    const ident = duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + ", " + r + duoOlderTags(c, 1), c);
+    let contrast = twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1]);
+    // Bloc lié par femme présent (cheveux / âge / poitrine) : les contrastes génériques correspondants font doublon
+    if (!twins && /^\([a-z -]+-haired (?:mature female|woman)/.test(ident)) {
+      contrast = contrast.replace(/\([a-z -]+ hair and [a-z -]+ hair:[0-9.]+\), different hair colors, /, "").replace(/(?:\(breast size difference:[0-9.]+\)(?:, one much bustier than the other)?|breast size difference), /, "")
+        .replace(/\(age difference:[0-9.]+\)(?:, clearly different ages)?, /, "(age difference:1.2), ");
+    }
+    return "(2women:1.3), exactly two adult women in the same scene, both fully visible, clearly separated left and right, " + contrast + ident;
   }
   /**
    * Poitrines : la taille de la plus forte « déborde » sur l'autre (les deux sortent énormes). Quand l'écart est net
    * (2 tailles ou plus), la plus petite descend d'un cran et est appuyée, la plus forte est moins pondérée.
    */
-  function duoBustBalance(left, right, twins, join) {
+  function duoBustBalance(left, right, twins, join, c) {
     const RANK = ["small breasts", "medium breasts", "large breasts", "huge breasts", "gigantic breasts"];
     const re = /\(((?:small|medium|large|huge|gigantic) breasts):1\.1\)/;
     const ml = left.match(re), mr = right.match(re);
-    if (twins || !ml || !mr) return join(left, right);
+    if (twins) return join(left, right);
+    if (!ml || !mr) return duoIdentityBind(c, left, right, ml ? ml[1] : "", mr ? mr[1] : "") + join(left, right);
     let rl = RANK.indexOf(ml[1]), rr = RANK.indexOf(mr[1]);
-    if (rl === rr) return join(left, right);
+    if (rl === rr) return duoIdentityBind(c, left, right, RANK[rl], RANK[rr]) + join(left, right);
     // Le modèle grossit tout le monde : la plus forte est plafonnée à « huge » (gigantic exclu dans le négatif),
     // la plus petite descend d'un cran quand l'écart est net, pour que la différence reste visible.
     const gap = Math.abs(rl - rr);
@@ -1297,8 +1303,27 @@
     const L = left.replace(re, tag(rl, rl < rr)), R = right.replace(re, tag(rr, rr < rl));
     // Chaque taille attachée à la couleur de cheveux de sa propriétaire : le modèle relie mieux deux traits écrits ensemble
     const hl = hair(left), hr = hair(right);
-    const bind = hl && hr && hl !== hr ? "(" + hl + "-haired woman with " + RANK[rl] + ":1.2), (" + hr + "-haired woman with " + RANK[rr] + ":1.2), " : "";
-    return bind + join(L, R);
+    return duoIdentityBind(c, left, right, RANK[rl], RANK[rr]) + join(L, R);
+  }
+  /**
+   * Un bloc court par femme, en tête : couleur de cheveux + tranche d'âge (+ « mature » pour la plus âgée) + poitrine,
+   * écrits ensemble — le modèle relie bien mieux des traits adjacents que des contrastes génériques (« age difference »).
+   */
+  function duoIdentityBind(c, left, right, bustL, bustR) {
+    if (!c || !window.leaIsDuo(c)) return "";
+    const hair = (t) => (t.match(/\b((?:platinum |strawberry |light |dark )?(?:blonde|brown|black|red|auburn|silver|grey|white|pink|blue|ginger)) hair\b/) || [])[1] || "";
+    const hl = hair(left), hr = hair(right);
+    const al = Number(c.duo[0].age) || 0, ar = Number(c.duo[1].age) || 0;
+    const gap = al && ar ? Math.abs(al - ar) : 0;
+    const who = (h, age, other, bust) => {
+      const older = gap >= 8 && age > other && age >= 30; // « mature » n'a de sens qu'à partir de 30 ans
+      const decade = age >= 30 ? "in her " + (Math.floor(age / 10) * 10) + "s" : "";
+      // « mature female » / « milf » : les mots que les modèles manga ont réellement appris pour une femme plus âgée
+      const parts = [(h ? h + "-haired " : "") + (older ? "mature female" : "woman") + (decade ? " " + decade : ""), bust ? "with " + bust : ""].filter(Boolean).join(" ");
+      return "(" + parts + ":" + (older ? "1.25" : "1.15") + ")" + (older && age >= 35 ? ", (milf:1.15)" : "");
+    };
+    if (!(hl && hr && hl !== hr) && gap < 8) return ""; // rien qui les distingue à coup sûr
+    return who(hl, al, ar, bustL) + ", " + who(hr, ar, al, bustR) + ", ";
   }
   /** Négatif « poitrines » d'un duo : plus de gigantic quand la plus forte a été plafonnée. */
   function duoBustNeg(c) {
@@ -1463,7 +1488,9 @@
     const pos = isDuo
       // Duo : le POV est la position de caméra dès que le joueur est dans la scène ; ne pas imposer une pose côte à côte.
       // Le verrou d'âge est placé avant les détails secondaires pour que le modèle distingue réellement les deux visages.
-      ? head + (sc.withMan ? "(first-person subjective POV from the adult male viewer:1.3), (viewer eye-level camera:1.2), pov hands only if naturally visible, no external camera, " : "") + "exactly two adult women, both clearly visible, distinct left and right positions, scene-accurate body positions, " + duoAgeVisualBlock(c) + duoScenePart + duoAnimeTags(c) + ", " + (rest ? rest + ", " : "") + "two distinct adult female faces, coherent interaction, dynamic composition"
+      // Ordre : POV court, les deux femmes (bloc lié cheveux/âge/poitrine puis fiche de chacune), puis la scène.
+      // Les longues phrases en anglais courant (« AGE LOCK… ») prenaient la place et faisaient couper les fiches.
+      ? head + (sc.withMan ? "(pov:1.2), first-person view, pov hands, " : "") + duoAnimeTags(c) + ", " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, coherent interaction"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
@@ -1599,7 +1626,10 @@
       const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
       const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
-      return [p.age + " year old " + origin + " woman", skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
+      // Écart d'âge net : la plus âgée marquée plus mûre (jamais l'autre rajeunie)
+      const other = p === A ? B : A;
+      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 30 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
+      return [p.age + " year old " + origin + " woman", olderTag, skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
     };
     const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
