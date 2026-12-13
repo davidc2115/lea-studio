@@ -1215,7 +1215,7 @@
       const olderAge = Math.max(left, right), youngerAge = Math.min(left, right);
       contrast = gap >= 15
         ? "; (clearly visible age contrast:1.4), " + older + " is unmistakably the older adult woman, age " + olderAge +
-          ", while " + younger + " is the younger adult woman, age " + youngerAge +
+          ", while " + younger + " is the adult woman with the lower age, age " + youngerAge +
           "; do not give them the same face"
         : "; " + older + " is visibly more mature than " + younger + ", with a natural adult facial age difference";
     }
