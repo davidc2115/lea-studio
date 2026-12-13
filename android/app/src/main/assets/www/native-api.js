@@ -1670,7 +1670,7 @@
     const [A, B] = char.duo;
     const twins = /jumelle/i.test(String(char.duo_type || "") + " " + (char.tags || []).join(" "));
     const outfit = o.outfitEn || (o.outfit && window.leaChoiceText ? window.leaChoiceText("outfit", o.outfit) : "") || "stylish sexy evening outfits";
-    const place = o.placeEn || (o.place && window.leaChoiceText ? window.leaChoiceText("place", o.place) : "") || "elegant cozy interior";
+    const place = (o.placeEn || (o.place && window.leaChoiceText ? window.leaChoiceText("place", o.place) : "") || "elegant cozy interior") + (o.lightEn ? ", " + String(o.lightEn).slice(0, 60) : "");
     const pose = (o.poseEn ? sanitizeForHordePrompt(String(o.poseEn)).slice(0, 140) + ", both women in the picture" : "") || DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
     if (engine === "cloudflare") {
       const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
@@ -1695,8 +1695,8 @@
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
       // Écart d'âge net : la plus âgée marquée plus mûre (jamais l'autre rajeunie)
       const other = p === A ? B : A;
-      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 38 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
-      return [p.age + " year old " + origin + " woman", olderTag, skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
+      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 35 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman in her " + (Math.floor(Number(p.age) / 10) * 10) + "s, mature face:1.2)" : "";
+      return [p.age + " year old " + origin + " woman", olderTag, skin, hair ? "(" + hair.replace(/[()]/g, "").replace(/:[0-9.]+$/, "") + ":1.3)" : "", bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
     };
     // Scène : vue subjective et ton suggestif (toujours habillées) — en tête, sinon ils se perdaient
     const sceneBit = o.sceneExtra ? sanitizeForHordePrompt(String(o.sceneExtra)).slice(0, 240) + ", " : "";
@@ -1710,7 +1710,7 @@
     // deux : visages d'âge mûr exclus, comme pour la photo d'un seul personnage (les modèles photo vieillissent).
     const maxAge = Math.max(Number(A.age) || 0, Number(B.age) || 0);
     const neg = "nudity, topless, nipples, child, teen, young girl, minor, (3 women, three women, group of women:1.3), extra person, crowd, solo, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark" +
-      (maxAge && maxAge < 40 ? ", middle-aged, wrinkles, aged face, older woman" : "") + (twins ? "" : ", identical faces, same face, clones");
+      (maxAge && maxAge < 40 && Math.abs((Number(A.age) || 0) - (Number(B.age) || 0)) < 8 ? ", middle-aged, wrinkles, aged face, older woman" : "") + (twins ? "" : ", identical faces, same face, clones");
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
@@ -5079,7 +5079,7 @@
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);
-      const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
+      const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn, lightEn: body.lightEn };
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, isHorde ? "horde" : "cloudflare", imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", imgOpts);
