@@ -2411,7 +2411,7 @@ async function runSceneImageJob(c) {
   try {
     // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
     let desc = null;
-    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, st) : null; } catch (_) { desc = null; }
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, st, c) : null; } catch (_) { desc = null; }
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
