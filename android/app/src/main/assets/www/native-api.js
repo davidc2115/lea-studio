@@ -1065,7 +1065,10 @@
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
       "her facial expression, and the lighting / time of day. The pose must stay non-explicit and fully dressed: if the scene is sexual, " +
       "describe a suggestive but clothed pose of that moment (e.g. lying on the bed looking at the viewer, sitting on his lap), never a sexual act. " +
-      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 20 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\"}";
+      "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
+      "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
+      "Set pov to true if the man is physically with her in the moment. " +
+      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 20 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
@@ -1085,7 +1088,8 @@
         const EXPLICIT = /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
         const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
         const pose = one(j.pose, 140), expression = one(j.expression, 60), light = one(j.light, 60);
-        if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light };
+        const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
+        if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false };
       } catch (_) { /* moteur suivant */ }
     }
     return null;
@@ -1107,10 +1111,11 @@
     const hairSeg = (en.match(/[^,]*hair[^,]*(,[^,]*(wavy|curly|straight|bun|ponytail|braid|bangs|fringe)[^,]*)?/) || [""])[0];
     const t = [];
     const color = [[/platinum|white-blonde/, "platinum blonde hair"], [/strawberry/, "strawberry blonde hair"], [/blond/, "blonde hair"],
-      [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/chestnut/, "brown hair"], [/brown|brunette/, "brown hair"],
+      [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/golden brown|light brown|chestnut|honey/, "light brown hair"], [/dark brown|deep brown|espresso/, "dark brown hair"], [/brown|brunette/, "brown hair"],
       [/black|raven/, "black hair"], [/grey|gray|silver/, "grey hair"]].find(([re]) => re.test(hairSeg));
     if (color) t.push(color[1]);
-    if (/very long|waist-length|hip-length/.test(hairSeg)) t.push("very long hair");
+    if (/\bbob\b|lob\b/.test(hairSeg)) t.push("bob cut"); // « long bob » est un carré, pas des cheveux longs
+    else if (/very long|waist-length|hip-length/.test(hairSeg)) t.push("very long hair");
     else if (/back-length|long/.test(hairSeg)) t.push("long hair");
     else if (/shoulder|medium|mid-length|lob/.test(hairSeg)) t.push("medium hair");
     else if (/pixie|short|bob/.test(hairSeg)) t.push(/bob/.test(hairSeg) ? "bob cut" : "short hair");
@@ -1313,17 +1318,18 @@
     if (!c || !window.leaIsDuo(c)) return "";
     const hair = (t) => (t.match(/\b((?:platinum |strawberry |light |dark )?(?:blonde|brown|black|red|auburn|silver|grey|white|pink|blue|ginger)) hair\b/) || [])[1] || "";
     const hl = hair(left), hr = hair(right);
+    const cutL = /bob cut/.test(left) ? "bob-cut " : "", cutR = /bob cut/.test(right) ? "bob-cut " : "";
     const al = Number(c.duo[0].age) || 0, ar = Number(c.duo[1].age) || 0;
     const gap = al && ar ? Math.abs(al - ar) : 0;
     const who = (h, age, other, bust) => {
-      const older = gap >= 8 && age > other && age >= 30; // « mature » n'a de sens qu'à partir de 30 ans
+      const older = gap >= 8 && age > other && age >= 38; // « mature » seulement pour une vraie quarantaine
       const decade = age >= 30 ? "in her " + (Math.floor(age / 10) * 10) + "s" : "";
       // « mature female » / « milf » : les mots que les modèles manga ont réellement appris pour une femme plus âgée
       const parts = [(h ? h + "-haired " : "") + (older ? "mature female" : "woman") + (decade ? " " + decade : ""), bust ? "with " + bust : ""].filter(Boolean).join(" ");
       return "(" + parts + ":" + (older ? "1.25" : "1.15") + ")" + (older && age >= 35 ? ", (milf:1.15)" : "");
     };
     if (!(hl && hr && hl !== hr) && gap < 8) return ""; // rien qui les distingue à coup sûr
-    return who(hl, al, ar, bustL) + ", " + who(hr, ar, al, bustR) + ", ";
+    return who((cutL + hl).trim(), al, ar, bustL) + ", " + who((cutR + hr).trim(), ar, al, bustR) + ", ";
   }
   /** Négatif « poitrines » d'un duo : plus de gigantic quand la plus forte a été plafonnée. */
   function duoBustNeg(c) {
@@ -1490,7 +1496,8 @@
       // Le verrou d'âge est placé avant les détails secondaires pour que le modèle distingue réellement les deux visages.
       // Ordre : POV court, les deux femmes (bloc lié cheveux/âge/poitrine puis fiche de chacune), puis la scène.
       // Les longues phrases en anglais courant (« AGE LOCK… ») prenaient la place et faisaient couper les fiches.
-      ? head + (sc.withMan ? "(pov:1.2), first-person view, pov hands, " : "") + duoAnimeTags(c) + ", " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, coherent interaction"
+      // Les deux femmes d'abord ; le POV ensuite et modéré : en tête, « pov » faisait dessiner une seule partenaire
+      ? head + duoAnimeTags(c) + ", " + (sc.withMan ? "(pov:1.1), first-person view, both facing the viewer, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, coherent interaction"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
@@ -1628,14 +1635,22 @@
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
       // Écart d'âge net : la plus âgée marquée plus mûre (jamais l'autre rajeunie)
       const other = p === A ? B : A;
-      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 30 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
+      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 38 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
       return [p.age + " year old " + origin + " woman", olderTag, skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
     };
-    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
+    // Scène : vue subjective et ton suggestif (toujours habillées) — en tête, sinon ils se perdaient
+    const sceneBit = o.sceneExtra ? sanitizeForHordePrompt(String(o.sceneExtra)).slice(0, 240) + ", " : "";
+    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + sceneBit + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
-      "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
-    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
+      (/\b(?:left|right) woman\b/i.test(outfit) ? String(outfit).replace(/\b(left|right) woman\s*:\s*/gi, (m0, sd) => "woman on the " + sd.toLowerCase() + " wearing ") : "both wearing " + outfit) +
+      ", " + place + ", exactly two women, photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
+    // Exactement deux : la 3e femme exclue explicitement (le format paysage poussait à remplir la largeur) ; plus de
+    // « single woman / one person » dans le négatif (le mot woman y brouillait le décompte). Moins de 40 ans toutes les
+    // deux : visages d'âge mûr exclus, comme pour la photo d'un seul personnage (les modèles photo vieillissent).
+    const maxAge = Math.max(Number(A.age) || 0, Number(B.age) || 0);
+    const neg = "nudity, topless, nipples, child, teen, young girl, minor, (3 women, three women, group of women:1.3), extra person, crowd, solo, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark" +
+      (maxAge && maxAge < 40 ? ", middle-aged, wrinkles, aged face, older woman" : "") + (twins ? "" : ", identical faces, same face, clones");
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
@@ -1776,7 +1791,9 @@
     else if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
     else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
     else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
-    const extraBit = String(extra || "").trim().slice(0, forCloudflare ? 120 : 80);
+    // Photo de scène : vue subjective + ton + expression + lumière ne tenaient pas en 80/60 caractères
+    const sceneLong = !!(ch && ch.poseEn);
+    const extraBit = String(extra || "").trim().slice(0, sceneLong ? 300 : forCloudflare ? 120 : 80);
 
     if (!sheetPrompt && forCloudflare) {
       const name = String(c.name || "woman").slice(0, 80);
@@ -1859,7 +1876,7 @@
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
-      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef, poseKey: ch.pose || "",
+      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, sceneLong, hasRef, poseKey: ch.pose || "",
         chosenOutfit: !!(ch.outfit || ch.outfitText || ch.outfitEn), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText || ch.placeEn) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
@@ -1947,7 +1964,7 @@
     pos = (medium ? "[[frame:medium]] " : "") + pos;
     pos += medium ? "(medium shot from mid-thigh up:1.3), (whole head and face in frame:1.3), " : "(full body shot:1.3), (whole head and face in frame:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
-    if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
+    if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, o.sceneLong ? 280 : 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
     const BUST_NEG = {
       A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
@@ -4986,11 +5003,17 @@
         if (!body.pose && !(isScene && body.poseEn)) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
         if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
         const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
-        body.extra = String(body.extra || "") + (body.extra ? ", " : "") + (sceneMood || "provocative sexy pose, seductive confident expression");
+        // Intensité de la scène → ton de la photo (toujours habillée, jamais explicite : le négatif bloque la nudité)
+        const SUGG = ["", "flirty, playful seductive look", "sensual seductive pose, bedroom eyes, alluring", "very suggestive sultry pose, smoldering gaze, sensual body language, provocative"];
+        const tone = isScene ? SUGG[Math.max(0, Math.min(3, Number(body.intensity) || 0))] : "";
+        // Toi en vue subjective : elle te regarde, cadrage à ta hauteur
+        const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
+        const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ") || "provocative sexy pose, seductive confident expression";
+        body.extra = (body.extra ? String(body.extra) + ", " : "") + add;
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);
-      const imgOpts = { outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
+      const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, isHorde ? "horde" : "cloudflare", imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", imgOpts);
