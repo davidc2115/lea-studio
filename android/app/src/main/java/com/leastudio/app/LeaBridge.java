@@ -1066,9 +1066,36 @@ public class LeaBridge {
                     // Moteur Cloudflare choisi : FLUX (visage et corps d'après la photo de référence),
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
-                        GenService.status(ctx, "Illustration manga (AI Horde)…");
-                        key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         provider = "AI Horde · manga";
+                        // Duo en deux temps : chaque femme dessinée seule (ses traits sont alors respectés), les deux
+                        // portraits posés côte à côte, puis une passe img2img avec le prompt du duo pour en faire une
+                        // seule scène. En cas d'échec d'une étape, on repasse sur l'image du duo en une fois.
+                        final JSONArray parts = spec.optJSONArray("parts");
+                        if (parts != null && parts.length() == 2) {
+                            String ka = null, kb = null;
+                            try {
+                                GenService.status(ctx, "Manga duo : première femme…");
+                                ka = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(0), charId + "_pa", charId, "", hordeKey, registered, 1.0, prog);
+                                GenService.status(ctx, "Manga duo : seconde femme…");
+                                kb = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(1), charId + "_pb", charId, "", hordeKey, registered, 1.0, prog);
+                                String comp = duoComposite(loadGalleryImage(ka), loadGalleryImage(kb));
+                                if (comp == null) throw new java.io.IOException("Assemblage impossible.");
+                                GenService.status(ctx, "Manga duo : les deux ensemble…");
+                                double blend = spec.optDouble("partsBlend", 0.5);
+                                key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, comp, hordeKey, registered, Math.max(0.3, Math.min(0.7, blend)), prog);
+                            } catch (Exception partErr) {
+                                String m = String.valueOf(partErr.getMessage());
+                                if (m.startsWith("Retirée") || m.startsWith(HORDE_REFUSED) || m.startsWith(HORDE_AGE_RULE)) throw partErr;
+                                key = null;
+                            } finally {
+                                try { if (ka != null && ka.startsWith("gallery:")) deleteGalleryImage(ka); } catch (Exception ignored) {}
+                                try { if (kb != null && kb.startsWith("gallery:")) deleteGalleryImage(kb); } catch (Exception ignored) {}
+                            }
+                        }
+                        if (key == null || !key.startsWith("gallery:")) {
+                            GenService.status(ctx, "Illustration manga (AI Horde)…");
+                            key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                        }
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
                         try {
@@ -1438,6 +1465,42 @@ public class LeaBridge {
     }
 
     private static final android.graphics.Paint FILTER = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+
+    /**
+     * Deux portraits (832×1216) côte à côte sur une image paysage 1216×832 : chacun mis à 608 px de large,
+     * gardé depuis le haut (tête et buste entiers). Renvoie un data URL JPEG, ou null.
+     */
+    private static String duoComposite(String left, String right) {
+        android.graphics.Bitmap a = null, b = null, out = null;
+        try {
+            a = decodeDataUrl(left, false); b = decodeDataUrl(right, false);
+            if (a == null || b == null) return null;
+            out = android.graphics.Bitmap.createBitmap(1216, 832, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(out);
+            android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+            android.graphics.Bitmap[] src = { a, b };
+            for (int i = 0; i < 2; i++) {
+                android.graphics.Bitmap s = src[i];
+                float sc = 608f / s.getWidth();
+                int h = Math.round(s.getHeight() * sc);
+                int dx = i * 608;
+                if (h >= 832) {
+                    int srcH = Math.round(832 / sc);
+                    cv.drawBitmap(s, new android.graphics.Rect(0, 0, s.getWidth(), Math.min(s.getHeight(), srcH)), new android.graphics.Rect(dx, 0, dx + 608, 832), pt);
+                } else {
+                    // Image plus large que prévu : hauteur pleine, centrée et recadrée sur les côtés
+                    float sc2 = 832f / s.getHeight();
+                    int srcW = Math.round(608 / sc2), x0 = Math.max(0, (s.getWidth() - srcW) / 2);
+                    cv.drawBitmap(s, new android.graphics.Rect(x0, 0, Math.min(s.getWidth(), x0 + srcW), s.getHeight()), new android.graphics.Rect(dx, 0, dx + 608, 832), pt);
+                }
+            }
+            return "data:image/jpeg;base64," + jpegB64(out, 92);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (a != null) a.recycle(); if (b != null) b.recycle(); if (out != null) out.recycle();
+        }
+    }
 
     private static String jpegB64(android.graphics.Bitmap b, int q) {
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
