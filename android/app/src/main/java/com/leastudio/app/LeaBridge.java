@@ -2782,6 +2782,13 @@ public class LeaBridge {
                 fos.write((value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
                 fos.getFD().sync();
             }
+            // Conversation qui rétrécit d'un coup (souvent : relue vide à cause d'une lecture ratée, puis réécrite avec
+            // un seul message) : la version longue est gardée à part (.keep) pour pouvoir la restaurer.
+            final long newLen = (value == null ? 0 : value.getBytes(StandardCharsets.UTF_8).length);
+            if (key != null && key.startsWith("lea.chat.") && f.isFile() && f.length() > 3000 && newLen < f.length() * 0.6) {
+                File keep = new File(dir, f.getName() + ".keep");
+                if (!keep.isFile() || keep.length() < f.length()) copyFile(f, keep);
+            }
             // Jamais de fenêtre sans fichier : l'ancien devient .bak, le nouveau prend sa place,
             // et en cas d'échec on remet l'ancien (avant : supprimé d'abord → conversation perdue si le renommage échouait)
             File bak = new File(dir, f.getName() + ".bak");
@@ -2820,6 +2827,28 @@ public class LeaBridge {
         return "\u0000error";
     }
 
+    /** Copie de secours d'une valeur : which = "bak" (avant-dernière écriture) ou "keep" (plus longue version gardée). */
+    @JavascriptInterface
+    public String kvReadAlt(String key, String which) {
+        File f = kvFile(key);
+        if (f == null || !("bak".equals(which) || "keep".equals(which))) return "\u0000none";
+        File alt = new File(f.getParentFile(), f.getName() + "." + which);
+        if (!alt.isFile() || alt.length() < 2) return "\u0000none";
+        try (java.io.FileInputStream in = new java.io.FileInputStream(alt)) {
+            byte[] bytes = new byte[(int) alt.length()];
+            int off = 0, n;
+            while (off < bytes.length && (n = in.read(bytes, off, bytes.length - off)) > 0) off += n;
+            return new String(bytes, 0, off, StandardCharsets.UTF_8);
+        } catch (Throwable e) { return "\u0000error"; }
+    }
+
+    /** Oublie la copie longue (.keep) : conversation restaurée ou effacée volontairement. */
+    @JavascriptInterface
+    public void kvDropKeep(String key) {
+        File f = kvFile(key);
+        if (f != null) { File keep = new File(f.getParentFile(), f.getName() + ".keep"); if (keep.isFile()) keep.delete(); }
+    }
+
     private static void copyFile(File from, File to) {
         try (java.io.FileInputStream in = new java.io.FileInputStream(from); FileOutputStream out = new FileOutputStream(to)) {
             byte[] buf = new byte[65536]; int n;
@@ -2833,6 +2862,7 @@ public class LeaBridge {
         File f = kvFile(key);
         if (f != null && f.isFile()) f.delete();
         if (f != null) { File bak = new File(f.getParentFile(), f.getName() + ".bak"); if (bak.isFile()) bak.delete(); }
+        if (f != null) { File keep = new File(f.getParentFile(), f.getName() + ".keep"); if (keep.isFile()) keep.delete(); }
     }
 
     /** Espace utilisé par l'appli (images + données) et libre sur le téléphone, en Mo. */

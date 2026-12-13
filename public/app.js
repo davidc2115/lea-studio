@@ -1859,6 +1859,7 @@ async function ensureChatStarted() {
     if (localOnly) state.chat.localOnly = true;
     localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat));
   }
+  offerKeptChat(c, activeStoryId);
 }
 
 /**
@@ -1870,8 +1871,11 @@ function rescueLostChat(id, storyId) {
   const key = "lea.chat." + id;
   if (typeof window.leaKvStored === "function" && window.leaKvStored(key)) {
     try { const again = JSON.parse(localStorage.getItem(key) || "null"); if (again && Array.isArray(again.messages) && again.messages.length) return Object.assign({}, again, { storyId }); } catch (_) {}
-    return "unreadable";
+    // Fichier principal illisible ou abîmé : avant-dernière version, puis la plus longue version gardée
   }
+  const stubbed = typeof window.leaKvStored === "function" && window.leaKvStored(key);
+  const alt = bestAltChat(key, storyId);
+  if (alt) return alt;
   let best = null;
   try {
     const raw = localStorage.getItem("lea.storydata." + id + "." + storyId);
@@ -1879,7 +1883,57 @@ function rescueLostChat(id, storyId) {
     const chat = d && d.chat ? (typeof d.chat === "string" ? JSON.parse(d.chat) : d.chat) : null;
     if (chat && Array.isArray(chat.messages) && chat.messages.length > 1) best = chat;
   } catch (_) {}
-  return best ? Object.assign({}, best, { storyId, localOnly: true }) : null;
+  if (best) return Object.assign({}, best, { storyId, localOnly: true });
+  // « Illisible » seulement si la lecture a échoué (fichier présent) ; un fichier absent sans aucune copie ne
+  // reviendra jamais : on le dit, et on laisse recommencer au lieu de bloquer la conversation pour toujours.
+  if (stubbed && !(window.__leaKvErr && window.__leaKvErr[key])) {
+    setTimeout(() => { try { toast("⚠️ Cette conversation n'a pas pu être retrouvée (aucune copie). Elle repart du début.", 7000); } catch (_) {} }, 0);
+    return null;
+  }
+  return stubbed ? "unreadable" : null;
+}
+
+/** Copie native de secours (« bak » puis « keep ») de la même histoire, avec des messages, ou null. */
+function bestAltChat(key, storyId) {
+  if (typeof window.leaKvAlt !== "function") return null;
+  let best = null;
+  for (const which of ["bak", "keep"]) {
+    try {
+      const d = JSON.parse(window.leaKvAlt(key, which) || "null");
+      if (!d || !Array.isArray(d.messages) || d.messages.length < 2) continue;
+      if (d.storyId && storyId && String(d.storyId) !== String(storyId)) continue;
+      if (!best || d.messages.length > best.messages.length) best = d;
+    } catch (_) {}
+  }
+  return best ? Object.assign({}, best, { storyId }) : null;
+}
+
+/**
+ * Conversation bien plus courte que sa version gardée (même histoire) : elle a sans doute été réécrite à partir
+ * d'une lecture ratée. On propose de la restaurer ; les messages récents sont conservés (fusion par date).
+ */
+function offerKeptChat(c, storyId) {
+  try {
+    const key = "lea.chat." + c.id;
+    if (typeof window.leaKvAlt !== "function" || !state.chat || !Array.isArray(state.chat.messages)) return;
+    const kept = JSON.parse(window.leaKvAlt(key, "keep") || "null");
+    if (!kept || !Array.isArray(kept.messages)) return;
+    if (kept.storyId && String(kept.storyId) !== String(storyId)) return;
+    const cur = state.chat.messages;
+    if (kept.messages.length < cur.length + 4) return;
+    setTimeout(() => {
+      if (!state.character || String(state.character.id) !== String(c.id)) return;
+      if (!confirm("Une version plus longue de cette conversation a été retrouvée (" + kept.messages.length + " messages, contre " + cur.length + " affichés). La restaurer ? Les messages récents seront gardés.")) {
+        window.leaKvDropKeep(key);
+        return;
+      }
+      const merged = mergeChatMessageLists(kept.messages, state.chat.messages);
+      state.chat = Object.assign({}, kept, state.chat, { messages: merged, storyId });
+      try { localStorage.setItem(key, JSON.stringify(state.chat)); window.leaKvDropKeep(key); } catch (_) {}
+      try { renderChat(); } catch (_) {}
+      toast("💾 Conversation restaurée (" + merged.length + " messages).", 5000);
+    }, 400);
+  } catch (_) {}
 }
 
 function resolveCharacterForChat(id) {
