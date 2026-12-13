@@ -1196,39 +1196,25 @@
   function duoAgeVisualBlock(c) {
     if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
     const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
-    const profile = (age) => {
-      if (age < 25) return "(adult woman:1.3), adult facial proportions, no visible wrinkles";
-      if (age < 35) return "(adult woman in her twenties or early thirties:1.3), adult face, no visible crow's feet or age lines";
-      if (age < 45) return "(adult woman in her late thirties or early forties:1.3), mature adult facial structure, subtle forehead expression lines, faint lines around the eyes";
-      if (age < 55) return "(middle-aged adult woman in her late forties or early fifties:1.4), visibly mature facial structure, fine forehead lines, subtle crow's feet, visible nasolabial folds, natural mature skin texture";
-      return "(mature adult woman over fifty-five:1.4), distinctly mature facial structure, natural crow's feet, forehead lines, deeper nasolabial folds, age-appropriate skin texture";
-    };
+    const profile = (age) => age < 25 ? "adult facial features" :
+      age < 35 ? "adult face, smooth natural skin" :
+      age < 45 ? "mature adult face, subtle expression lines" :
+      age < 55 ? "middle-aged adult face, fine lines and mature skin texture" :
+      "older mature adult face, natural age lines and skin texture";
     const left = ageOf(c.duo[0]), right = ageOf(c.duo[1]), gap = Math.abs(left - right);
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    const describe = (side, person, age) => side + " woman " + String(person.name || "") +
-      ", exactly " + age + " years old, " + profile(age);
-    const people = describe("LEFT", c.duo[0], left) + "; " + describe("RIGHT", c.duo[1], right);
     let contrast = "";
-    if (!twins && gap >= 4) {
+    if (!twins && gap >= 8) {
       const older = left > right ? "LEFT" : "RIGHT";
-      const younger = left > right ? "RIGHT" : "LEFT";
-      const olderAge = Math.max(left, right), youngerAge = Math.min(left, right);
+      const lower = left > right ? "RIGHT" : "LEFT";
       contrast = gap >= 15
-        ? "; (clearly visible age contrast:1.4), " + older + " is unmistakably the older adult woman, age " + olderAge +
-          ", while " + younger + " is the adult woman with the lower age, age " + youngerAge +
-          "; do not give them the same face"
-        : "; " + older + " is visibly more mature than " + younger + ", with a natural adult facial age difference";
+        ? "; (clearly visible adult age contrast:1.35), " + older + " visibly more mature than " + lower + ", distinct facial maturity"
+        : "; visible natural adult facial maturity difference, " + older + " more mature than " + lower;
     }
-    const rule = twins
-      ? "; identical adult twin sisters, same age and same facial appearance"
-      : gap < 4
-        ? "; preserve their exact ages with subtle natural differences, do not exaggerate a small age gap"
-        : gap >= 15
-          ? "; strong visible difference in facial maturity and skin texture, both women clearly adult"
-          : "; show a visible but natural difference in adult facial maturity, both women clearly adult";
-    return "AGE AND FACE AGE-READABILITY LOCK: " + people + contrast + rule + ". ";
+    return "AGE LOCK: LEFT " + String(c.duo[0].name || "woman") + " exactly " + left + " years old, " + profile(left) +
+      "; RIGHT " + String(c.duo[1].name || "woman") + " exactly " + right + " years old, " + profile(right) +
+      contrast + "; preserve each age on the correct face. ";
   }
-
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
       .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|mature female|milf|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
