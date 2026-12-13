@@ -75,7 +75,7 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
       const full = "[[wide]] " + buildScene(duo, scene(withMan));
       assert.ok(full.length <= 2048, `${duo.id}: prompt too long (${full.length})`);
       const [pos] = full.split(" ### ");
-      assert.ok(pos.includes("exactly two women"), `${duo.id}: two-women lock missing`);
+      assert.ok(pos.includes("exactly two adult women"), `${duo.id}: two-women lock missing`);
       assert.ok(pos.includes("AGE AND FACE AGE-READABILITY LOCK"), `${duo.id}: visible age lock missing`);
       for (const [i, person] of duo.duo.entries()) {
         assert.ok(pos.includes(`exactly ${person.age} years old`), `${duo.id}: missing age of ${person.name}`);
