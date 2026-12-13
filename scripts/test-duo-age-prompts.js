@@ -81,7 +81,7 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
       }
       // Écart d'au moins 8 ans (hors jumelles et duos de la même famille) : la plus âgée liée à « mature female » en tête
       const [a0, a1] = duo.duo.map((p) => Number(p.age) || 0);
-      if (!duo.duo_blood && !/jumelle/i.test(duo.duo_type || "") && Math.abs(a0 - a1) >= 8 && Math.max(a0, a1) >= 30) {
+      if (!duo.duo_blood && !/jumelle/i.test(duo.duo_type || "") && Math.abs(a0 - a1) >= 8 && Math.max(a0, a1) >= 38) {
         assert.ok(/-haired mature female in her \d0s|\(mature female in her \d0s/.test(pos), `${duo.id}: older woman not bound as mature`);
       }
       assert.ok(pos.includes("green hoodie") && pos.includes("wooden cabin"), `${duo.id}: scene details lost`);
@@ -110,7 +110,8 @@ test("minor-appearance safeguards always lead the negative prompt and no youth w
 test("duo with the player physically present uses subjective first-person POV, not an external side-by-side shot", () => {
   for (const duo of duos) {
     const [pos] = buildScene(duo, scene(true)).split(" ### ");
-    assert.ok(pos.includes("(pov:1.2)") && pos.includes("first-person view"), `${duo.id}: subjective POV missing`);
+    assert.ok(/\(pov:1\.[0-9]\)/.test(pos) && pos.includes("first-person view"), `${duo.id}: subjective POV missing`);
+    assert.ok(pos.indexOf("(2women") < pos.indexOf("(pov:"), `${duo.id}: POV placed before the two women (draws a single partner)`);
     assert.ok(!/\b1man\b/.test(pos), `${duo.id}: full man requested`);
     assert.ok(!pos.includes("side by side"), `${duo.id}: forced side-by-side composition remains`);
   }

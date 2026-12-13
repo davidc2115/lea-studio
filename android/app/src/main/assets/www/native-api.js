@@ -1111,10 +1111,11 @@
     const hairSeg = (en.match(/[^,]*hair[^,]*(,[^,]*(wavy|curly|straight|bun|ponytail|braid|bangs|fringe)[^,]*)?/) || [""])[0];
     const t = [];
     const color = [[/platinum|white-blonde/, "platinum blonde hair"], [/strawberry/, "strawberry blonde hair"], [/blond/, "blonde hair"],
-      [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/chestnut/, "brown hair"], [/brown|brunette/, "brown hair"],
+      [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/golden brown|light brown|chestnut|honey/, "light brown hair"], [/dark brown|deep brown|espresso/, "dark brown hair"], [/brown|brunette/, "brown hair"],
       [/black|raven/, "black hair"], [/grey|gray|silver/, "grey hair"]].find(([re]) => re.test(hairSeg));
     if (color) t.push(color[1]);
-    if (/very long|waist-length|hip-length/.test(hairSeg)) t.push("very long hair");
+    if (/\bbob\b|lob\b/.test(hairSeg)) t.push("bob cut"); // « long bob » est un carré, pas des cheveux longs
+    else if (/very long|waist-length|hip-length/.test(hairSeg)) t.push("very long hair");
     else if (/back-length|long/.test(hairSeg)) t.push("long hair");
     else if (/shoulder|medium|mid-length|lob/.test(hairSeg)) t.push("medium hair");
     else if (/pixie|short|bob/.test(hairSeg)) t.push(/bob/.test(hairSeg) ? "bob cut" : "short hair");
@@ -1317,17 +1318,18 @@
     if (!c || !window.leaIsDuo(c)) return "";
     const hair = (t) => (t.match(/\b((?:platinum |strawberry |light |dark )?(?:blonde|brown|black|red|auburn|silver|grey|white|pink|blue|ginger)) hair\b/) || [])[1] || "";
     const hl = hair(left), hr = hair(right);
+    const cutL = /bob cut/.test(left) ? "bob-cut " : "", cutR = /bob cut/.test(right) ? "bob-cut " : "";
     const al = Number(c.duo[0].age) || 0, ar = Number(c.duo[1].age) || 0;
     const gap = al && ar ? Math.abs(al - ar) : 0;
     const who = (h, age, other, bust) => {
-      const older = gap >= 8 && age > other && age >= 30; // « mature » n'a de sens qu'à partir de 30 ans
+      const older = gap >= 8 && age > other && age >= 38; // « mature » seulement pour une vraie quarantaine
       const decade = age >= 30 ? "in her " + (Math.floor(age / 10) * 10) + "s" : "";
       // « mature female » / « milf » : les mots que les modèles manga ont réellement appris pour une femme plus âgée
       const parts = [(h ? h + "-haired " : "") + (older ? "mature female" : "woman") + (decade ? " " + decade : ""), bust ? "with " + bust : ""].filter(Boolean).join(" ");
       return "(" + parts + ":" + (older ? "1.25" : "1.15") + ")" + (older && age >= 35 ? ", (milf:1.15)" : "");
     };
     if (!(hl && hr && hl !== hr) && gap < 8) return ""; // rien qui les distingue à coup sûr
-    return who(hl, al, ar, bustL) + ", " + who(hr, ar, al, bustR) + ", ";
+    return who((cutL + hl).trim(), al, ar, bustL) + ", " + who((cutR + hr).trim(), ar, al, bustR) + ", ";
   }
   /** Négatif « poitrines » d'un duo : plus de gigantic quand la plus forte a été plafonnée. */
   function duoBustNeg(c) {
@@ -1494,7 +1496,8 @@
       // Le verrou d'âge est placé avant les détails secondaires pour que le modèle distingue réellement les deux visages.
       // Ordre : POV court, les deux femmes (bloc lié cheveux/âge/poitrine puis fiche de chacune), puis la scène.
       // Les longues phrases en anglais courant (« AGE LOCK… ») prenaient la place et faisaient couper les fiches.
-      ? head + (sc.withMan ? "(pov:1.2), first-person view, pov hands, " : "") + duoAnimeTags(c) + ", " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, coherent interaction"
+      // Les deux femmes d'abord ; le POV ensuite et modéré : en tête, « pov » faisait dessiner une seule partenaire
+      ? head + duoAnimeTags(c) + ", " + (sc.withMan ? "(pov:1.1), first-person view, both facing the viewer, " : "") + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, coherent interaction"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
