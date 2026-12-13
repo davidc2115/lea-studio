@@ -1628,14 +1628,20 @@
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
       // Écart d'âge net : la plus âgée marquée plus mûre (jamais l'autre rajeunie)
       const other = p === A ? B : A;
-      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 30 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
+      const olderTag = !twins && !char.duo_blood && Number(p.age) >= 38 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
       return [p.age + " year old " + origin + " woman", olderTag, skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
     };
     const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
-      "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
-    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
+      (/\b(?:left|right) woman\b/i.test(outfit) ? String(outfit).replace(/\b(left|right) woman\s*:\s*/gi, (m0, sd) => "woman on the " + sd.toLowerCase() + " wearing ") : "both wearing " + outfit) +
+      ", " + place + ", exactly two women, photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
+    // Exactement deux : la 3e femme exclue explicitement (le format paysage poussait à remplir la largeur) ; plus de
+    // « single woman / one person » dans le négatif (le mot woman y brouillait le décompte). Moins de 40 ans toutes les
+    // deux : visages d'âge mûr exclus, comme pour la photo d'un seul personnage (les modèles photo vieillissent).
+    const maxAge = Math.max(Number(A.age) || 0, Number(B.age) || 0);
+    const neg = "nudity, topless, nipples, child, teen, young girl, minor, (3 women, three women, group of women:1.3), extra person, crowd, solo, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark" +
+      (maxAge && maxAge < 40 ? ", middle-aged, wrinkles, aged face, older woman" : "") + (twins ? "" : ", identical faces, same face, clones");
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
