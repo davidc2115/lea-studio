@@ -1075,17 +1075,17 @@ public class LeaBridge {
                             String ka = null, kb = null;
                             try {
                                 GenService.status(ctx, "Manga duo : première femme…");
-                                ka = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(0), charId + "_pa", charId, "", hordeKey, registered, 1.0, prog);
+                                ka = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(0), charId + "_pa", charId, "", hordeKey, registered, 1.0, prog);
                                 GenService.status(ctx, "Manga duo : seconde femme…");
-                                kb = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(1), charId + "_pb", charId, "", hordeKey, registered, 1.0, prog);
+                                kb = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(1), charId + "_pb", charId, "", hordeKey, registered, 1.0, prog);
                                 String comp = duoComposite(loadGalleryImage(ka), loadGalleryImage(kb));
                                 if (comp == null) throw new java.io.IOException("Assemblage impossible.");
                                 GenService.status(ctx, "Manga duo : les deux ensemble…");
                                 double blend = spec.optDouble("partsBlend", 0.5);
-                                key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, comp, hordeKey, registered, Math.max(0.3, Math.min(0.7, blend)), prog);
+                                key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, comp, hordeKey, registered, Math.max(0.3, Math.min(0.7, blend)), prog);
                             } catch (Exception partErr) {
                                 String m = String.valueOf(partErr.getMessage());
-                                if (m.startsWith("Retirée") || m.startsWith(HORDE_REFUSED) || m.startsWith(HORDE_AGE_RULE)) throw partErr;
+                                if (m.startsWith("Retirée") || m.startsWith(HORDE_AGE_RULE) || m.contains("csam")) throw partErr;
                                 key = null;
                             } finally {
                                 try { if (ka != null && ka.startsWith("gallery:")) deleteGalleryImage(ka); } catch (Exception ignored) {}
@@ -1094,7 +1094,7 @@ public class LeaBridge {
                         }
                         if (key == null || !key.startsWith("gallery:")) {
                             GenService.status(ctx, "Illustration manga (AI Horde)…");
-                            key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                            key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         }
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
@@ -2059,6 +2059,31 @@ public class LeaBridge {
     }
 
     /** Une génération AI Horde complète (soumission, file, téléchargement) ; renvoie la clé gallery:… */
+    /** Worker dont la liste de mots a censuré (« nsfw ») la dernière image manga ; vide pour toute autre raison (csam compris). */
+    private static final ThreadLocal<String> LAST_NSFW_CENSOR_WORKER = new ThreadLocal<>();
+
+    /**
+     * Manga : une censure « nsfw » vient de la liste de mots d'un worker précis (la demande est bien déclarée NSFW).
+     * On redemande la même image en évitant ce worker, deux fois au plus, comme le conseille la FAQ d'AI Horde.
+     * Le prompt n'est jamais modifié, et une censure « csam » (anti-mineurs) n'est jamais retentée.
+     */
+    private String hordeAnimeBlocking(String prompt, String charId, String cid, String ref, String hordeKey, boolean registered, double strength, HordeProgress prog) throws Exception {
+        StringBuilder skip = new StringBuilder();
+        for (int attempt = 0; ; attempt++) {
+            LAST_NSFW_CENSOR_WORKER.set("");
+            try {
+                return hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
+            } catch (Exception e) {
+                String w = LAST_NSFW_CENSOR_WORKER.get();
+                LAST_NSFW_CENSOR_WORKER.set("");
+                if (attempt >= 2 || w == null || w.isEmpty() || !w.matches("[A-Za-z0-9-]+")) throw e;
+                if (skip.length() > 0) skip.append(',');
+                skip.append(w);
+                GenService.status(ctx, "Image censurée par un serveur AI Horde, nouvel essai sur un autre…");
+            }
+        }
+    }
+
     private String hordeGenerateBlocking(final String promptSafe, final String charId, final String cid, final String reference,
                                          final String hordeKey, final boolean registered, final double strengthOverride,
                                          final HordeProgress progress) throws Exception {
@@ -2116,6 +2141,15 @@ public class LeaBridge {
                 if (nm.find()) {
                     animeNsfw = Boolean.parseBoolean(nm.group(1));
                     promptWork = nm.replaceAll("").trim();
+                }
+            } catch (Exception ignored) {}
+            // Workers à éviter (leur liste de mots déclenche la censure « nsfw » d'une image adulte demandée en NSFW)
+            JSONArray skipWorkers = new JSONArray();
+            try {
+                java.util.regex.Matcher wm = java.util.regex.Pattern.compile("\\[\\[skipworker:([A-Za-z0-9,-]+)\\]\\]").matcher(promptWork);
+                if (wm.find()) {
+                    for (String w : wm.group(1).split(",")) if (!w.isEmpty()) skipWorkers.put(w);
+                    promptWork = wm.replaceAll("").trim();
                 }
             } catch (Exception ignored) {}
             // HD (SDXL) : 832×1216, modèles XL, pas de ControlNet (réservé au SD 1.5 sur AI Horde)
@@ -2234,6 +2268,7 @@ public class LeaBridge {
             // selon ses propres règles (mots remplacés par « adult », termes anti-mineurs ajoutés au négatif)
             // au lieu d'être refusée. L'appli ne modifie rien elle-même pour passer le filtre.
             payload.put("replacement_filter", true);
+            if (skipWorkers.length() > 0) { payload.put("workers", skipWorkers); payload.put("worker_blacklist", true); }
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
             final JSONArray photoModels = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
             if (animeMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle manga disponible sur AI Horde pour le moment.");
@@ -2457,6 +2492,7 @@ public class LeaBridge {
                     JSONObject m = gm.optJSONObject(g);
                     if (m != null && "censorship".equals(m.optString("type"))) why = m.optString("value", "");
                 }
+                LAST_NSFW_CENSOR_WORKER.set("nsfw".equals(why) ? generation.optString("worker_id", "") : "");
                 throw new java.io.IOException("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée."
                     + (why.isEmpty() ? "" : " Motif AI Horde : « censorship : " + why + " »"));
             }
