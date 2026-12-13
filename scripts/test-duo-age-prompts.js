@@ -76,7 +76,11 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
       assert.ok(full.length <= 2048, `${duo.id}: prompt too long (${full.length})`);
       const [pos] = full.split(" ### ");
       assert.ok(pos.includes("exactly two women"), `${duo.id}: two-women lock missing`);
-      for (const person of duo.duo) assert.ok(pos.includes(`exactly ${person.age} years old`), `${duo.id}: missing age of ${person.name}`);
+      assert.ok(pos.includes("AGE AND FACE AGE-READABILITY LOCK"), `${duo.id}: visible age lock missing`);
+      for (const [i, person] of duo.duo.entries()) {
+        assert.ok(pos.includes(`exactly ${person.age} years old`), `${duo.id}: missing age of ${person.name}`);
+        assert.ok(pos.includes(`${i === 0 ? "LEFT" : "RIGHT"} woman ${person.name}, exactly ${person.age} years old`), `${duo.id}: age not bound to the correct side for ${person.name}`);
+      }
       assert.ok(pos.includes("green hoodie") && pos.includes("wooden cabin"), `${duo.id}: scene details lost`);
     }
   }
@@ -100,11 +104,13 @@ test("minor-appearance safeguards always lead the negative prompt and no youth w
   }
 });
 
-test("duo with the player in the scene uses first-person POV and never draws a full man", () => {
+test("duo with the player physically present uses subjective first-person POV, not an external side-by-side shot", () => {
   for (const duo of duos) {
     const [pos] = buildScene(duo, scene(true)).split(" ### ");
-    assert.ok(pos.includes("pov"), `${duo.id}: POV missing`);
+    assert.ok(pos.includes("first-person subjective POV"), `${duo.id}: subjective POV missing`);
+    assert.ok(pos.includes("viewer eye-level camera"), `${duo.id}: viewer camera position missing`);
     assert.ok(!/\b1man\b/.test(pos), `${duo.id}: full man requested`);
+    assert.ok(!pos.includes("side by side"), `${duo.id}: forced side-by-side composition remains`);
   }
 });
 
