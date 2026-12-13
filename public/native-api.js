@@ -1337,6 +1337,34 @@
     if (a - b < 8) return ", slightly older than her companion, subtly more mature adult face";
     return ", (mature adult face:1.2), mature face, older than her companion" + (a >= 45 ? ", subtle natural age lines" : "");
   }
+  /**
+   * Personnage seul en manga : poitrine conforme à la fiche. Les modèles manga grossissent la poitrine par défaut, et
+   * « curvy / voluptuous / full bust » l'agrandissaient encore pour un petit bonnet (un B dessiné en très grosse
+   * poitrine). Taille pondérée (plus fort pour les petites), mots qui gonflent retirés jusqu'au C, tailles au-dessus
+   * exclues dans le négatif. Le négatif ne contient jamais « flat chest » ici (déjà dans les protections).
+   */
+  function soloAnimeBody(c) {
+    const cup = String(((c && c.physique) || {}).bonnet || "").toUpperCase();
+    const small = /^[AB]$/.test(cup), mid = cup === "C";
+    let t = animeTraitTags(c);
+    if (small || mid) t = t.replace(/\b(?:curvy|voluptuous|busty|full bust),?\s*/gi, "").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
+    const W = small ? 1.35 : mid ? 1.25 : 1.15;
+    t = t.replace(/\b((?:small|medium|large|huge|gigantic) breasts)\b/, "($1:" + W + ")");
+    return t;
+  }
+  function soloBustNeg(c) {
+    const cup = String(((c && c.physique) || {}).bonnet || "").toUpperCase();
+    if (/^[AB]$/.test(cup)) return ", (large breasts, huge breasts, gigantic breasts, busty:1.3)";
+    if (cup === "C") return ", (huge breasts, gigantic breasts:1.2), large breasts";
+    if (/^[DE]$/.test(cup)) return ", gigantic breasts";
+    return "";
+  }
+  /** Fiche photo réutilisée dans le prompt manga : sans les mots qui gonflent la poitrine pour un petit bonnet. */
+  function soloDescForAnime(c, desc) {
+    const cup = String(((c && c.physique) || {}).bonnet || "").toUpperCase();
+    return /^[A-C]$/.test(cup) ? String(desc || "").replace(/\b(?:full bust|busty|large breasts|big breasts|voluptuous|curvy)\b,?\s*/gi, "") : desc;
+  }
+
   function buildAnimePrompt(c, stage) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1355,11 +1383,12 @@
       nude: "both completely nude, naked, full body, breasts, nipples, pussy, lying together on a bed side by side, bedroom, warm light, blush, lustful look, looking at viewer",
     };
     const duoT = duoAnimeTags(c);
-    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + animeTraitTags(c)) + ", " +
-      (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + desc.slice(0, 200));
+    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
+      (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
+    if (!duoT) neg += soloBustNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     return pos + " ### " + neg;
   }
 
@@ -1484,11 +1513,12 @@
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
       ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.1), " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
-      : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + (sc.withMan ? "" : manPart) + rest;
-    const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
+      : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
+    if (!isDuo) neg += soloBustNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
     // Duo encore trop long : on retire d'abord les détails secondaires (forme du visage, cadrage, « both faces »)
