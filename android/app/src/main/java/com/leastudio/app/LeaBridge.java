@@ -2090,8 +2090,12 @@ public class LeaBridge {
             params.put("sampler_name", "k_dpmpp_2m");
             params.put("karras", true);
             params.put("denoising_strength", denoise);
-            // Graine stable par personnage : même visage / même corps d'une génération à l'autre
-            int charSeed = (int) (((String.valueOf(charId).hashCode() & 0x7fffffffL) + seedVariant * 7919L) % 2000000000L);
+            // Les scènes manga duo doivent varier à chaque demande : une graine fixe par personnage
+            // reproduisait la même composition malgré les changements d'action dans la conversation.
+            // Les autres générations conservent leur graine stable pour préserver la continuité visuelle.
+            int charSeed = (animeMode && wideMode)
+                ? java.util.concurrent.ThreadLocalRandom.current().nextInt(1, Integer.MAX_VALUE)
+                : (int) (((String.valueOf(charId).hashCode() & 0x7fffffffL) + seedVariant * 7919L) % 2000000000L);
             params.put("seed", String.valueOf(charSeed));
             params.put("n", 1);
             params.put("clip_skip", 1);
