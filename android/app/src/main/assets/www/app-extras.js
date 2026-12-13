@@ -755,17 +755,17 @@ function imageErrorText(e, max) {
   const motif = m.match(/Motif AI Horde : « ([\s\S]*?) »/);
   return motif ? "refus d'AI Horde — " + motif[1] : m.slice(0, max || 200);
 }
-async function generateMangaScene(c) {
-  if (state.sceneImageRunning) return;
+/** 🎨 Illustration manga de la scène : ajoutée à la file (chaque appui = une image en plus). */
+function generateMangaScene(c) { enqueueImageJob("manga", c); }
+async function runMangaSceneJob(c) {
   const charId = String(c.id);
-  state.sceneImageRunning = true;
   const typing = document.getElementById("chat-typing");
   if (typing) { typing.classList.remove("hidden"); typing.textContent = "🎨 Illustration de la scène en cours… (AI Horde, 1 à 5 min)"; }
   try {
     const st = Object.assign({}, loadSettings() || {});
     const res = await api("/api/image/anime-scene", { method: "POST", body: JSON.stringify({
       character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
-      memory: loadRoleplayMemory(), messages: (state.chat && state.chat.messages || []).slice(-8), settings: st }) });
+      memory: loadRoleplayMemoryFor(charId), messages: chatMessagesFor(charId).slice(-8), settings: st }) });
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
     const stored = persistGeneratedImage(charId, res.image);
     persistImageToCharacter(charId, stored, c);
@@ -773,7 +773,6 @@ async function generateMangaScene(c) {
   } catch (e) {
     toast("🎨 Illustration non générée : " + imageErrorText(e, 220), 15000);
   } finally {
-    state.sceneImageRunning = false;
     if (typing) { typing.classList.add("hidden"); typing.textContent = ""; }
   }
 }

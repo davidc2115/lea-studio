@@ -600,6 +600,29 @@
       ctx.fill();
     }
     ctx.restore();
+    if (lay.noFace) {
+      // Scène : pas de visage collé (disque de visage sans cheveux → le modèle le complétait en foulard / capuche).
+      // Une tête simple : cheveux de la fiche derrière, ovale couleur de peau devant ; le vrai visage est posé ensuite
+      // par la 2e passe « visage fidèle ».
+      const HAIR = [[/blond|platine|doré/, [214, 186, 120]], [/roux|rousse|cuivr|auburn/, [168, 72, 38]], [/ch[aâ]tain|brun clair/, [110, 74, 48]],
+        [/noir/, [26, 22, 24]], [/brun/, [62, 42, 30]], [/gris|argent|blanc/, [196, 194, 190]], [/rose/, [222, 140, 170]], [/bleu/, [52, 70, 120]]];
+      const hairTxt = String((char && char.physique && char.physique.cheveux) || "").toLowerCase();
+      const hc = (HAIR.find((h) => h[0].test(hairTxt)) || [null, [70, 52, 40]])[1];
+      const fx = face.x, fy = poseKind === "back" ? 40 + face.s / 2 : face.y, fs = face.s;
+      ctx.save();
+      ctx.filter = "blur(10px)";
+      ctx.fillStyle = "rgb(" + hc.join(",") + ")";
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + fs * 0.05, fs * 0.42, fs * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgb(" + [r, g, b].map((v) => Math.min(255, v + 10)).join(",") + ")";
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + fs * 0.06, fs * 0.27, fs * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      const dataUrlNF = canvas.toDataURL("image/jpeg", 0.9);
+      return dataUrlNF.slice(dataUrlNF.indexOf(",") + 1);
+    }
     // Visage (bords fondus) ; plus petit de dos (tête tournée par-dessus l'épaule)
     const FS = poseKind === "back" ? 120 : face.s;
     const tmp = document.createElement("canvas");
@@ -1360,14 +1383,23 @@
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
-    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 260 }));
+    // 260 jetons ne suffisaient pas (duo : tenue et action de chacune) → JSON coupé, illisible, repli sur la tenue
+    // de la mémoire en français approximatif : la tenue de la scène était perdue.
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 700 }));
     if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
     for (const t of tries) {
       try {
         const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
+        // JSON complet, sinon champs récupérés un à un dans une réponse coupée
+        let j = null;
         const m = raw.match(/\{[\s\S]*\}/);
-        if (!m) continue;
-        const j = JSON.parse(m[0]);
+        if (m) { try { j = JSON.parse(m[0]); } catch (_) { j = null; } }
+        if (!j) {
+          const field = (k) => { const r = raw.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)')); return r ? r[1] : ""; };
+          const flag = (k) => { const r = raw.match(new RegExp('"' + k + '"\\s*:\\s*(true|false)')); return r ? r[1] === "true" : undefined; };
+          j = { outfit: field("outfit"), action: field("action"), place: field("place"), tags: field("tags"), nsfw: !!flag("nsfw"), withMan: flag("withMan") };
+          if (!j.outfit && !j.action) continue;
+        }
         // L'apparence vient des fiches (cheveux, yeux, poitrine…) : celle qu'invente le modèle de texte (« black hair,
         // purple eyes ») remplaçait les vraies femmes du duo, on la retire.
         const LOOKS = SCENE_LOOKS_RE || /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
@@ -1433,7 +1465,9 @@
     // Duo : tenue et lieu seulement, en poids faible ; l'action est simplifiée (le cadrage reste « les deux ensemble »)
     const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above|straddling\s*\w*|on (?:the viewer's|his|the man's) lap)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
     const cut = (t, n) => t.length > n ? t.slice(0, n).replace(/[,;\s][^,;]*$/, "") : t;
-    const duoScenePart = isDuo ? [sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 60) + ":1.0)", sc.outfit && fix(sc.outfit) && "(" + cut(fix(sc.outfit), 130) + ":1.1)", duoAct && "(" + cut(duoAct, 110) + ":0.85)"].filter(Boolean).join(", ") + ", " : "";
+    // « LEFT woman: red dress » → « woman on the left wearing red dress » (formulation que le modèle relie mieux)
+    const sides = (t, verb) => String(t || "").replace(/\b(left|right) woman\s*:\s*/gi, (m0, side) => "woman on the " + side.toLowerCase() + (verb ? " " + verb + " " : " "));
+    const duoScenePart = isDuo ? [sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 60) + ":1.0)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.2)", duoAct && "(" + cut(sides(duoAct), 120) + ":0.9)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, detailed background, cinematic lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
@@ -1457,7 +1491,11 @@
     // plutôt que de couper la scène en fin de prompt
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(/, \([a-z -]*face[a-z ,-]*:1\.2\)/g, "");
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", (both women side by side facing the viewer:1.1)", "").replace(", both faces visible, female focus", "");
-    if (posOut.length + neg.length + 14 > 2040) posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
+    if (posOut.length + neg.length + 14 > 2040) {
+      posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
+      // Jamais de parenthèse ouverte en fin de prompt (le modèle lirait mal les pondérations)
+      if ((posOut.match(/\(/g) || []).length > (posOut.match(/\)/g) || []).length) posOut = posOut.slice(0, posOut.lastIndexOf("(")).replace(/[,\s]+$/, "");
+    }
     return posOut + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
@@ -1922,6 +1960,8 @@
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
+      // Le visage collé en disque sur la toile était complété en foulard/capuche : on l'exclut (sauf tenue qui en a)
+      /hijab|headscarf|scarf|hood|veil|hat\b|cap\b|beanie|turban|bonnet|towel on (?:her|the) head/i.test(String(o.outfit || "")) ? "" : "(hijab, headscarf, hood, veil, head covering, niqab:1.3)",
     ].filter(Boolean).join(", ");
     return pos + " ### " + neg;
   }
@@ -2723,7 +2763,7 @@
     const duo = window.leaIsDuo(char);
     if (!o.baseKey && !duo) {
       const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
-      try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark }); } catch (_) { ref = null; }
+      try { ref = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: o.kind === "scene" }); } catch (_) { ref = null; }
     }
     // Pose très différente de « debout » : plus de liberté au modèle pour suivre la pose et le lieu
     // Image de la scène : la toile ne doit donner qu'un cadrage — à 0,78 AI Horde gardait son fond uni et sa silhouette
@@ -4976,7 +5016,7 @@
             requireRef: false,
             layoutRef: true,
             outfitRgb: outfitColorFromPrompt(prompt),
-            layout: (() => { const t = layoutFromSceneText(body.placeEn, body.poseEn, body.lightEn); return { pose: body.pose || t.pose, place: body.place || t.place, dark: t.dark }; })(),
+            layout: (() => { const t = layoutFromSceneText(body.placeEn, body.poseEn, body.lightEn); return { pose: body.pose || t.pose, place: body.place || t.place, dark: t.dark, noFace: body.kind === "scene" }; })(),
           });
           // Seconde passe « visage fidèle » (si photo de profil et visages détectés)
           let faceFixed = false;
