@@ -104,6 +104,15 @@ function leaFreeStorage() {
 }
 window.leaFreeStorage = leaFreeStorage;
 /** Vrai si la valeur existe dans un fichier natif (même si sa lecture vient d'échouer) : ne jamais l'écraser par du vide. */
+/** Copies de secours natives d'une valeur ("bak" ou "keep"), ou null. */
+window.leaKvAlt = (key, which) => {
+  try {
+    if (!window.LeaAndroid || typeof window.LeaAndroid.kvReadAlt !== "function") return null;
+    const r = String(window.LeaAndroid.kvReadAlt(key, which));
+    return r === "\u0000none" || r === "\u0000error" ? null : r;
+  } catch (_) { return null; }
+};
+window.leaKvDropKeep = (key) => { try { window.LeaAndroid && window.LeaAndroid.kvDropKeep && window.LeaAndroid.kvDropKeep(key); } catch (_) {} };
 window.leaKvStored = (key) => { try { return rawGetItem.call(localStorage, key) === KV_STUB; } catch (_) { return false; } };
 let storageWarned = 0;
 Storage.prototype.setItem = function (key, value) {
@@ -112,7 +121,17 @@ Storage.prototype.setItem = function (key, value) {
   if (v.length > 2000 && v.indexOf("data:image") >= 0) v = moveDataImagesToFiles(key, v);
   const wasNative = rawGetItem.call(this, key) === KV_STUB;
   if (kvOk() && String(key).indexOf("lea.") === 0 && (v.length >= KV_MIN || wasNative) && kvPut(key, v)) return;
-  if (wasNative) { kvCache.delete(key); try { window.LeaAndroid.kvDelete(key); } catch (_) {} }
+  if (wasNative) {
+    // Écriture native ratée : on réessaie, mais on ne supprime JAMAIS le fichier existant (avant : fichier effacé
+    // puis écriture refusée par le stockage plein → conversation perdue, « illisible » pour toujours).
+    if (kvOk() && kvPut(key, v)) return;
+    kvCache.delete(key);
+    if (Date.now() - storageWarned > 60000) {
+      storageWarned = Date.now();
+      setTimeout(() => { try { toast("⚠️ Enregistrement impossible pour le moment : rien n'a été effacé, réessaie dans un instant.", 7000); } catch (_) {} }, 0);
+    }
+    throw new Error("Enregistrement impossible pour le moment (" + key + ").");
+  }
   try { return rawSetItem.call(this, key, v); } catch (e) {
     leaFreeStorage();
     if (kvOk() && kvPut(key, v)) return;
