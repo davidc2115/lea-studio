@@ -1067,7 +1067,10 @@ public class LeaBridge {
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
                         GenService.status(ctx, "Illustration manga (AI Horde)…");
-                        key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                        // Duo : toile à deux silhouettes fournie par le JS (img2img, ~0,8) ; sinon génération libre
+                        final boolean animeRef = !ref.isEmpty();
+                        key = hordeGenerateBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, animeRef ? ref : "", hordeKey, registered,
+                            animeRef ? (strength1 > 0.5 && strength1 <= 0.95 ? strength1 : 0.8) : 1.0, prog);
                         provider = "AI Horde · manga";
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
