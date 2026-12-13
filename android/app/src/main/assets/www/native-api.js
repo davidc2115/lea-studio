@@ -1196,39 +1196,25 @@
   function duoAgeVisualBlock(c) {
     if (!window.leaIsDuo(c) || !Array.isArray(c.duo) || c.duo.length !== 2) return "";
     const ageOf = (p) => Math.max(18, parseInt(p.age, 10) || 25);
-    const profile = (age) => {
-      if (age < 25) return "(adult woman:1.3), adult facial proportions, no visible wrinkles";
-      if (age < 35) return "(adult woman in her twenties or early thirties:1.3), adult face, no visible crow's feet or age lines";
-      if (age < 45) return "(adult woman in her late thirties or early forties:1.3), mature adult facial structure, subtle forehead expression lines, faint lines around the eyes";
-      if (age < 55) return "(middle-aged adult woman in her late forties or early fifties:1.4), visibly mature facial structure, fine forehead lines, subtle crow's feet, visible nasolabial folds, natural mature skin texture";
-      return "(mature adult woman over fifty-five:1.4), distinctly mature facial structure, natural crow's feet, forehead lines, deeper nasolabial folds, age-appropriate skin texture";
-    };
+    const profile = (age) => age < 25 ? "adult facial features" :
+      age < 35 ? "adult face, smooth natural skin" :
+      age < 45 ? "mature adult face, subtle expression lines" :
+      age < 55 ? "middle-aged adult face, fine lines and mature skin texture" :
+      "older mature adult face, natural age lines and skin texture";
     const left = ageOf(c.duo[0]), right = ageOf(c.duo[1]), gap = Math.abs(left - right);
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    const describe = (side, person, age) => side + " woman " + String(person.name || "") +
-      ", exactly " + age + " years old, " + profile(age);
-    const people = describe("LEFT", c.duo[0], left) + "; " + describe("RIGHT", c.duo[1], right);
     let contrast = "";
-    if (!twins && gap >= 4) {
+    if (!twins && gap >= 8) {
       const older = left > right ? "LEFT" : "RIGHT";
-      const younger = left > right ? "RIGHT" : "LEFT";
-      const olderAge = Math.max(left, right), youngerAge = Math.min(left, right);
+      const lower = left > right ? "RIGHT" : "LEFT";
       contrast = gap >= 15
-        ? "; (clearly visible age contrast:1.4), " + older + " is unmistakably the older adult woman, age " + olderAge +
-          ", while " + younger + " is the younger adult woman, age " + youngerAge +
-          "; do not give them the same face"
-        : "; " + older + " is visibly more mature than " + younger + ", with a natural adult facial age difference";
+        ? "; (clearly visible adult age contrast:1.35), " + older + " visibly more mature than " + lower + ", distinct facial maturity"
+        : "; visible natural adult facial maturity difference, " + older + " more mature than " + lower;
     }
-    const rule = twins
-      ? "; identical adult twin sisters, same age and same facial appearance"
-      : gap < 4
-        ? "; preserve their exact ages with subtle natural differences, do not exaggerate a small age gap"
-        : gap >= 15
-          ? "; strong visible difference in facial maturity and skin texture, both women clearly adult"
-          : "; show a visible but natural difference in adult facial maturity, both women clearly adult";
-    return "AGE AND FACE AGE-READABILITY LOCK: " + people + contrast + rule + ". ";
+    return "AGE LOCK: LEFT " + String(c.duo[0].name || "woman") + " exactly " + left + " years old, " + profile(left) +
+      "; RIGHT " + String(c.duo[1].name || "woman") + " exactly " + right + " years old, " + profile(right) +
+      contrast + "; preserve each age on the correct face. ";
   }
-
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
       .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|mature female|milf|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
@@ -1287,7 +1273,7 @@
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    return "(2women:1.3), exactly two women, two adult women together side by side, both fully visible, " +
+    return "(2women:1.3), exactly two adult women in the same scene, both fully visible, clearly separated left and right, " +
       (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
       duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + ", " + r + duoOlderTags(c, 1));
   }
@@ -1374,7 +1360,7 @@
       .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
     const sys = "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
-      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
+      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". When the player is physically present or interacting in the current scene (for example helping, walking with, standing between, sitting with, touching or speaking face-to-face), set withMan=true and use FIRST-PERSON SUBJECTIVE POV even if the interaction is not sexual. Describe the viewer's hands/forearms only when naturally visible; never show the viewer's face, head or full body. Use an eye-level camera from the player's position, not an external camera showing all three. Set withMan=false only when the player is not physically present in the described moment. Keep BOTH women clearly visible in the POV composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       (window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
       "NEVER describe the women's physical appearance (no hair colour or style, eyes, skin, breasts, body type, age): it is already known and added separately; describe only clothing, action, place, lighting and mood. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
@@ -1475,13 +1461,9 @@
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
     const pos = isDuo
-      // Duo : trois personnages, le modèle n'en dessine qu'un ; l'homme devient donc le point de vue (pov, ses mains),
-      // et l'image ne contient que les deux femmes, comme les images de niveau qui, elles, réussissent.
-      // Même structure que les images de niveau (qui montrent bien les deux) : les deux femmes, une composition
-      // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
-      // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
-      // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
-      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + "exactly two women, exactly two adult women, both clearly visible, distinct natural poses, scene-accurate body positions, " + c.duo.map((p, i) => "adult woman, exactly " + Math.max(18, parseInt(p.age, 10) || 25) + " years old, " + (i === 0 ? "left woman" : "right woman")).join(", ") + ", " + duoScenePart + duoAnimeTags(c) + ", " + (rest ? rest + ", " : "") + "both faces visible, coherent interaction, dynamic composition"
+      // Duo : le POV est la position de caméra dès que le joueur est dans la scène ; ne pas imposer une pose côte à côte.
+      // Le verrou d'âge est placé avant les détails secondaires pour que le modèle distingue réellement les deux visages.
+      ? head + (sc.withMan ? "(first-person subjective POV from the adult male viewer:1.3), (viewer eye-level camera:1.2), pov hands only if naturally visible, no external camera, " : "") + "exactly two adult women, both clearly visible, distinct left and right positions, scene-accurate body positions, " + duoAgeVisualBlock(c) + duoScenePart + duoAnimeTags(c) + ", " + (rest ? rest + ", " : "") + "two distinct adult female faces, coherent interaction, dynamic composition"
       : head + (sc.withMan ? "1woman, 1man, hetero, " : "1woman, solo, ") + scenePart + animeTraitTags(c) + ", " + manPart + rest;
     const neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, high contrast, color bleeding, muddy colors, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
