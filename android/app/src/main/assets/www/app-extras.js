@@ -1742,13 +1742,13 @@ async function levelReward(c, at, force) {
     const key = typeof resolveHordeApiKey === "function" ? resolveHordeApiKey() : "";
     if (key) st.hordeApiKey = key;
     const payload = Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true });
-    // Photo : prise dans le lieu de la scène en cours (sinon « intérieur élégant » générique, fond de studio)
+    // Photo de récompense : prise dans le lieu et la lumière de la scène en cours (tenue de la récompense gardée)
     let where = null;
-    if (!r.anime && window.leaSceneDescribe) {
-      try { where = await window.leaSceneDescribe(loadRoleplayMemoryFor(charId), chatMessagesFor(charId), st, c); } catch (_) { where = null; }
+    if (window.leaSceneDescribe) {
+      try { where = await window.leaSceneDescribe(loadRoleplayMemoryFor(charId), chatMessagesFor(charId), st); } catch (_) { where = null; }
     }
     const res = r.anime
-      ? await api("/api/image/anime", { method: "POST", body: JSON.stringify({ character: payload, stage: r.anime, kind: "reward" }) })
+      ? await api("/api/image/anime", { method: "POST", body: JSON.stringify({ character: payload, stage: r.anime, kind: "reward", placeEn: (where && where.placeEn) || "", lightEn: (where && where.lightEn) || "" }) })
       : await api("/api/image/horde", { method: "POST", body: JSON.stringify({ character: payload, settings: st, extra: "", outfit: "", place: "",
           outfitEn: r.outfitEn, pose: r.pose, placeEn: (where && where.placeEn) || "", lightEn: (where && where.lightEn) || "", faceFix: true, kind: "reward" }) });
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
