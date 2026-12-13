@@ -720,6 +720,22 @@
       .trim();
   }
 
+  /** Tenue de scène conversationnelle : conserve les noms/couleurs des vêtements, sans reprendre les instructions de nudité ou d'actes sexuels. */
+  function sanitizeSceneOutfitForHorde(text) {
+    let value = String(text || "");
+    value = value
+      .replace(/\b(?:completely|fully|totally)?\s*(?:nude|naked|topless)\b/gi, "wearing an opaque robe covering her torso and hips")
+      .replace(/\b(?:bare|exposed)\s+(?:breasts?|chest|genitals?)\b/gi, "covered torso")
+      .replace(/\b(?:nipples?|genitals?|pussy|penis|cock)\b/gi, "")
+      .replace(/\b(?:no|without)\s+(?:clothes|clothing|bra|panties|underwear|top|shirt)\b/gi, "")
+      .replace(/\b(?:explicit|uncensored|sexually|sexual act|intercourse|penetration|orgasm|masturbation|blowjob)\b/gi, "")
+      .replace(/[<>{}]/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "")
+      .slice(0, 180);
+    return value || "fully dressed in an opaque outfit appropriate to the latest scene";
+  }
+
   function sanitizeAppearanceForImage(text) {
     // Ne pas écraser chubby / ronde / volume — seulement le bruit hyper non réaliste
     return String(text || "")
@@ -1054,7 +1070,7 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
+        let outfit = sanitizeSceneOutfitForHorde(String(j.outfit || ""));
         const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
         if (/\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
         // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
@@ -1702,7 +1718,7 @@
     const ownOutfits = Array.isArray(c.outfits) ? c.outfits.filter(Boolean).map(String) : [];
     let outfit;
     const memOutfit = ch.outfitText ? safeSceneOutfit(ch.outfitText) : "";
-    if (ch.outfitEn) outfit = sanitizeForHordePrompt(String(ch.outfitEn)).slice(0, 160); // séance photo : même tenue exacte
+    if (ch.outfitEn) outfit = sanitizeSceneOutfitForHorde(ch.outfitEn); // scène conversation : conserver les vêtements/couleurs, sans nudité
     else if (memOutfit) outfit = memOutfit;
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
