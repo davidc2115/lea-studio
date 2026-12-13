@@ -1538,6 +1538,35 @@
     return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), sc);
   };
 
+  /** Prompts « une femme seule » pour chacune des deux femmes d'un duo (sans lien familial), ou null. */
+  function duoMangaParts(char, stage, extra) {
+    if (!window.leaIsDuo(char) || char.duo_blood) return null;
+    const member = (m, i) => Object.assign({}, m, {
+      id: String(char.id || "duo") + "_" + i, physique: m.physique || {},
+      looks_en: String((m.physique && m.physique.prompt_en) || m.looks_en || ""),
+    });
+    // « LEFT woman: robe rouge ; RIGHT woman: lingerie » → la partie de chacune
+    const pick = (t, side) => {
+      t = String(t || "");
+      const m = t.match(new RegExp("\\b" + side + " woman\\s*:\\s*([^;|]*?)(?=[;|]|\\b(?:left|right) woman\\s*:|$)", "i"));
+      if (m) return m[1].replace(/[,\s]+$/, "");
+      return t.replace(/\b(?:left|right) woman\s*:\s*/gi, "");
+    };
+    const out = char.duo.slice(0, 2).map((m, i) => {
+      const w = member(m, i);
+      if (stage === "scene" && extra) {
+        const side = i === 0 ? "left" : "right";
+        const sc = Object.assign({}, extra, {
+          withMan: false, outfit: pick(extra.outfit, side), action: pick(extra.action, side).replace(/\b(?:side by side|together|next to each other|with each other|both)\b\s*/gi, "").replace(/\s{2,}/g, " ").trim(),
+          extra: [extra.extra, "cowboy shot, facing viewer, looking at viewer"].filter(Boolean).join(", "),
+        });
+        return buildAnimeScenePrompt(w, sc);
+      }
+      return buildAnimePrompt(w, stage);
+    });
+    return out.every((x) => x && x.length > 40) ? out.map((x) => x.slice(0, 2048)) : null;
+  }
+
   async function startAnimeJob(char, stage, kind, promptOverride, extra) {
     if (!hordePipelineAvailable()) throw new Error("Illustrations manga : appli Android requise.");
     const st = settings();
@@ -1547,6 +1576,12 @@
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
       apiKey: resolveHordeKeyFromSt(st), anime: true, nsfw: animeStageNeedsNsfwFlag(stage, extra), faceFix: false,
     };
+    // Duo sans lien familial : chaque femme est d'abord dessinée seule (taille, poitrine, âge, cheveux respectés),
+    // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
+    try {
+      const parts = duoMangaParts(char, stage, extra);
+      if (parts) { spec.parts = parts; spec.partsBlend = 0.5; }
+    } catch (_) {}
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
     window.__leaAwaitedJobs.add(jobId);
