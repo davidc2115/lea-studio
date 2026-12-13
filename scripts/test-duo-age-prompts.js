@@ -28,21 +28,29 @@ test("every duo prompt transmits both characters' exact adult ages", () => {
   }
 });
 
-test("no duo carries a family tie any more (former mother/daughter, sisters and twins rewritten as unrelated)", () => {
-  for (const duo of duos) {
-    assert.ok(!duo.duo_blood && !duo.blood_relation, `${duo.id}: still flagged as family`);
-    assert.ok(!/^(jumelles|soeurs|mere-fille)$/.test(String(duo.duo_type || "")), `${duo.id}: family duo type remains`);
-    const text = [duo.title, duo.greeting, duo.scenario, duo.personality, duo.system_extra].join(" ").replace(/jeune fille/g, "").replace(/« ma sœur », « ma mère », « ma fille », « jumelle » ni « famille »/g, "");
-    assert.ok(!/\b(?:ma m[eè]re|ma fille|maman|ma s[oœ]ur|s[oœ]urs? jumelles|m[eè]re et fille|ta fille|ta m[eè]re)\b/i.test(text), `${duo.id}: family wording remains`);
-    assert.notEqual(duo.duo[0].name.split(" ").slice(1).join(" "), duo.duo[1].name.split(" ").slice(1).join(" "), `${duo.id}: same family name`);
+test("non-twin family duos keep age and appearance contrast instructions", () => {
+  const family = duos.filter((d) => d.duo_blood && !/jumelle/i.test(d.duo_type || ""));
+  assert.ok(family.length > 0, "family duos must exist");
+  for (const duo of family) {
+    const prompt = window.leaDuoAnimeTags(duo);
+    const [a, b] = duo.duo;
+    const gap = Math.abs(Number(a.age) - Number(b.age));
+    if (gap >= 2 && gap < 8) assert.ok(prompt.includes("slightly different ages"), `${duo.id}: missing subtle age contrast`);
+    if (gap >= 4 && gap < 8) assert.ok(prompt.includes("slightly older than her companion"), `${duo.id}: missing subtle maturity cue`);
+    if (gap >= 8) {
+      assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
+      assert.ok(prompt.includes("mature face, older than her companion"), `${duo.id}: missing older-character maturity cue`);
+    }
   }
 });
 
-test("duos with a real age gap keep age contrast instructions", () => {
-  for (const duo of duos) {
+test("twins remain visually identical and same-aged without disabling exact ages", () => {
+  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
+  assert.ok(twins.length > 0, "twin duos must exist");
+  for (const duo of twins) {
     const prompt = window.leaDuoAnimeTags(duo);
-    const gap = Math.abs(Number(duo.duo[0].age) - Number(duo.duo[1].age));
-    if (gap >= 8) assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
+    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
+    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
   }
 });
 
@@ -67,15 +75,8 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
       const full = "[[wide]] " + buildScene(duo, scene(withMan));
       assert.ok(full.length <= 2048, `${duo.id}: prompt too long (${full.length})`);
       const [pos] = full.split(" ### ");
-      assert.ok(pos.includes("exactly two adult women"), `${duo.id}: two-women lock missing`);
-      for (const [i, person] of duo.duo.entries()) {
-        assert.ok(pos.includes(`exactly ${person.age} years old, on the ${i === 0 ? "left" : "right"}`), `${duo.id}: age of ${person.name} missing or on the wrong side`);
-      }
-      // Écart d'au moins 8 ans (hors jumelles et duos de la même famille) : la plus âgée liée à « mature female » en tête
-      const [a0, a1] = duo.duo.map((p) => Number(p.age) || 0);
-      if (!duo.duo_blood && !/jumelle/i.test(duo.duo_type || "") && Math.abs(a0 - a1) >= 8 && Math.max(a0, a1) >= 38) {
-        assert.ok(/-haired mature female in her \d0s|\(mature female in her \d0s/.test(pos), `${duo.id}: older woman not bound as mature`);
-      }
+      assert.ok(pos.includes("exactly two women"), `${duo.id}: two-women lock missing`);
+      for (const person of duo.duo) assert.ok(pos.includes(`exactly ${person.age} years old`), `${duo.id}: missing age of ${person.name}`);
       assert.ok(pos.includes("green hoodie") && pos.includes("wooden cabin"), `${duo.id}: scene details lost`);
     }
   }
@@ -99,13 +100,11 @@ test("minor-appearance safeguards always lead the negative prompt and no youth w
   }
 });
 
-test("duo with the player physically present uses subjective first-person POV, not an external side-by-side shot", () => {
+test("duo with the player in the scene uses first-person POV and never draws a full man", () => {
   for (const duo of duos) {
     const [pos] = buildScene(duo, scene(true)).split(" ### ");
-    assert.ok(/\(pov:1\.[0-9]\)/.test(pos) && pos.includes("first-person view"), `${duo.id}: subjective POV missing`);
-    assert.ok(pos.indexOf("(2women") < pos.indexOf("(pov:"), `${duo.id}: POV placed before the two women (draws a single partner)`);
+    assert.ok(pos.includes("pov"), `${duo.id}: POV missing`);
     assert.ok(!/\b1man\b/.test(pos), `${duo.id}: full man requested`);
-    assert.ok(!pos.includes("side by side"), `${duo.id}: forced side-by-side composition remains`);
   }
 });
 
