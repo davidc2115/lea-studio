@@ -2211,6 +2211,7 @@ function renderChat() {
   };
   $("chat-reset") && ($("chat-reset").onclick = resetChat);
   $("chat-photo") && ($("chat-photo").onclick = () => (typeof scenePhotoChooser === "function" ? scenePhotoChooser(c) : generateSceneImage(c)));
+  try { updateImgQueueBadge(); } catch (_) {}
   $("chat-update-btn") && ($("chat-update-btn").onclick = resetChat);
   $("chat-delete") && ($("chat-delete").onclick = async () => {
     if (!confirm("Supprimer définitivement la conversation avec " + c.name + " ?")) return;
@@ -2394,23 +2395,23 @@ function openPortraitPicker(charId, images) {
   });
 }
 
-/** Image de la scène en cours : tenue et lieu tirés de la mémoire, visage de la photo de profil, jamais explicite. */
-async function generateSceneImage(c) {
-  if (state.sceneImageRunning) return;
-  const btn = $("chat-photo");
+/** Image de la scène en cours : ajoutée à la file (chaque appui = une image en plus). */
+function generateSceneImage(c) { enqueueImageJob("scene", c); }
+
+/** Génère l'image de la scène d'un personnage (appelée par la file) : tenue et lieu tirés de SA conversation. */
+async function runSceneImageJob(c) {
   const charId = String(c.id);
-  const mem = loadRoleplayMemory();
+  const mem = loadRoleplayMemoryFor(charId);
+  const chatMsgs = chatMessagesFor(charId);
   const st = Object.assign({}, loadSettings() || {});
   const key = resolveHordeApiKey();
   if (key) st.hordeApiKey = key;
-  state.sceneImageRunning = true;
-  if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
   const typing = $("chat-typing");
   if (typing) { typing.classList.remove("hidden"); typing.textContent = "📷 Image de la scène en cours… " + BG_HINT; }
   try {
     // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
     let desc = null;
-    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, (state.chat && state.chat.messages) || [], st) : null; } catch (_) { desc = null; }
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, st) : null; } catch (_) { desc = null; }
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
@@ -2419,7 +2420,7 @@ async function generateSceneImage(c) {
         outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
         // Ce qu'elle fait, son expression et la lumière de la scène (lus dans la conversation) ; sinon pose par mots-clés
         poseEn: (desc && desc.poseEn) || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
-        pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(((state.chat && state.chat.messages) || []).slice(-2).map((m) => m.content || "").join(" "))) || "",
+        pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(chatMsgs.slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
     });
@@ -2432,10 +2433,68 @@ async function generateSceneImage(c) {
     if (typing) typing.textContent = "✗ " + String(e.message || e).slice(0, 140);
     setTimeout(() => { if (typing && !state.sending) typing.classList.add("hidden"); }, 4000);
   } finally {
-    state.sceneImageRunning = false;
-    if (btn) { btn.disabled = false; btn.textContent = "📷"; }
     if (typing && typing.textContent.indexOf("✗") !== 0 && !state.sending) typing.classList.add("hidden");
   }
+}
+
+/* ——— File d'attente des images de scène (📷 photo et 🎨 manga) ———
+ * Chaque appui ajoute une demande ; elles passent l'une après l'autre. La file est enregistrée : une génération
+ * coupée par une mise à jour ou un arrêt forcé est relancée au redémarrage (3 essais max, 12 h max). */
+const IMG_QUEUE_KEY = "lea.imgQueue";
+function imgQueueLoad() { try { const q = JSON.parse(localStorage.getItem(IMG_QUEUE_KEY) || "[]"); return Array.isArray(q) ? q : []; } catch (_) { return []; } }
+function imgQueueSave(q) { try { localStorage.setItem(IMG_QUEUE_KEY, JSON.stringify(q.slice(-20))); } catch (_) {} }
+function enqueueImageJob(type, c) {
+  if (!c || c.id == null) return;
+  const q = imgQueueLoad();
+  q.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type, charId: String(c.id), ts: Date.now(), tries: 0 });
+  imgQueueSave(q);
+  if (q.length > 1) toast((type === "manga" ? "🎨" : "📷") + " Ajoutée à la file d'attente (" + q.length + " image" + (q.length > 1 ? "s" : "") + ")", 3500);
+  updateImgQueueBadge();
+  pumpImageQueue();
+}
+let imgQueueBusy = false;
+async function pumpImageQueue() {
+  if (imgQueueBusy) return;
+  imgQueueBusy = true;
+  try {
+    for (;;) {
+      const q = imgQueueLoad().filter((j) => j && Date.now() - Number(j.ts || 0) < 12 * 3600e3 && Number(j.tries || 0) < 3);
+      imgQueueSave(q);
+      const job = q[0];
+      if (!job) break;
+      job.tries = Number(job.tries || 0) + 1; // compté avant : un arrêt en plein travail compte comme un essai
+      imgQueueSave(q);
+      updateImgQueueBadge();
+      const c = findCharacterById(job.charId) || resolveCharacterForChat(job.charId);
+      try {
+        if (c) { if (job.type === "manga") await runMangaSceneJob(c); else await runSceneImageJob(c); }
+      } catch (_) {}
+      imgQueueSave(imgQueueLoad().filter((j) => j.id !== job.id));
+    }
+  } finally {
+    imgQueueBusy = false;
+    updateImgQueueBadge();
+  }
+}
+function updateImgQueueBadge() {
+  const b = $("chat-photo");
+  if (!b) return;
+  const n = imgQueueLoad().length;
+  b.textContent = n ? "📷" + n : "📷";
+  b.title = n ? n + " image(s) en cours ou en file d'attente" : "Image de la scène";
+}
+/** Mémoire et messages d'un personnage donné (pas forcément celui affiché : la file tourne en arrière-plan). */
+function loadRoleplayMemoryFor(charId) {
+  if (state.character && String(state.character.id) === String(charId)) return loadRoleplayMemory();
+  try {
+    const raw = JSON.parse(localStorage.getItem("lea.memory." + charId) || "{}");
+    const pick = (k) => (typeof raw[k] === "string" ? raw[k] : "");
+    return { scene: pick("scene"), wardrobe: pick("wardrobe"), clothesLocation: pick("clothesLocation"), relationship: pick("relationship"), intimacy: pick("intimacy"), promises: pick("promises"), facts: pick("facts") };
+  } catch (_) { return { scene: "", wardrobe: "" }; }
+}
+function chatMessagesFor(charId) {
+  if (state.character && String(state.character.id) === String(charId) && state.chat) return state.chat.messages || [];
+  try { const saved = JSON.parse(localStorage.getItem("lea.chat." + charId) || "{}"); return Array.isArray(saved.messages) ? saved.messages : []; } catch (_) { return []; }
 }
 
 // Réponses suggérées : un tap remplit le champ (modifiable avant envoi).
@@ -3637,6 +3696,13 @@ function applyUiPrefs() {
     // Images terminées en arrière-plan pendant que l'appli était fermée
     window.__leaBooted = true;
     try { window.leaOnAppResume(); } catch (_) {}
+    // Images de scène interrompues (mise à jour, arrêt forcé) : relancées là où la file s'était arrêtée
+    setTimeout(() => {
+      try {
+        const n = imgQueueLoad().length;
+        if (n) { toast("🔄 Reprise de " + n + " image" + (n > 1 ? "s" : "") + " interrompue" + (n > 1 ? "s" : ""), 5000); pumpImageQueue(); }
+      } catch (_) {}
+    }, 3000);
     // Double-sécurité: si quelque chose bascule vers Import juste après le boot, revenir
     setTimeout(() => {
       try {
