@@ -1065,7 +1065,10 @@
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
       "her facial expression, and the lighting / time of day. The pose must stay non-explicit and fully dressed: if the scene is sexual, " +
       "describe a suggestive but clothed pose of that moment (e.g. lying on the bed looking at the viewer, sitting on his lap), never a sexual act. " +
-      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 20 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\"}";
+      "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
+      "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
+      "Set pov to true if the man is physically with her in the moment. " +
+      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 20 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
@@ -1085,7 +1088,8 @@
         const EXPLICIT = /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
         const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
         const pose = one(j.pose, 140), expression = one(j.expression, 60), light = one(j.light, 60);
-        if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light };
+        const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
+        if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false };
       } catch (_) { /* moteur suivant */ }
     }
     return null;
@@ -1631,7 +1635,9 @@
       const olderTag = !twins && !char.duo_blood && Number(p.age) >= 38 && Number(p.age) - Number(other.age) >= 8 ? "(mature woman, mature face:1.2)" : "";
       return [p.age + " year old " + origin + " woman", olderTag, skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
     };
-    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + pose + ", " +
+    // Scène : vue subjective et ton suggestif (toujours habillées) — en tête, sinon ils se perdaient
+    const sceneBit = o.sceneExtra ? sanitizeForHordePrompt(String(o.sceneExtra)).slice(0, 240) + ", " : "";
+    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + sceneBit + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
       (/\b(?:left|right) woman\b/i.test(outfit) ? String(outfit).replace(/\b(left|right) woman\s*:\s*/gi, (m0, sd) => "woman on the " + sd.toLowerCase() + " wearing ") : "both wearing " + outfit) +
@@ -1782,7 +1788,9 @@
     else if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
     else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
     else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
-    const extraBit = String(extra || "").trim().slice(0, forCloudflare ? 120 : 80);
+    // Photo de scène : vue subjective + ton + expression + lumière ne tenaient pas en 80/60 caractères
+    const sceneLong = !!(ch && ch.poseEn);
+    const extraBit = String(extra || "").trim().slice(0, sceneLong ? 300 : forCloudflare ? 120 : 80);
 
     if (!sheetPrompt && forCloudflare) {
       const name = String(c.name || "woman").slice(0, 80);
@@ -1865,7 +1873,7 @@
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
-      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, hasRef, poseKey: ch.pose || "",
+      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, sceneLong, hasRef, poseKey: ch.pose || "",
         chosenOutfit: !!(ch.outfit || ch.outfitText || ch.outfitEn), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText || ch.placeEn) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
@@ -1953,7 +1961,7 @@
     pos = (medium ? "[[frame:medium]] " : "") + pos;
     pos += medium ? "(medium shot from mid-thigh up:1.3), (whole head and face in frame:1.3), " : "(full body shot:1.3), (whole head and face in frame:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
-    if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, 60);
+    if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, o.sceneLong ? 280 : 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
     const BUST_NEG = {
       A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
@@ -4992,11 +5000,17 @@
         if (!body.pose && !(isScene && body.poseEn)) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
         if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
         const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
-        body.extra = String(body.extra || "") + (body.extra ? ", " : "") + (sceneMood || "provocative sexy pose, seductive confident expression");
+        // Intensité de la scène → ton de la photo (toujours habillée, jamais explicite : le négatif bloque la nudité)
+        const SUGG = ["", "flirty, playful seductive look", "sensual seductive pose, bedroom eyes, alluring", "very suggestive sultry pose, smoldering gaze, sensual body language, provocative"];
+        const tone = isScene ? SUGG[Math.max(0, Math.min(3, Number(body.intensity) || 0))] : "";
+        // Toi en vue subjective : elle te regarde, cadrage à ta hauteur
+        const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
+        const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ") || "provocative sexy pose, seductive confident expression";
+        body.extra = (body.extra ? String(body.extra) + ", " : "") + add;
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);
-      const imgOpts = { outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
+      const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, isHorde ? "horde" : "cloudflare", imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", imgOpts);

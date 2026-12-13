@@ -2420,6 +2420,8 @@ async function runSceneImageJob(c) {
         outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
         // Ce qu'elle fait, son expression et la lumière de la scène (lus dans la conversation) ; sinon pose par mots-clés
         poseEn: (desc && desc.poseEn) || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
+        // Intensité de la scène (ton plus ou moins suggestif, toujours habillée) et toi en vue subjective
+        intensity: (desc && desc.intensity) || 0, pov: !desc || desc.pov !== false,
         pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(chatMsgs.slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
