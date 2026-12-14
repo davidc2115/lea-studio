@@ -2466,7 +2466,8 @@ async function runSceneImageJob(c) {
     // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
     let desc = null;
     const allowNude = !!(window.leaRealNudityOk && window.leaRealNudityOk(c));
-    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude })) : null; } catch (_) { desc = null; }
+    const duoNames = Array.isArray(c.duo) && c.duo.length === 2 ? c.duo.map((m) => String(m.name || "").split(" ")[0]) : null;
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude, duoNames })) : null; } catch (_) { desc = null; }
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
