@@ -1557,14 +1557,27 @@
       if (stage === "scene" && extra) {
         const side = i === 0 ? "left" : "right";
         const sc = Object.assign({}, extra, {
-          withMan: false, outfit: pick(extra.outfit, side), action: pick(extra.action, side).replace(/\b(?:side by side|together|next to each other|with each other|both)\b\s*/gi, "").replace(/\s{2,}/g, " ").trim(),
-          extra: [extra.extra, "cowboy shot, facing viewer, looking at viewer"].filter(Boolean).join(", "),
+          withMan: false, place: "", light: "", lightEn: "", outfit: pick(extra.outfit, side), action: pick(extra.action, side).replace(/\b(?:side by side|together|next to each other|with each other|both)\b\s*/gi, "").replace(/\s{2,}/g, " ").trim(),
+          extra: [String(extra.extra || "").replace(/\b[\w-]+ (?:light|lighting|glow)\b/gi, ""), "cowboy shot, standing, facing viewer, looking at viewer"].filter((x) => x && x.trim()).join(", "),
         });
         return buildAnimeScenePrompt(w, sc);
       }
       return buildAnimePrompt(w, stage);
     });
-    return out.every((x) => x && x.length > 40) ? out.map((x) => x.slice(0, 2048)) : null;
+    // Chaque femme sur le même fond gris uni et sous une lumière neutre : une fois côte à côte, aucune coupure
+    // ni teinte différente ; c'est la passe finale qui peint le décor et la lumière de la scène, pour les deux.
+    const neutral = (x) => {
+      if (!x) return x;
+      let [pos, neg] = String(x).split(" ### ");
+      pos = pos.replace(/detailed background/, "(simple background, plain light grey background:1.35), even neutral lighting");
+      if (!/simple background/.test(pos)) pos = "(simple background, plain light grey background:1.35), " + pos;
+      // Couleur de cheveux, d'yeux et de peau de la fiche : renforcées (sinon le modèle dessine des cheveux bruns par défaut)
+      pos = pos.replace(/(?<![(\w-])((?:platinum |strawberry |dirty |honey |ash |light |dark |golden )?(?:blonde|black|brown|red|auburn|ginger|chestnut|silver|grey|gray|white|pink|copper) hair)(?![\w:])/i, "($1:1.3)")
+        .replace(/(?<![(\w-])((?:blue|green|brown|hazel|grey|gray|black|amber|dark brown|light brown) eyes)(?![\w:])/i, "($1:1.2)")
+        .replace(/(?<![(\w-])((?:dark|tan|tanned|pale|fair|olive|brown) skin)(?![\w:])/i, "($1:1.25)");
+      return pos + " ### " + (neg || "") + ", scenery, detailed background, colored lighting, color tint";
+    };
+    return out.every((x) => x && x.length > 40) ? out.map((x) => neutral(x).slice(0, 2048)) : null;
   }
 
   async function startAnimeJob(char, stage, kind, promptOverride, extra) {
@@ -1580,7 +1593,7 @@
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
       const parts = duoMangaParts(char, stage, extra);
-      if (parts) { spec.parts = parts; spec.partsBlend = 0.5; }
+      if (parts) { spec.parts = parts; spec.partsBlend = 0.62; }
     } catch (_) {}
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
