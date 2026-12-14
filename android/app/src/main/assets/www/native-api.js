@@ -1634,7 +1634,12 @@
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
       const parts = duoMangaParts(char, stage, extra);
-      if (parts) { spec.parts = parts; spec.partsDenoise = 0.75; }
+      if (parts) {
+        spec.parts = parts; spec.partsDenoise = 0.68;
+        // Retouche par moitié : chaque femme doit tenir dans SA moitié (une femme au centre donnait un « fantôme »)
+        const k = spec.prompt.indexOf(" ### ");
+        if (k > 0 && spec.prompt.length < 1990) spec.prompt = spec.prompt.slice(0, k) + ", (one woman on each side of the image, space between them:1.2)" + spec.prompt.slice(k);
+      }
     } catch (_) {}
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");

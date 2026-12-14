@@ -1114,7 +1114,9 @@ public class LeaBridge {
                                 duoDone[0] = (errs[0] == null ? 1 : 0) + (errs[1] == null ? 1 : 0);
                                 String l = errs[0] == null ? loadGalleryImage(keys[0]) : null;
                                 String r = errs[1] == null ? loadGalleryImage(keys[1]) : null;
+                                rejected[0] = 0;
                                 String merged = (l != null || r != null) ? duoHalfPaste(baseImg, l, r) : null;
+                                duoDone[0] = Math.max(0, duoDone[0] - rejected[0]);
                                 if (merged != null) {
                                     String saved = saveGalleryImage(charId, merged);
                                     if (saved.startsWith("gallery:")) { key = saved; deleteGalleryImage(base); base = null; }
@@ -1529,7 +1531,38 @@ public class LeaBridge {
         finally { if (b != null) b.recycle(); if (out != null) out.recycle(); }
     }
 
+    /** Vrai si la moitié redessinée diffère trop de la même moitié de l'image de base (miniatures en gris, écart moyen). */
+    private static boolean halfChangedTooMuch(android.graphics.Bitmap base, int side, android.graphics.Bitmap half) {
+        try {
+            // Corrélation des miniatures (12×18, gris) : insensible à un changement global de teinte ; une couleur
+            // de cheveux ou de peau changée la baisse un peu, un personnage déplacé ou inventé la fait chuter.
+            final int tw = 12, th = 18;
+            android.graphics.Bitmap a = android.graphics.Bitmap.createBitmap(tw, th, android.graphics.Bitmap.Config.ARGB_8888);
+            float sx = base.getWidth() / 1216f, sy = base.getHeight() / 832f;
+            int x0 = Math.round((side == 0 ? 0 : HALF_RX) * sx);
+            new android.graphics.Canvas(a).drawBitmap(base, new android.graphics.Rect(x0, 0, Math.min(base.getWidth(), x0 + Math.round(HALF_W * sx)), Math.round(832 * sy)),
+                new android.graphics.Rect(0, 0, tw, th), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            android.graphics.Bitmap b = android.graphics.Bitmap.createScaledBitmap(half, tw, th, true);
+            int n = tw * th;
+            double[] ga = new double[n], gb = new double[n];
+            double ma = 0, mb = 0;
+            for (int i = 0; i < n; i++) {
+                int p = a.getPixel(i % tw, i / tw), q = b.getPixel(i % tw, i / tw);
+                ga[i] = ((p >> 16) & 255) * 0.3 + ((p >> 8) & 255) * 0.6 + (p & 255) * 0.1;
+                gb[i] = ((q >> 16) & 255) * 0.3 + ((q >> 8) & 255) * 0.6 + (q & 255) * 0.1;
+                ma += ga[i]; mb += gb[i];
+            }
+            a.recycle(); if (b != half) b.recycle();
+            ma /= n; mb /= n;
+            double num = 0, da = 0, db = 0;
+            for (int i = 0; i < n; i++) { num += (ga[i] - ma) * (gb[i] - mb); da += (ga[i] - ma) * (ga[i] - ma); db += (gb[i] - mb) * (gb[i] - mb); }
+            if (da < 1 || db < 1) return false;
+            return num / Math.sqrt(da * db) < 0.35;
+        } catch (Throwable t) { return false; }
+    }
+
     /** Recolle les moitiés redessinées (l ou r peut être null) sur l'image de base, bords intérieurs fondus sur 90 px. */
+    private static final int[] rejected = { 0 };
     private static String duoHalfPaste(String baseUrl, String l, String r) {
         android.graphics.Bitmap b = null, out = null;
         try {
@@ -1540,13 +1573,16 @@ public class LeaBridge {
             android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
             cv.drawBitmap(b, null, new android.graphics.Rect(0, 0, 1216, 832), pt);
             String[] halves = { l, r };
-            final int fade = 90;
+            final int fade = 60;
             for (int side = 0; side < 2; side++) {
                 if (halves[side] == null) continue;
                 android.graphics.Bitmap h = decodeDataUrl(halves[side], false);
                 if (h == null) continue;
                 android.graphics.Bitmap hs = android.graphics.Bitmap.createScaledBitmap(h, HALF_W, 832, true);
                 if (hs != h) h.recycle();
+                // Contrôle : si la moitié redessinée a changé de composition (personnage déplacé ou inventé),
+                // la recoller ferait apparaître un « fantôme » à la jonction → on garde la moitié d'origine.
+                if (halfChangedTooMuch(b, side, hs)) { hs.recycle(); rejected[0]++; continue; }
                 int[] px = new int[HALF_W * 832];
                 hs.getPixels(px, 0, HALF_W, 0, 0, HALF_W, 832);
                 hs.recycle();
