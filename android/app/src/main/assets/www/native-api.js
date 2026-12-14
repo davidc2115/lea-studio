@@ -1754,9 +1754,20 @@
     const outfit = o.outfitEn || (o.outfit && window.leaChoiceText ? window.leaChoiceText("outfit", o.outfit) : "") || "stylish sexy evening outfits";
     const place = (o.placeEn || (o.place && window.leaChoiceText ? window.leaChoiceText("place", o.place) : "") || "elegant cozy interior") + (o.lightEn ? ", " + String(o.lightEn).slice(0, 60) : "");
     const pose = (o.poseEn ? sanitizeForHordePrompt(String(o.poseEn)).slice(0, 140) + ", both women in the picture" : "") || DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
+    // Ce qui distingue les deux femmes (cheveux, peau, lunettes), dit en une phrase en tête : sans cela, le modèle
+    // dessine deux fois la même femme
+    const look = (p) => {
+      const en = String((p.physique && p.physique.prompt_en) || p.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+      const parts = en.split(/,\s*/);
+      const hair = (parts.find((x) => /hair|braids|cornrows/.test(x)) || "").replace(/\s+/g, " ").trim();
+      const skin = (parts.find((x) => /skin/.test(x)) || "").trim();
+      return [skin, hair, /glasses/i.test(en) ? "glasses" : ""].filter(Boolean).join(", ");
+    };
+    const contrast = twins ? "" : "one woman with " + look(A) + " on the left and a completely different woman with " + look(B) + " on the right";
     if (engine === "cloudflare") {
       const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
-      return ("[[wide]] Photorealistic wide photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
+      return ("[[wide]] ONE single continuous photograph (not a collage, not a split screen, no dividing line) of TWO different adult women together in the same room, side by side, both fully visible from head to knees, " + pose + ". " +
+        (contrast ? "They look completely different: " + contrast + ". " : "") +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
         (() => { const C = "ABCDEFGHIJ", x = C.indexOf(String((A.physique && A.physique.bonnet) || "").toUpperCase()), y = C.indexOf(String((B.physique && B.physique.bonnet) || "").toUpperCase());
@@ -1788,11 +1799,11 @@
       ? "(the woman on the " + (ca > cb ? "left" : "right") + " has a clearly bigger bust than the woman on the " + (ca > cb ? "right" : "left") + ":1.2), "
       : "";
     const sceneBit = o.sceneExtra ? sanitizeForHordePrompt(String(o.sceneExtra)).slice(0, 240) + ", " : "";
-    const pos = "[[wide]] (photo of exactly two women:1.5), (2 women:1.4), both full body in frame, " + sceneBit + pose + ", " +
+    const pos = "[[wide]] (photo of exactly two women:1.5), (2 women:1.4), " + (contrast ? "(" + contrast.replace(/[()]/g, "") + ":1.35), " : "") + "one single photo, both full body in frame, " + sceneBit + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " + bustContrast +
       "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
-    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, (three women, three people, third woman, group of women:1.4), crowd, man, merged bodies, " + (twins ? "" : "(clones, same face, identical women, twins:1.3), ") + "extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
+    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, (three women, three people, third woman, group of women:1.4), (split screen, diptych, collage, two panels:1.3), crowd, man, merged bodies, " + (twins ? "" : "(clones, same face, identical women, twins:1.3), ") + "extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
@@ -5204,6 +5215,12 @@
         neg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " + neg + ", sex, sexual intercourse, penetration, sex act, penis, man's genitals, cum";
         // Personnage seul : la tenue (« completely nude », « topless »…) est filtrée par le nettoyage du prompt, on la remet
         if (!duoChar && body.outfitEn) pos += ", (" + String(body.outfitEn).replace(/[()]/g, "").replace(/\b(child|children|kid|kids|underage|loli|shota|minor|schoolgirl|teen\w*)\b/gi, "").slice(0, 140) + ":1.3)";
+        // Poitrine : les modèles photo grossissent la poitrine nue ; tailles au-dessus de la fiche exclues
+        if (!duoChar) {
+          const cup = String(((char && char.physique) || {}).bonnet || "").toUpperCase();
+          if (/^[A-C]$/.test(cup)) pos = pos.replace(/\b(?:full bust|busty|voluptuous|big breasts|large breasts)\b,?\s*/gi, "");
+          neg += soloBustNeg(char);
+        }
         prompt = "[[nsfw:true]] " + pos + (duoChar ? ", (two adult women, mature adult bodies:1.2), tasteful nude photography" : ", (adult woman, mature adult body:1.2), tasteful nude photography, natural body") + " ### " + neg.replace(/,\s*,/g, ",");
       }
       if (isHorde) {
@@ -5219,7 +5236,8 @@
             const jobId = await startHordePipeline(String(prompt || ""), char, st, {
               kind: body.kind || "profile",
               seedVariant: seedVariant > 0 ? seedVariant : 0,
-              faceFix: hasCoverPipe && body.faceFix !== false,
+              // Photo nue : pas de collage du visage (il se plaçait parfois sur le corps, ex. une cuisse)
+              faceFix: hasCoverPipe && body.faceFix !== false && !nudeScene,
               facePrompt: buildHordeFacePrompt(char),
               pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "",
