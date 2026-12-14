@@ -1579,6 +1579,7 @@
     return posOut + " ### " + neg;
   }
   window.leaAnimeScene = async (char, mem, messages, st) => {
+    char = familyDuoSolo(char);
     const sc = await animeSceneTags(char, mem, messages, st);
     return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), sc);
   };
@@ -1787,6 +1788,23 @@
    * créé dans l'appli (jamais un personnage importé : sa photo vient d'ailleurs), toutes les femmes de 21 ans ou
    * plus, jamais un duo familial. Jamais d'acte sexuel : nudité seulement.
    */
+  /**
+   * Duo familial : les images de scène, de récompense et les photos spontanées ne montrent qu'UNE des deux femmes
+   * (jamais les deux ensemble dans un contexte intime) ; cela évite aussi les images à trois femmes identiques.
+   * Sans photo de référence (celle du profil montre les deux).
+   */
+  function familyDuoSolo(c, who) {
+    if (!window.leaIsDuo(c) || !c.duo_blood) return c;
+    const i = who != null && /^[01]$/.test(String(who)) ? Number(who)
+      : (who ? Math.max(0, c.duo.findIndex((m) => String(m.name || "").split(" ")[0].toLowerCase() === String(who).toLowerCase())) : Math.floor(Math.random() * 2));
+    const m = c.duo[i] || c.duo[0];
+    return Object.assign({}, m, {
+      id: c.id, physique: m.physique || {}, looks_en: String((m.physique && m.physique.prompt_en) || m.looks_en || ""),
+      cover: "", gallery: [], adultConfirmed: true,
+    });
+  }
+  window.leaFamilyDuoSolo = familyDuoSolo;
+
   window.leaRealNudityOk = (c) => {
     try {
       if (!c || localStorage.getItem("lea.realNudity") !== "1") return false;
@@ -5126,7 +5144,7 @@
       return { ok: true, image: r.galleryKey, engine: "horde", meta: r.meta, background: true };
     }
     if (path === "/api/image/anime" && method === "POST") {
-      const char = body.character || LEA;
+      const char = familyDuoSolo(body.character || LEA, body.speaker);
       // Récompense manga : dans le lieu de la scène en cours (inséré avant la partie négative)
       const stageName = String(body.stage || "lingerie");
       let animePrompt = null;
@@ -5144,7 +5162,8 @@
     if ((path === "/api/image/cloudflare" || path === "/api/image/horde") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});
-      const char = body.character || LEA;
+      // Duo familial : une seule des deux femmes, sauf pour la photo de profil
+      const char = body.kind === "portrait" || body.retouchKey ? (body.character || LEA) : familyDuoSolo(body.character || LEA, body.speaker);
       const isHorde = path === "/api/image/horde";
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
