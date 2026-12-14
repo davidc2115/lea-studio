@@ -1777,7 +1777,8 @@
       const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
       const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
-      return [p.age + " year old " + origin + " woman", skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.35)"].filter(Boolean).join(", ");
+      const glasses = /glasses/i.test(en) ? "(wearing glasses:1.3)" : "";
+      return [p.age + " year old " + origin + " woman", skin && "(" + skin + ":1.3)", hair && "(" + hair + ":1.3)", glasses, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.35)"].filter(Boolean).join(", ");
     };
     // Deux tailles de poitrine différentes : le modèle les égalise, on dit laquelle est la plus forte
     const CUPS = "ABCDEFGHIJ";
@@ -1791,7 +1792,7 @@
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " + bustContrast +
       "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
-    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, (three women, three people, third woman, group of women:1.4), crowd, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
+    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, (three women, three people, third woman, group of women:1.4), crowd, man, merged bodies, " + (twins ? "" : "(clones, same face, identical women, twins:1.3), ") + "extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
@@ -5158,7 +5159,10 @@
     if ((path === "/api/image/cloudflare" || path === "/api/image/horde") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});
-      const char = body.character || LEA;
+      // Duo, photo de scène : sans photo de référence. La photo de profil du duo ne montre souvent qu'une femme :
+      // en partir donnait deux copies d'elle (même visage, même corps) au lieu des deux femmes des fiches.
+      const char0 = body.character || LEA;
+      const char = body.kind === "scene" && window.leaIsDuo(char0) ? Object.assign({}, char0, { cover: "", gallery: [] }) : char0;
       const isHorde = path === "/api/image/horde";
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
