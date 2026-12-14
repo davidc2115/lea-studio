@@ -1556,11 +1556,26 @@
       const w = member(m, i);
       if (stage === "scene" && extra) {
         const side = i === 0 ? "left" : "right";
+        if (i === 0) {
+          // Première femme : la scène entière, comme pour un personnage seul (décor, lumière, vue subjective),
+          // en paysage et placée à gauche pour laisser la place de la seconde
+          const scA = Object.assign({}, extra, {
+            outfit: pick(extra.outfit, side),
+            action: pick(extra.action, side).replace(/\b(?:side by side|together|next to each other|with each other|both)\b\s*/gi, "").replace(/\s{2,}/g, " ").trim(),
+            extra: [extra.extra, "she stands on the left side of the image, empty space on the right side of the image"].filter(Boolean).join(", "),
+          });
+          return "[[wide]] " + buildAnimeScenePrompt(w, scA);
+        }
         const sc = Object.assign({}, extra, {
           withMan: false, place: "", light: "", lightEn: "", outfit: pick(extra.outfit, side), action: pick(extra.action, side).replace(/\b(?:side by side|together|next to each other|with each other|both)\b\s*/gi, "").replace(/\s{2,}/g, " ").trim(),
           extra: [String(extra.extra || "").replace(/\b[\w-]+ (?:light|lighting|glow)\b/gi, ""), "cowboy shot, standing, facing viewer, looking at viewer"].filter((x) => x && x.trim()).join(", "),
         });
         return buildAnimeScenePrompt(w, sc);
+      }
+      if (i === 0) {
+        const lp = buildAnimePrompt(w, stage);
+        const k = lp.indexOf(" ### ");
+        return "[[wide]] " + (k > 0 ? lp.slice(0, k) + ", (she is on the left side of the image:1.2), empty space on the right side" + lp.slice(k) : lp);
       }
       return buildAnimePrompt(w, stage);
     });
@@ -1577,7 +1592,8 @@
         .replace(/(?<![(\w-])((?:dark|tan|tanned|pale|fair|olive|brown) skin)(?![\w:])/i, "($1:1.25)");
       return pos + " ### " + (neg || "") + ", scenery, detailed background, colored lighting, color tint";
     };
-    return out.every((x) => x && x.length > 40) ? out.map((x) => neutral(x).slice(0, 2048)) : null;
+    // Seule la seconde femme est dessinée sur fond uni (elle sera détourée puis insérée dans la scène de la première)
+    return out.every((x) => x && x.length > 40) ? out.map((x, i) => (i === 0 ? x : neutral(x)).slice(0, 2048 + (i === 0 ? 9 : 0))) : null;
   }
 
   async function startAnimeJob(char, stage, kind, promptOverride, extra) {
@@ -1593,7 +1609,7 @@
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
       const parts = duoMangaParts(char, stage, extra);
-      if (parts) { spec.parts = parts; spec.partsBlend = 0.62; }
+      if (parts) { spec.parts = parts; spec.partsBlend = 0.4; }
     } catch (_) {}
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");

@@ -1067,29 +1067,45 @@ public class LeaBridge {
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
                         provider = "AI Horde · manga";
-                        // Duo en deux temps : chaque femme dessinée seule (ses traits sont alors respectés), les deux
-                        // portraits posés côte à côte, puis une passe img2img avec le prompt du duo pour en faire une
-                        // seule scène. En cas d'échec d'une étape, on repasse sur l'image du duo en une fois.
+                        // Duo : 1) la scène complète avec la première femme seule (comme pour un personnage seul),
+                        // 2) en même temps, la seconde femme seule sur fond uni ; 3) la seconde est détourée et insérée
+                        // à droite de la scène ; 4) passe légère pour fondre la lumière. Deux attentes au lieu de trois.
                         final JSONArray parts = spec.optJSONArray("parts");
                         if (parts != null && parts.length() == 2) {
-                            String ka = null, kb = null;
+                            final String[] keys = new String[2];
+                            final Exception[] errs = new Exception[2];
                             try {
-                                GenService.status(ctx, "Manga duo : première femme…");
-                                ka = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(0), charId + "_pa", charId, "", hordeKey, registered, 1.0, prog);
-                                GenService.status(ctx, "Manga duo : seconde femme…");
-                                kb = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(1), charId + "_pb", charId, "", hordeKey, registered, 1.0, prog);
-                                String comp = duoComposite(loadGalleryImage(ka), loadGalleryImage(kb));
+                                GenService.status(ctx, "Manga duo : la scène et la seconde femme…");
+                                Thread[] th = new Thread[2];
+                                for (int p = 0; p < 2; p++) {
+                                    final int pi = p;
+                                    final HordeProgress pp = pi == 0 ? prog : (q, w) -> {};
+                                    th[p] = new Thread(() -> {
+                                        try {
+                                            keys[pi] = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(pi), charId + (pi == 0 ? "_pa" : "_pb"), charId, "", hordeKey, registered, 1.0, pp);
+                                        } catch (Exception e) { errs[pi] = e; }
+                                    });
+                                    th[p].start();
+                                }
+                                for (Thread t : th) t.join();
+                                for (Exception e : errs) if (e != null) throw e;
+                                String comp = duoInsert(loadGalleryImage(keys[0]), loadGalleryImage(keys[1]));
                                 if (comp == null) throw new java.io.IOException("Assemblage impossible.");
                                 GenService.status(ctx, "Manga duo : les deux ensemble…");
-                                double blend = spec.optDouble("partsBlend", 0.5);
-                                key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, comp, hordeKey, registered, Math.max(0.3, Math.min(0.7, blend)), prog);
+                                double blend = spec.optDouble("partsBlend", 0.4);
+                                try {
+                                    key = hordeAnimeBlocking("[[anime]] [[xl]] [[fast]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, comp, hordeKey, registered, Math.max(0.25, Math.min(0.6, blend)), prog);
+                                } catch (Exception blendErr) {
+                                    String m = String.valueOf(blendErr.getMessage());
+                                    if (m.startsWith("Retirée") || m.startsWith(HORDE_AGE_RULE) || m.contains("csam")) throw blendErr;
+                                    key = saveGalleryImage(charId, comp); // assemblage sans passe finale plutôt que rien
+                                }
                             } catch (Exception partErr) {
                                 String m = String.valueOf(partErr.getMessage());
                                 if (m.startsWith("Retirée") || m.startsWith(HORDE_AGE_RULE) || m.contains("csam")) throw partErr;
                                 key = null;
                             } finally {
-                                try { if (ka != null && ka.startsWith("gallery:")) deleteGalleryImage(ka); } catch (Exception ignored) {}
-                                try { if (kb != null && kb.startsWith("gallery:")) deleteGalleryImage(kb); } catch (Exception ignored) {}
+                                for (String k : keys) try { if (k != null && k.startsWith("gallery:")) deleteGalleryImage(k); } catch (Exception ignored) {}
                             }
                         }
                         if (key == null || !key.startsWith("gallery:")) {
@@ -1499,6 +1515,69 @@ public class LeaBridge {
             return null;
         } finally {
             if (a != null) a.recycle(); if (b != null) b.recycle(); if (out != null) out.recycle();
+        }
+    }
+
+    /**
+     * Insère la seconde femme (portrait sur fond uni) dans la scène de la première (paysage 1216×832) : le fond uni
+     * est retiré par remplissage depuis les bords (tolérance sur la couleur des coins), le contour est adouci, puis
+     * elle est posée à droite, alignée en bas. Renvoie un data URL JPEG, ou null.
+     */
+    private static String duoInsert(String sceneUrl, String portraitUrl) {
+        android.graphics.Bitmap scene = null, por = null, out = null, cut = null;
+        try {
+            scene = decodeDataUrl(sceneUrl, false); por = decodeDataUrl(portraitUrl, false);
+            if (scene == null || por == null) return null;
+            final int W = 1216, H = 832;
+            out = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas cv = new android.graphics.Canvas(out);
+            android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+            cv.drawBitmap(scene, null, new android.graphics.Rect(0, 0, W, H), pt);
+            int ph = Math.round(H * 0.94f), pw = Math.round(por.getWidth() * (ph / (float) por.getHeight()));
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(por, pw, ph, true);
+            int[] px = new int[pw * ph];
+            small.getPixels(px, 0, pw, 0, 0, pw, ph);
+            if (small != por) small.recycle();
+            long r = 0, g = 0, bl = 0; int n = 0;
+            int[][] corners = { {0, 0}, {pw - 10, 0}, {0, ph - 10}, {pw - 10, ph - 10} };
+            for (int[] c : corners) for (int y = c[1]; y < c[1] + 10; y++) for (int x = c[0]; x < c[0] + 10; x++) {
+                int v = px[y * pw + x]; r += (v >> 16) & 255; g += (v >> 8) & 255; bl += v & 255; n++;
+            }
+            final int br = (int) (r / n), bg = (int) (g / n), bb = (int) (bl / n);
+            final int tol2 = 42 * 42;
+            boolean[] bgMask = new boolean[pw * ph];
+            boolean[] queued = new boolean[pw * ph];
+            int[] stack = new int[pw * ph]; int sp = 0;
+            for (int x = 0; x < pw; x++) { int a1 = x, a2 = (ph - 1) * pw + x; if (!queued[a1]) { queued[a1] = true; stack[sp++] = a1; } if (!queued[a2]) { queued[a2] = true; stack[sp++] = a2; } }
+            for (int y = 0; y < ph; y++) { int a1 = y * pw, a2 = y * pw + pw - 1; if (!queued[a1]) { queued[a1] = true; stack[sp++] = a1; } if (!queued[a2]) { queued[a2] = true; stack[sp++] = a2; } }
+            while (sp > 0) {
+                int idx = stack[--sp];
+                int v = px[idx];
+                int dr = ((v >> 16) & 255) - br, dg = ((v >> 8) & 255) - bg, db = (v & 255) - bb;
+                if (dr * dr + dg * dg + db * db > tol2) continue;
+                bgMask[idx] = true;
+                int x = idx % pw, y = idx / pw;
+                int[] nb = { x > 0 ? idx - 1 : -1, x < pw - 1 ? idx + 1 : -1, y > 0 ? idx - pw : -1, y < ph - 1 ? idx + pw : -1 };
+                for (int q : nb) if (q >= 0 && !queued[q]) { queued[q] = true; stack[sp++] = q; }
+            }
+            int bgCount = 0; for (boolean m : bgMask) if (m) bgCount++;
+            if (bgCount < pw * ph * 0.12) return null; // fond non retiré : on n'insère pas un rectangle
+            int[] alpha = new int[pw * ph];
+            for (int y = 0; y < ph; y++) for (int x = 0; x < pw; x++) {
+                int keep = 0, tot = 0;
+                for (int yy = Math.max(0, y - 2); yy <= Math.min(ph - 1, y + 2); yy++)
+                    for (int xx = Math.max(0, x - 2); xx <= Math.min(pw - 1, x + 2); xx++) { tot++; if (!bgMask[yy * pw + xx]) keep++; }
+                alpha[y * pw + x] = keep * 255 / tot;
+            }
+            for (int k = 0; k < px.length; k++) px[k] = (alpha[k] << 24) | (px[k] & 0xFFFFFF);
+            cut = android.graphics.Bitmap.createBitmap(px, pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
+            int dx = W - pw - Math.round(W * 0.03f), dy = H - ph;
+            cv.drawBitmap(cut, dx, dy, pt);
+            return "data:image/jpeg;base64," + jpegB64(out, 92);
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (scene != null) scene.recycle(); if (por != null) por.recycle(); if (out != null) out.recycle(); if (cut != null) cut.recycle();
         }
     }
 
