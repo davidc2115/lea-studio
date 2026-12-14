@@ -1060,7 +1060,9 @@
     // Les deux derniers messages en entier (le moment présent), les précédents en bref (contexte)
     const all = Array.isArray(messages) ? messages : [];
     const recent = all.slice(-8).map((m, i, arr) => (i >= arr.length - 2 ? ">>> " : "") + (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, i >= arr.length - 2 ? 1500 : 400)).join("\n");
-    const sys = "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, for a photo. " +
+    const duoNames = Array.isArray(st.duoNames) && st.duoNames.length === 2 ? st.duoNames : null;
+    const sys = (duoNames ? "There are TWO women in this scene: " + duoNames[0] + " (on the LEFT of the photo) and " + duoNames[1] + " (on the RIGHT). Wherever this text says \"she\" or \"her\", describe BOTH women, each in her own words: outfit as \"left woman: ...; right woman: ...\", pose as \"left woman: ...; right woman: ...\". Exactly two women in the photo, nobody else. " : "") +
+      "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, for a photo. " +
       "The lines starting with >>> are the CURRENT moment: describe exactly that moment (position, gesture, where she is in the room); older lines are only context. " +
       "The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
       (st.allowNude
@@ -1078,24 +1080,36 @@
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
-    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 400 }));
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 700 }));
     if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
     for (const t of tries) {
       try {
         const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
+        // JSON complet, sinon champs récupérés un à un dans une réponse coupée (avant : réponse coupée = scène perdue)
+        let j = null;
         const m = raw.match(/\{[\s\S]*\}/);
-        if (!m) continue;
-        const j = JSON.parse(m[0]);
-        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
+        if (m) { try { j = JSON.parse(m[0]); } catch (_) { j = null; } }
+        if (!j) {
+          const field = (k) => { const r = raw.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)')); return r ? r[1] : ""; };
+          const num = (k) => { const r = raw.match(new RegExp('"' + k + '"\\s*:\\s*(\\d)')); return r ? r[1] : ""; };
+          j = { outfit: field("outfit"), place: field("place"), pose: field("pose"), expression: field("expression"), light: field("light"), intensity: num("intensity") };
+          if (!j.outfit && !j.place && !j.pose) continue;
+        }
+        // La nudité se lit AVANT le nettoyage (qui retire « nude », « naked », « lingerie »…) ; « lingerie » devient
+        // « lace underwear » au lieu de disparaître de la tenue
+        const rawOutfit = String(j.outfit || "");
+        const nude = !!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?|undressed)\b/i.test(rawOutfit + " " + String(j.pose || ""));
+        const keepWords = (t) => String(t || "").replace(/\blingerie\b/gi, "lace underwear");
+        let outfit = nude
+          ? String(rawOutfit).replace(/\b(child|children|kid|kids|underage|loli|shota|minor|schoolgirl|teen\w*)\b/gi, "").replace(/[{}"]/g, "").slice(0, 180)
+          : sanitizeForHordePrompt(keepWords(rawOutfit)).slice(0, 180);
         const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
-        const nude = !!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?|undressed)\b/i.test(outfit);
         if (!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
-        // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
         // Acte sexuel : jamais dans une photo. La nudité, seulement si elle est autorisée pour ce personnage.
         const EXPLICIT = st.allowNude
           ? /\b(sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|cunnilingus|masturbat\w*|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|spread\w* legs|handjob|riding|straddl\w*)\b/i
           : /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
-        const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
+        const one = (v, n) => { const t = sanitizeForHordePrompt(keepWords(v)).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
         const pose = one(j.pose, 200), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
         if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude };
@@ -1773,11 +1787,11 @@
       ? "(the woman on the " + (ca > cb ? "left" : "right") + " has a clearly bigger bust than the woman on the " + (ca > cb ? "right" : "left") + ":1.2), "
       : "";
     const sceneBit = o.sceneExtra ? sanitizeForHordePrompt(String(o.sceneExtra)).slice(0, 240) + ", " : "";
-    const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + sceneBit + pose + ", " +
+    const pos = "[[wide]] (photo of exactly two women:1.5), (2 women:1.4), both full body in frame, " + sceneBit + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
       "on the left a " + short(A) + ", on the right a " + short(B) + ", " + bustContrast +
       "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
-    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
+    const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, (three women, three people, third woman, group of women:1.4), crowd, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
@@ -5184,7 +5198,9 @@
         pos = pos.replace(/\b(?:both )?stay(?:s)? dressed\b[^,.]*[,.]?/gi, "").replace(/\bno nudity\b,?/gi, "").replace(/fashion safe for work, no explicit content,?/gi, "");
         neg = neg.replace(/\b(?:nudity|nude|naked|topless|nipples?|bare breasts?)\b,?\s*/gi, "");
         neg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " + neg + ", sex, sexual intercourse, penetration, sex act, penis, man's genitals, cum";
-        prompt = "[[nsfw:true]] " + pos + ", (adult woman, mature adult body:1.2), tasteful nude photography, natural body" + " ### " + neg.replace(/,\s*,/g, ",");
+        // Personnage seul : la tenue (« completely nude », « topless »…) est filtrée par le nettoyage du prompt, on la remet
+        if (!duoChar && body.outfitEn) pos += ", (" + String(body.outfitEn).replace(/[()]/g, "").replace(/\b(child|children|kid|kids|underage|loli|shota|minor|schoolgirl|teen\w*)\b/gi, "").slice(0, 140) + ":1.3)";
+        prompt = "[[nsfw:true]] " + pos + (duoChar ? ", (two adult women, mature adult bodies:1.2), tasteful nude photography" : ", (adult woman, mature adult body:1.2), tasteful nude photography, natural body") + " ### " + neg.replace(/,\s*,/g, ",");
       }
       if (isHorde) {
         try {
