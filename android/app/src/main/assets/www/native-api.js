@@ -1558,9 +1558,19 @@
       if (!x) return x;
       const k = String(x).indexOf(" ### ");
       let pos = k > 0 ? x.slice(0, k) : String(x), neg = k > 0 ? x.slice(k) : "";
-      pos = pos.replace(/(?<![(\w-])((?:platinum |strawberry |dirty |honey |ash |light |dark |golden )?(?:blonde|black|brown|red|auburn|ginger|chestnut|silver|grey|gray|white|pink|copper) hair)(?![\w:])/i, "($1:1.3)")
-        .replace(/(?<![(\w-])((?:blue|green|brown|hazel|grey|gray|black|amber|dark brown|light brown) eyes)(?![\w:])/i, "($1:1.2)")
-        .replace(/(?<![(\w-])((?:dark|tan|tanned|pale|fair|olive|brown) skin)(?![\w:])/i, "($1:1.25)");
+      const HAIR = /(?<![(\w-])((?:platinum |strawberry |dirty |honey |ash |light |dark |golden )?(blonde|black|brown|red|auburn|ginger|chestnut|silver|grey|gray|white|pink|copper) hair)(?![\w:])/i;
+      const hm = pos.match(HAIR);
+      pos = pos.replace(HAIR, "($1:1.45)")
+        .replace(/(?<![(\w-])((?:blue|green|brown|hazel|grey|gray|black|amber|dark brown|light brown) eyes)(?![\w:])/i, "($1:1.25)")
+        .replace(/(?<![(\w-])((?:dark|tan|tanned|pale|fair|olive|brown) skin)(?![\w:])/i, "($1:1.3)")
+        .replace(/(?<![(\w-])glasses(?![\w:])/i, "(glasses:1.35)");
+      // Couleurs de cheveux d'une autre famille exclues (le modèle met des cheveux bruns à tout le monde)
+      if (hm) {
+        const fam = { blonde: "blonde", black: "black", brown: "brown", chestnut: "brown", red: "red", auburn: "red", ginger: "red", copper: "red", silver: "grey", grey: "grey", gray: "grey", white: "grey", pink: "pink" };
+        const mine = fam[hm[2].toLowerCase()] || "";
+        const others = ["blonde hair", "black hair", "brown hair", "red hair"].filter((h) => !h.startsWith(mine));
+        if (mine && neg) neg += ", (" + others.join(", ") + ":1.2)";
+      }
       return pos + neg;
     };
     const out = char.duo.slice(0, 2).map((m, i) => {
@@ -1591,7 +1601,7 @@
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
       const parts = duoMangaParts(char, stage, extra);
-      if (parts) { spec.parts = parts; spec.partsDenoise = 0.6; }
+      if (parts) { spec.parts = parts; spec.partsDenoise = 0.68; }
     } catch (_) {}
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
