@@ -1527,11 +1527,13 @@
     // Duo : pas de cadrage « une seule personne » venu des tags de scène (gros plan, contre-plongée, portrait…)
     const rest = scenePart ? (isDuo ? fix(sc.extra).split(/\s*,\s*/).filter((x) => x && !/close-?up|from below|from above|upper body|portrait|face focus|leaning forward|bent over|dutch angle/i.test(x)).join(", ") : fix(sc.extra)) : adultTags;
     // Duo : tenue et lieu seulement, en poids faible ; l'action est simplifiée (le cadrage reste « les deux ensemble »)
-    const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above|straddling\s*\w*|on (?:the viewer's|his|the man's) lap)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
+    // L'action de la scène est gardée (positions, gestes, acte en cours) : seuls les cadrages « une personne » partent
+    const duoAct = fix(sc.action).replace(/\b(?:close-?up|from below|from above)\b/gi, "").replace(/\s+,/g, ",").replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[\s,]+|[\s,]+$/g, "");
     const cut = (t, n) => t.length > n ? t.slice(0, n).replace(/[,;\s][^,;]*$/, "") : t;
     // « LEFT woman: red dress » → « woman on the left wearing red dress » (formulation que le modèle relie mieux)
     const sides = (t, verb) => String(t || "").replace(/\b(left|right) woman\s*:\s*/gi, (m0, side) => "woman on the " + side.toLowerCase() + (verb ? " " + verb + " " : " "));
-    const duoScenePart = isDuo ? [sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 60) + ":1.0)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.2)", duoAct && "(" + cut(sides(duoAct), 120) + ":0.9)"].filter(Boolean).join(", ") + ", " : "";
+    // Scène d'abord : l'action (avec son poids), puis la tenue, puis le lieu
+    const duoScenePart = isDuo ? [duoAct && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
@@ -1543,7 +1545,7 @@
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
-      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", (both women side by side facing the viewer:1.1), " + duoScenePart + (rest ? rest + ", " : "") + "both faces visible, female focus"
+      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
       : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, sepia, yellow tint, washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
@@ -1555,7 +1557,9 @@
     // Duo encore trop long : on retire d'abord les détails secondaires (forme du visage, cadrage, « both faces »)
     // plutôt que de couper la scène en fin de prompt
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(/, \([a-z -]*face[a-z ,-]*:1\.2\)/g, "");
-    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", (both women side by side facing the viewer:1.1)", "").replace(", both faces visible, female focus", "");
+    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", (both women side by side facing the viewer:1.1)", "").replace(", both women in the scene, female focus", "");
+    // Duo toujours trop long : formules redondantes retirées avant de couper la scène (tenue en fin de prompt)
+    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", two adult women together side by side, both fully visible", "").replace(", different hairstyles", "").replace(", slightly different ages", "").replace(", both women in the scene, female focus", "");
     if (posOut.length + neg.length + 14 > 2040) {
       posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
       // Jamais de parenthèse ouverte en fin de prompt (le modèle lirait mal les pondérations)
@@ -1633,7 +1637,9 @@
     // Duo sans lien familial : chaque femme est d'abord dessinée seule (taille, poitrine, âge, cheveux respectés),
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
-      const parts = duoMangaParts(char, stage, extra);
+      // Choix de l'utilisateur : une seule image pour le duo (plus rapide), la scène avant tout. La retouche par
+      // moitié n'est plus utilisée (traits pas fiables sur AI Horde, attentes doublées).
+      const parts = window.__leaDuoRetouch === true ? duoMangaParts(char, stage, extra) : null;
       if (parts) {
         spec.parts = parts; spec.partsDenoise = 0.68;
         // Retouche par moitié : chaque femme doit tenir dans SA moitié (une femme au centre donnait un « fantôme »)
