@@ -1402,6 +1402,29 @@
   // scène, l'apparence vient des fiches.
   const SCENE_LOOKS_RE = /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
   function stripSceneLooks(t) { return String(t || "").split(/\s*,\s*/).filter((x) => x && !SCENE_LOOKS_RE.test(x.replace(/^(?:left|right) woman:?\s*/i, "").trim())).join(", "); }
+  /**
+   * Acte intime en cours, lu directement dans les derniers messages (français) → mots-clés précis du dessin.
+   * Le modèle de texte le résumait souvent en un acte voisin (« entre ses seins » devenu « dans ses mains »).
+   * Adultes uniquement ; jamais pour un duo familial.
+   */
+  const SCENE_ACTS = [
+    [/(entre (?:ses|tes|mes) (?:seins|nichons|obus)|branlette espagnole|serre (?:ses|tes) seins autour|seins autour de (?:mon|ton|sa) (?:sexe|queue|bite|verge))/i, "paizuri, penis between breasts, breasts squeezed together"],
+    [/(fellation|(?:me|le|la) suce|suçe|dans (?:sa|ta) bouche|prend(?:s)? (?:mon|ton) (?:sexe|queue|bite|verge) (?:dans|en) (?:sa|ta) bouche|lèche (?:mon|ton) (?:sexe|gland|queue))/i, "fellatio, oral, penis in mouth"],
+    [/(cunnilingus|(?:je|tu) (?:la|te) lèche|lèche (?:sa|ta|son|ton) (?:chatte|sexe|clito|intimité)|ma langue (?:sur|en|dans) (?:son|sa|ton|ta) (?:sexe|chatte|intimité))/i, "cunnilingus, oral"],
+    [/(chevauche|à califourchon sur (?:moi|toi|lui)|elle (?:monte|s'assoit|s'empale) sur (?:moi|lui)|position (?:de l'|d')amazone|andromaque)/i, "cowgirl position, woman on top, straddling, sex"],
+    [/(levrette|à quatre pattes|par derrière|derrière (?:elle|toi) (?:et|en) (?:la|te) pénètre)/i, "doggystyle, sex from behind, all fours"],
+    [/(missionnaire|allongée sous (?:moi|lui|toi)|sur le dos,? (?:les )?jambes écartées)/i, "missionary, lying on back, sex"],
+    [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
+    [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
+    [/((?:je|tu) (?:la|te) pénètre|en (?:elle|toi) jusqu|(?:mon|ton) sexe (?:en|dans) (?:elle|toi|sa|ta)|faire l'amour|on fait l'amour)/i, "sex, vaginal penetration"],
+  ];
+  function sceneActTags(char, messages) {
+    if (window.leaIsDuo(char) && char.duo_blood) return "";
+    const last = (Array.isArray(messages) ? messages : []).slice(-3).map((m) => String(m.content || "")).join("\n");
+    for (const [re, tags] of SCENE_ACTS) if (re.test(last)) return tags;
+    return "";
+  }
+
   async function animeSceneTags(char, mem, messages, stIn) {
     const st = Object.assign({}, settings(), stIn || {});
     const recent = (Array.isArray(messages) ? messages : []).slice(-8)
@@ -1413,7 +1436,9 @@
       "NEVER describe the women's physical appearance (no hair colour or style, eyes, skin, breasts, body type, age): it is already known and added separately; describe only clothing, action, place, lighting and mood. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
       "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her exact current outfit\", \"action\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her pose and action\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}";
-    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) + "\n\nLatest messages:\n" + recent;
+    const act = sceneActTags(char, messages);
+    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
+      (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act : "") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
@@ -1439,7 +1464,11 @@
         const LOOKS = SCENE_LOOKS_RE || /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
         const stripLooks = (t) => String(t || "").split(/\s*[,;]\s*/).filter((x) => x && !LOOKS.test(x.replace(/^(?:left|right) woman:?\s*/i, "").trim())).join(", ");
         const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, n);
-        const outfit = clean(j.outfit, 180), action = clean(j.action, 180), place = clean(j.place, 120), extra = clean(j.tags, 220);
+        const outfit = clean(j.outfit, 180), place = clean(j.place, 120), extra = clean(j.tags, 220);
+        // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
+        let action = clean(j.action, 180);
+        if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
+        action = action.slice(0, 240);
         const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const tags = normalizeAnimeAdultTags(rawTags);
@@ -1449,6 +1478,7 @@
     }
     // Repli : tenue et lieu connus, couple enlacé
     const fo = safeSceneOutfit(mem && mem.wardrobe), fp = safeScenePlace(mem && mem.scene);
+    if (act) return { nsfw: true, withMan: true, tags: [act, fo, fp].filter(Boolean).join(", "), outfit: fo, place: fp, action: act, extra: "" };
     return { nsfw: false, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
@@ -3311,6 +3341,7 @@
       "wardrobe = UNIQUEMENT ce qui est porté maintenant (pas l'emplacement des vêtements retirés).",
       "clothesLocation = où sont les vêtements retirés / rangés / qui sèchent (séparé de wardrobe).",
       "intimacy = TOUS les moments intimes depuis le début (chronologique): lieu, position (missionnaire, doggy, assise…), actes (caresses, oral, anal, pénétration, orgasme…), moment de la journée, qui a initié, limites acceptées OU refusées. JAMAIS effacer un souvenir intime passé.",
+      "PRÉCISION : nomme l'acte EXACT décrit dans les messages, avec les mêmes mots (ex. « elle le prend entre ses seins » reste « entre ses seins », jamais « avec ses mains ») ; jamais un acte voisin ou adouci. scene = le lieu ET ce qui se passe à l'instant (position, acte en cours).",
       "relationship = évolution du lien (flirt, distance, complicité…).",
       "promises = TOUTES les promesses, accords, engagements pris depuis le début (ex. revenir demain, ne pas le dire à X, rester discret). Ne jamais oublier une promesse non annulée explicitement.",
       "facts = TOUS les faits partagés depuis le début (prénom d'un tiers, métier, préférences, secrets, détails biographiques évoqués). Cumul permanent.",
