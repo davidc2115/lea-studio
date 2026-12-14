@@ -832,7 +832,8 @@ public class LeaBridge {
         long now = System.currentTimeMillis();
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
+        // Plusieurs modèles Illustrious : n'importe quel worker libre de l'un d'eux prend l'image (WAI seul = longue file)
+        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
         JSONArray out = new JSONArray();
         for (String w : preferred) for (int i = 0; i < available.length(); i++) {
             JSONObject m = available.optJSONObject(i);
@@ -1067,29 +1068,50 @@ public class LeaBridge {
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
                         provider = "AI Horde · manga";
-                        // Duo en deux temps : chaque femme dessinée seule (ses traits sont alors respectés), les deux
-                        // portraits posés côte à côte, puis une passe img2img avec le prompt du duo pour en faire une
-                        // seule scène. En cas d'échec d'une étape, on repasse sur l'image du duo en une fois.
+                        // Duo, méthode « retouche par moitié » (celle des guides SDXL quand le découpage régional
+                        // n'existe pas) : 1) la scène des deux femmes en une fois — décor, poses, vue subjective
+                        // corrects ; 2) en parallèle, chaque moitié de l'image est agrandie et redessinée (img2img)
+                        // avec la fiche d'UNE seule femme : cheveux, peau, poitrine, âge reviennent à la bonne
+                        // personne ; 3) les deux moitiés sont recollées sur l'image, bords fondus.
                         final JSONArray parts = spec.optJSONArray("parts");
                         if (parts != null && parts.length() == 2) {
-                            String ka = null, kb = null;
+                            String base = null;
+                            final String[] keys = new String[2];
+                            final Exception[] errs = new Exception[2];
                             try {
-                                GenService.status(ctx, "Manga duo : première femme…");
-                                ka = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(0), charId + "_pa", charId, "", hordeKey, registered, 1.0, prog);
-                                GenService.status(ctx, "Manga duo : seconde femme…");
-                                kb = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(1), charId + "_pb", charId, "", hordeKey, registered, 1.0, prog);
-                                String comp = duoComposite(loadGalleryImage(ka), loadGalleryImage(kb));
-                                if (comp == null) throw new java.io.IOException("Assemblage impossible.");
-                                GenService.status(ctx, "Manga duo : les deux ensemble…");
-                                double blend = spec.optDouble("partsBlend", 0.5);
-                                key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, comp, hordeKey, registered, Math.max(0.3, Math.min(0.7, blend)), prog);
+                                GenService.status(ctx, "Manga duo : la scène…");
+                                base = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                                final String baseImg = loadGalleryImage(base);
+                                final String[] crops = { duoHalfCrop(baseImg, 0), duoHalfCrop(baseImg, 1) };
+                                if (crops[0] == null || crops[1] == null) throw new java.io.IOException("Découpage impossible.");
+                                final double den = Math.max(0.4, Math.min(0.75, spec.optDouble("partsDenoise", 0.6)));
+                                GenService.status(ctx, "Manga duo : chaque femme d'après sa fiche…");
+                                Thread[] th = new Thread[2];
+                                for (int p = 0; p < 2; p++) {
+                                    final int pi = p;
+                                    final HordeProgress pp = pi == 0 ? prog : (q, w) -> {};
+                                    th[p] = new Thread(() -> {
+                                        try {
+                                            keys[pi] = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(pi), charId + (pi == 0 ? "_pa" : "_pb"), charId, crops[pi], hordeKey, registered, den, pp);
+                                        } catch (Exception e) { errs[pi] = e; }
+                                    });
+                                    th[p].start();
+                                }
+                                for (Thread t : th) t.join();
+                                String l = errs[0] == null ? loadGalleryImage(keys[0]) : null;
+                                String r = errs[1] == null ? loadGalleryImage(keys[1]) : null;
+                                String merged = (l != null || r != null) ? duoHalfPaste(baseImg, l, r) : null;
+                                if (merged != null) {
+                                    String saved = saveGalleryImage(charId, merged);
+                                    if (saved.startsWith("gallery:")) { key = saved; deleteGalleryImage(base); base = null; }
+                                }
+                                if (key == null) { key = base; base = null; } // retouche ratée : la scène telle quelle
                             } catch (Exception partErr) {
                                 String m = String.valueOf(partErr.getMessage());
                                 if (m.startsWith("Retirée") || m.startsWith(HORDE_AGE_RULE) || m.contains("csam")) throw partErr;
-                                key = null;
+                                if (base != null && base.startsWith("gallery:")) { key = base; base = null; }
                             } finally {
-                                try { if (ka != null && ka.startsWith("gallery:")) deleteGalleryImage(ka); } catch (Exception ignored) {}
-                                try { if (kb != null && kb.startsWith("gallery:")) deleteGalleryImage(kb); } catch (Exception ignored) {}
+                                for (String k : keys) try { if (k != null && k.startsWith("gallery:")) deleteGalleryImage(k); } catch (Exception ignored) {}
                             }
                         }
                         if (key == null || !key.startsWith("gallery:")) {
@@ -1135,6 +1157,10 @@ public class LeaBridge {
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
+                                    // File saturée : pas d'autre attente AI Horde (SD 1.5) derrière, on passe à Cloudflare s'il est configuré
+                                    if (String.valueOf(xlErr.getMessage()).contains("saturée") || String.valueOf(xlErr.getMessage()).contains("saturé")) {
+                                        if (cfFallback != null && !cfFallback.optString("token").isEmpty()) throw xlErr;
+                                    }
                                     key = null;
                                 }
                             }
@@ -1466,40 +1492,61 @@ public class LeaBridge {
 
     private static final android.graphics.Paint FILTER = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
 
-    /**
-     * Deux portraits (832×1216) côte à côte sur une image paysage 1216×832 : chacun mis à 608 px de large,
-     * gardé depuis le haut (tête et buste entiers). Renvoie un data URL JPEG, ou null.
-     */
-    private static String duoComposite(String left, String right) {
-        android.graphics.Bitmap a = null, b = null, out = null;
+
+
+    // Moitiés d'une image paysage 1216×832 pour la retouche duo : bande gauche [0, 569] et droite [647, 1216],
+    // au rapport 832×1216 (celui que dessine le modèle), pour ne pas déformer en agrandissant.
+    private static final int HALF_W = 569, HALF_RX = 1216 - 569;
+
+    /** Moitié gauche (side 0) ou droite (1), agrandie en 832×1216. Data URL JPEG, ou null. */
+    private static String duoHalfCrop(String baseUrl, int side) {
+        android.graphics.Bitmap b = null, out = null;
         try {
-            a = decodeDataUrl(left, false); b = decodeDataUrl(right, false);
-            if (a == null || b == null) return null;
+            b = decodeDataUrl(baseUrl, false);
+            if (b == null) return null;
+            float sx = b.getWidth() / 1216f, sy = b.getHeight() / 832f;
+            int x0 = Math.round((side == 0 ? 0 : HALF_RX) * sx);
+            android.graphics.Rect src = new android.graphics.Rect(x0, 0, Math.min(b.getWidth(), x0 + Math.round(HALF_W * sx)), Math.round(832 * sy));
+            out = android.graphics.Bitmap.createBitmap(832, 1216, android.graphics.Bitmap.Config.ARGB_8888);
+            new android.graphics.Canvas(out).drawBitmap(b, src, new android.graphics.Rect(0, 0, 832, 1216), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+            return "data:image/jpeg;base64," + jpegB64(out, 94);
+        } catch (Throwable t) { return null; }
+        finally { if (b != null) b.recycle(); if (out != null) out.recycle(); }
+    }
+
+    /** Recolle les moitiés redessinées (l ou r peut être null) sur l'image de base, bords intérieurs fondus sur 90 px. */
+    private static String duoHalfPaste(String baseUrl, String l, String r) {
+        android.graphics.Bitmap b = null, out = null;
+        try {
+            b = decodeDataUrl(baseUrl, false);
+            if (b == null) return null;
             out = android.graphics.Bitmap.createBitmap(1216, 832, android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas cv = new android.graphics.Canvas(out);
             android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
-            android.graphics.Bitmap[] src = { a, b };
-            for (int i = 0; i < 2; i++) {
-                android.graphics.Bitmap s = src[i];
-                float sc = 608f / s.getWidth();
-                int h = Math.round(s.getHeight() * sc);
-                int dx = i * 608;
-                if (h >= 832) {
-                    int srcH = Math.round(832 / sc);
-                    cv.drawBitmap(s, new android.graphics.Rect(0, 0, s.getWidth(), Math.min(s.getHeight(), srcH)), new android.graphics.Rect(dx, 0, dx + 608, 832), pt);
-                } else {
-                    // Image plus large que prévu : hauteur pleine, centrée et recadrée sur les côtés
-                    float sc2 = 832f / s.getHeight();
-                    int srcW = Math.round(608 / sc2), x0 = Math.max(0, (s.getWidth() - srcW) / 2);
-                    cv.drawBitmap(s, new android.graphics.Rect(x0, 0, Math.min(s.getWidth(), x0 + srcW), s.getHeight()), new android.graphics.Rect(dx, 0, dx + 608, 832), pt);
+            cv.drawBitmap(b, null, new android.graphics.Rect(0, 0, 1216, 832), pt);
+            String[] halves = { l, r };
+            final int fade = 90;
+            for (int side = 0; side < 2; side++) {
+                if (halves[side] == null) continue;
+                android.graphics.Bitmap h = decodeDataUrl(halves[side], false);
+                if (h == null) continue;
+                android.graphics.Bitmap hs = android.graphics.Bitmap.createScaledBitmap(h, HALF_W, 832, true);
+                if (hs != h) h.recycle();
+                int[] px = new int[HALF_W * 832];
+                hs.getPixels(px, 0, HALF_W, 0, 0, HALF_W, 832);
+                hs.recycle();
+                for (int y = 0; y < 832; y++) for (int x = 0; x < HALF_W; x++) {
+                    int d = side == 0 ? HALF_W - 1 - x : x; // distance au bord intérieur
+                    int a = d >= fade ? 255 : d * 255 / fade;
+                    px[y * HALF_W + x] = (a << 24) | (px[y * HALF_W + x] & 0xFFFFFF);
                 }
+                android.graphics.Bitmap cut = android.graphics.Bitmap.createBitmap(px, HALF_W, 832, android.graphics.Bitmap.Config.ARGB_8888);
+                cv.drawBitmap(cut, side == 0 ? 0 : HALF_RX, 0, pt);
+                cut.recycle();
             }
-            return "data:image/jpeg;base64," + jpegB64(out, 92);
-        } catch (Throwable t) {
-            return null;
-        } finally {
-            if (a != null) a.recycle(); if (b != null) b.recycle(); if (out != null) out.recycle();
-        }
+            return "data:image/jpeg;base64," + jpegB64(out, 93);
+        } catch (Throwable t) { return null; }
+        finally { if (b != null) b.recycle(); if (out != null) out.recycle(); }
     }
 
     private static String jpegB64(android.graphics.Bitmap b, int q) {
@@ -2276,7 +2323,8 @@ public class LeaBridge {
             if (xlMode) {
                 if (wideMode) { params.put("width", 1216); params.put("height", 832); }
                 else { params.put("width", 832); params.put("height", 1216); }
-                params.put("steps", 28); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
+                // 24 pas (dpmpp_2m karras converge avant) : travail plus court pour le worker, coût en kudos plus bas
+                params.put("steps", fastMode ? 18 : 24); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
                 params.put("clip_skip", animeMode ? 2 : 1);
                 if (animeMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
             }
@@ -2292,7 +2340,9 @@ public class LeaBridge {
             if (!faceMode && !xlMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
             routes.add(photoModels);
             // ControlNet : moins de workers compatibles, on n'attend pas plus de 8 min avant le repli
-            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : 25) * 60 * 1000L;
+            // Photo HD : au-delà de 12 min d'attente, on abandonne pour passer à Cloudflare (FLUX, quelques secondes)
+            // quand il est configuré, au lieu d'attendre 25 min ; le manga n'a pas d'autre moteur, il garde 25 min.
+            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : (xlMode && !animeMode) ? 12 : 25) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
             for (int route = 0; route < routes.size() && !done; route++) {
