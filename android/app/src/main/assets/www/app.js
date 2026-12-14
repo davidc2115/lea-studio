@@ -3125,6 +3125,11 @@ function renderSettings() {
       ${typeof storageHtml === "function" ? storageHtml() : ""}
       ${typeof tastesHtml === "function" ? tastesHtml() : ""}
       ${bgGenerationHint()}
+      <div class="section">
+        <h2>🔞 Photos de scène réalistes</h2>
+        <label class="hint gen-check"><input type="checkbox" id="real-nudity"${localStorage.getItem("lea.realNudity") === "1" ? " checked" : ""} /> Nudité autorisée quand la scène l’est</label>
+        <p class="hint">Personnages du catalogue ou créés dans l’appli, 21 ans et plus (pas les personnages importés ni les duos familiaux). Nudité seulement, jamais d’acte sexuel. AI Horde uniquement.</p>
+      </div>
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">
         <h2>🎨 AI Horde</h2>
