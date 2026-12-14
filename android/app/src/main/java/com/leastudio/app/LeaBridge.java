@@ -1064,6 +1064,8 @@ public class LeaBridge {
                         GenService.progress(ctx, queue, wait);
                     };
                     String provider = "AI Horde";
+                    final int[] duoDone = { 0 };
+                    final boolean[] duoTried = { false };
                     // Moteur Cloudflare choisi : FLUX (visage et corps d'après la photo de référence),
                     // AI Horde seulement si Cloudflare échoue (quota, réseau…)
                     if (anime) {
@@ -1075,6 +1077,7 @@ public class LeaBridge {
                         // personne ; 3) les deux moitiés sont recollées sur l'image, bords fondus.
                         final JSONArray parts = spec.optJSONArray("parts");
                         if (parts != null && parts.length() == 2) {
+                            duoDone[0] = 0; duoTried[0] = true;
                             String base = null;
                             final String[] keys = new String[2];
                             final Exception[] errs = new Exception[2];
@@ -1084,7 +1087,7 @@ public class LeaBridge {
                                 final String baseImg = loadGalleryImage(base);
                                 final String[] crops = { duoHalfCrop(baseImg, 0), duoHalfCrop(baseImg, 1) };
                                 if (crops[0] == null || crops[1] == null) throw new java.io.IOException("Découpage impossible.");
-                                final double den = Math.max(0.4, Math.min(0.75, spec.optDouble("partsDenoise", 0.6)));
+                                final double den = Math.max(0.4, Math.min(0.8, spec.optDouble("partsDenoise", 0.75)));
                                 GenService.status(ctx, "Manga duo : chaque femme d'après sa fiche…");
                                 Thread[] th = new Thread[2];
                                 for (int p = 0; p < 2; p++) {
@@ -1098,6 +1101,17 @@ public class LeaBridge {
                                     th[p].start();
                                 }
                                 for (Thread t : th) t.join();
+                                // Moitié ratée (refus d'envoi simultané, worker en panne…) : nouvel essai, seule cette fois
+                                for (int p = 0; p < 2; p++) {
+                                    if (errs[p] == null) continue;
+                                    String em = String.valueOf(errs[p].getMessage());
+                                    if (em.startsWith("Retirée") || em.startsWith(HORDE_AGE_RULE) || em.contains("csam")) throw errs[p];
+                                    try {
+                                        keys[p] = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(p), charId + (p == 0 ? "_pa" : "_pb"), charId, crops[p], hordeKey, registered, den, prog);
+                                        errs[p] = null;
+                                    } catch (Exception again) { errs[p] = again; }
+                                }
+                                duoDone[0] = (errs[0] == null ? 1 : 0) + (errs[1] == null ? 1 : 0);
                                 String l = errs[0] == null ? loadGalleryImage(keys[0]) : null;
                                 String r = errs[1] == null ? loadGalleryImage(keys[1]) : null;
                                 String merged = (l != null || r != null) ? duoHalfPaste(baseImg, l, r) : null;
@@ -1232,7 +1246,8 @@ public class LeaBridge {
                         Spont.onImageDone(ctx, id, key); // photo gardée pour le message spontané
                     } else {
                         inboxAdd(id, charId, kind, key, faceFixed, metaOut);
-                        GenService.notifyFinished(ctx, id, charId, label, kind, galleryFile(key), null);
+                        // Duo manga : nombre de femmes retouchées d'après leur fiche, visible dans la notification
+                        GenService.notifyFinished(ctx, id, charId, duoTried[0] ? label + " · retouche " + duoDone[0] + "/2" : label, kind, galleryFile(key), null);
                     }
                 } catch (Exception e) {
                     String message = String.valueOf(e.getMessage());
