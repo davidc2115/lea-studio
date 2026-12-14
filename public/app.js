@@ -2465,7 +2465,8 @@ async function runSceneImageJob(c) {
   try {
     // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
     let desc = null;
-    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, st) : null; } catch (_) { desc = null; }
+    const allowNude = !!(window.leaRealNudityOk && window.leaRealNudityOk(c));
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude })) : null; } catch (_) { desc = null; }
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
@@ -2474,7 +2475,7 @@ async function runSceneImageJob(c) {
         outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
         // Ce qu'elle fait, son expression et la lumière de la scène (lus dans la conversation) ; sinon pose par mots-clés
         poseEn: (desc && desc.poseEn) || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
-        intensity: (desc && desc.intensity) || 0, pov: !desc || desc.pov !== false,
+        intensity: (desc && desc.intensity) || 0, pov: !desc || desc.pov !== false, nude: !!(allowNude && desc && desc.nude),
         pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(chatMsgs.slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),

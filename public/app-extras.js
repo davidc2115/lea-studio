@@ -1929,6 +1929,7 @@ function openBondInfo() {
       <summary>⚙️ Réglages et remise à zéro</summary>
       <label class="hint gen-check"><input type="checkbox" id="reward-on"${rewardOn("lea.rewardOn") ? " checked" : ""} /> Une image à chaque nouveau niveau</label>
       <label class="hint gen-check"><input type="checkbox" id="reward-manga"${rewardOn("lea.rewardManga") ? " checked" : ""} /> Illustrations manga explicites (niveaux Amante, Passion, Fusion)</label>
+      <label class="hint gen-check"><input type="checkbox" id="real-nudity"${localStorage.getItem("lea.realNudity") === "1" ? " checked" : ""} /> Photos de scène réalistes : nudité autorisée quand la scène l’est (personnages du catalogue ou créés dans l’appli, 21 ans et plus, jamais d’acte sexuel)</label>
       <p class="hint">Remet la relation au niveau Inconnue (jauge, historique, défis et récompenses). Les conversations et les images sont gardées.</p>
       <label class="hint gen-check"><input type="checkbox" id="bond-reset-mem" /> Effacer aussi ses souvenirs intimes (moments, relation)</label>
       <button type="button" class="btn btn-secondary" data-x="bond-reset">🔄 Remettre l'intimité à zéro</button>
@@ -2225,6 +2226,7 @@ document.addEventListener("change", (e) => {
   if (e.target && e.target.id === "horde-hd") localStorage.setItem("lea.hordeHd", e.target.checked ? "1" : "0");
   if (e.target && e.target.id === "reward-on") localStorage.setItem("lea.rewardOn", e.target.checked ? "1" : "0");
   if (e.target && e.target.id === "reward-manga") localStorage.setItem("lea.rewardManga", e.target.checked ? "1" : "0");
+  if (e.target && e.target.id === "real-nudity") localStorage.setItem("lea.realNudity", e.target.checked ? "1" : "0");
 });
 /** Ajoute un compte Cloudflare (Account ID + token) à la liste des clés, au format accountId|token. */
 function addCloudflareAccount() {
