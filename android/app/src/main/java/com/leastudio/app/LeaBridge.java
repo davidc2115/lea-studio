@@ -832,7 +832,8 @@ public class LeaBridge {
         long now = System.currentTimeMillis();
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
+        // Plusieurs modèles Illustrious : n'importe quel worker libre de l'un d'eux prend l'image (WAI seul = longue file)
+        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
         JSONArray out = new JSONArray();
         for (String w : preferred) for (int i = 0; i < available.length(); i++) {
             JSONObject m = available.optJSONObject(i);
@@ -1156,6 +1157,10 @@ public class LeaBridge {
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
+                                    // File saturée : pas d'autre attente AI Horde (SD 1.5) derrière, on passe à Cloudflare s'il est configuré
+                                    if (String.valueOf(xlErr.getMessage()).contains("saturée") || String.valueOf(xlErr.getMessage()).contains("saturé")) {
+                                        if (cfFallback != null && !cfFallback.optString("token").isEmpty()) throw xlErr;
+                                    }
                                     key = null;
                                 }
                             }
@@ -2318,7 +2323,8 @@ public class LeaBridge {
             if (xlMode) {
                 if (wideMode) { params.put("width", 1216); params.put("height", 832); }
                 else { params.put("width", 832); params.put("height", 1216); }
-                params.put("steps", 28); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
+                // 24 pas (dpmpp_2m karras converge avant) : travail plus court pour le worker, coût en kudos plus bas
+                params.put("steps", fastMode ? 18 : 24); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
                 params.put("clip_skip", animeMode ? 2 : 1);
                 if (animeMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
             }
@@ -2334,7 +2340,9 @@ public class LeaBridge {
             if (!faceMode && !xlMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
             routes.add(photoModels);
             // ControlNet : moins de workers compatibles, on n'attend pas plus de 8 min avant le repli
-            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : 25) * 60 * 1000L;
+            // Photo HD : au-delà de 12 min d'attente, on abandonne pour passer à Cloudflare (FLUX, quelques secondes)
+            // quand il est configuré, au lieu d'attendre 25 min ; le manga n'a pas d'autre moteur, il garde 25 min.
+            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : (xlMode && !animeMode) ? 12 : 25) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
             for (int route = 0; route < routes.size() && !done; route++) {
