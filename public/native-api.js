@@ -1723,6 +1723,8 @@
       return ("[[wide]] Photorealistic wide photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
+        (() => { const C = "ABCDEFGHIJ", x = C.indexOf(String((A.physique && A.physique.bonnet) || "").toUpperCase()), y = C.indexOf(String((B.physique && B.physique.bonnet) || "").toUpperCase());
+          return x >= 0 && y >= 0 && x !== y ? "The woman on the " + (x > y ? "left" : "right") + " has a clearly bigger bust than the other one; keep each bust size exactly as described. " : ""; })() +
         "Both wear " + outfit + ". Setting: " + place + ". Both stay dressed (no nudity, nipples covered). Both faces clearly visible, two distinct women, exactly two people in the picture.").slice(0, 1590);
     }
     // Description courte par femme : une description longue noyait la consigne « deux femmes » (une seule dessinée)
@@ -1739,12 +1741,19 @@
       const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
       const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
-      return [p.age + " year old " + origin + " woman", skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.2)"].filter(Boolean).join(", ");
+      return [p.age + " year old " + origin + " woman", skin, hair, bodySeg || (ms ? "(" + ms + " body:1.3)" : ""), "(" + bust + ":1.35)"].filter(Boolean).join(", ");
     };
+    // Deux tailles de poitrine différentes : le modèle les égalise, on dit laquelle est la plus forte
+    const CUPS = "ABCDEFGHIJ";
+    const ca = CUPS.indexOf(String((A.physique && A.physique.bonnet) || "").toUpperCase());
+    const cb = CUPS.indexOf(String((B.physique && B.physique.bonnet) || "").toUpperCase());
+    const bustContrast = ca >= 0 && cb >= 0 && ca !== cb
+      ? "(the woman on the " + (ca > cb ? "left" : "right") + " has a clearly bigger bust than the woman on the " + (ca > cb ? "right" : "left") + ":1.2), "
+      : "";
     const sceneBit = o.sceneExtra ? sanitizeForHordePrompt(String(o.sceneExtra)).slice(0, 240) + ", " : "";
     const pos = "[[wide]] (photo of two women:1.5), (2 women side by side:1.4), both full body in frame, " + sceneBit + pose + ", " +
       (twins ? "(identical twin sisters, same face:1.2), " : "") +
-      "on the left a " + short(A) + ", on the right a " + short(B) + ", " +
+      "on the left a " + short(A) + ", on the right a " + short(B) + ", " + bustContrast +
       "both wearing " + outfit + ", " + place + ", photorealistic, natural skin texture, detailed faces, sharp focus, 35mm photo";
     const neg = "nudity, topless, nipples, child, teen, young girl, minor, single woman, solo, one person, three people, man, merged bodies, extra limbs, extra fingers, bad anatomy, deformed, blurry, cartoon, anime, 3d render, text, watermark";
     return pos + " ### " + neg;
