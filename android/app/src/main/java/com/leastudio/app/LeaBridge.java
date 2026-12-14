@@ -1532,7 +1532,30 @@ public class LeaBridge {
             out = android.graphics.Bitmap.createBitmap(W, H, android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas cv = new android.graphics.Canvas(out);
             android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
-            cv.drawBitmap(scene, null, new android.graphics.Rect(0, 0, W, H), pt);
+            // La scène de la première femme (portrait) occupe la moitié gauche, à pleine hauteur. Le reste du cadre
+            // reprend son décor : la même image retournée et très floutée (réduite puis agrandie), pour que la seconde
+            // femme soit posée dans le même lieu, sous la même lumière.
+            int sw = Math.round(scene.getWidth() * (H / (float) scene.getHeight()));
+            android.graphics.Bitmap tiny = android.graphics.Bitmap.createScaledBitmap(scene, Math.max(4, scene.getWidth() / 24), Math.max(4, scene.getHeight() / 24), true);
+            android.graphics.Matrix flip = new android.graphics.Matrix();
+            flip.postScale(-1, 1, tiny.getWidth() / 2f, tiny.getHeight() / 2f);
+            android.graphics.Bitmap tinyF = android.graphics.Bitmap.createBitmap(tiny, 0, 0, tiny.getWidth(), tiny.getHeight(), flip, true);
+            cv.drawBitmap(tinyF, null, new android.graphics.Rect(sw - 40, 0, W, H), pt);
+            cv.drawBitmap(tiny, null, new android.graphics.Rect(0, 0, sw, H), pt);
+            tiny.recycle(); if (tinyF != tiny) tinyF.recycle();
+            // Bord droit de la scène fondu sur 70 px dans le décor flou (pas de coupure nette)
+            android.graphics.Bitmap sc2 = android.graphics.Bitmap.createScaledBitmap(scene, sw, H, true);
+            int[] sp2 = new int[sw * H];
+            sc2.getPixels(sp2, 0, sw, 0, 0, sw, H);
+            if (sc2 != scene) sc2.recycle();
+            int fade = Math.min(70, sw / 4);
+            for (int y = 0; y < H; y++) for (int x = sw - fade; x < sw; x++) {
+                int a = (sw - x) * 255 / fade;
+                sp2[y * sw + x] = (a << 24) | (sp2[y * sw + x] & 0xFFFFFF);
+            }
+            android.graphics.Bitmap sceneCut = android.graphics.Bitmap.createBitmap(sp2, sw, H, android.graphics.Bitmap.Config.ARGB_8888);
+            cv.drawBitmap(sceneCut, 0, 0, pt);
+            sceneCut.recycle();
             int ph = Math.round(H * 0.94f), pw = Math.round(por.getWidth() * (ph / (float) por.getHeight()));
             android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(por, pw, ph, true);
             int[] px = new int[pw * ph];
@@ -1571,7 +1594,7 @@ public class LeaBridge {
             }
             for (int k = 0; k < px.length; k++) px[k] = (alpha[k] << 24) | (px[k] & 0xFFFFFF);
             cut = android.graphics.Bitmap.createBitmap(px, pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
-            int dx = W - pw - Math.round(W * 0.03f), dy = H - ph;
+            int dx = Math.max(sw - pw / 5, W - pw - Math.round(W * 0.02f)), dy = H - ph;
             cv.drawBitmap(cut, dx, dy, pt);
             return "data:image/jpeg;base64," + jpegB64(out, 92);
         } catch (Throwable t) {
