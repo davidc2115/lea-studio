@@ -1593,7 +1593,10 @@
       pos = pos.replace(HAIR, "($1:1.45)")
         .replace(/(?<![(\w-])((?:blue|green|brown|hazel|grey|gray|black|amber|dark brown|light brown) eyes)(?![\w:])/i, "($1:1.25)")
         .replace(/(?<![(\w-])((?:dark|tan|tanned|pale|fair|olive|brown) skin)(?![\w:])/i, "($1:1.3)")
-        .replace(/(?<![(\w-])glasses(?![\w:])/i, "(glasses:1.35)");
+        .replace(/(?<![(\w-])glasses(?![\w:])/i, "(glasses:1.35)")
+        // Taille de poitrine de SA fiche, plus marquée que dans la scène à deux (où le modèle égalise les deux)
+        .replace(/\(((?:small|medium|large|huge|gigantic) breasts):[\d.]+\)/i, "($1:1.45)")
+        .replace(/(?<![(\w-])((?:small|medium|large|huge|gigantic) breasts)(?![\w:])/i, "($1:1.45)");
       // Couleurs de cheveux d'une autre famille exclues (le modèle met des cheveux bruns à tout le monde)
       if (hm) {
         const fam = { blonde: "blonde", black: "black", brown: "brown", chestnut: "brown", red: "red", auburn: "red", ginger: "red", copper: "red", silver: "grey", grey: "grey", gray: "grey", white: "grey", pink: "pink" };
@@ -1631,7 +1634,7 @@
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
       const parts = duoMangaParts(char, stage, extra);
-      if (parts) { spec.parts = parts; spec.partsDenoise = 0.68; }
+      if (parts) { spec.parts = parts; spec.partsDenoise = 0.75; }
     } catch (_) {}
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
     if (!jobId) throw new Error("Impossible de démarrer l'illustration.");
