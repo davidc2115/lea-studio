@@ -1057,23 +1057,26 @@
    */
   async function sceneDescribe(mem, messages, stIn) {
     const st = Object.assign({}, settings(), stIn || {});
-    const recent = (Array.isArray(messages) ? messages : []).slice(-8)
-      .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 600)).join("\n");
-    const sys = "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, " +
-      "for a photo. The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
+    // Les deux derniers messages en entier (le moment présent), les précédents en bref (contexte)
+    const all = Array.isArray(messages) ? messages : [];
+    const recent = all.slice(-8).map((m, i, arr) => (i >= arr.length - 2 ? ">>> " : "") + (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, i >= arr.length - 2 ? 1500 : 400)).join("\n");
+    const sys = "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, for a photo. " +
+      "The lines starting with >>> are the CURRENT moment: describe exactly that moment (position, gesture, where she is in the room); older lines are only context. " +
+      "The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
       "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
+      "and make that pose sexy, provocative and suggestive in the spirit of the moment, with precise body language (arched back, looking over her shoulder, lying on her stomach with legs up, leaning toward the viewer with cleavage, biting her lip, lifting the hem of her dress, slipping a strap off her shoulder, hand on her thigh…), while staying dressed. " +
       "her facial expression, and the lighting / time of day. The pose must stay non-explicit and fully dressed: if the scene is sexual, " +
       "describe a suggestive but clothed pose of that moment (e.g. lying on the bed looking at the viewer, sitting on his lap), never a sexual act. " +
       "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
       "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
       "Set pov to true if the man is physically with her in the moment. " +
-      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 20 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
+      "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 30 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
-    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 200 }));
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 400 }));
     if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
     for (const t of tries) {
       try {
@@ -1087,7 +1090,7 @@
         // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
         const EXPLICIT = /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
         const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
-        const pose = one(j.pose, 140), expression = one(j.expression, 60), light = one(j.light, 60);
+        const pose = one(j.pose, 200), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
         if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false };
       } catch (_) { /* moteur suivant */ }
@@ -1428,8 +1431,10 @@
   async function animeSceneTags(char, mem, messages, stIn) {
     const st = Object.assign({}, settings(), stIn || {});
     const recent = (Array.isArray(messages) ? messages : []).slice(-8)
-      .map((m) => (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, 700)).join("\n");
-    const sys = "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
+      .map((m, i, arr) => (i >= arr.length - 2 ? ">>> " : "") + (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, i >= arr.length - 2 ? 1500 : 400)).join("\n");
+    const sys = "The lines starting with >>> are the CURRENT moment to draw (who is where, body positions, gestures, what each one does to whom); older lines are only context. " +
+      "Position words are literal: kneeling, on all fours, lying, straddling, standing, sitting on his lap… keep them, and say where the viewer (the man) is relative to them. " +
+      "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       (window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
@@ -5130,8 +5135,11 @@
         if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
         const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
         // Intensité de la scène → ton de la photo (toujours habillée, jamais explicite : le négatif bloque la nudité)
-        const SUGG = ["", "flirty, playful seductive look", "sensual seductive pose, bedroom eyes, alluring", "very suggestive sultry pose, smoldering gaze, sensual body language, provocative"];
-        const tone = isScene ? SUGG[Math.max(0, Math.min(3, Number(body.intensity) || 0))] : "";
+        const SUGG = ["flirty confident look, attractive pose", "(seductive pose:1.2), playful teasing look, flirty body language",
+          "(sensual provocative pose:1.25), bedroom eyes, alluring body language, arched back", "(very suggestive provocative pose:1.3), smoldering gaze, sultry sensual body language, arched back, biting lip, sexy"];
+        // Scène dès le flirt : au moins « séduisante » ; moment intime ou sexuel : le ton le plus suggestif (toujours habillée)
+        const lvl = Number(body.intensity) || 0;
+        const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
         // Toi en vue subjective : elle te regarde dans l'objectif
         const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
         const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ") || "provocative sexy pose, seductive confident expression";
