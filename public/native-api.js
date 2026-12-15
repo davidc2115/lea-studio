@@ -1294,7 +1294,7 @@
   function duoAnimeTags(c) {
     if (!window.leaIsDuo(c)) return null;
     const twins = /jumelle/i.test(String(c.duo_type || ""));
-    return "(2women:1.3), exactly two women, two adult women together side by side, both fully visible, " +
+    return "(2women:1.45), exactly two women, two adult women together side by side, (both women visible:1.3), " +
       (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
       duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + ", " + r + duoOlderTags(c, 1));
   }
@@ -1538,7 +1538,10 @@
     // « LEFT woman: red dress » → « woman on the left wearing red dress » (formulation que le modèle relie mieux)
     const sides = (t, verb) => String(t || "").replace(/\b(left|right) woman\s*:\s*/gi, (m0, side) => "woman on the " + side.toLowerCase() + (verb ? " " + verb + " " : " "));
     // Scène d'abord : l'action (avec son poids), puis la tenue, puis le lieu
-    const duoScenePart = isDuo ? [duoAct && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
+    // Action à 1.0 (à 1.2, un acte à deux personnes — chevauchée… — faisait disparaître la seconde femme) ; si l'action
+    // ne dit pas ce que fait chacune, la seconde est explicitement à côté
+    const duoActFull = duoAct && !/\b(?:left|right) woman\b/i.test(duoAct) ? duoAct + ", other woman beside them" : duoAct;
+    const duoScenePart = isDuo ? [duoActFull && "(" + cut(sides(duoActFull), 130) + ":1.0)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
@@ -1553,7 +1556,7 @@
       ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
       : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, sepia, yellow tint, washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", (solo, 1girl:1.4), merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     if (!isDuo) neg += soloBustNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
@@ -1564,7 +1567,9 @@
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(/, \([a-z -]*face[a-z ,-]*:1\.2\)/g, "");
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", (both women side by side facing the viewer:1.1)", "").replace(", both women in the scene, female focus", "");
     // Duo toujours trop long : formules redondantes retirées avant de couper la scène (tenue en fin de prompt)
-    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", two adult women together side by side, both fully visible", "").replace(", different hairstyles", "").replace(", slightly different ages", "").replace(", both women in the scene, female focus", "");
+    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", two adult women together side by side", "").replace(", different hairstyles", "").replace(", slightly different ages", "").replace(", both women in the scene, female focus", "");
+    // Duo encore trop long : le lieu et la tenue passent avant l'action détaillée (raccourcie)
+    if (isDuo && duoActFull && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace("(" + cut(sides(duoActFull), 130) + ":1.0)", "(" + cut(sides(duoActFull), 60) + ":1.0)");
     if (posOut.length + neg.length + 14 > 2040) {
       posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
       // Jamais de parenthèse ouverte en fin de prompt (le modèle lirait mal les pondérations)
