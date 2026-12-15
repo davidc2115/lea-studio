@@ -1353,8 +1353,19 @@
     if (small || mid) t = t.replace(/\b(?:curvy|voluptuous|busty|full bust),?\s*/gi, "").replace(/,\s*,/g, ",").replace(/,\s*$/, "");
     if (small) t = t.replace(/\bhourglass figure\b/, "slim hourglass figure").replace(/,\s*wide hips/, "");
     const W = small ? 1.5 : mid ? 1.3 : 1.15;
+    // Couleur des cheveux de la fiche renforcée (« brown hair » sortait roux / orangé)
+    t = t.replace(/\b((?:platinum blonde|strawberry blonde|blonde|auburn|red|brown|black|grey) hair)\b/, "($1:1.35)");
     t = t.replace(/\b((?:small|medium|large|huge|gigantic) breasts)\b/, "($1:" + W + ")");
     return t;
+  }
+  /** Couleurs de cheveux d'une autre famille que celle de la fiche, exclues (personnage seul). */
+  function soloHairNeg(c) {
+    const t = animeTraitTags(c);
+    const m = t.match(/\b(platinum blonde|strawberry blonde|blonde|auburn|red|brown|black|grey) hair\b/);
+    if (!m) return "";
+    const fam = /blonde/.test(m[1]) ? "blonde" : /auburn|red/.test(m[1]) ? "red" : m[1];
+    const others = { blonde: "brown hair, black hair, red hair", red: "brown hair, black hair, blonde hair", brown: "orange hair, red hair, ginger hair, blonde hair", black: "brown hair, blonde hair, red hair", grey: "brown hair, black hair, blonde hair" }[fam];
+    return others ? ", (" + others + ":1.25)" : "";
   }
   function soloBustNeg(c) {
     const cup = String(((c && c.physique) || {}).bonnet || "").toUpperCase();
@@ -1392,7 +1403,7 @@
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, sepia, yellow tint, washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
-    if (!duoT) neg += soloBustNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
+    if (!duoT) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     return pos + " ### " + neg;
   }
 
@@ -1556,7 +1567,7 @@
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
-    if (!isDuo) neg += soloBustNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
+    if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
     // Duo encore trop long : on retire d'abord les détails secondaires (forme du visage, cadrage, « both faces »)
