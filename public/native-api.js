@@ -2150,7 +2150,10 @@
       if (c.cover || (Array.isArray(c.gallery) && c.gallery[0])) {
         out = (isPlusSize
           ? "[[cf_strength:0.48]] input_image_0 IDENTITY: same face AND same plus-size body proportions as reference — same eyes nose lips hair age, wide hips thick thighs heavy bust. Do NOT slim her down. Do NOT make her pregnant or give a baby bump. Do NOT invent a different face. New outfit and pose only. "
-          : "[[cf_strength:0.48]] FACE LOCK input_image_0: identical face eyes nose lips hair age skin as reference. Do not copy clothing or pose. ")
+          // FLUX.2 traite l'image de référence comme une photo à retoucher : avec un gros plan du visage, il rendait
+          // ce même gros plan (récompenses toutes identiques à la photo de profil). On dit clairement : NOUVELLE photo,
+          // référence = visage seulement, cadrage en pied, tenue, pose et lieu nouveaux.
+          : "[[cf_strength:0.48]] Create a completely NEW full-body photograph, head to feet, NOT a copy or crop of input_image_0. Use input_image_0 ONLY for her facial identity (same face, eyes, nose, lips, hair colour, age). Everything else is new: framing, outfit, pose, place and light as described below. ")
           + out;
       } else {
         out = "[[cf_strength:0.70]] " + out;
