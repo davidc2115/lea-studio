@@ -1076,15 +1076,24 @@
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
-    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 400 }));
+    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 700 }));
     if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
     for (const t of tries) {
       try {
         const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
+        // JSON complet, sinon champs récupérés un à un dans une réponse coupée (avant : réponse coupée = scène perdue,
+        // photo sans décor)
+        let j = null;
         const m = raw.match(/\{[\s\S]*\}/);
-        if (!m) continue;
-        const j = JSON.parse(m[0]);
-        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
+        if (m) { try { j = JSON.parse(m[0]); } catch (_) { j = null; } }
+        if (!j) {
+          const field = (k) => { const r = raw.match(new RegExp('"' + k + '"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)')); return r ? r[1] : ""; };
+          const num = (k) => { const r = raw.match(new RegExp('"' + k + '"\\s*:\\s*(\\d)')); return r ? r[1] : ""; };
+          j = { outfit: field("outfit"), place: field("place"), pose: field("pose"), expression: field("expression"), light: field("light"), intensity: num("intensity") };
+          if (!j.outfit && !j.place && !j.pose) continue;
+        }
+        // « lingerie » est retiré par le nettoyage anti-refus : on le garde sous une autre forme
+        let outfit = sanitizeForHordePrompt(String(j.outfit || "").replace(/\blingerie\b/gi, "lace underwear")).slice(0, 180);
         const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
         if (/\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
         // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
@@ -5218,8 +5227,10 @@
         const lvl = Number(body.intensity) || 0;
         const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
         // Toi en vue subjective : elle te regarde dans l'objectif
-        const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
-        const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ") || "provocative sexy pose, seductive confident expression";
+        const povTxt = isScene && body.pov ? "pov shot, first-person view from the man's eyes, she looks at the camera" : "";
+        // Cadrage d'abord : « regard », « yeux de braise »… tiraient vers un gros plan du visage (buste seul, fond uni)
+        const frame = isScene ? "(full body shot, wide shot showing the whole room:1.35), body and setting visible, not a close-up" : "";
+        const add = [frame, povTxt, tone, sceneMood].filter(Boolean).join(", ") || "provocative sexy pose, seductive confident expression";
         body.extra = (body.extra ? String(body.extra) + ", " : "") + add;
       }
       let prompt = body.prompt;
