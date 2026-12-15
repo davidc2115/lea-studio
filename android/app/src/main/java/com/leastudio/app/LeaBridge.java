@@ -2165,12 +2165,74 @@ public class LeaBridge {
      * On redemande la même image en évitant ce worker, deux fois au plus, comme le conseille la FAQ d'AI Horde.
      * Le prompt n'est jamais modifié, et une censure « csam » (anti-mineurs) n'est jamais retentée.
      */
+    /**
+     * Balance des blancs automatique des illustrations manga : le modèle baignait souvent les scènes (surtout de nuit)
+     * dans une teinte bleue, violette ou jaune-verte, malgré le prompt. On mesure la teinte moyenne (chrominance Cb/Cr)
+     * et on la ramène aux 4/5 vers une cible légèrement chaude (peau naturelle), sans toucher à la luminosité ; une
+     * image très sombre est un peu éclaircie. Une image déjà juste (écart < 8) n'est pas modifiée. Testé sur des
+     * scènes bleue, violette, jaune-verte et neutre. En cas d'erreur, l'image reste telle quelle.
+     */
+    private void neutralizeColorCast(String key) {
+        try {
+            File f = galleryFile(key);
+            if (f == null || !f.exists()) return;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (bmp == null) return;
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            int[] px = new int[w * h];
+            bmp.getPixels(px, 0, w, 0, 0, w, h);
+            bmp.recycle();
+            double scb = 0, scr = 0, sl = 0; long n = 0;
+            for (int i = 0; i < px.length; i += 2) {
+                int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                double y = 0.299 * r + 0.587 * g + 0.114 * b;
+                sl += y;
+                if (y < 18 || y > 240) continue; // ni le noir des traits ni les reflets blancs
+                scb += 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+                scr += 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+                n++;
+            }
+            if (n < 1000) return;
+            final double TCB = 124, TCR = 134;
+            double mcb = scb / n, mcr = scr / n, lum = sl / Math.max(1, px.length / 2);
+            double dist = Math.hypot(mcb - TCB, mcr - TCR);
+            boolean dark = lum < 80;
+            if (dist < 8 && !dark) return;
+            double k = dist < 8 ? 0 : 0.8;
+            double dcb = clampD((mcb - TCB) * k, -40, 40), dcr = clampD((mcr - TCR) * k, -40, 40);
+            double gamma = dark ? clampD(Math.log(95 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.72, 1.0) : 1.0;
+            int[] ylut = new int[256];
+            for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
+            for (int i = 0; i < px.length; i++) {
+                int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                double y = 0.299 * r + 0.587 * g + 0.114 * b;
+                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb;
+                double cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr;
+                double yy = ylut[(int) Math.max(0, Math.min(255, Math.round(y)))];
+                int R = (int) Math.round(yy + 1.402 * (cr - 128));
+                int G = (int) Math.round(yy - 0.344136 * (cb - 128) - 0.714136 * (cr - 128));
+                int B = (int) Math.round(yy + 1.772 * (cb - 128));
+                px[i] = (c & 0xff000000) | (Math.max(0, Math.min(255, R)) << 16) | (Math.max(0, Math.min(255, G)) << 8) | Math.max(0, Math.min(255, B));
+            }
+            android.graphics.Bitmap outBmp = android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            File tmp = new File(f.getAbsolutePath() + ".tmp");
+            FileOutputStream fos = new FileOutputStream(tmp);
+            outBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 93, fos);
+            fos.close();
+            outBmp.recycle();
+            if (tmp.length() > 1000 && !tmp.renameTo(f)) tmp.delete();
+        } catch (Throwable ignored) { /* image gardée telle quelle */ }
+    }
+    private static double clampD(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
     private String hordeAnimeBlocking(String prompt, String charId, String cid, String ref, String hordeKey, boolean registered, double strength, HordeProgress prog) throws Exception {
         StringBuilder skip = new StringBuilder();
         for (int attempt = 0; ; attempt++) {
             LAST_NSFW_CENSOR_WORKER.set("");
             try {
-                return hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
+                String key = hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
+                neutralizeColorCast(key);
+                return key;
             } catch (Exception e) {
                 String w = LAST_NSFW_CENSOR_WORKER.get();
                 LAST_NSFW_CENSOR_WORKER.set("");
