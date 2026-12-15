@@ -3808,6 +3808,7 @@
 
       for (const model of modelsToTry) {
         if (gDayOff(k, model)) continue;
+        if (Date.now() - geminiT0 > 40000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
           try {
@@ -3864,7 +3865,7 @@
               if (/safety|threshold|invalid.?argument/i.test(full) && threshold === "BLOCK_NONE") {
                 continue; // réessayer ce modèle avec threshold=OFF
               }
-              gTries.push(model.replace(/^gemini-/, "") + " ✗");
+              gTries.push(model.replace(/^gemini-/, "") + " ✗" + (r.status ? " " + r.status : /timeout/i.test(full) ? " délai" : ""));
               // Sur Android, l'erreur arrive emballée (« http 429 » + corps JSON dans body / text) : on cherche partout
               const everything = full + " " + String(r.error || "") + " " + String(r.text || "") + " " + JSON.stringify(data || {});
               if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(everything)) {
@@ -4292,16 +4293,29 @@
       if (chars(fullSystem, h) > budget) h = compactHistory(messages, 6, 280, 700);
       return { sys: compactSystemPrompt(fullSystem, Math.max(2500, budget - chars("", h))), hist: h };
     };
+    // Clé écartée (invalide, compte restreint) : toute la clé ; quota du jour atteint : seulement CE modèle sur cette
+    // clé. Avant, le quota du jour d'un seul modèle écartait la clé entière : avec un modèle épuisé, les 16 clés
+    // tombaient l'une après l'autre et Groq n'était plus du tout essayé jusqu'au lendemain.
+    try {
+      if (!localStorage.getItem("lea.groqDayOffPerModel1")) {
+        for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i) || ""; if (/^lea\.groqDayOff\.[^.]+$/.test(k)) localStorage.removeItem(k); }
+        localStorage.setItem("lea.groqDayOffPerModel1", "1");
+      }
+    } catch (_) {}
     const dayKey = (k) => "lea.groqDayOff." + String(k).slice(-10);
     const dayOff = (k) => { try { return Number(localStorage.getItem(dayKey(k)) || 0); } catch (_) { return 0; } };
-    const usable = keys.filter((k) => dayOff(k) < Date.now());
+    const mDayKey = (k, m) => dayKey(k) + "." + String(m).replace(/[^a-z0-9._-]/gi, "_");
+    const mDayOff = (k, m) => { try { return Number(localStorage.getItem(mDayKey(k, m)) || 0) > Date.now(); } catch (_) { return false; } };
+    const usable = keys.filter((k) => dayOff(k) < Date.now() && groqModels.some((m) => !mDayOff(k, m)));
     if (keys.length && !usable.length) {
-      const back = Math.min(...keys.map(dayOff));
-      throw new Error("quota du jour atteint sur toutes les clés Groq (de nouveau disponible vers " + new Date(back).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")");
+      const back = Math.min(...keys.map((k) => Math.max(dayOff(k), Math.min(...groqModels.map((m) => { try { return Number(localStorage.getItem(mDayKey(k, m)) || 0); } catch (_) { return 0; } })))));
+      const msg = "quota du jour atteint sur toutes les clés Groq (de nouveau disponible vers " + new Date(back).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")";
+      llmTrace({ engine: "groq", model: "", ms: 0, tries: [], error: msg });
+      throw new Error(msg);
     }
     for (const key of usable) {
       for (const model of groqModels) {
-        if (tooLarge.has(model)) continue;
+        if (tooLarge.has(model) || mDayOff(key, model)) continue;
         let mt = maxTokens;
         let lastFit = null;
         // Limite déjà connue pour ce modèle : on envoie directement une requête qui tient
@@ -4341,7 +4355,7 @@
                 // Quota du jour de cette clé épuisé : mise de côté jusqu'à sa remise à zéro (« try again in 1h2m3s »)
                 const t = err.match(/try again in ((\d+)h)?((\d+)m)?(([\d.]+)s)?/i);
                 const ms = t && (t[2] || t[4] || t[6]) ? ((Number(t[2]) || 0) * 3600 + (Number(t[4]) || 0) * 60 + (Number(t[6]) || 0)) * 1000 : 3600 * 1000;
-                try { localStorage.setItem(dayKey(key), String(Date.now() + ms + 30000)); } catch (_) {}
+                try { localStorage.setItem(mDayKey(key, model), String(Date.now() + ms + 30000)); } catch (_) {}
                 lastErr = model + " : quota du jour atteint sur les clés essayées";
                 break;
               }

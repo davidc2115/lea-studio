@@ -2713,6 +2713,8 @@ async function sendMessage(opts) {
       ts: Date.now(),
     });
     saveConv(conv);
+    // La raison (quota du jour, clés invalides, réseau…) : avant, seul ce message générique s'affichait
+    try { toast("⚠️ " + String((e && e.message) || "Aucun moteur de dialogue n'a répondu").slice(0, 240), 9000); } catch (_) {}
   }
   bgEnd();
   state.sending = false;
