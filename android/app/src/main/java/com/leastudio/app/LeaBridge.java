@@ -2167,10 +2167,11 @@ public class LeaBridge {
      */
     /**
      * Balance des blancs automatique des illustrations manga : le modèle baignait souvent les scènes (surtout de nuit)
-     * dans une teinte bleue, violette ou jaune-verte, malgré le prompt. On mesure la teinte moyenne (chrominance Cb/Cr)
-     * et on la ramène aux 4/5 vers une cible légèrement chaude (peau naturelle), sans toucher à la luminosité ; une
-     * image très sombre est un peu éclaircie. Une image déjà juste (écart < 8) n'est pas modifiée. Testé sur des
-     * scènes bleue, violette, jaune-verte et neutre. En cas d'erreur, l'image reste telle quelle.
+     * dans une teinte bleue, violette ou jaune-verte, malgré le prompt. Repère : la PEAU (zones claires), pas la moyenne
+     * de l'image — un fond vert et une peau mauve s'équilibraient en moyenne et l'image passait pour neutre. Si la teinte
+     * des zones claires (chrominance Cb/Cr) sort de la plage d'une peau naturelle, toute l'image est décalée juste assez
+     * pour l'y ramener (40 au plus) ; une image très sombre est un peu éclaircie. Peau déjà naturelle : image inchangée.
+     * Testé sur des scènes bleue, violette, jaune-verte, mauve et neutre. En cas d'erreur, l'image reste telle quelle.
      */
     private void neutralizeColorCast(String key) {
         try {
@@ -2187,19 +2188,17 @@ public class LeaBridge {
                 int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
                 sl += y;
-                if (y < 18 || y > 240) continue; // ni le noir des traits ni les reflets blancs
+                if (y <= 110 || y > 240) continue; // zones claires (peau surtout), sans les reflets blancs
                 scb += 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
                 scr += 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
                 n++;
             }
             if (n < 1000) return;
-            final double TCB = 124, TCR = 134;
             double mcb = scb / n, mcr = scr / n, lum = sl / Math.max(1, px.length / 2);
-            double dist = Math.hypot(mcb - TCB, mcr - TCR);
+            // Plage d'une peau naturelle (YCbCr) : on ne ramène que ce qui en sort
+            double dcb = clampD(mcb - clampD(mcb, 110, 127), -40, 40), dcr = clampD(mcr - clampD(mcr, 134, 152), -40, 40);
             boolean dark = lum < 80;
-            if (dist < 8 && !dark) return;
-            double k = dist < 8 ? 0 : 0.8;
-            double dcb = clampD((mcb - TCB) * k, -40, 40), dcr = clampD((mcr - TCR) * k, -40, 40);
+            if (Math.hypot(dcb, dcr) < 4) { dcb = 0; dcr = 0; if (!dark) return; }
             double gamma = dark ? clampD(Math.log(95 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.72, 1.0) : 1.0;
             int[] ylut = new int[256];
             for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
