@@ -1522,6 +1522,8 @@
     return stage === "lingerie" || stage === "topless" || stage === "nude";
   }
 
+  // Lumières colorées (néon, vert, rose, bleu, clair de lune…) : elles teintaient toute l'image manga
+  const NEON = /\b(?:(?:neon|pink|purple|magenta|violet|red|green|blue|colou?red|rgb|golden|cold|dim)\s+(?:neon\s+)?(?:light(?:ing|s)?|glow|lamps?|ambiance|tint)|moonlight|moonlit|blue hour)\b/gi;
   function buildAnimeScenePrompt(c, sc) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1535,8 +1537,9 @@
     // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     // Lumière colorée de la scène (néon, vert, rose, violet…) : elle teintait toute l'image ; on garde une lumière douce
-    const NEON = /\b(?:(?:neon|pink|purple|magenta|violet|red|green|blue|colou?red|rgb|golden|cold|dim)\s+(?:neon\s+)?(?:light(?:ing|s)?|glow|lamps?|ambiance|tint)|moonlight|moonlit|blue hour)\b/gi;
-    sc = Object.assign({}, sc, { place: String(sc.place || "").replace(NEON, "soft light"), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
+    // La nuit sans source de lumière donnait une image bleue : on précise une lampe d'intérieur
+    const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "night, soft indoor lamp light") : t;
+    sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
@@ -5177,7 +5180,8 @@
       if (body.placeEn) {
         const base = buildAnimePrompt(char, stageName);
         const cut = base.indexOf(" ### ");
-        const placeTag = "(" + sanitizeForHordePrompt(String(body.placeEn)).replace(/[()]/g, "").slice(0, 70) + (body.lightEn ? ", " + sanitizeForHordePrompt(String(body.lightEn)).replace(/[()]/g, "").slice(0, 40) : "") + ":1.1), detailed background";
+        // Récompense dans le lieu de la scène : lumière colorée / clair de lune neutralisés (image bleutée sinon)
+        const placeTag = "(" + sanitizeForHordePrompt(String(body.placeEn)).replace(NEON, "soft light").replace(/[()]/g, "").slice(0, 70) + (body.lightEn ? ", " + sanitizeForHordePrompt(String(body.lightEn)).replace(NEON, "soft light").replace(/[()]/g, "").slice(0, 40) : "") + ":1.1), detailed background";
         // Jamais au-delà de 2048 caractères (« [[wide]] » des duos compris) : sinon le lieu est omis
         if (base.length + placeTag.length + 12 <= 2040) animePrompt = cut >= 0 ? base.slice(0, cut) + ", " + placeTag + base.slice(cut) : base + ", " + placeTag;
       }
