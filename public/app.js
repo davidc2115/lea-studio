@@ -666,6 +666,7 @@ function findBundledCharacterForPrompt(id) {
         physique: source.physique || null,
         outfits: Array.isArray(source.outfits) ? source.outfits : [],
         places: Array.isArray(source.places) ? source.places : [],
+        style: typeof source.style === "string" ? source.style : "",
         cover: coverPath,
         gallery: galleryPaths,
       };
