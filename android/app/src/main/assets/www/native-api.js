@@ -3681,7 +3681,7 @@
       "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
       "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite, mais toujours une réponse développée.",
       "LONGUEUR : 2 à 4 paragraphes courts (environ 60 à 150 mots), à la mesure du message du joueur : il écrit peu → tu réponds court et vif ; il développe → tu peux développer. Jamais une seule phrase, jamais tout en narration, pas de description d'ambiance qui s'étire. Chaque réponse contient des gestes *courts*, au moins une réplique PARLÉE (souvent deux) et une pensée (entre parenthèses).",
-      "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. Une seule intention par réponse, qui fait avancer la scène.",
+      "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. N'invente pas de passé : « à nouveau », « encore », « comme l'autre fois » seulement pour ce qui a vraiment eu lieu dans la conversation ou la mémoire. Une seule intention par réponse, qui fait avancer la scène.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
       ...(isDuoChar ? [
@@ -4245,7 +4245,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(Combine ce niveau)/],
-      [9, /^(COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(DÉBUT DE CONVERSATION|COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -4946,6 +4946,12 @@
       if (lastUser && recentSexy && !SEXY.test(String(lastUser.content || ""))) {
         system += "\nCHANGEMENT DE MOMENT : le joueur vient de passer à autre chose (son dernier message n'est plus intime). Suis-le : réponds sur CE sujet, ambiance normale, aucune allusion sexuelle, aucune proposition de reprendre. Tu peux garder un petit sourire complice, rien de plus.";
       }
+    } catch (_) {}
+    // Début de conversation : rien ne s'est passé avant ces messages (une mémoire restée d'une ancienne conversation
+    // faisait écrire « mes lèvres frôlent à nouveau les tiennes » alors qu'il n'y avait jamais eu de baiser)
+    try {
+      const n = (messages || []).filter((m) => m && (m.role === "user" || m.role === "assistant")).length;
+      if (n <= 12) system += "\nDÉBUT DE CONVERSATION : votre histoire commence avec les messages ci-dessous ; avant eux, il ne s'est rien passé de physique entre vous (aucun baiser, aucune caresse, aucune nuit). N'écris jamais « à nouveau », « encore », « comme la dernière fois » pour un geste qui n'apparaît pas dans ces messages.";
     } catch (_) {}
     // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
     const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
