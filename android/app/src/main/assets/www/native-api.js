@@ -1588,8 +1588,49 @@
     }
     return posOut + " ### " + neg;
   }
+  /**
+   * Duo, moment explicite : la femme qui fait l'acte au premier plan (avec toi en vue subjective), l'autre au second
+   * plan. Celle du premier plan est celle dont le nom précède l'acte dans les derniers messages (sinon la dernière
+   * nommée, sinon la première du duo). Jamais pour un duo familial (sceneActTags ne renvoie rien pour eux).
+   */
+  function duoFocusIndex(char, messages, act) {
+    const names = char.duo.map((m) => String(m.name || "").split(/\s+/)[0]).filter(Boolean);
+    const norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const text = norm((Array.isArray(messages) ? messages : []).slice(-2).map((m) => String(m.content || "")).join("\n"));
+    let actAt = -1;
+    for (const [re] of SCENE_ACTS) { const m = text.match(new RegExp(re.source, "i")); if (m) { actAt = m.index; break; } }
+    const before = actAt >= 0 ? text.slice(0, actAt) : text;
+    const last = names.map((n) => before.lastIndexOf(norm(n)));
+    if (last[0] < 0 && last[1] < 0) return 0;
+    return last[1] > last[0] ? 1 : 0;
+  }
+  function duoFocusPrompt(char, sc, messages) {
+    if (!window.leaIsDuo(char) || char.duo_blood) return "";
+    const act = sceneActTags(char, messages);
+    if (!act) return "";
+    const i = duoFocusIndex(char, messages, act);
+    const member = (m) => Object.assign({}, m, { id: char.id, physique: m.physique || {}, looks_en: String((m.physique && m.physique.prompt_en) || m.looks_en || "") });
+    const main = member(char.duo[i]), other = member(char.duo[1 - i]);
+    const side = i === 0 ? "left" : "right";
+    const pickSide = (t) => { t = String(t || ""); const m = t.match(new RegExp("\\b" + side + " woman\\s*:\\s*([^;|]*)", "i")); return m ? m[1].trim() : t.replace(/\b(?:left|right) woman\s*:\s*/gi, ""); };
+    const scMain = Object.assign({}, sc, { withMan: true, outfit: pickSide(sc.outfit), action: act + ", " + pickSide(sc.action).replace(/\b(?:side by side|together|both)\b/gi, "") });
+    let p = buildAnimeScenePrompt(main, scMain);
+    const k = p.indexOf(" ### ");
+    if (k < 0) return "";
+    let pos = p.slice(0, k), neg = p.slice(k + 5);
+    // Seconde femme au second plan : ses cheveux et sa peau, plus petite, derrière
+    const otherLook = animeTraitTags(other).split(/,\s*/).filter((x) => /hair|skin|glasses/.test(x)).slice(0, 4).join(", ");
+    pos = pos.replace(/\b1woman\b/, "2women, (one woman in the foreground:1.2)") + ", (second woman in the background:1.25), " + otherLook + ", watching, smaller in the background";
+    // Exclusions propres à une femme seule retirées (seconde femme, couleurs de cheveux de l'autre)
+    neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men";
+    return (pos + " ### " + neg).slice(0, 2030);
+  }
+
   window.leaAnimeScene = async (char, mem, messages, st) => {
     const sc = await animeSceneTags(char, mem, messages, st);
+    let focus = "";
+    try { focus = duoFocusPrompt(char, sc, messages); } catch (_) { focus = ""; }
+    if (focus) return startAnimeJob(char, "scene", "scene", focus, sc);
     return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), sc);
   };
 
