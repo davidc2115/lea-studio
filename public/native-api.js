@@ -2059,7 +2059,15 @@
     else if (memOutfit) outfit = memOutfit;
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
     // Personnage à style (geek, gothique, extravagante, ultra sexy) : ses propres tenues, jamais la liste générale
-    else if (c.style && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
+    else if (c.style && ownOutfits.length) {
+      // Photo réaliste toujours habillée : les tenues de scène trop dénudées (bikini, lingerie, serviette, blouse
+      // ouverte…) faisaient censurer l'image par AI Horde et refuser par Cloudflare ; on garde les tenues de ville du style
+      const RISKY = /bikini|swimsuit|lingerie|towel|babydoll|bodysuit|apron|sports bra|unbutton|nothing underneath|tunic|robe (?:over|tied|falling)|wet |soaked|tiny|micro|sheer|mesh|latex/i;
+      const SAFE_SEXY = ["tight red satin midi dress with a deep neckline, high heels", "black fitted wrap dress, stiletto heels", "leather pencil skirt, fitted silk blouse, heels",
+        "elegant black cocktail dress with a slit, heels", "fitted emerald bodycon midi dress, gold jewelry"];
+      const safe = ownOutfits.filter((o) => !RISKY.test(o));
+      outfit = pickPromptVariant(safe.length ? safe : (c.style === "ultra-sexy" ? SAFE_SEXY : ownOutfits), variantKey + ".own", 1);
+    }
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
     let pose = ch.poseEn ? sanitizeForHordePrompt(String(ch.poseEn)).slice(0, 140) // image de la scène : ce qu'elle fait vraiment
