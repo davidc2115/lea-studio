@@ -3683,11 +3683,11 @@
       "- INTERDIT de parler à sa place ou de décrire SES pensées.",
       "Format (sans écrire les mots action, dialogue, pensée) : gestes entre * *, paroles en texte normal, ressenti intérieur entre ( ).",
       "NATUREL AVANT TOUT : écris comme une vraie personne qui parle, pas comme un roman.",
-      "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; UNE pensée intime ( ) par réponse.",
+      "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; au plus UNE pensée intime ( ), pas forcément à chaque réponse.",
       "- Français oral et vivant : « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
       "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
-      "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite, mais toujours une réponse développée.",
-      "LONGUEUR : 2 à 4 paragraphes courts (environ 60 à 150 mots), à la mesure du message du joueur : il écrit peu → tu réponds court et vif ; il développe → tu peux développer. Jamais une seule phrase, jamais tout en narration, pas de description d'ambiance qui s'étire. Chaque réponse contient des gestes *courts*, au moins une réplique PARLÉE (souvent deux) et une pensée (entre parenthèses).",
+      "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite.",
+      "LONGUEUR : comme un vrai échange, COURT : 1 à 3 petits paragraphes, environ 30 à 90 mots (deux personnes qui se parlent, pas un roman). Le joueur écrit une phrase → tu réponds en deux ou trois phrases. Pas de description d'ambiance, pas de répétition de ce qu'il vient de faire, pas de monologue intérieur qui s'étire. Au moins une réplique PARLÉE ; un geste *court* ; une pensée (entre parenthèses) seulement si elle apporte quelque chose. Duo : chacune une ou deux phrases.",
       "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. N'invente pas de passé : « à nouveau », « encore », « comme l'autre fois » seulement pour ce qui a vraiment eu lieu dans la conversation ou la mémoire. Une seule intention par réponse, qui fait avancer la scène.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
@@ -4901,14 +4901,14 @@
   function replyQualityIssue(t, char) {
     const s = String(t || "").trim();
     if (replyIsCut(s)) return "coupee";
-    if (s.length < (window.leaIsDuo(char) ? 380 : 260)) return "courte";
+    if (s.length < (window.leaIsDuo(char) ? 200 : 110)) return "courte";
     if (replySpoken(s).length < 40) return "italique";
     return "";
   }
   function replyScore(t, char) {
     const s = String(t || "").trim();
     if (!s) return -1;
-    return Math.min(s.length, 800) / 800 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
+    return Math.min(s.length, 450) / 450 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
   }
   /** Fin coupée (« …laisse entrevoir just ») : on revient à la dernière phrase complète et on referme l'italique. */
   function trimToLastSentence(t) {
@@ -4935,10 +4935,10 @@
    * réponses courtes et sages. Consigne de forme et de ton dédiée, avec un exemple (forme seulement).
    */
   const GEMINI_STYLE = "\nFORMAT ET TON (obligatoire, comme dans le reste de la conversation) :\n" +
-    "- 2 à 4 paragraphes courts, 60 à 150 mots, à la mesure du message du joueur ; ne t'arrête pas après une seule phrase ; termine toujours ta dernière phrase.\n" +
+    "- COURT et naturel : 1 à 3 petits paragraphes, 30 à 90 mots, comme une vraie conversation ; termine toujours ta dernière phrase.\n" +
     "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
     "- Paroles HORS astérisques : au moins une réplique parlée (souvent deux), ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
-    "- Une pensée intime entre (parenthèses).\n" +
+    "- Une pensée intime entre (parenthèses) seulement si elle apporte quelque chose.\n" +
     "- Exemple de FORME uniquement (n'en reprends pas le contenu) :\n" +
     "*Je m'approche, un sourire en coin.*\nTu croyais vraiment que j'allais te laisser filer comme ça ?\n(Il n'a aucune idée de ce que je prépare…)\n*Je glisse un doigt le long de ton bras.* Viens. J'ai une idée.";
   async function generateReply(char, messages, st, charId) {
@@ -5075,9 +5075,9 @@
         {
           const issue = replyQualityIssue(result.reply, char);
           if (issue) {
-            const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (une ou deux phrases)", italique: "entièrement en narration, sans paroles" }[issue];
+            const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles" }[issue];
             const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
-              ". Écris une réponse COMPLÈTE de 2 à 4 paragraphes courts (60 à 150 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
+              ". Écris une réponse COMPLÈTE et courte (30 à 90 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
             const hasKeys = (e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length);
             // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
             const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
