@@ -2252,9 +2252,30 @@ function renderChat() {
   setTimeout(() => { try { if (typeof refreshBondPill === "function") refreshBondPill(c); } catch (_) {} }, 700);
   $("chat-open-profile-info") && ($("chat-open-profile-info").onclick = (e) => { if (e && e.target && e.target.closest(".bond-pill")) return; openProfile(); });
   const resetChat = async () => {
-       if (!confirm("Recommencer la conversation avec " + c.name + " ? L’ancienne sera effacée.")) return;
+       if (!confirm("Recommencer la conversation avec " + c.name + " depuis le début ? L’ancienne conversation, ses souvenirs (mémoire) et l’intimité seront effacés.")) return;
+    const oldStory = state.chat && state.chat.storyId;
     state.chat = { messages: [] };
        localStorage.removeItem("lea.chat." + c.id);
+    // Tout ce qui appartient à l'ancienne conversation part avec elle : avant, la mémoire (résumé, moments, scène…)
+    // restait et le personnage parlait de baisers qui n'avaient jamais eu lieu dans la nouvelle ; les copies de
+    // secours (.bak / .keep, copie de l'histoire) pouvaient aussi faire « récupérer » l'ancienne.
+    try {
+      const id = String(c.id), drop = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || "";
+        if (k === "lea.memory." + id || k.startsWith("lea.memory." + id + ".") || k.startsWith("lea.memory." + id + ":")) drop.push(k);
+      }
+      ["lea.direction.", "lea.spont.", "lea.npcs.", "lea.absenceShown.", "lea.chatDraft."].forEach((p) => drop.push(p + id));
+      drop.forEach((k) => { try { localStorage.removeItem(k); } catch (_) {} });
+      if (window.leaResetBond) window.leaResetBond(id, true);
+      if (window.leaKvDropKeep) window.leaKvDropKeep("lea.chat." + id);
+      try { window.LeaAndroid && window.LeaAndroid.kvDelete && window.LeaAndroid.kvDelete("lea.chat." + id); } catch (_) {}
+      if (oldStory) {
+        const sk = "lea.storydata." + id + "." + oldStory;
+        const d = JSON.parse(localStorage.getItem(sk) || "null");
+        if (d && typeof d === "object") { delete d.chat; delete d.memory; delete d.bond; localStorage.setItem(sk, JSON.stringify(d)); }
+      }
+    } catch (_) {}
     try {
          await api(activeChatPath(), { method: "DELETE" });
     } catch (_) {}
