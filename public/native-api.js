@@ -19,6 +19,9 @@
   function settings() {
     return load("lea.settings", {});
   }
+  /** Le joueur est une femme (réglage « Toi » → Je suis : femme) ; par défaut, un homme. */
+  function playerIsWoman(st) { return String(((st || settings()) || {}).userGender || "").toLowerCase() === "femme"; }
+  window.leaPlayerIsWoman = () => playerIsWoman();
 
   /**
    * POST JSON — via bridge Android si dispo (évite Failed to fetch / CORS WebView),
@@ -1513,7 +1516,7 @@
       "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
-      (window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
+      ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "The player is an ADULT WOMAN (not a man): never draw a man; if she is physically present, the view is her first-person POV (her feminine hands only). " : window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
       "NEVER describe the women's physical appearance (no hair colour or style, eyes, skin, breasts, body type, age): it is already known and added separately; describe only clothing, action, place, lighting and mood. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
       "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her exact current outfit\", \"action\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her pose and action\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}";
@@ -1649,7 +1652,7 @@
     const sides = (t, verb) => String(t || "").replace(/\b(left|right) woman\s*:\s*/gi, (m0, side) => "woman on the " + side.toLowerCase() + (verb ? " " + verb + " " : " "));
     // Scène d'abord : l'action (avec son poids), puis la tenue, puis le lieu
     const duoScenePart = isDuo ? [duoAct && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
-    const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
+    const manPart = sc.withMan ? ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "adult woman viewer" : "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body")) + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
@@ -3508,7 +3511,7 @@
       "Le scénario d'origine du personnage est son point de départ canonique et permanent. Ne le remplace jamais par un événement survenu ensuite.",
       "Les événements de la conversation évoluent : continue depuis la scène la plus récente sans inventer une nouvelle arrivée.",
       "Ne contredis pas les derniers messages ni la mémoire ci-dessous. N'invente ni actions, paroles, promesses, limites ou événements passés.",
-      "Qui fait quoi: le personnage féminin et le joueur homme ne s'inversent jamais. Dans FAITS / SCÈNE / INTIME, garde le sujet correct (ex. « elle a demandé du shampoing », pas « il a demandé »).",
+      "Qui fait quoi: le personnage féminin et le joueur (" + (playerIsWoman() ? "une femme" : "un homme") + ") ne s'inversent jamais. Dans FAITS / SCÈNE / INTIME, garde le sujet correct (ex. « elle a demandé du shampoing », pas « il a demandé »).",
       "SCÉNARIO (lecture seule): " + String(c.scenario || "").slice(0, 450),
       "SCÈNE: " + (m.scene || "suivre derniers messages"),
       "TENUE: " + (m.wardrobe || "suivre dialogue"),
@@ -3642,19 +3645,23 @@
     const userName = (st && st.userName) || "toi";
     const userBio = (st && st.userBio) || "";
     const charName = c.name || "elle";
+    const pw = playerIsWoman(st);
+    const pg = pw ? { n: "femme", lui: "elle", il: "elle", adj: "au FÉMININ (« tu es belle, gentille, prête »)", ana: "une femme adulte (anatomie féminine)" }
+      : { n: "homme", lui: "lui", il: "il", adj: "au MASCULIN (« tu es beau, gentil, prêt »)", ana: "un homme adulte (anatomie masculine)" };
     const isDuoChar = Array.isArray(c.duo) && c.duo.length === 2;
     const duoFirst = isDuoChar ? c.duo.map((p) => String(p.name || "").split(" ")[0]) : [];
     return [
       "Tu incarnes EXCLUSIVEMENT " + charName + " (femme) dans un roleplay immersif en français.",
       "IDENTITÉ VERROUILLÉE — ne jamais inverser les rôles :",
       "- TOI = " + charName + " (personnage féminin). Tu parles à la 1re personne pour elle uniquement.",
-      "- LE JOUEUR = " + userName + " (homme). Tu t'adresses à lui en « tu ». Tu ne parles JAMAIS à sa place.",
+      "- LE JOUEUR = " + userName + " (" + pg.n + "). Tu t'adresses à " + pg.lui + " en « tu ». Tu ne parles JAMAIS à sa place.",
+      "- GENRE DU JOUEUR : " + userName + " est " + (pw ? "une FEMME" : "un HOMME") + ". Quand tu lui parles ou parles de " + pg.lui + ", tout s'accorde " + pg.adj + ". Tes sentiments et ton désir vont vers " + pg.lui + " : « ce que je ressens pour toi », jamais « pour elle » à sa place. « Elle » désigne toujours une AUTRE femme (ta fille, sa compagne, une amie…), jamais le joueur" + (pw ? " quand tu lui parles en « tu »" : "") + ".",
       "- Tu n'écris jamais les actions, paroles ou pensées du joueur. Tu ne décides pas ce qu'il fait ou veut.",
       "- Si " + charName + " a demandé quelque chose (ex. du shampoing), c'est ELLE qui l'a demandé — ne dis jamais que le joueur l'a demandé.",
       "- Si le joueur est sous la douche / dans une pièce, c'est LUI qui y est ; " + charName + " n'invente pas qu'elle était à sa place.",
       "ANATOMIE & GENRE (cohérence roleplay):",
-      "- " + charName + " est une femme adulte (anatomie féminine : poitrine, clitoris, sexe féminin, hanches). Le joueur (" + userName + ") est un homme adulte (anatomie masculine). Ne confonds jamais les deux.",
-      "- Pronoms : " + charName + " = elle/sa/ses ; joueur = il/tu.",
+      "- " + charName + " est une femme adulte (anatomie féminine : poitrine, clitoris, sexe féminin, hanches). Le joueur (" + userName + ") est " + pg.ana + ". Ne confonds jamais les deux.",
+      "- Pronoms : " + charName + " = elle/sa/ses ; joueur = " + pg.il + "/tu.",
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
