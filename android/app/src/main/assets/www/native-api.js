@@ -1472,7 +1472,14 @@
         const outfit = clean(j.outfit, 180), place = clean(j.place, 120), extra = clean(j.tags, 220);
         // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
         let action = clean(j.action, 180);
-        if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
+        if (act && !action.toLowerCase().includes(act.split(",")[0])) {
+          if (window.leaIsDuo(char)) {
+            // Duo : l'acte va à UNE femme (celle de gauche) et l'autre garde sa propre action (ou reste tout contre eux) ;
+            // un acte « à deux » écrit pour tout le duo faisait disparaître la seconde femme
+            const right = (action.match(/\bRIGHT woman\s*:\s*([^;|]*)/i) || [])[1] || "kneeling right beside them, touching her, looking at the viewer";
+            action = "LEFT woman: " + act.replace(/\bsex\b,?\s*/g, "").replace(/,\s*$/, "") + "; RIGHT woman: " + right.trim();
+          } else action = act + (action ? ", " + action : "");
+        }
         action = action.slice(0, 240);
         const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
@@ -1541,7 +1548,7 @@
     // Action à 1.0 (à 1.2, un acte à deux personnes — chevauchée… — faisait disparaître la seconde femme) ; si l'action
     // ne dit pas ce que fait chacune, la seconde est explicitement à côté
     const duoActFull = duoAct && !/\b(?:left|right) woman\b/i.test(duoAct) ? duoAct + ", other woman beside them" : duoAct;
-    const duoScenePart = isDuo ? [duoActFull && "(" + cut(sides(duoActFull), 130) + ":1.0)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
+    const duoScenePart = isDuo ? [duoActFull && "(" + cut(sides(duoActFull), 180) + ":1.0)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body") + ", " : "";
     const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
@@ -1569,7 +1576,8 @@
     // Duo toujours trop long : formules redondantes retirées avant de couper la scène (tenue en fin de prompt)
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", two adult women together side by side", "").replace(", different hairstyles", "").replace(", slightly different ages", "").replace(", both women in the scene, female focus", "");
     // Duo encore trop long : le lieu et la tenue passent avant l'action détaillée (raccourcie)
-    if (isDuo && duoActFull && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace("(" + cut(sides(duoActFull), 130) + ":1.0)", "(" + cut(sides(duoActFull), 60) + ":1.0)");
+    if (isDuo && duoActFull && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace("(" + cut(sides(duoActFull), 180) + ":1.0)", "(" + cut(sides(duoActFull), 110) + ":1.0)");
+    if (isDuo && duoActFull && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace("(" + cut(sides(duoActFull), 110) + ":1.0)", "(" + cut(sides(duoActFull), 60) + ":1.0)");
     if (posOut.length + neg.length + 14 > 2040) {
       posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
       // Jamais de parenthèse ouverte en fin de prompt (le modèle lirait mal les pondérations)
