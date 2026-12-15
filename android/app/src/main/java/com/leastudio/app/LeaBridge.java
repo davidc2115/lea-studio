@@ -1249,7 +1249,9 @@ public class LeaBridge {
                     } else {
                         inboxAdd(id, charId, kind, key, faceFixed, metaOut);
                         // Duo manga : nombre de femmes retouchées d'après leur fiche, visible dans la notification
-                        GenService.notifyFinished(ctx, id, charId, duoTried[0] ? label + " · retouche " + duoDone[0] + "/2" : label, kind, galleryFile(key), null);
+                        String wbNote = anime ? " · " + (LAST_WB.get() != null ? LAST_WB.get() : "🎨 non appliquée") : "";
+                        LAST_WB.set(null);
+                        GenService.notifyFinished(ctx, id, charId, (duoTried[0] ? label + " · retouche " + duoDone[0] + "/2" : label) + wbNote, kind, galleryFile(key), null);
                     }
                 } catch (Exception e) {
                     String message = String.valueOf(e.getMessage());
@@ -2159,6 +2161,8 @@ public class LeaBridge {
     /** Une génération AI Horde complète (soumission, file, téléchargement) ; renvoie la clé gallery:… */
     /** Worker dont la liste de mots a censuré (« nsfw ») la dernière image manga ; vide pour toute autre raison (csam compris). */
     private static final ThreadLocal<String> LAST_NSFW_CENSOR_WORKER = new ThreadLocal<>();
+    /** Résultat de la dernière balance des blancs (affiché dans la notification « Image prête »). */
+    private static final ThreadLocal<String> LAST_WB = new ThreadLocal<>();
 
     /**
      * Manga : une censure « nsfw » vient de la liste de mots d'un worker précis (la demande est bien déclarée NSFW).
@@ -2175,10 +2179,13 @@ public class LeaBridge {
      */
     private void neutralizeColorCast(String key) {
         try {
+            LAST_WB.set(null);
             File f = galleryFile(key);
-            if (f == null || !f.exists()) return;
-            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath());
-            if (bmp == null) return;
+            if (f == null || !f.exists()) { LAST_WB.set("🎨 fichier introuvable"); return; }
+            android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options();
+            op.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), op);
+            if (bmp == null) { LAST_WB.set("🎨 image illisible"); return; }
             int w = bmp.getWidth(), h = bmp.getHeight();
             int[] px = new int[w * h];
             bmp.getPixels(px, 0, w, 0, 0, w, h);
@@ -2193,12 +2200,12 @@ public class LeaBridge {
                 scr += 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
                 n++;
             }
-            if (n < 1000) return;
+            if (n < 1000) { LAST_WB.set("🎨 image trop sombre pour mesurer"); return; }
             double mcb = scb / n, mcr = scr / n, lum = sl / Math.max(1, px.length / 2);
             // Plage d'une peau naturelle (YCbCr) : on ne ramène que ce qui en sort
             double dcb = clampD(mcb - clampD(mcb, 110, 127), -40, 40), dcr = clampD(mcr - clampD(mcr, 134, 152), -40, 40);
             boolean dark = lum < 80;
-            if (Math.hypot(dcb, dcr) < 4) { dcb = 0; dcr = 0; if (!dark) return; }
+            if (Math.hypot(dcb, dcr) < 4) { dcb = 0; dcr = 0; if (!dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; } }
             double gamma = dark ? clampD(Math.log(95 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.72, 1.0) : 1.0;
             int[] ylut = new int[256];
             for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
@@ -2219,8 +2226,21 @@ public class LeaBridge {
             outBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 93, fos);
             fos.close();
             outBmp.recycle();
-            if (tmp.length() > 1000 && !tmp.renameTo(f)) tmp.delete();
-        } catch (Throwable ignored) { /* image gardée telle quelle */ }
+            boolean ok = false;
+            if (tmp.length() > 1000) {
+                ok = tmp.renameTo(f);
+                if (!ok) { // renommage refusé : copie directe par-dessus l'original
+                    try (FileInputStream in = new FileInputStream(tmp); FileOutputStream o2 = new FileOutputStream(f)) {
+                        byte[] buf = new byte[65536]; int rd; while ((rd = in.read(buf)) > 0) o2.write(buf, 0, rd);
+                        ok = true;
+                    } catch (Exception copyErr) { ok = false; }
+                    tmp.delete();
+                }
+            }
+            LAST_WB.set(ok ? "🎨 couleurs corrigées" : "🎨 correction non enregistrée");
+        } catch (Throwable t) {
+            LAST_WB.set("🎨 correction impossible : " + String.valueOf(t.getClass().getSimpleName()));
+        }
     }
     private static double clampD(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
