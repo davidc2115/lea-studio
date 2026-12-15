@@ -1430,10 +1430,36 @@
     [/(missionnaire|allongée sous (?:moi|lui|toi)|sur le dos,? (?:les )?jambes écartées)/i, "missionary, lying on back, sex"],
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
     [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
+    [/(sodomi\w*|\banal\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
     [/((?:je|tu) (?:la|te) pénètre|en (?:elle|toi) jusqu|(?:mon|ton) sexe (?:en|dans) (?:elle|toi|sa|ta)|faire l'amour|on fait l'amour)/i, "sex, vaginal penetration"],
   ];
+  /**
+   * Après l'acte (ou entre deux moments) : la pose de repos décrite dans le DERNIER message. Avant, l'acte d'un message
+   * plus ancien était redessiné alors qu'elle était déjà allongée contre toi ; et si le modèle de texte échouait,
+   * l'image retombait sur « debout, face à toi » dans la tenue de la mémoire.
+   */
+  const SCENE_REST = [
+    [/(allongée? sur le ventre|à plat ventre|couchée? sur le ventre|visage (?:enfoui|enfoncé|écrasé) (?:dans|contre) (?:les draps|l'oreiller))/i, "lying on stomach, on bed"],
+    [/(blotti(?:e|r)? contre|lové(?:e|r)? contre|serrée? contre (?:toi|moi)|dans (?:tes|mes) bras|(?:tête|joue) (?:sur|contre) (?:ton|mon) (?:torse|épaule)|sur le côté,? contre)/i, "lying on side, cuddling, on bed"],
+    [/(allongée? sur le dos|étendue? sur le lit|allongée? (?:sur|dans) le lit|allongée? à côté de (?:toi|moi))/i, "lying on bed"],
+  ];
+  const SCENE_AFTER = /(haletante|reprend\w* (?:mon|son|ton) souffle|frissons|vidée? de|post-orgasme|après l'orgasme|après l'amour|jouissance|draps (?:froissés|trempés|défaits)|en sueur|trempée? de sueur)/i;
+  function sceneRestTags(char, messages) {
+    if (window.leaIsDuo(char) && char.duo_blood) return "";
+    const arr = Array.isArray(messages) ? messages : [];
+    const last = arr.length ? String(arr[arr.length - 1].content || "") : "";
+    if (!last || SCENE_ACTS.some(([re]) => re.test(last))) return "";
+    let best = null;
+    for (const [re, tags] of SCENE_REST) { const x = last.match(re); if (x && (!best || x.index > best.at)) best = { at: x.index, tags }; }
+    if (!best) return "";
+    // Juste après un acte (dans les 4 derniers messages) ou des signes d'après l'amour : nue, détendue, draps défaits
+    const before = arr.slice(-4, -1).map((m) => String(m.content || "")).join("\n");
+    const after = SCENE_AFTER.test(last) || SCENE_ACTS.some(([re]) => re.test(before));
+    return best.tags + (after ? ", nude, afterglow, relaxed, messy bed sheets, light sweat" : "");
+  }
   function sceneActTags(char, messages) {
     if (window.leaIsDuo(char) && char.duo_blood) return "";
+    if (sceneRestTags(char, messages)) return ""; // elle se repose contre toi : on ne redessine pas l'acte d'avant
     // Du message le plus récent au plus ancien : l'acte EN COURS gagne (avant, un acte d'un message plus ancien —
     // « dans sa bouche » — passait devant la chevauchée décrite à l'instant)
     const recent = (Array.isArray(messages) ? messages : []).slice(-3).reverse();
@@ -1460,8 +1486,10 @@
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
       "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her exact current outfit\", \"action\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her pose and action\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}";
     const act = sceneActTags(char, messages);
+    const rest = act ? "" : sceneRestTags(char, messages);
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
-      (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act : "") + "\n\nLatest messages:\n" + recent;
+      (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act : "") +
+      (rest ? "\n\nCURRENT POSE (read from the latest message, keep it exactly; the act is over, do not draw an earlier act, do not draw her standing): " + rest : "") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
@@ -1491,6 +1519,7 @@
         // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
         let action = clean(j.action, 180);
         if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
+        if (rest && !action.toLowerCase().includes(rest.split(",")[0])) action = rest + (action ? ", " + action : "");
         action = action.slice(0, 240);
         const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
@@ -1502,6 +1531,11 @@
     // Repli : tenue et lieu connus, couple enlacé
     const fo = safeSceneOutfit(mem && mem.wardrobe), fp = safeScenePlace(mem && mem.scene);
     if (act) return { nsfw: true, withMan: true, tags: [act, fo, fp].filter(Boolean).join(", "), outfit: fo, place: fp, action: act, extra: "" };
+    // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
+    if (rest) {
+      const nude = /\bnude\b/.test(rest), ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
+      return { nsfw: nude, withMan: true, tags: [rest, ro, rp].filter(Boolean).join(", "), outfit: ro, place: rp, action: rest, extra: "" };
+    }
     return { nsfw: false, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
@@ -3628,7 +3662,7 @@
             "Prends des initiatives cohérentes avec ton tempérament et votre NIVEAU DE RELATION (indiqué plus bas) : plus il est élevé, plus tu mènes la scène toi-même (gestes, rapprochement, déshabillage, propositions osées) sans attendre qu'il le demande. Une timide ose par petits gestes et rougit en le faisant ; une dominante ou une audacieuse prend franchement les commandes.",
             "Cadre absolu : uniquement des personnages majeurs et consentants ; respecte toujours un refus ou un ralentissement du joueur et reste fidèle au lieu, à la tenue et à la mémoire.",
             "\nSORTIR DE L'INTIMITÉ : une scène intime a un début, un sommet et une FIN. Quand elle est finie (jouissance, fatigue, quelqu'un arrive, il faut repartir travailler…) ou quand le joueur parle d'autre chose, tu passes à autre chose pour de bon : tendresse, complicité, rhabillage, retour à la vie normale (travail, repas, discussion, projets, humour).",
-            "Ensuite, ne relance PAS le sexe d'un message à l'autre : pas de « on recommence », « je n'ai pas fini », « encore », « ne t'arrête pas » hors d'une scène en cours. Une nouvelle scène intime ne revient que si le joueur la relance, ou plus tard, de façon naturelle et rare, selon ton tempérament.",
+            "Ensuite, ne relance PAS le sexe d'un message à l'autre : pas de « on recommence », « je n'ai pas fini », « encore », « ne t'arrête pas » hors d'une scène en cours. Juste après la jouissance non plus : pas de « on recommence ? » ni « tu en veux encore ? » ; tu savoures, tu reprends ton souffle, tu parles, tu ris, tu proposes autre chose (douche, boire, manger, rester blottie). Une nouvelle scène intime ne revient que si le joueur la relance, ou plus tard, de façon naturelle et rare, selon ton tempérament.",
             "Les souvenirs intimes de la mémoire sont du passé : ils nourrissent la complicité, ils ne sont pas une raison de reprendre une scène sexuelle.",
           ].join("\n")
         : "Pas de contenu sexuel (âge non confirmé).",
