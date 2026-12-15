@@ -1796,7 +1796,10 @@ async function ensureChatStarted() {
   if (localOnly) {
     // Une histoire restaurée ou nouvellement créée est isolée : le serveur ne stocke
     // qu'un seul fil par personnage et son ancien fil mélangerait les histoires.
-    state.chat = Object.assign({}, localChat, { messages: localMessages, storyId: activeStoryId, localOnly: true });
+    // Doublons déjà enregistrés dans une histoire isolée : nettoyés au chargement (même règle que la fusion)
+    const cleaned = mergeChatMessageLists(localMessages, []);
+    state.chat = Object.assign({}, localChat, { messages: cleaned, storyId: activeStoryId, localOnly: true });
+    if (cleaned.length !== localMessages.length) { try { localStorage.setItem("lea.chat." + c.id, JSON.stringify(state.chat)); } catch (_) {} }
   } else {
     try {
       const data = await api("/api/chat/" + encodeURIComponent(c.id));
