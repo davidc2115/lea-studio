@@ -582,8 +582,9 @@ public class LeaBridge {
                             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                             ByteArrayOutputStream multipart = new ByteArrayOutputStream();
                             writeMultipartField(multipart, boundary, "prompt", flux2Prompt);
-                            writeMultipartField(multipart, boundary, "width", cfWide ? "1024" : "768");
-                            writeMultipartField(multipart, boundary, "height", cfWide ? "768" : "1024");
+                            // Portrait 2:3 pour le téléphone (duos compris, plus de paysage)
+                            writeMultipartField(multipart, boundary, "width", "768");
+                            writeMultipartField(multipart, boundary, "height", "1152");
                             if (isFlux2Dev) {
                                 // flux-2-dev accepte steps, guidance et seed ; flux-2-klein-* les rejette en 400
                                 writeMultipartField(multipart, boundary, "steps", "25");
@@ -611,13 +612,13 @@ public class LeaBridge {
                                 payload.put("steps", 6);
                             } else if (isPhoenix) {
                                 payload.put("width", 768);
-                                payload.put("height", 1024);
+                                payload.put("height", 1152);
                                 payload.put("num_steps", 25);
                                 payload.put("guidance", 4);
                                 payload.put("seed", seed);
                             } else if (isLucid) {
                                 payload.put("width", 768);
-                                payload.put("height", 1024);
+                                payload.put("height", 1152);
                                 payload.put("num_steps", 25);
                                 payload.put("guidance", 4.5);
                                 payload.put("seed", seed);
@@ -2453,7 +2454,9 @@ public class LeaBridge {
             if (animeMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle manga disponible sur AI Horde pour le moment.");
             if (xlMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle HD (SDXL) disponible.");
             if (xlMode) {
-                if (wideMode) { params.put("width", 1216); params.put("height", 832); }
+                // Format portrait pour le téléphone : manga seul 9:16 (768×1344, pas de toile de pose) ; photos et duos 2:3
+                // (832×1216 — la toile de pose des photos est dessinée en 2:3). Les duos ne sont plus en paysage.
+                if (animeMode && !wideMode && refForHorde.length() < 100) { params.put("width", 768); params.put("height", 1344); }
                 else { params.put("width", 832); params.put("height", 1216); }
                 // 24 pas (dpmpp_2m karras converge avant) : travail plus court pour le worker, coût en kudos plus bas
                 params.put("steps", fastMode ? 18 : 24); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
