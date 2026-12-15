@@ -1495,9 +1495,30 @@ function lightboxExtras(key) {
   const meta = imgMeta(key) || {};
   const rt = document.querySelector('[data-x="lb-retouch"]');
   if (rt) rt.textContent = meta.faceFixed === false ? "⚠️ Visage à retoucher" : "🧑 Retoucher le visage";
+  const sb = document.getElementById("lb-scene");
+  if (sb) sb.hidden = !(meta && meta.scene);
   const fr = document.getElementById("lb-faceref");
   const cid = state.character && state.character.id;
   if (fr) fr.classList.toggle("is-on", !!cid && localStorage.getItem("lea.faceRefManual." + cid) === key);
+}
+// Toucher une image de scène dans la conversation : ce que le générateur a compris de la scène
+document.addEventListener("click", (e) => {
+  const d = e.target && e.target.closest ? e.target.closest(".bubble-image[data-key]") : null;
+  if (!d) return;
+  const m = imgMeta(d.dataset.key);
+  if (m && m.scene) showSceneDetails(d.dataset.key);
+});
+/** Ce que le générateur a compris de la scène pour cette image (diagnostic : mauvaise pose, tenue, lieu…). */
+function showSceneDetails(key) {
+  const m = imgMeta(key) || {}, sc = m.scene;
+  if (!sc) { toast("Pas de détail de scène pour cette image."); return; }
+  const row = (l, v) => v ? `<p class="hint"><strong>${l}</strong> ${escapeHtml(String(v))}</p>` : "";
+  openSheet("scene-details", `<h2>ℹ️ Scène comprise</h2>
+    ${row("Source :", sc.src)}${row("Action :", sc.action)}${row("Tenue :", sc.outfit)}${row("Lieu :", sc.place)}${row("Détails :", sc.extra)}
+    ${row("Modèle :", m.model)}${row("Explicite :", sc.nsfw ? "oui" : "non")}${row("Toi dans l'image :", sc.withMan ? "oui" : "non")}
+    ${m.msgs ? `<p class="hint"><strong>Derniers messages lus :</strong><br>${escapeHtml(m.msgs).replace(/\n/g, "<br>")}</p>` : ""}
+    <p class="hint">Fais une capture de cet écran si l'image ne correspond pas à la scène.</p>
+    <div class="btn-row"><button type="button" class="btn btn-secondary" onclick="closeSheet('scene-details')">Fermer</button></div>`);
 }
 function redoImage(key) {
   const m = imgMeta(key) || {};
@@ -2129,6 +2150,7 @@ document.addEventListener("click", (e) => {
   if (x === "lb-down") { rateImage(currentLbKey(), -1); return; }
   if (x === "lb-upscale") { const k = currentLbKey(); if (k) upscaleImage(k); return; }
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
+  if (x === "lb-scene") { showSceneDetails(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
   if (x === "cf-add") { addCloudflareAccount(); return; }
   if (x === "bond-reset") {

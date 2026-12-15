@@ -2309,7 +2309,7 @@ function paintMessages() {
   box.innerHTML = msgs
     .map((m) => {
       const who = m.role === "user" ? "me" : "them";
-      const img = m.image ? `<div class="bubble-image"><img src="${escapeHtml(resolveImgSrc(m.image))}" alt="scène" loading="lazy" /></div>` : "";
+      const img = m.image ? `<div class="bubble-image" data-key="${escapeHtml(String(m.image))}"><img src="${escapeHtml(resolveImgSrc(m.image))}" alt="scène" loading="lazy" /></div>` : "";
       const text = !m.content
         ? ""
         : who === "them"

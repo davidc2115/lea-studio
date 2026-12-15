@@ -1514,7 +1514,8 @@
     const sys = "The lines starting with >>> are the CURRENT moment to draw (who is where, body positions, gestures, what each one does to whom); older lines are only context. " +
       "Position words are literal: kneeling, on all fours, lying, straddling, standing, sitting on his lap… keep them, and say where the viewer (the man) is relative to them. " +
       "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
-      "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, lighting, mood. " +
+      "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, mood. " +
+      "LIGHTING: write a light only if the messages name a light source (lamp, candles, sunlight, fireplace…); otherwise write \"soft natural light\". Never invent coloured, neon, TV, moonlit or dark lighting. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "The player is an ADULT WOMAN (not a man): never draw a man; if she is physically present, the view is her first-person POV (her feminine hands only). " : window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
       "NEVER describe the women's physical appearance (no hair colour or style, eyes, skin, breasts, body type, age): it is already known and added separately; describe only clothing, action, place, lighting and mood. " +
@@ -1533,8 +1534,8 @@
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     // 260 jetons ne suffisaient pas (duo : tenue et action de chacune) → JSON coupé, illisible, repli sur la tenue
     // de la mémoire en français approximatif : la tenue de la scène était perdue.
-    if (gq.length) tries.push(() => callGroq(gq, sys, msgs, { maxTokens: 700 }));
-    if (gm.length) tries.push(() => callGemini(gm, sys, msgs));
+    if (gq.length) tries.push(Object.assign(() => callGroq(gq, sys, msgs, { maxTokens: 700 }), { src: "IA (Groq)" }));
+    if (gm.length) tries.push(Object.assign(() => callGemini(gm, sys, msgs), { src: "IA (Gemini)" }));
     for (const t of tries) {
       try {
         const raw = String(await Promise.race([t(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))]) || "");
@@ -1564,7 +1565,7 @@
         const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const tags = normalizeAnimeAdultTags(rawTags);
-        if (tags.trim()) return { nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
+        if (tags.trim()) return { src: t.src + (act ? " · acte lu : " + act : "") + (rest ? " · pose lue : " + rest : ""), nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
           outfit: normalizeAnimeAdultTags(outfit), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extra) };
       } catch (_) { /* moteur suivant */ }
     }
@@ -1576,13 +1577,13 @@
     const fo = nudeMem ? (/seins nus|topless|poitrine nue/i.test(memWear) && !/\bnue?\b|naked|nude/i.test(memWear) ? "topless" : "nude") : safeSceneOutfit(memWear);
     const fp = where || safeScenePlace(mem && mem.scene);
     if (act) { const ao = /\b(?:sex|anal|doggystyle|cowgirl|missionary|paizuri)\b/.test(act) ? "nude" : fo;
-      return { nsfw: true, withMan: true, tags: [act, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: act, extra: "" }; }
+      return { src: "repli (IA indisponible) · acte lu : " + act, nsfw: true, withMan: true, tags: [act, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: act, extra: "" }; }
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
       const nude = /\bnude\b/.test(rest) || nudeMem, ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
-      return { nsfw: nude, withMan: true, tags: [rest, ro, rp].filter(Boolean).join(", "), outfit: ro, place: rp, action: rest, extra: "" };
+      return { src: "repli (IA indisponible) · pose lue : " + rest, nsfw: nude, withMan: true, tags: [rest, ro, rp].filter(Boolean).join(", "), outfit: ro, place: rp, action: rest, extra: "" };
     }
-    return { nsfw: nudeMem, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
+    return { src: "repli (IA indisponible) · mémoire seule", nsfw: nudeMem, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
   function animePromptNeedsNsfwFlag(modelFlag, tags) {
@@ -1735,6 +1736,7 @@
 
   window.leaAnimeScene = async (char, mem, messages, st) => {
     const sc = await animeSceneTags(char, mem, messages, st);
+    try { sc.msgs = (messages || []).slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").replace(/\s+/g, " ").slice(0, 240)).join("\n"); } catch (_) {}
     let focus = "";
     try { focus = duoFocusPrompt(char, sc, messages); } catch (_) { focus = ""; }
     if (focus) return startAnimeJob(char, "scene", "scene", focus, sc);
@@ -1800,7 +1802,12 @@
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
       prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + (promptOverride || buildAnimePrompt(char, stage))).slice(0, 2048),
-      meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
+      meta: JSON.stringify(Object.assign({ style: "manga", stage: stage, ts: Date.now() }, extra && extra.src ? {
+        // Ce que le générateur a compris de la scène (visible dans la visionneuse : ℹ️ Scène)
+        scene: { src: String(extra.src).slice(0, 200), action: String(extra.action || "").slice(0, 260), outfit: String(extra.outfit || "").slice(0, 200),
+          place: String(extra.place || "").slice(0, 160), extra: String(extra.extra || "").slice(0, 200), nsfw: !!extra.nsfw, withMan: !!extra.withMan },
+        msgs: String(extra.msgs || "").slice(0, 500),
+      } : {})),
       apiKey: resolveHordeKeyFromSt(st), anime: true, nsfw: animeStageNeedsNsfwFlag(stage, extra), faceFix: false,
     };
     // Duo sans lien familial : chaque femme est d'abord dessinée seule (taille, poitrine, âge, cheveux respectés),
