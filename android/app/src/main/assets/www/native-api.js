@@ -1429,9 +1429,9 @@
     [/(levrette|à quatre pattes|par derrière|derrière (?:elle|toi) (?:et|en) (?:la|te) pénètre)/i, "doggystyle, sex from behind, all fours"],
     [/(missionnaire|allongée sous (?:moi|lui|toi)|sur le dos,? (?:les )?jambes écartées)/i, "missionary, lying on back, sex"],
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
-    [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
+    [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:mes|tes|ses) doigts (?:à l'intérieur|en moi)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
     [/(sodomi\w*|\ban(?:al|ale|ales|aux)\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
-    [/((?:je|tu) (?:la|te) pénètre|en (?:elle|toi) jusqu|(?:mon|ton) sexe (?:en|dans) (?:elle|toi|sa|ta)|faire l'amour|on fait l'amour)/i, "sex, vaginal penetration"],
+    [/((?:je|tu) (?:la|te) pénètre|en (?:elle|toi) jusqu|(?:mon|ton) sexe (?:en|dans) (?:elle|toi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur))/i, "sex, vaginal penetration"],
   ];
   /**
    * Après l'acte (ou entre deux moments) : la pose de repos décrite dans le DERNIER message. Avant, l'acte d'un message
@@ -1439,11 +1439,12 @@
    * l'image retombait sur « debout, face à toi » dans la tenue de la mémoire.
    */
   const SCENE_REST = [
+    [/((?:sombrer|m'effondre|m'écroule|retombe|allongée?|couchée?) (?:contre|sur) (?:ton|mon) torse|(?:m'effondre|m'écroule|retombe) sur (?:toi|lui)|(?:allongée?|couchée?) sur (?:toi|lui))/i, "lying on top of the viewer, head on his chest, cuddling, on bed"],
     [/(allongée? sur le ventre|à plat ventre|couchée? sur le ventre|visage (?:enfoui|enfoncé|écrasé) (?:dans|contre) (?:les draps|l'oreiller))/i, "lying on stomach, on bed"],
     [/(blotti(?:e|r)? contre|lové(?:e|r)? contre|serrée? contre (?:toi|moi)|dans (?:tes|mes) bras|(?:tête|joue) (?:sur|contre) (?:ton|mon) (?:torse|épaule)|sur le côté,? contre)/i, "lying on side, cuddling, on bed"],
     [/(allongée? sur le dos|étendue? sur le lit|allongée? (?:sur|dans) le lit|allongée? à côté de (?:toi|moi))/i, "lying on bed"],
   ];
-  const SCENE_AFTER = /(haletante|reprend\w* (?:mon|son|ton) souffle|frissons|vidée? de|post-orgasme|après l'orgasme|après l'amour|jouissance|draps (?:froissés|trempés|défaits)|en sueur|trempée? de sueur)/i;
+  const SCENE_AFTER = /(haletante|je jouis|orgasme|spasmes|reprend\w* (?:mon|son|ton) souffle|frissons|vidée? de|post-orgasme|après l'orgasme|après l'amour|jouissance|draps (?:froissés|trempés|défaits)|en sueur|trempée? de sueur)/i;
   /** Lieu du moment lu dans les derniers messages (la mémoire gardait souvent un lieu ancien : chambre au lieu de la boutique). */
   const SCENE_PLACES = [
     [/(carrelage|à même le sol|sur le sol|par terre)/i, "on the floor, tiled floor"],
@@ -1476,13 +1477,15 @@
     if (window.leaIsDuo(char) && char.duo_blood) return "";
     const arr = Array.isArray(messages) ? messages : [];
     const last = arr.length ? String(arr[arr.length - 1].content || "") : "";
-    if (!last || SCENE_ACTS.some(([re]) => re.test(last))) return "";
+    if (!last) return "";
     let best = null;
     for (const [re, tags] of SCENE_REST) { const x = last.match(re); if (x && (!best || x.index > best.at)) best = { at: x.index, tags }; }
     if (!best) return "";
+    const lastAct = Math.max(-1, ...SCENE_ACTS.map(([re]) => { const x = last.match(re); return x ? x.index : -1; }));
+    if (lastAct > best.at) return ""; // l'acte continue après la pose : c'est l'acte qu'on dessine
     // Juste après un acte (dans les 4 derniers messages) ou des signes d'après l'amour : nue, détendue, draps défaits
     const before = arr.slice(-4, -1).map((m) => String(m.content || "")).join("\n");
-    const after = SCENE_AFTER.test(last) || SCENE_ACTS.some(([re]) => re.test(before));
+    const after = SCENE_AFTER.test(last) || lastAct >= 0 || SCENE_ACTS.some(([re]) => re.test(before));
     return best.tags + (after ? ", nude, afterglow, relaxed, messy bed sheets, light sweat" : "");
   }
   function sceneActTags(char, messages) {
@@ -1518,7 +1521,8 @@
     const rest = act ? "" : sceneRestTags(char, messages);
     const where = scenePlaceTags(messages);
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
-      (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act : "") +
+      (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act +
+        "\nOUTFIT during this act: the memory outfit is often outdated; keep only the garments the latest messages say she still wears, otherwise she is nude." : "") +
       (where ? "\n\nCURRENT PLACE (read from the latest messages, it wins over the memory): " + where : "") +
       (rest ? "\n\nCURRENT POSE (read from the latest message, keep it exactly; the act is over, do not draw an earlier act, do not draw her standing): " + rest : "") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1563,7 +1567,8 @@
     }
     // Repli : tenue et lieu connus, couple enlacé
     const fo = safeSceneOutfit(mem && mem.wardrobe), fp = where || safeScenePlace(mem && mem.scene);
-    if (act) return { nsfw: true, withMan: true, tags: [act, fo, fp].filter(Boolean).join(", "), outfit: fo, place: fp, action: act, extra: "" };
+    if (act) { const ao = /\b(?:sex|anal|doggystyle|cowgirl|missionary|paizuri)\b/.test(act) ? "nude" : fo;
+      return { nsfw: true, withMan: true, tags: [act, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: act, extra: "" }; }
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
       const nude = /\bnude\b/.test(rest), ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
