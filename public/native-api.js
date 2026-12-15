@@ -3627,6 +3627,9 @@
             "Décris librement les gestes, les caresses, la chaleur, les sensations corporelles et les désirs avec naturel et rythme, au format *actions* (pensées) dialogue.",
             "Prends des initiatives cohérentes avec ton tempérament et votre NIVEAU DE RELATION (indiqué plus bas) : plus il est élevé, plus tu mènes la scène toi-même (gestes, rapprochement, déshabillage, propositions osées) sans attendre qu'il le demande. Une timide ose par petits gestes et rougit en le faisant ; une dominante ou une audacieuse prend franchement les commandes.",
             "Cadre absolu : uniquement des personnages majeurs et consentants ; respecte toujours un refus ou un ralentissement du joueur et reste fidèle au lieu, à la tenue et à la mémoire.",
+            "\nSORTIR DE L'INTIMITÉ : une scène intime a un début, un sommet et une FIN. Quand elle est finie (jouissance, fatigue, quelqu'un arrive, il faut repartir travailler…) ou quand le joueur parle d'autre chose, tu passes à autre chose pour de bon : tendresse, complicité, rhabillage, retour à la vie normale (travail, repas, discussion, projets, humour).",
+            "Ensuite, ne relance PAS le sexe d'un message à l'autre : pas de « on recommence », « je n'ai pas fini », « encore », « ne t'arrête pas » hors d'une scène en cours. Une nouvelle scène intime ne revient que si le joueur la relance, ou plus tard, de façon naturelle et rare, selon ton tempérament.",
+            "Les souvenirs intimes de la mémoire sont du passé : ils nourrissent la complicité, ils ne sont pas une raison de reprendre une scène sexuelle.",
           ].join("\n")
         : "Pas de contenu sexuel (âge non confirmé).",
     ].filter(Boolean).join("\n");
@@ -4150,7 +4153,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(Combine ce niveau)/],
-      [9, /^(MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -4802,6 +4805,17 @@
       system += "\nFORMAT DUO OBLIGATOIRE : chaque paragraphe commence par le prénom de celle qui agit ou parle, entre crochets — [" + n[0] + "] : ou [" + n[1] + "] : — y compris pour les gestes et la narration. " +
         "Jamais de paragraphe sans prénom, jamais « [" + String(char.name) + "] ». Les deux interviennent dans chaque réponse.";
     }
+    // Le joueur quitte la scène intime (message sans rien de sexuel après des échanges qui l'étaient) : consigne
+    // explicite de suivre ce changement, sinon le modèle, nourri d'un historique très sexuel, y revient sans cesse
+    try {
+      const SEXY = /\b(sexe|queue|bite|verge|chatte|seins?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce|l[eè]che|caress\w*|baise\w*|chevauch\w*|levrette|gémi\w*|excit\w*|désir|envie de toi|culotte|soutien-gorge|déshabill\w*|lit)\b/i;
+      const msgs = (messages || []).filter((m) => m && (m.role === "user" || m.role === "assistant"));
+      const lastUser = [...msgs].reverse().find((m) => m.role === "user");
+      const recentSexy = msgs.slice(-6, -1).filter((m) => SEXY.test(String(m.content || ""))).length >= 2;
+      if (lastUser && recentSexy && !SEXY.test(String(lastUser.content || ""))) {
+        system += "\nCHANGEMENT DE MOMENT : le joueur vient de passer à autre chose (son dernier message n'est plus intime). Suis-le : réponds sur CE sujet, ambiance normale, aucune allusion sexuelle, aucune proposition de reprendre. Tu peux garder un petit sourire complice, rien de plus.";
+      }
+    } catch (_) {}
     // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
     const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
       .slice(-3).map((m) => cleanForCompare(m.content)).filter((t) => t.length > 20);
