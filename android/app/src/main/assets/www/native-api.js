@@ -2058,6 +2058,8 @@
     if (ch.outfitEn) outfit = sanitizeForHordePrompt(String(ch.outfitEn)).slice(0, 160); // séance photo : même tenue exacte
     else if (memOutfit) outfit = memOutfit;
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
+    // Personnage à style (geek, gothique, extravagante, ultra sexy) : ses propres tenues, jamais la liste générale
+    else if (c.style && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
     else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
     let pose = ch.poseEn ? sanitizeForHordePrompt(String(ch.poseEn)).slice(0, 140) // image de la scène : ce qu'elle fait vraiment
@@ -2307,7 +2309,10 @@
     const c = char || LEA;
     const name = String(c.name || "woman").slice(0, 80);
     const hasProfileRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
-    const appearance = String(c.appearance || "").trim().slice(0, hasProfileRef ? 400 : 700);
+    // Apparence en anglais (fiche physique) : le début de la fiche en français, coupé à 280 caractères, perdait
+    // les cheveux et donnait une autre femme (cheveux longs châtains au lieu d'un carré noir)
+    const enLooks = String((c.physique && c.physique.prompt_en) || c.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").replace(/[()]/g, "").trim();
+    const appearance = (enLooks || String(c.appearance || "").trim()).slice(0, hasProfileRef ? 400 : 700);
     const plusRetry = /plus[- ]?size|chubby|ronde|bbw|soft love handles/i.test(
       appearance + " " + String(c.body || "") + " " + String(c.looks_en || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")
     );
@@ -2332,7 +2337,10 @@
           .replace(/\b(?:petite|petits|petit|menue|discr[eè]te)\s+(?:poitrine|seins|buste|bonnet)\b/gi, "")
           .replace(/\b(?:poitrine|seins|buste)\s+(?:petite|petits|menue|discr[eè]te|moyenne)\b/gi, "")
       : appearance;
-    const outfit = largeBust
+    // Style (geek, gothique, extravagante) : on garde sa tenue de style, déjà sage ; ultra sexy : tenue adoucie
+    const ownStyle = c.style && c.style !== "ultra-sexy" && Array.isArray(c.outfits) && c.outfits[0] ? String(c.outfits[0]) : "";
+    const outfit = ownStyle ? ownStyle + (largeBust ? ", fitted, with visible natural bust volume" : "")
+      : largeBust
       ? "well-fitted structured fashion dress with visible natural bust volume, not loose or compressive"
       : softOutfits[Math.min(attempt, softOutfits.length - 1)];
     const retryAgeValue = parseInt(c.age, 10);
@@ -2341,7 +2349,7 @@
       buildVisualAgeLock(retryAge, c),
       "photorealistic full body photo of adult woman 18+,",
       hasProfileRef ? "identity match reference input_image_0 for " + name + "," : "text-only identity, no reference image; faithfully create " + name + " from the profile description,",
-      retryAppearance ? retryAppearance.slice(0, 280) + "," : "",
+      retryAppearance ? retryAppearance.slice(0, 380) + "," : "",
       bustInfo.lock + ",",
       outfit + ",",
       largeBust
