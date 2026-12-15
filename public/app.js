@@ -3060,6 +3060,13 @@ function renderSettings() {
           <input class="edit-input" id="set-username" value="${escapeHtml(s.userName || "")}" placeholder="Alex" />
         </div>
         <div class="settings-block">
+          <label>Je suis</label>
+          <div class="set-seg" id="set-gender-seg">
+            ${[["homme", "👨 Un homme"], ["femme", "👩 Une femme"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.userGender || "homme") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+          </div>
+          <p class="hint">Les personnages s'adressent à toi au masculin ou au féminin.</p>
+        </div>
+        <div class="settings-block">
           <label for="set-bio">Biographie</label>
           <textarea class="edit-area" id="set-bio" rows="3" placeholder="Homme, 38 ans, …">${escapeHtml(s.userBio || "")}</textarea>
         </div>
@@ -3211,6 +3218,7 @@ function renderSettings() {
         hordeApiKey: hordeApiKey,
         userName: ($("set-username") && $("set-username").value.trim()) || "",
         userBio: ($("set-bio") && $("set-bio").value.trim()) || "",
+        userGender: (() => { const b = document.querySelector("#set-gender-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.userGender || "homme"); })(),
         chatEngine: ($("set-model") && $("set-model").value) || "gemini",
       });
       saveSettings(next);
@@ -3267,6 +3275,14 @@ function renderSettings() {
     };
   });
   // Moteur de dialogue (boutons segmentés → select caché)
+  // Genre du joueur : enregistré tout de suite (pas besoin du bouton Enregistrer)
+  root.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((b) => {
+    b.onclick = () => {
+      root.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+      try { saveSettings(Object.assign({}, loadSettings(), { userGender: b.dataset.value })); } catch (_) {}
+      try { toast(b.dataset.value === "femme" ? "👩 Les personnages s'adresseront à toi au féminin." : "👨 Les personnages s'adresseront à toi au masculin."); } catch (_) {}
+    };
+  });
   root.querySelectorAll("#set-model-seg .set-seg-btn").forEach((b) => {
     b.onclick = () => {
       $("set-model").value = b.dataset.value;
