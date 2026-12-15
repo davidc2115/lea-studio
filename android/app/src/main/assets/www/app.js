@@ -1768,9 +1768,16 @@ function mergeChatMessageLists(primary, secondary) {
   };
   (Array.isArray(primary) ? primary : []).forEach(add);
   (Array.isArray(secondary) ? secondary : []).forEach(add);
-  return merged.map((m, i) => ({ m, i }))
+  // Même message enregistré deux fois avec une heure différente (copie de l'app + copie Android) : un seul gardé.
+  // Le doublon était relu par le dialogue et par le générateur de scène.
+  const sorted = merged.map((m, i) => ({ m, i }))
     .sort((a, b) => (Number(a.m.ts) || 0) - (Number(b.m.ts) || 0) || a.i - b.i)
     .map((x) => x.m);
+  return sorted.filter((m, i) => {
+    const p = sorted[i - 1];
+    const t = String(m.content || "").trim();
+    return !(p && t && !m.image && !p.image && p.role === m.role && String(p.content || "").trim() === t);
+  });
 }
 
 async function ensureChatStarted() {

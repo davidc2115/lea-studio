@@ -1735,6 +1735,7 @@
   }
 
   window.leaAnimeScene = async (char, mem, messages, st) => {
+    messages = dedupeConsecutive((messages || []).filter((m) => m && String(m.content || "").trim())); // sans les bulles d'image vides
     const sc = await animeSceneTags(char, mem, messages, st);
     try { sc.msgs = (messages || []).slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").replace(/\s+/g, " ").slice(0, 240)).join("\n"); } catch (_) {}
     let focus = "";
@@ -4967,7 +4968,14 @@
     "- Une pensée intime entre (parenthèses) seulement si elle apporte quelque chose.\n" +
     "- Exemple de FORME uniquement (n'en reprends pas le contenu) :\n" +
     "*Je m'approche, un sourire en coin.*\nTu croyais vraiment que j'allais te laisser filer comme ça ?\n(Il n'a aucune idée de ce que je prépare…)\n*Je glisse un doigt le long de ton bras.* Viens. J'ai une idée.";
+  /** Messages identiques consécutifs (même rôle, même texte) : un seul. */
+  function dedupeConsecutive(list) {
+    const a = Array.isArray(list) ? list : [];
+    return a.filter((m, i) => { const p = a[i - 1]; const t = String((m && m.content) || "").trim();
+      return !(p && m && t && !m.image && !p.image && p.role === m.role && String(p.content || "").trim() === t); });
+  }
   async function generateReply(char, messages, st, charId) {
+    messages = dedupeConsecutive(messages);
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
         const lm = String(localStorage.getItem("lea.geminiLastModel") || "");

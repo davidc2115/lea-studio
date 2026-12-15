@@ -2179,6 +2179,9 @@ public class LeaBridge {
      * Testé sur des scènes bleue, violette, jaune-verte, mauve et neutre. En cas d'erreur, l'image reste telle quelle.
      */
     private void neutralizeColorCast(String key) {
+        // Version 3 (testée hors ligne sur 8 scènes réelles) : la peau (zones claires et colorées, sans blancs, gris ni
+        // vert) est ramenée vers une teinte de peau manga rosée (Cb 117 / Cr 144) — l'ancienne plage acceptait une peau
+        // gris lavande ; plus de réduction de saturation (elle grisait la peau) ; image sombre éclaircie.
         try {
             LAST_WB.set(null);
             File f = galleryFile(key);
@@ -2191,42 +2194,33 @@ public class LeaBridge {
             int[] px = new int[w * h];
             bmp.getPixels(px, 0, w, 0, 0, w, h);
             bmp.recycle();
-            double scb = 0, scr = 0, sl = 0; long n = 0;
+            double scb = 0, scr = 0, sl = 0; long n = 0, nl = 0;
             for (int i = 0; i < px.length; i += 2) {
                 int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
-                sl += y;
-                if (y <= 110 || y > 240) continue; // zones claires (peau surtout), sans les reflets blancs
-                if (g > r + 8 && g > b + 8) continue; // vert dominant (mur, végétation) : jamais de la peau
-                scb += 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
-                scr += 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-                n++;
+                sl += y; nl++;
+                if (y <= 95 || y >= 235) continue;
+                if (g > r + 8 && g > b + 8) continue; // vert dominant : jamais de la peau
+                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+                if (Math.hypot(cb - 128, cr - 128) <= 6) continue; // blancs et gris (draps, murs, vêtements)
+                scb += cb; scr += cr; n++;
             }
-            if (n < 1000) { LAST_WB.set("🎨 image trop sombre pour mesurer"); return; }
-            double mcb = scb / n, mcr = scr / n, lum = sl / Math.max(1, px.length / 2);
-            // Plage d'une peau naturelle (YCbCr) : on ne ramène que ce qui en sort
-            double dcb = clampD(mcb - clampD(mcb, 110, 127), -40, 40), dcr = clampD(mcr - clampD(mcr, 134, 152), -40, 40);
-            boolean dark = lum < 80;
-            if (Math.hypot(dcb, dcr) < 4) { dcb = 0; dcr = 0; }
-            // Saturation : couleurs fluo (mauve, vert néon…) ramenées vers une palette douce, autour d'une teinte de peau
-            double sumC = 0; long nc = 0;
-            for (int i = 0; i < px.length; i += 2) {
-                int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-                if (0.299 * r + 0.587 * g + 0.114 * b <= 40) continue;
-                double cb0 = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb, cr0 = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr;
-                sumC += Math.hypot(cb0 - 128, cr0 - 128); nc++;
+            double lum = sl / Math.max(1, nl);
+            double dcb = 0, dcr = 0;
+            if (n >= 1000) {
+                double mcb = scb / n, mcr = scr / n;
+                if (Math.hypot(mcb - 117, mcr - 144) >= 7) { dcb = clampD((mcb - 117) * 0.8, -40, 40); dcr = clampD((mcr - 144) * 0.8, -40, 40); }
             }
-            double meanC = nc > 0 ? sumC / nc : 0;
-            final double sat = meanC > 22 ? clampD(22 / meanC, 0.5, 1) : 1;
-            if (dcb == 0 && dcr == 0 && sat >= 1 && !dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; }
-            double gamma = dark ? clampD(Math.log(95 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.72, 1.0) : 1.0;
+            boolean dark = lum < 100;
+            if (dcb == 0 && dcr == 0 && !dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; }
+            double gamma = dark ? clampD(Math.log(110 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.7, 1.0) : 1.0;
             int[] ylut = new int[256];
             for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
             for (int i = 0; i < px.length; i++) {
                 int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
-                double cb = 126 + (128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb - 126) * sat;
-                double cr = 134 + (128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr - 134) * sat;
+                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb;
+                double cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr;
                 double yy = ylut[(int) Math.max(0, Math.min(255, Math.round(y)))];
                 int R = (int) Math.round(yy + 1.402 * (cr - 128));
                 int G = (int) Math.round(yy - 0.344136 * (cb - 128) - 0.714136 * (cr - 128));
@@ -2242,7 +2236,7 @@ public class LeaBridge {
             boolean ok = false;
             if (tmp.length() > 1000) {
                 ok = tmp.renameTo(f);
-                if (!ok) { // renommage refusé : copie directe par-dessus l'original
+                if (!ok) {
                     try (FileInputStream in = new FileInputStream(tmp); FileOutputStream o2 = new FileOutputStream(f)) {
                         byte[] buf = new byte[65536]; int rd; while ((rd = in.read(buf)) > 0) o2.write(buf, 0, rd);
                         ok = true;
@@ -2250,7 +2244,7 @@ public class LeaBridge {
                     tmp.delete();
                 }
             }
-            LAST_WB.set(ok ? "🎨 couleurs corrigées" : "🎨 correction non enregistrée");
+            LAST_WB.set(ok ? (dcb != 0 || dcr != 0 ? "🎨 couleurs corrigées" : "🎨 image éclaircie") : "🎨 correction non enregistrée");
         } catch (Throwable t) {
             LAST_WB.set("🎨 correction impossible : " + String.valueOf(t.getClass().getSimpleName()));
         }
