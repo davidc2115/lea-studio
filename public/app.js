@@ -578,7 +578,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_COLLEGUES,
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
-        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS,
+        window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -1108,6 +1108,7 @@ function formatMessageHtml(text, options) {
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
         ${chip("reve", "1", "✨ Silhouettes de rêve", f.reve)}
         ${chip("audacieuse", "1", "🔥 Audacieuse", f.audacieuse)}
+        ${[["geek", "🎮 Geek"], ["gothique", "🖤 Gothique"], ["extravagante", "🎉 Extravagante"], ["ultra-sexy", "💋 Ultra sexy"]].map(([k, l]) => chip("style", k, l, f.style === k)).join("")}
         ${DISCOVER_ROLES.filter(([k]) => roleCounts[k]).map(([k, label]) => chip("role", k, label, f.role === k)).join("")}
       </div>
       <div class="dsc-chips dsc-tagrow">${f.tag && !topTags.some((e) => normText(e.label) === normText(f.tag)) ? chip("tag", f.tag, "#" + f.tag, true) : ""}${topTags.map((e) => chip("tag", e.label, "#" + e.label, normText(f.tag) === normText(e.label))).join("")}</div>
@@ -1183,6 +1184,7 @@ function formatMessageHtml(text, options) {
       if (f.tag && !m.tagset.has(normText(f.tag))) continue;
       if (hashTags.length && !hashTags.every((h) => [...m.tagset].some((t) => t === h || t.startsWith(h)))) continue;
       if (f.audacieuse && !isAudaciousProfile(item)) continue;
+      if (f.style && item.style !== f.style) continue;
       if (f.morph && m.morph !== f.morph) continue;
       if (f.hair && m.hair !== f.hair) continue;
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
@@ -3459,7 +3461,7 @@ function mergeAllCasts() {
     window.LEA_CAST_COLLEGUES,
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
-    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS,
+    window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -3631,7 +3633,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);
