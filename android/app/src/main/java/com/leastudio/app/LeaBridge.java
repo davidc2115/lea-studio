@@ -1132,7 +1132,10 @@ public class LeaBridge {
                         }
                         if (key == null || !key.startsWith("gallery:")) {
                             GenService.status(ctx, "Illustration manga (AI Horde)…");
-                            key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                            // Duo : toile à deux silhouettes fournie par le JS (img2img) ; sinon génération libre
+                            final boolean animeRef = !ref.isEmpty();
+                            key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, animeRef ? ref : "", hordeKey, registered,
+                                animeRef ? (strength1 > 0.5 && strength1 <= 0.95 ? strength1 : 0.88) : 1.0, prog);
                         }
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {

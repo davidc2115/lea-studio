@@ -1588,9 +1588,68 @@
     }
     return posOut + " ### " + neg;
   }
+  /**
+   * Duo manga : toile de départ à DEUX silhouettes (gauche / droite), chacune avec sa couleur de cheveux et une
+   * couleur de tenue, sur le fond du lieu. Les mots du prompt ne suffisaient pas : avec la vue subjective et une scène
+   * sensuelle, le modèle retombait presque toujours sur une seule partenaire. Transformée à ~80 %, la toile impose
+   * deux personnes et leur place, le modèle dessine le reste.
+   */
+  function duoMangaLayoutB64(char, sc) {
+    // Pas pour les duos familiaux (ils gardent le fonctionnement habituel)
+    if (typeof document === "undefined" || !window.leaIsDuo(char) || char.duo_blood) return "";
+    const W = 1216, H = 832;
+    const canvas = document.createElement("canvas");
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return "";
+    const lay = layoutFromSceneText(sc && sc.place, sc && sc.action, sc && sc.extra);
+    let bg = LAYOUT_PLACE[lay.place] || [[182, 166, 148], [104, 90, 78]];
+    if (lay.dark) bg = bg.map((c3) => c3.map((v) => Math.round(v * 0.6)));
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "rgb(" + bg[0].join(",") + ")"); g.addColorStop(1, "rgb(" + bg[1].join(",") + ")");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // « châtain doré » est châtain : châtain et roux sont testés avant blond
+    const HAIR = [[/ch[aâ]tain|brun clair/, [128, 86, 52]], [/roux|rousse|cuivr|auburn|flamboyant/, [176, 70, 36]], [/blond|platine/, [214, 186, 120]],
+      [/noir/, [26, 22, 24]], [/brun/, [58, 40, 30]], [/gris|argent|blanc/, [196, 194, 190]], [/rose/, [222, 140, 170]], [/bleu/, [52, 70, 120]]];
+    const SKIN = [[/noire|ébène|foncée|très mate/, [120, 82, 60]], [/mate|hâlée|caramel|ambrée|dorée/, [206, 160, 122]], [/claire|pâle|porcelaine|rosée/, [238, 206, 186]]];
+    const pick = (map, t, d) => (map.find((m) => m[0].test(t)) || [null, d])[1];
+    // Couleurs de tenue : celle décrite pour chacune (LEFT / RIGHT) si possible, sinon deux teintes bien distinctes
+    const COLORS = [[/red|crimson|burgundy/, [150, 30, 40]], [/black/, [30, 28, 32]], [/white|ivory|cream/, [228, 226, 220]], [/blue|navy/, [40, 60, 130]],
+      [/green|emerald/, [40, 110, 70]], [/pink/, [220, 130, 160]], [/purple|violet/, [100, 50, 130]], [/gold|yellow/, [210, 170, 60]], [/grey|gray|silver/, [140, 140, 146]], [/beige|nude|tan/, [200, 170, 140]]];
+    const outfitTxt = String((sc && sc.outfit) || "").toLowerCase();
+    const side = (sd) => { const m = outfitTxt.match(new RegExp(sd + " woman[^;]*", "i")); return m ? m[0] : ""; };
+    const oc = (t, d) => (COLORS.find((m) => m[0].test(t)) || [null, d])[1];
+    const people = char.duo.map((p, i) => {
+      const ph = p.physique || {};
+      return { hair: pick(HAIR, String(ph.cheveux || "").toLowerCase(), [70, 52, 40]), skin: pick(SKIN, String(ph.peau || "").toLowerCase(), [226, 190, 166]),
+        cloth: oc(side(i === 0 ? "left" : "right") || outfitTxt, i === 0 ? [150, 30, 40] : [40, 60, 130]),
+        long: /longs|reins|dos/.test(String(ph.cheveux || "")) };
+    });
+    ctx.filter = "blur(9px)";
+    people.forEach((pp, i) => {
+      const cx = W * (i === 0 ? 0.3 : 0.7), headY = H * 0.24, hr = 62;
+      // Cheveux (derrière), corps (tenue), tête (peau)
+      // Corps (tenue), puis cheveux : calotte sur le haut du crâne et mèches le long des épaules (pas un anneau
+      // autour du visage, qui se lisait comme une capuche), puis visage
+      ctx.fillStyle = "rgb(" + pp.cloth.join(",") + ")";
+      ctx.beginPath(); ctx.moveTo(cx - 130, H); ctx.lineTo(cx - 115, headY + 125); ctx.quadraticCurveTo(cx, headY + 80, cx + 115, headY + 125); ctx.lineTo(cx + 130, H); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgb(" + pp.hair.join(",") + ")";
+      ctx.beginPath(); ctx.ellipse(cx, headY - hr * 0.35, hr * 0.95, hr * 0.8, 0, Math.PI, Math.PI * 2); ctx.fill();
+      const len = pp.long ? 300 : 110;
+      ctx.fillRect(cx - hr * 0.98, headY - hr * 0.4, hr * 0.38, len); ctx.fillRect(cx + hr * 0.6, headY - hr * 0.4, hr * 0.38, len);
+      ctx.fillStyle = "rgb(" + pp.skin.join(",") + ")";
+      ctx.beginPath(); ctx.ellipse(cx, headY, hr * 0.7, hr * 0.92, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.filter = "none";
+    const url = canvas.toDataURL("image/jpeg", 0.9);
+    return url.slice(url.indexOf(",") + 1);
+  }
   window.leaAnimeScene = async (char, mem, messages, st) => {
     const sc = await animeSceneTags(char, mem, messages, st);
-    return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), sc);
+    // Duo : toile à deux silhouettes transformée à 88 % (imposer les deux femmes, laisser la scène au modèle)
+    let ref = "";
+    try { ref = duoMangaLayoutB64(char, sc); } catch (_) { ref = ""; }
+    return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), Object.assign({}, sc, ref ? { ref, strength: 0.88 } : {}));
   };
 
   /** Prompts « une femme seule » pour chacune des deux femmes d'un duo (sans lien familial), ou null. */
@@ -1655,6 +1714,8 @@
       meta: JSON.stringify({ style: "manga", stage: stage, ts: Date.now() }),
       apiKey: resolveHordeKeyFromSt(st), anime: true, nsfw: animeStageNeedsNsfwFlag(stage, extra), faceFix: false,
     };
+    // Duo : toile à deux silhouettes (voir duoMangaLayoutB64)
+    if (extra && extra.ref) { spec.ref = extra.ref; spec.strength = extra.strength || 0.88; }
     // Duo sans lien familial : chaque femme est d'abord dessinée seule (taille, poitrine, âge, cheveux respectés),
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {
