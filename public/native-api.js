@@ -1401,7 +1401,7 @@
     const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
-    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     if (!duoT) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     return pos + " ### " + neg;
@@ -1434,8 +1434,15 @@
   ];
   function sceneActTags(char, messages) {
     if (window.leaIsDuo(char) && char.duo_blood) return "";
-    const last = (Array.isArray(messages) ? messages : []).slice(-3).map((m) => String(m.content || "")).join("\n");
-    for (const [re, tags] of SCENE_ACTS) if (re.test(last)) return tags;
+    // Du message le plus récent au plus ancien : l'acte EN COURS gagne (avant, un acte d'un message plus ancien —
+    // « dans sa bouche » — passait devant la chevauchée décrite à l'instant)
+    const recent = (Array.isArray(messages) ? messages : []).slice(-3).reverse();
+    for (const m of recent) {
+      const t = String(m.content || "");
+      let best = null;
+      for (const [re, tags] of SCENE_ACTS) { const x = t.match(re); if (x && (!best || x.index > best.at)) best = { at: x.index, tags }; }
+      if (best) return best.tags; // dans un même message, l'acte mentionné en dernier est celui du moment
+    }
     return "";
   }
 
@@ -1515,6 +1522,8 @@
     return stage === "lingerie" || stage === "topless" || stage === "nude";
   }
 
+  // Lumières colorées (néon, vert, rose, bleu, clair de lune…) : elles teintaient toute l'image manga
+  const NEON = /\b(?:(?:neon|pink|purple|magenta|violet|red|green|blue|colou?red|rgb|golden|cold|dim)\s+(?:neon\s+)?(?:light(?:ing|s)?|glow|lamps?|ambiance|tint)|moonlight|moonlit|blue hour)\b/gi;
   function buildAnimeScenePrompt(c, sc) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -1528,8 +1537,9 @@
     // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     // Lumière colorée de la scène (néon, vert, rose, violet…) : elle teintait toute l'image ; on garde une lumière douce
-    const NEON = /\b(?:neon|pink|purple|magenta|violet|red|green|blue|colou?red|rgb|golden)\s+(?:neon\s+)?(?:light(?:ing|s)?|glow|lamps?|ambiance)\b/gi;
-    sc = Object.assign({}, sc, { place: String(sc.place || "").replace(NEON, "soft light"), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
+    // La nuit sans source de lumière donnait une image bleue : on précise une lampe d'intérieur
+    const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "night, soft indoor lamp light") : t;
+    sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
@@ -1570,7 +1580,7 @@
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
       ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
       : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
-    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
@@ -1623,7 +1633,7 @@
     let pos = p.slice(0, k), neg = p.slice(k + 5);
     // Seconde femme au second plan : ses cheveux et sa peau, plus petite, derrière
     const otherLook = animeTraitTags(other).split(/,\s*/).filter((x) => /hair|skin|glasses/.test(x)).slice(0, 4).join(", ");
-    pos = pos.replace(/\b1woman\b/, "2women, (one woman in the foreground:1.2)") + ", (second woman in the background:1.25), " + otherLook + ", watching, smaller in the background";
+    pos = pos.replace(/\b1woman\b/, "(2women:1.3), (one woman in the foreground:1.2)") + ", (second woman in the background, fully visible:1.4), " + otherLook + ", watching, smaller in the background";
     // Exclusions propres à une femme seule retirées (seconde femme, couleurs de cheveux de l'autre)
     neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men";
     return (pos + " ### " + neg).slice(0, 2030);
@@ -5170,7 +5180,8 @@
       if (body.placeEn) {
         const base = buildAnimePrompt(char, stageName);
         const cut = base.indexOf(" ### ");
-        const placeTag = "(" + sanitizeForHordePrompt(String(body.placeEn)).replace(/[()]/g, "").slice(0, 70) + (body.lightEn ? ", " + sanitizeForHordePrompt(String(body.lightEn)).replace(/[()]/g, "").slice(0, 40) : "") + ":1.1), detailed background";
+        // Récompense dans le lieu de la scène : lumière colorée / clair de lune neutralisés (image bleutée sinon)
+        const placeTag = "(" + sanitizeForHordePrompt(String(body.placeEn)).replace(NEON, "soft light").replace(/[()]/g, "").slice(0, 70) + (body.lightEn ? ", " + sanitizeForHordePrompt(String(body.lightEn)).replace(NEON, "soft light").replace(/[()]/g, "").slice(0, 40) : "") + ":1.1), detailed background";
         // Jamais au-delà de 2048 caractères (« [[wide]] » des duos compris) : sinon le lieu est omis
         if (base.length + placeTag.length + 12 <= 2040) animePrompt = cut >= 0 ? base.slice(0, cut) + ", " + placeTag + base.slice(cut) : base + ", " + placeTag;
       }
