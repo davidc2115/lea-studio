@@ -1566,15 +1566,20 @@
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
-    const fo = safeSceneOutfit(mem && mem.wardrobe), fp = where || safeScenePlace(mem && mem.scene);
+    // Manga (adultes) : « Nue » dans la mémoire reste nue. safeSceneOutfit la remplaçait par « lingerie noire sous un
+    // peignoir ouvert », la règle des photos réalistes (toujours habillées), et l'image manga la rhabillait.
+    const memWear = String(mem && mem.wardrobe || "");
+    const nudeMem = /\bnue?s?\b|naked|nude|sans rien|plus rien sur/i.test(memWear.replace(/\b(?:dos|[ée]paules?|bras|jambes?|pieds?|cou|nuque|cuisses?|mains?|t[eê]te)\s+nu(?:e|s|es)?\b/gi, ""));
+    const fo = nudeMem ? (/seins nus|topless|poitrine nue/i.test(memWear) && !/\bnue?\b|naked|nude/i.test(memWear) ? "topless" : "nude") : safeSceneOutfit(memWear);
+    const fp = where || safeScenePlace(mem && mem.scene);
     if (act) { const ao = /\b(?:sex|anal|doggystyle|cowgirl|missionary|paizuri)\b/.test(act) ? "nude" : fo;
       return { nsfw: true, withMan: true, tags: [act, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: act, extra: "" }; }
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
-      const nude = /\bnude\b/.test(rest), ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
+      const nude = /\bnude\b/.test(rest) || nudeMem, ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
       return { nsfw: nude, withMan: true, tags: [rest, ro, rp].filter(Boolean).join(", "), outfit: ro, place: rp, action: rest, extra: "" };
     }
-    return { nsfw: false, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
+    return { nsfw: nudeMem, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
   }
   // Le drapeau NSFW doit refléter le contenu réel, même si le modèle de dialogue l'a mal classé.
   function animePromptNeedsNsfwFlag(modelFlag, tags) {
