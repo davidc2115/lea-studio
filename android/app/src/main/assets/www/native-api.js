@@ -3674,7 +3674,8 @@
       "- Français oral et vivant : « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
       "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
       "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite, mais toujours une réponse développée.",
-      "LONGUEUR : 3 à 5 paragraphes courts (environ 100 à 220 mots), même si le joueur écrit peu ; jamais une seule phrase, jamais tout en narration. Chaque réponse contient des gestes *courts*, au moins deux répliques PARLÉES et une pensée (entre parenthèses).",
+      "LONGUEUR : 2 à 4 paragraphes courts (environ 60 à 150 mots), à la mesure du message du joueur : il écrit peu → tu réponds court et vif ; il développe → tu peux développer. Jamais une seule phrase, jamais tout en narration, pas de description d'ambiance qui s'étire. Chaque réponse contient des gestes *courts*, au moins une réplique PARLÉE (souvent deux) et une pensée (entre parenthèses).",
+      "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. Une seule intention par réponse, qui fait avancer la scène.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
       ...(isDuoChar ? [
@@ -4238,7 +4239,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(Combine ce niveau)/],
-      [9, /^(CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -4873,14 +4874,14 @@
   function replyQualityIssue(t, char) {
     const s = String(t || "").trim();
     if (replyIsCut(s)) return "coupee";
-    if (s.length < (window.leaIsDuo(char) ? 480 : 400)) return "courte";
+    if (s.length < (window.leaIsDuo(char) ? 380 : 260)) return "courte";
     if (replySpoken(s).length < 40) return "italique";
     return "";
   }
   function replyScore(t, char) {
     const s = String(t || "").trim();
     if (!s) return -1;
-    return Math.min(s.length, 1100) / 1100 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
+    return Math.min(s.length, 800) / 800 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
   }
   /** Fin coupée (« …laisse entrevoir just ») : on revient à la dernière phrase complète et on referme l'italique. */
   function trimToLastSentence(t) {
@@ -4907,9 +4908,9 @@
    * réponses courtes et sages. Consigne de forme et de ton dédiée, avec un exemple (forme seulement).
    */
   const GEMINI_STYLE = "\nFORMAT ET TON (obligatoire, comme dans le reste de la conversation) :\n" +
-    "- 3 à 5 paragraphes courts, 100 à 220 mots ; ne t'arrête pas après une seule phrase ; termine toujours ta dernière phrase.\n" +
+    "- 2 à 4 paragraphes courts, 60 à 150 mots, à la mesure du message du joueur ; ne t'arrête pas après une seule phrase ; termine toujours ta dernière phrase.\n" +
     "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
-    "- Paroles HORS astérisques : au moins deux répliques parlées, ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
+    "- Paroles HORS astérisques : au moins une réplique parlée (souvent deux), ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
     "- Une pensée intime entre (parenthèses).\n" +
     "- Exemple de FORME uniquement (n'en reprends pas le contenu) :\n" +
     "*Je m'approche, un sourire en coin.*\nTu croyais vraiment que j'allais te laisser filer comme ça ?\n(Il n'a aucune idée de ce que je prépare…)\n*Je glisse un doigt le long de ton bras.* Viens. J'ai une idée.";
@@ -5043,7 +5044,7 @@
           if (issue) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (une ou deux phrases)", italique: "entièrement en narration, sans paroles" }[issue];
             const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
-              ". Écris une réponse COMPLÈTE et développée de 3 à 5 paragraphes courts (au moins 100 mots) : des gestes courts entre *astérisques*, au moins deux répliques PARLÉES hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
+              ". Écris une réponse COMPLÈTE de 2 à 4 paragraphes courts (60 à 150 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
             const hasKeys = (e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length);
             // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
             const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
