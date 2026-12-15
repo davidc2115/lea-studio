@@ -1250,7 +1250,7 @@ public class LeaBridge {
                     } else {
                         inboxAdd(id, charId, kind, key, faceFixed, metaOut);
                         // Duo manga : nombre de femmes retouchées d'après leur fiche, visible dans la notification
-                        String wbNote = anime ? " · " + (LAST_WB.get() != null ? LAST_WB.get() : "🎨 non appliquée") : "";
+                        String wbNote = anime ? " · " + (LAST_WB.get() != null ? LAST_WB.get() : "🎨 non appliquée") + (usedModel.isEmpty() ? "" : " · " + usedModel) : "";
                         LAST_WB.set(null);
                         GenService.notifyFinished(ctx, id, charId, (duoTried[0] ? label + " · retouche " + duoDone[0] + "/2" : label) + wbNote, kind, galleryFile(key), null);
                     }
@@ -2197,6 +2197,7 @@ public class LeaBridge {
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
                 sl += y;
                 if (y <= 110 || y > 240) continue; // zones claires (peau surtout), sans les reflets blancs
+                if (g > r + 8 && g > b + 8) continue; // vert dominant (mur, végétation) : jamais de la peau
                 scb += 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
                 scr += 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
                 n++;
@@ -2206,15 +2207,26 @@ public class LeaBridge {
             // Plage d'une peau naturelle (YCbCr) : on ne ramène que ce qui en sort
             double dcb = clampD(mcb - clampD(mcb, 110, 127), -40, 40), dcr = clampD(mcr - clampD(mcr, 134, 152), -40, 40);
             boolean dark = lum < 80;
-            if (Math.hypot(dcb, dcr) < 4) { dcb = 0; dcr = 0; if (!dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; } }
+            if (Math.hypot(dcb, dcr) < 4) { dcb = 0; dcr = 0; }
+            // Saturation : couleurs fluo (mauve, vert néon…) ramenées vers une palette douce, autour d'une teinte de peau
+            double sumC = 0; long nc = 0;
+            for (int i = 0; i < px.length; i += 2) {
+                int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                if (0.299 * r + 0.587 * g + 0.114 * b <= 40) continue;
+                double cb0 = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb, cr0 = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr;
+                sumC += Math.hypot(cb0 - 128, cr0 - 128); nc++;
+            }
+            double meanC = nc > 0 ? sumC / nc : 0;
+            final double sat = meanC > 22 ? clampD(22 / meanC, 0.5, 1) : 1;
+            if (dcb == 0 && dcr == 0 && sat >= 1 && !dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; }
             double gamma = dark ? clampD(Math.log(95 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.72, 1.0) : 1.0;
             int[] ylut = new int[256];
             for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
             for (int i = 0; i < px.length; i++) {
                 int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
-                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb;
-                double cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr;
+                double cb = 126 + (128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb - 126) * sat;
+                double cr = 134 + (128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr - 134) * sat;
                 double yy = ylut[(int) Math.max(0, Math.min(255, Math.round(y)))];
                 int R = (int) Math.round(yy + 1.402 * (cr - 128));
                 int G = (int) Math.round(yy - 0.344136 * (cb - 128) - 0.714136 * (cr - 128));
