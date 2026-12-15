@@ -1401,7 +1401,7 @@
     const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
-    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, blue tint, blue lighting, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, blue tint, blue lighting, dark blue, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     if (!duoT) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     return pos + " ### " + neg;
@@ -1449,7 +1449,7 @@
   const SCENE_PLACES = [
     [/(carrelage|à même le sol|sur le sol|par terre)/i, "on the floor, tiled floor"],
     [/(cabine d'essayage|cabine)/i, "fitting room, clothing store"],
-    [/(boutique|magasin|vitrine|comptoir|rayon)/i, "clothing store interior, shop at closing time"],
+    [/(boutique|magasin|vitrine|comptoir|rayon)/i, "clothing store interior"],
     [/(cuisine|plan de travail)/i, "kitchen"],
     [/(douche|baignoire|salle de bains?)/i, "bathroom, shower"],
     [/(bureau|open space|salle de réunion|photocopieuse)/i, "office"],
@@ -1615,9 +1615,14 @@
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     // Lumière colorée de la scène (néon, vert, rose, violet…) : elle teintait toute l'image ; on garde une lumière douce
     // La nuit sans source de lumière donnait une image bleue : on précise une lampe d'intérieur
-    const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "night, soft indoor lamp light") : t;
+    const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "evening, warm lamp light") : t;
     sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
+    // Sans source de lumière nommée, l'image sortait sombre et bleue : lumière chaude par défaut
+    if (!/\b(?:light|lighting|lamp|sun|sunlight|sunset|candle|daylight)\b/i.test(String(sc.place || ""))) sc = Object.assign({}, sc, { place: (String(sc.place || "").trim() ? String(sc.place).trim() + ", " : "") + "warm indoor lighting" });
+    // Levrette / par derrière en vue subjective : elle est vue de dos (le modèle la dessinait face à toi, à califourchon)
+    const fromBehind = sc.withMan && /\b(?:doggystyle|sex from behind|all fours|anal sex)\b/i.test(String(sc.action || ""));
+    if (fromBehind) sc = Object.assign({}, sc, { action: String(sc.action || "") + ", pov from behind, rear view, ass focus, looking back at viewer" });
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
     // prompt ; avant, les tags de scène arrivaient en dernier, après les traits physiques, et se perdaient.
@@ -1662,6 +1667,7 @@
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
+    if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
