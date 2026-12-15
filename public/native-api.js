@@ -1900,7 +1900,7 @@
     const pose = (o.poseEn ? sanitizeForHordePrompt(String(o.poseEn)).slice(0, 140) + ", both women in the picture" : "") || DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
     if (engine === "cloudflare") {
       const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
-      return ("[[wide]] Photorealistic wide photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
+      return ("[[wide]] Photorealistic vertical photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
         (() => { const C = "ABCDEFGHIJ", x = C.indexOf(String((A.physique && A.physique.bonnet) || "").toUpperCase()), y = C.indexOf(String((B.physique && B.physique.bonnet) || "").toUpperCase());
