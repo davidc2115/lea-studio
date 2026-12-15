@@ -1536,6 +1536,10 @@
     const fix = (t) => normalizeAnimeAdultTags(stripSceneLooks(String(t || "")).replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man")).replace(isDuo ? DUO_SOLO : /$^/, "").replace(/[()]/g, "").replace(/,\s*,/g, ",").replace(/^[\s,]+|[\s,]+$/g, "").trim();
     // Poids plus faibles en duo : une tenue ou une pose écrite pour une seule femme, fortement pondérée,
     // faisait dessiner un couple (1 femme + l'homme) au lieu des deux femmes.
+    // Vue subjective : un baiser se fait avec TOI (« pov kiss », visage vers l'objectif), pas avec une autre personne dessinée
+    if (!isDuo && sc.withMan && /\bkiss/i.test(String(sc.action || "") + " " + String(sc.extra || ""))) {
+      sc = Object.assign({}, sc, { action: String(sc.action || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss, kissing the viewer, face close to the camera, lips parted"), extra: String(sc.extra || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss") });
+    }
     const W = isDuo ? { a: 1.1, o: 1.15, p: 1.05 } : { a: 1.2, o: 1.35, p: 1.1 };
     const scenePart = sc.outfit || sc.action || sc.place
       ? [sc.action && fix(sc.action) && "(" + fix(sc.action) + ":" + W.a + ")", sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":" + W.o + ")", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":" + W.p + ")"].filter(Boolean).join(", ") + ", "
@@ -1567,7 +1571,8 @@
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
-    if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
+    // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
+    if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
     // Duo encore trop long : on retire d'abord les détails secondaires (forme du visage, cadrage, « both faces »)
