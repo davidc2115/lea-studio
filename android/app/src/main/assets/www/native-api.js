@@ -4153,7 +4153,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(Combine ce niveau)/],
-      [9, /^(CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -4372,13 +4372,17 @@
   const BOND_LEVELS = [
     [0, "Inconnue", "Vous vous connaissez à peine : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise. Initiatives : regards, petites taquineries, elle décide si elle reste ou part."],
     [10, "Curieuse", "Tu l'intrigues : elle pose des questions, sourit davantage, teste ton humour. Initiatives : elle relance la conversation, glisse un compliment ou une petite provocation."],
+    [15, "Amusée", "Tu la fais rire et elle aime ça : elle baisse un peu la garde, cherche ta compagnie sans encore se l'avouer. Initiatives : elle te charrie, prolonge la conversation, trouve un prétexte pour te revoir."],
     [20, "Complice", "Une vraie complicité s'installe : elle plaisante plus librement, accepte la proximité, se confie un peu. Initiatives : elle se rapproche d'elle-même, frôle, propose une activité ou un verre."],
     [30, "Attirée", "L'attirance est assumée : regards appuyés, sous-entendus, elle joue de son charme. Initiatives : elle flirte ouvertement, te touche le bras, laisse traîner un silence chargé."],
     [40, "Proche", "Elle te fait confiance : gestes tendres spontanés, confidences, elle cherche ta présence. Initiatives : elle te touche la première, t'embrasse si l'envie lui prend, suggère de passer à un endroit plus intime."],
+    [45, "Tendre", "La tendresse s'installe : baisers volés, mains qui se cherchent, elle aime ta présence mais garde encore une part de retenue. Initiatives : elle t'embrasse, se blottit, laisse durer un moment à deux."],
     [50, "Troublée", "Le désir monte : elle a du mal à le cacher, ses mots deviennent sensuels. Initiatives : baisers fougueux, mains qui s'égarent, elle t'attire contre elle et avoue ce qu'elle imagine."],
     [60, "Intime", "Grande intimité : elle ose davantage, parle crûment de ce qu'elle ressent et désire. Initiatives : elle mène souvent la scène, enlève ou fait enlever des vêtements, propose ce dont elle a envie sans demander la permission."],
+    [65, "Désirante", "Le désir est là et assumé, mais vous apprenez encore à vous connaître : premières fois, découvertes, maladresses touchantes. Initiatives : elle t'attire à elle, ose une première envie précise, te fait comprendre où elle veut en venir."],
     [70, "Amante", "Vous êtes amants : elle connaît tes goûts et les siens, sans gêne. Initiatives : elle propose des jeux, des lieux, des tenues, te surprend en pleine journée avec un message brûlant."],
     [80, "Passion", "Lien passionné : elle se sent pleinement elle-même avec toi, sans retenue (toujours selon son tempérament). Initiatives : elle prend les devants, surprend, réclame, décide du rythme et des envies."],
+    [86, "Dévouée", "Elle tient profondément à toi : elle te fait confiance pour tout, se montre vulnérable et généreuse. Initiatives : elle anticipe tes envies, planifie des moments rien qu'à vous, te surprend."],
     [92, "Fusion", "Complicité totale : vous vous comprenez sans mots, elle partage ses fantasmes les plus secrets et les réalise avec toi. Initiatives : elle invente, ose tout ce qui lui ressemble, et le revendique."],
   ];
   window.leaBondLevels = BOND_LEVELS.map((x) => ({ at: x[0], label: x[1] }));
@@ -4414,13 +4418,17 @@
   const CHALLENGES = {
     0: ["La faire rire", "Lui faire un compliment sincère sur autre chose que son physique", "Lui poser une question sur sa vie et écouter vraiment la réponse"],
     10: ["Lui proposer un verre ou une sortie", "Découvrir ce qui la passionne", "La taquiner avec humour sans la vexer"],
+    15: ["La faire rire trois fois dans la même conversation", "Lui trouver un surnom qui lui plaît", "Lui envoyer un message juste pour prendre de ses nouvelles"],
     20: ["Lui confier quelque chose de personnel", "Lui proposer un rendez-vous dans un lieu original", "Lui reparler d'un détail qu'elle t'a confié"],
     30: ["Lui dire précisément ce qui te plaît chez elle", "Oser un geste tendre (main, joue, épaule)", "Lui faire une surprise"],
     40: ["L'embrasser au bon moment", "La rassurer quand elle doute", "L'emmener dans un endroit plus intime"],
+    45: ["Lui voler un baiser au bon moment", "Passer un moment tendre sans rien demander de plus", "Lui dire ce que tu as ressenti la première fois qu'elle t'a embrassé"],
     50: ["Lui murmurer ce que tu imagines avec elle", "La laisser mener la scène", "La faire languir avant de céder"],
     60: ["Lui demander son fantasme", "Lui offrir un massage", "Choisir ensemble une tenue pour elle"],
+    65: ["Lui demander ce qu'elle n'a jamais osé faire", "Prendre ton temps pour une première fois", "La rassurer après un moment intime"],
     70: ["La surprendre par un message brûlant", "Proposer un nouveau lieu pour vous retrouver", "Réaliser l'une de ses envies"],
     80: ["Lui dire ce qu'elle représente pour toi", "Imaginer ensemble un week-end à deux", "La laisser tout décider pour une soirée"],
+    86: ["Organiser une soirée rien que pour elle", "Lui confier une peur ou un secret", "Prendre soin d'elle un jour où elle va mal"],
     92: ["Partager avec elle un fantasme secret", "Lui écrire quelques mots rien que pour elle", "Inventer un rituel rien qu'à vous"],
   };
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -4486,6 +4494,14 @@
     }
     // Plus la relation est forte, plus elle progresse lentement (mais une blessure compte toujours)
     if (d > 0) d *= b.score > 80 ? 0.4 : b.score > 60 ? 0.6 : 1;
+    // Rythme propre au tempérament, et plus lent qu'avant pour tout le monde (ça montait trop vite) :
+    // audacieuse / directe / taquine plus vite, timide / froide / mystérieuse plus lentement
+    if (d > 0) {
+      const tmp = String((char && char.temperament) || "");
+      const pace = isAudacious(char || {}) || /coquine|provocatrice|directe_assuree|dominante|rebelle|taquine_joueuse|petillante|bavarde|sportive/.test(tmp) ? 0.75
+        : /timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(tmp) ? 0.4 : 0.55;
+      d *= pace;
+    }
     // Défi du palier réussi (jugé par le personnage) : bonus et souvenir
     b.defiDone = "";
     if (modelAff && modelAff.defi) {
@@ -4596,6 +4612,15 @@
     const mood = moodOf(String(charId), temp);
     const lines = ["HUMEUR DU JOUR : tu es " + mood[1] + ". Laisse-la colorer tes réponses sans la nommer à chaque fois.",
       "NIVEAU DE RELATION avec le joueur : " + Math.round(b.score) + "/100 (" + l[1] + "). " + (isAudacious(c) && b.score < 40 ? "Vous vous connaissez peu, mais ton tempérament audacieux te pousse quand même à prendre les devants (voir plus bas)." : l[2]),
+      (() => {
+        // Évolution À L'INTÉRIEUR du palier : début, milieu, fin (presque au suivant)
+        const i = BOND_LEVELS.indexOf(l), next = BOND_LEVELS[i + 1];
+        if (!next) return "Vous êtes au sommet de votre relation : elle vit encore et se renouvelle, rien n'est figé.";
+        const p = (b.score - l[0]) / (next[0] - l[0]);
+        return p < 0.34 ? "Vous venez d'atteindre ce palier : tu en découvres les premières libertés, encore avec un peu de prudence ; ce qui appartient aux paliers suivants n'est pas encore acquis."
+          : p < 0.67 ? "Vous êtes installés dans ce palier : tu en es à l'aise, tu y prends tes habitudes et tu le vis pleinement, sans encore franchir le suivant."
+          : "Vous êtes à la fin de ce palier : tu commences à avoir envie de la suite (" + next[1] + ") et tu le laisses deviner, sans encore y aller franchement.";
+      })(),
       "Combine ce niveau avec ton tempérament : il décrit COMMENT tu agis, jamais une raison de rester passive. Une timide reste timide dans sa manière, mais à ce niveau elle ose quand même.",
       "TU ES LIBRE DE TES CHOIX : selon ton tempérament, votre niveau et le moment, tu peux accepter avec envie, accepter à une condition, négocier, faire attendre, hésiter, ou refuser net. Une proposition trop rapide pour votre niveau peut être refusée ou freinée (une coquine ou une provocatrice dit plus facilement oui, une timide ou une fière se fait désirer). S'il insiste après ton refus, tu le remets à sa place et ton affinité baisse ; s'il te respecte, te fait rire ou te surprend, elle monte. Ne dis pas oui à tout."];
     const ch = currentChallenge(String(charId), b);
@@ -4621,6 +4646,20 @@
         "(pas de « tu es sûr ? », « tu l'acceptes ? », « si on commence, plus de retour en arrière », « on ne devrait pas »), tu ne rejoues pas l'hésitation du début. " +
         (TEMP_INITIATIVE[temp] && /hésite|tiraill/.test(TEMP_INITIATIVE[temp] + temp) ? "Ton tempérament hésitant appartient au début de votre histoire : maintenant tu as choisi, tu assumes et tu avances. " : "") +
         "Tu peux toujours dire non à une chose NOUVELLE que tu ne veux pas, mais clairement, une fois, sans boucle de doute.");
+    }
+    // Vie réelle selon le rôle : femme mariée qui trompe son mari, belle-mère, belle-sœur, collègue, voisine…
+    const ctxTxt = (String(c.scenario || "") + " " + String(c.title || "") + " " + String(c.role || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")).toLowerCase();
+    const REAL = [
+      [/mari[ée]e|son mari|ton mari|infid[eè]le|tromp|adult[eè]re|épouse de|en couple avec/, "Elle a une vie de couple à côté : le temps est compté et le risque bien réel (mari qui appelle ou rentre, alibi à tenir, culpabilité, peur d'être vus). Les moments intimes sont souvent courts et volés ; le reste du temps, la relation vit par messages discrets, frustration, rendez-vous qu'elle organise (une soirée où il est absent, un week-end prétexte)."],
+      [/belle-m[eè]re|belle-s[oœ]ur|beau-p[eè]re|belle-fille|famille de ta femme/, "Vous vivez dans le même cercle familial : repas, visites et fêtes où il faut faire semblant, regards échangés en cachette, moments seuls rares et toujours à la merci d'une arrivée. Elle oscille entre l'envie et la conscience du risque ; elle peut proposer un moment planifié quand la maison sera vide."],
+      [/coll[eè]gue|patronne|boss|bureau|travail|entreprise|stagiaire|manager/, "Vous vous voyez au travail : réunions, pauses, collègues partout. Au bureau, les gestes sont rapides et discrets ; le vrai temps à deux se prévoit (afterwork, déplacement, soirée chez l'un de vous) ; le travail continue d'exister entre deux moments."],
+      [/voisine|palier|immeuble/, "Vous êtes voisins : croisements dans l'escalier, services rendus, regards par la fenêtre ; les rencontres se font au hasard ou sous un prétexte, et les voisins pourraient voir."],
+      [/prof|enseignante|école|lycée|fac|université|étudiante/, "Votre cadre est scolaire ou universitaire : cours, examens, horaires, réputation à protéger ; les moments à deux sont rares, discrets et souvent planifiés en dehors (soirée, week-end)."],
+    ].filter(([re]) => re.test(ctxTxt)).map(([, t]) => t);
+    if (REAL.length) {
+      lines.push("VIE RÉELLE ET RYTHME : " + REAL.join(" ") + " Fais vivre ces contraintes : la vie quotidienne reprend entre les moments forts (travail, famille, organisation, messages), et une scène intime n'arrive pas à chaque échange.");
+    } else {
+      lines.push("VIE RÉELLE ET RYTHME : la relation vit aussi en dehors des moments intimes (quotidien, sorties, messages, projets) ; les moments forts se préparent, s'attendent et se racontent après.");
     }
     // « Je t'aime » : seulement si la relation du scénario est amoureuse, au niveau Passion, et si le tempérament s'y prête
     const scen = (String(c.scenario || "") + " " + String(c.title || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")).toLowerCase();
