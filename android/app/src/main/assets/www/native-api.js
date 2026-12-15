@@ -1401,7 +1401,7 @@
     const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "vibrant colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
       (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
-    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, blue tint, blue lighting, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
     if (!duoT) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     return pos + " ### " + neg;
@@ -1430,7 +1430,7 @@
     [/(missionnaire|allongée sous (?:moi|lui|toi)|sur le dos,? (?:les )?jambes écartées)/i, "missionary, lying on back, sex"],
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
     [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
-    [/(sodomi\w*|\banal\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
+    [/(sodomi\w*|\ban(?:al|ale|ales|aux)\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
     [/((?:je|tu) (?:la|te) pénètre|en (?:elle|toi) jusqu|(?:mon|ton) sexe (?:en|dans) (?:elle|toi|sa|ta)|faire l'amour|on fait l'amour)/i, "sex, vaginal penetration"],
   ];
   /**
@@ -1444,6 +1444,34 @@
     [/(allongée? sur le dos|étendue? sur le lit|allongée? (?:sur|dans) le lit|allongée? à côté de (?:toi|moi))/i, "lying on bed"],
   ];
   const SCENE_AFTER = /(haletante|reprend\w* (?:mon|son|ton) souffle|frissons|vidée? de|post-orgasme|après l'orgasme|après l'amour|jouissance|draps (?:froissés|trempés|défaits)|en sueur|trempée? de sueur)/i;
+  /** Lieu du moment lu dans les derniers messages (la mémoire gardait souvent un lieu ancien : chambre au lieu de la boutique). */
+  const SCENE_PLACES = [
+    [/(carrelage|à même le sol|sur le sol|par terre)/i, "on the floor, tiled floor"],
+    [/(cabine d'essayage|cabine)/i, "fitting room, clothing store"],
+    [/(boutique|magasin|vitrine|comptoir|rayon)/i, "clothing store interior, shop at closing time"],
+    [/(cuisine|plan de travail)/i, "kitchen"],
+    [/(douche|baignoire|salle de bains?)/i, "bathroom, shower"],
+    [/(bureau|open space|salle de réunion|photocopieuse)/i, "office"],
+    [/(voiture|banquette arrière|siège passager)/i, "inside a car"],
+    [/(canapé|sofa|salon)/i, "living room, couch"],
+    [/(piscine)/i, "swimming pool"],
+    [/(plage|sable)/i, "beach"],
+    [/(ascenseur)/i, "elevator"],
+    [/(toilettes)/i, "restroom"],
+    [/(jardin|pelouse)/i, "garden"],
+    [/(forêt|sous-bois)/i, "forest"],
+    [/(hôtel)/i, "hotel room"],
+    [/(\blit\b|draps|oreiller|chambre)/i, "bedroom, on bed"],
+  ];
+  function scenePlaceTags(messages) {
+    const recent = (Array.isArray(messages) ? messages : []).slice(-3).reverse();
+    for (const m of recent) {
+      const t = String(m.content || ""), out = [];
+      for (const [re, tags] of SCENE_PLACES) if (re.test(t)) out.push(tags);
+      if (out.length) return [...new Set(out.slice(0, 2).join(", ").split(", "))].join(", ");
+    }
+    return "";
+  }
   function sceneRestTags(char, messages) {
     if (window.leaIsDuo(char) && char.duo_blood) return "";
     const arr = Array.isArray(messages) ? messages : [];
@@ -1465,9 +1493,10 @@
     const recent = (Array.isArray(messages) ? messages : []).slice(-3).reverse();
     for (const m of recent) {
       const t = String(m.content || "");
-      let best = null;
-      for (const [re, tags] of SCENE_ACTS) { const x = t.match(re); if (x && (!best || x.index > best.at)) best = { at: x.index, tags }; }
-      if (best) return best.tags; // dans un même message, l'acte mentionné en dernier est celui du moment
+      const hits = [];
+      for (const [re, tags] of SCENE_ACTS) { const x = t.match(re); if (x) hits.push({ at: x.index, tags }); }
+      // dans un même message, l'acte mentionné en dernier d'abord, puis la position qui l'accompagne (« à quatre pattes »)
+      if (hits.length) return [...new Set(hits.sort((a, b) => b.at - a.at).slice(0, 2).flatMap((h) => h.tags.split(", ")))].join(", ");
     }
     return "";
   }
@@ -1487,8 +1516,10 @@
       "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her exact current outfit\", \"action\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her pose and action\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}";
     const act = sceneActTags(char, messages);
     const rest = act ? "" : sceneRestTags(char, messages);
+    const where = scenePlaceTags(messages);
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
       (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act : "") +
+      (where ? "\n\nCURRENT PLACE (read from the latest messages, it wins over the memory): " + where : "") +
       (rest ? "\n\nCURRENT POSE (read from the latest message, keep it exactly; the act is over, do not draw an earlier act, do not draw her standing): " + rest : "") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
@@ -1515,7 +1546,9 @@
         const LOOKS = SCENE_LOOKS_RE || /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
         const stripLooks = (t) => String(t || "").split(/\s*[,;]\s*/).filter((x) => x && !LOOKS.test(x.replace(/^(?:left|right) woman:?\s*/i, "").trim())).join(", ");
         const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, n);
-        const outfit = clean(j.outfit, 180), place = clean(j.place, 120), extra = clean(j.tags, 220);
+        const outfit = clean(j.outfit, 180), extra = clean(j.tags, 220);
+        let place = clean(j.place, 120);
+        if (where && !place.toLowerCase().includes(where.split(",")[0])) place = (where + (place ? ", " + place : "")).slice(0, 140);
         // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
         let action = clean(j.action, 180);
         if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
@@ -1529,7 +1562,7 @@
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
-    const fo = safeSceneOutfit(mem && mem.wardrobe), fp = safeScenePlace(mem && mem.scene);
+    const fo = safeSceneOutfit(mem && mem.wardrobe), fp = where || safeScenePlace(mem && mem.scene);
     if (act) return { nsfw: true, withMan: true, tags: [act, fo, fp].filter(Boolean).join(", "), outfit: fo, place: fp, action: act, extra: "" };
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
@@ -1667,7 +1700,15 @@
     let pos = p.slice(0, k), neg = p.slice(k + 5);
     // Seconde femme au second plan : ses cheveux et sa peau, plus petite, derrière
     const otherLook = animeTraitTags(other).split(/,\s*/).filter((x) => /hair|skin|glasses/.test(x)).slice(0, 4).join(", ");
-    pos = pos.replace(/\b1woman\b/, "(2women:1.3), (one woman in the foreground:1.2)") + ", (second woman in the background, fully visible:1.4), " + otherLook + ", watching, smaller in the background";
+    // Ce que fait la seconde femme (son côté dans l'action) : si elle est tout près de toi, elle est dessinée à côté,
+    // pas regardant de loin (elle finissait dans un miroir au fond de la pièce)
+    const oSide = i === 0 ? "right" : "left";
+    const om = String(sc.action || "").match(new RegExp("\\b" + oSide + " woman\\s*:\\s*([^;|]*)", "i"));
+    const oAct = om ? om[1].replace(/[()]/g, "").trim().slice(0, 120) : "";
+    const near = /(close|next to|beside|against|kiss|chest|face|cheek|hugging|pressing|cuddl)/i.test(oAct);
+    pos = pos.replace(/\b1woman\b/, "(2women:1.3), (one woman in the foreground:1.2)") + (near
+      ? ", (second woman beside the viewer, at the side of the frame, fully visible:1.4), " + otherLook + ", " + oAct
+      : ", (second woman in the background, fully visible:1.4), " + otherLook + (oAct ? ", " + oAct : ", watching") + ", smaller in the background");
     // Exclusions propres à une femme seule retirées (seconde femme, couleurs de cheveux de l'autre)
     neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men";
     return (pos + " ### " + neg).slice(0, 2030);
