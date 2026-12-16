@@ -834,11 +834,17 @@ public class LeaBridge {
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         // Plusieurs modèles Illustrious : n'importe quel worker libre de l'un d'eux prend l'image (WAI seul = longue file)
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
+        // WAI-NSFW-illustrious-SDXL écarté : toutes les images teintées signalées (vert, bleu, violet uniformes, cheveux
+        // compris — signe d'un décodage des couleurs défaillant chez ses workers) venaient de lui. Gardé en dernier recours.
+        String[] preferred = new String[] { "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
         JSONArray out = new JSONArray();
         for (String w : preferred) for (int i = 0; i < available.length(); i++) {
             JSONObject m = available.optJSONObject(i);
             if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
+        }
+        if (out.length() == 0) for (int i = 0; i < available.length(); i++) {
+            JSONObject m = available.optJSONObject(i);
+            if (m != null && "WAI-NSFW-illustrious-SDXL".equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
         }
         HORDE_ANIME_CACHE = out.toString(); HORDE_ANIME_AT = now;
         return out;
