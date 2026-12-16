@@ -2507,6 +2507,9 @@ public class LeaBridge {
             final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : (xlMode && !animeMode) ? 20 : 25) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
+            // « Aucun worker ne peut faire cette image » : avant d'abandonner, on allège ce que peu de workers acceptent
+            // (1 : retouche visage / agrandissement ; 2 : taille plus petite). Le prompt et le NSFW ne changent jamais.
+            int relaxStep = 0;
             for (int route = 0; route < routes.size() && !done; route++) {
                 final boolean lastRoute = route == routes.size() - 1;
                 payload.put("models", routes.get(route));
@@ -2664,7 +2667,23 @@ public class LeaBridge {
                     }
                     if (!check.optBoolean("is_possible", true)) {
                         if (!lastRoute) { reroute = true; break; }
-                        throw new java.io.IOException("Aucun worker AI Horde ne peut faire cette image pour l’instant. Réessaie plus tard.");
+                        if (relaxStep < 2 && !upscaleMode) {
+                            relaxStep++;
+                            if (relaxStep == 1) {
+                                params.remove("post_processing"); params.remove("facefixer_strength");
+                            } else {
+                                // Beaucoup de workers plafonnent la taille (≈ 768×768 px) : format portrait plus petit
+                                if (xlMode) { params.put("width", animeMode ? 640 : 704); params.put("height", animeMode ? 1088 : 1024); }
+                                else { params.put("width", 448); params.put("height", 640); }
+                            }
+                            payload.put("params", params);
+                            if (progress != null) progress.update(0, 0);
+                            route--; // même itinéraire, demande allégée
+                            reroute = true; break;
+                        }
+                        throw new java.io.IOException(requestNsfw
+                            ? "Aucun worker AI Horde n’accepte cette image en ce moment (peu de workers photo acceptent le NSFW). Réessaie plus tard ou désactive la nudité réaliste."
+                            : "Aucun worker AI Horde ne peut faire cette image pour l’instant (très peu de workers photo en ligne). Réessaie plus tard.");
                     }
                     if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
                     int wait = check.optInt("wait_time", 0);
