@@ -3113,7 +3113,7 @@ function renderSettings() {
         <h2>🔑 Clés de dialogue</h2>
         <p class="hint">Une clé par ligne. En cas de quota dépassé (429), l’app passe automatiquement à la clé suivante. Les clés restent sur cet appareil.</p>
         <div class="settings-block"><label for="set-gemini">Gemini</label>${secret("set-gemini", s.geminiKeys || s.GEMINI_API_KEYS || "", "AIza… ou aq…", 3)}</div>
-        <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
+        <div class="settings-block"><label for="set-openai">OpenAI ou Mistral <span class="hint">(optionnel — clé Mistral gratuite sur console.mistral.ai : quota bien plus large que Groq)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
       </div>
       ${typeof keyTestHtml === "function" ? keyTestHtml() : ""}
