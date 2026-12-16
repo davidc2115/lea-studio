@@ -131,7 +131,7 @@
           return { ok: false, status: 0, json: null, text: "", error: "httpPostJsonStart failed" };
         }
         const t0 = Date.now();
-        const isTextApi = /generativelanguage\.googleapis|api\.groq\.com|api\.openai\.com/i.test(url);
+        const isTextApi = /generativelanguage\.googleapis|api\.groq\.com|api\.openai\.com|api\.mistral\.ai/i.test(url);
         const pollMs = isTextApi ? 80 : 400;
         const maxWait = (opts && opts.timeout) || (isTextApi ? 40000 : 150000);
         while (Date.now() - t0 < maxWait) {
@@ -153,7 +153,7 @@
           }
           return { ok: true, status: 200, json: json, text: raw, error: "" };
         }
-        return { ok: false, status: 0, json: null, text: "", error: isTextApi ? "timeout 45s (texte)" : "timeout 150s" };
+        return { ok: false, status: 0, json: null, text: "", error: "timeout " + Math.round(maxWait / 1000) + "s" + (isTextApi ? " (texte)" : "") };
       } catch (e) {
         return { ok: false, status: 0, json: null, text: "", error: "async bridge: " + String(e.message || e) };
       }
@@ -3952,7 +3952,8 @@
               if (/safety|threshold|invalid.?argument/i.test(full) && threshold === "BLOCK_NONE") {
                 continue; // réessayer ce modèle avec threshold=OFF
               }
-              gTries.push(model.replace(/^gemini-/, "") + " ✗" + (r.status ? " " + r.status : /timeout/i.test(full) ? " délai" : ""));
+              const gCode = r.status || (String(r.error || "").match(/\bhttp\s*(\d{3})\b/i) || String(full).match(/\b(4\d\d|5\d\d)\b/) || [])[1] || "";
+              gTries.push(model.replace(/^gemini-/, "") + " ✗" + (gCode ? " " + gCode : /timeout/i.test(full) ? " délai" : ""));
               // Sur Android, l'erreur arrive emballée (« http 429 » + corps JSON dans body / text) : on cherche partout
               const everything = full + " " + String(r.error || "") + " " + String(r.text || "") + " " + JSON.stringify(data || {});
               if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(everything)) {
@@ -4262,9 +4263,36 @@
     return result;
   };
 
+  /** Clé Mistral (32 caractères, sans « sk- ») : même format d'API qu'OpenAI, offre gratuite bien plus large que Groq. */
+  const isMistralKey = (k) => !/^sk-/.test(String(k || "").trim());
   async function callOpenAI(keys, system, messages) {
     let lastErr = "";
+    const t0 = Date.now();
+    const tries = [];
     for (const key of keys) {
+      if (isMistralKey(key)) {
+        for (const model of ["mistral-medium-latest", "mistral-small-latest"]) {
+          if (Date.now() - t0 > 40000) break;
+          const ta = Date.now();
+          const msgs = [{ role: "system", content: system }].concat(
+            messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content })));
+          const r = await httpPostJson("https://api.mistral.ai/v1/chat/completions",
+            { model, messages: msgs, temperature: 0.9, max_tokens: 1000 },
+            { Authorization: "Bearer " + String(key).trim() }, { timeout: 25000 });
+          const data = r.json || {};
+          const text = data.choices && data.choices[0] && data.choices[0].message ? String(data.choices[0].message.content || "") : "";
+          if (r.ok && text.trim()) {
+            tries.push(model + " ✓");
+            llmTrace({ engine: "mistral", model, ms: Date.now() - t0, tries });
+            return text.trim();
+          }
+          const code = (String(r.error || "").match(/\b(\d{3})\b/) || [])[1] || "";
+          tries.push(model.replace(/-latest$/, "") + " ✗" + (code ? " " + code : "") + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+          lastErr = "Mistral " + model + ": " + String(r.error || (data.error && data.error.message) || data.message || "réponse vide").slice(0, 160);
+          if (/401|unauthorized/i.test(String(r.error || "") + String(r.text || ""))) { lastErr = "clé Mistral refusée — vérifie-la dans Réglages"; break; }
+        }
+        continue;
+      }
       try {
         const msgs = [{ role: "system", content: system }].concat(
           messages.filter((m) => m.role !== "system").map((m) => ({
@@ -4290,6 +4318,7 @@
         lastErr = String(e.message || e);
       }
     }
+    if (tries.length) llmTrace({ engine: "mistral", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "OpenAI indisponible");
   }
 
@@ -4317,7 +4346,7 @@
    * on les resserre par blocs, les moins importants d'abord. Identité, scénario, mémoire, niveau de relation,
    * humeur, défi et format LEA_MEMORY sont gardés le plus longtemps possible.
    */
-  const SYSTEM_BUDGET = 12000; // ≈ 3 300 jetons : la moitié d'avant, pour ménager les quotas quotidiens
+  const SYSTEM_BUDGET = 10000; // ≈ 3 300 jetons : la moitié d'avant, pour ménager les quotas quotidiens
   function compactSystemPrompt(sys, target) {
     sys = String(sys || "");
     if (sys.length <= target) return sys;
@@ -4551,7 +4580,10 @@
         const ok = splitKeys(st.openaiKeys);
         const qk = splitKeys(st.groqKeys);
         let text = "";
-        if (gk.length) text = await callGemini(gk, system, [{ role: "user", content: user }]);
+        // Mistral d'abord s'il est configuré : les quotas Gemini et Groq restent pour les répliques
+        if (ok.some(isMistralKey)) { try { text = await callOpenAI(ok, system, [{ role: "user", content: user }]); } catch (_) {} }
+        if (text) {}
+        else if (gk.length) text = await callGemini(gk, system, [{ role: "user", content: user }]);
         else if (ok.length) text = await callOpenAI(ok, system, [{ role: "user", content: user }]);
         else if (qk.length) text = await callGroq(qk, system, [{ role: "user", content: user }]);
         text = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
@@ -4597,7 +4629,8 @@
         const ok = splitKeys(st.openaiKeys);
         const msgs = [{ role: "user", content: old }];
         let text = "";
-        if (gk.length) { try { text = await callGemini(gk, system, msgs); } catch (_) {} }
+        if (ok.some(isMistralKey)) { try { text = await callOpenAI(ok, system, msgs); } catch (_) {} }
+        if (!text && gk.length) { try { text = await callGemini(gk, system, msgs); } catch (_) {} }
         if (!text && qk.length) { try { text = await callGroq(qk, system, msgs, { maxTokens: 900 }); } catch (_) {} }
         if (!text && ok.length) { try { text = await callOpenAI(ok, system, msgs); } catch (_) {} }
         text = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").replace(/^\s*(liste|mémoire)[^:\n]{0,40}:\s*/i, "").replace(/\s*\n+\s*[-•*]?\s*/g, " · ").trim();
@@ -5147,7 +5180,7 @@
     // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
     const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
     const baseMsgs = upToStory > 0 && upToStory < (messages || []).length ? messages.slice(upToStory) : (messages || []);
-    const all = baseMsgs.filter((m) => !(m && m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400)).slice(-22);
+    const all = baseMsgs.filter((m) => !(m && m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400)).slice(-16);
     const hist = all.map((m, i) => {
       let content = String(m.content || "")
         .replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "")
@@ -5160,7 +5193,8 @@
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
     // Moteur choisi d'abord ; en cas d'échec ou de refus, les autres moteurs qui ont une clé
-    const order = [engine].concat(["groq", "gemini", "openai"].filter((e) => e !== engine));
+    const mistralFirst = openaiKeys.some(isMistralKey);
+    const order = [engine].concat((mistralFirst ? ["groq", "openai", "gemini"] : ["groq", "gemini", "openai"]).filter((e) => e !== engine));
 
     function replyHasThirdParty(text, tags) {
       if (!tags || !tags.length) return true;
