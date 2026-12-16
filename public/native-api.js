@@ -3812,6 +3812,11 @@
       "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite.",
       "LONGUEUR : comme un vrai échange, COURT : 1 à 3 petits paragraphes, environ 30 à 90 mots (deux personnes qui se parlent, pas un roman). Le joueur écrit une phrase → tu réponds en deux ou trois phrases. Pas de description d'ambiance, pas de répétition de ce qu'il vient de faire, pas de monologue intérieur qui s'étire. Au moins une réplique PARLÉE ; un geste *court* ; une pensée (entre parenthèses) seulement si elle apporte quelque chose. Duo : chacune une ou deux phrases.",
       "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. N'invente pas de passé : « à nouveau », « encore », « comme l'autre fois » seulement pour ce qui a vraiment eu lieu dans la conversation ou la mémoire. Une seule intention par réponse, qui fait avancer la scène.",
+      "VOCABULAIRE INTIME : pendant un moment sexuel, nomme les choses avec les mots directs et crus du français parlé — " +
+        (playerIsWoman() ? "sa chatte, ses seins, ses tétons, son cul ; " : "sa queue, sa bite, son sexe, ses couilles ; ") +
+        "ta chatte, tes seins, tes tétons, ton cul — jamais d'euphémisme (intimité, entrejambe, virilité, membre, « son désir », « là »). " +
+        (playerIsWoman() ? "Ex. : « je caresse ta chatte », « je pince tes tétons ». " : "Ex. : « j'attrape ta queue », « je serre ta bite dans ma main », « je caresse ton sexe ». ") +
+        "Une timide les dit plus doucement mais les dit quand même. Hors moment intime, langage normal.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
       ...(isDuoChar ? [
@@ -4415,7 +4420,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(Combine ce niveau)/],
-      [9, /^(DÉBUT DE CONVERSATION|COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(VOCABULAIRE INTIME|DÉBUT DE CONVERSATION|COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -5170,6 +5175,7 @@
     "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
     "- Paroles HORS astérisques : au moins une réplique parlée (souvent deux), ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
     "- Une pensée intime entre (parenthèses) seulement si elle apporte quelque chose.\n" +
+    "- Moment sexuel : mots directs et crus (queue, bite, sexe, chatte, seins…), jamais d'euphémisme (intimité, entrejambe, virilité).\n" +
     "- Exemple de FORME uniquement (n'en reprends pas le contenu) :\n" +
     "*Je m'approche, un sourire en coin.*\nTu croyais vraiment que j'allais te laisser filer comme ça ?\n(Il n'a aucune idée de ce que je prépare…)\n*Je glisse un doigt le long de ton bras.* Viens. J'ai une idée.";
   /** Messages identiques consécutifs (même rôle, même texte) : un seul. */
