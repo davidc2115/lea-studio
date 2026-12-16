@@ -2228,11 +2228,12 @@ public class LeaBridge {
             double dcb = 0, dcr = 0;
             if (n >= 1000) {
                 double mcb = scb / n, mcr = scr / n;
-                if (Math.hypot(mcb - 117, mcr - 144) >= 7) { dcb = clampD((mcb - 117) * 0.8, -40, 40); dcr = clampD((mcr - 144) * 0.8, -40, 40); }
+                double k = lum < 100 ? 0.5 : 0.8;
+                if (Math.hypot(mcb - 117, mcr - 144) >= 7) { dcb = clampD((mcb - 117) * k, -40, 40); dcr = clampD((mcr - 144) * k, -40, 40); }
             }
             boolean dark = lum < 100;
             if (dcb == 0 && dcr == 0 && !dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; }
-            double gamma = dark ? clampD(Math.log(110 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.7, 1.0) : 1.0;
+            double gamma = dark ? clampD(Math.log(110 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.55, 1.0) : 1.0;
             int[] ylut = new int[256];
             for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
             for (int i = 0; i < px.length; i++) {
