@@ -1066,7 +1066,9 @@
     const sys = "You read a French role-play scene and describe, in English, what the woman is wearing RIGHT NOW and where she is RIGHT NOW, for a photo. " +
       "The lines starting with >>> are the CURRENT moment: describe exactly that moment (position, gesture, where she is in the room); older lines are only context. " +
       "The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
-      "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
+      (st.allowNude
+        ? "If she is undressed or partly undressed in the current moment, say so plainly in outfit (\"topless, only black panties\", \"completely nude\"…). Never describe a sexual act: if the moment is sexual, describe her nude or undressed pose alone (lying on the bed, kneeling, arching her back…). "
+        : "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. ") +
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
       "and make that pose sexy, provocative and suggestive in the spirit of the moment, with precise body language (arched back, looking over her shoulder, lying on her stomach with legs up, leaning toward the viewer with cleavage, biting her lip, lifting the hem of her dress, slipping a strap off her shoulder, hand on her thigh…), while staying dressed. " +
       "her facial expression, and the lighting / time of day. The pose must stay non-explicit and fully dressed: if the scene is sexual, " +
@@ -1089,13 +1091,20 @@
         const j = JSON.parse(m[0]);
         let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
         const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
-        if (/\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
+        // Détection sur le texte BRUT : sanitizeForHordePrompt retire « nude », « naked »… (la nudité n'était jamais vue)
+        const rawOutfit = String(j.outfit || "");
+        const nude = !!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?|undressed)\b/i.test(rawOutfit);
+        const nudeOutfit = nude ? rawOutfit.replace(/\b(child|children|kid|kids|underage|loli|shota|minor|schoolgirl|teen\w*)\b/gi, "").replace(/[{}"()]/g, "").replace(/\s{2,}/g, " ").trim().slice(0, 140) : "";
+        if (!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
         // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
-        const EXPLICIT = /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
+        // Acte sexuel : jamais dans une photo. La nudité, seulement si elle est autorisée pour ce personnage.
+        const EXPLICIT = st.allowNude
+          ? /\b(sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|cunnilingus|masturbat\w*|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|spread\w* legs|handjob|riding|straddl\w*)\b/i
+          : /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
         const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
         const pose = one(j.pose, 200), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
-        if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false };
+        if (outfit || place || pose || nude) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit };
       } catch (_) { /* moteur suivant */ }
     }
     return null;
@@ -1952,6 +1961,22 @@
     return pos + " ### " + neg;
   }
   window.leaIsDuo = (c) => !!(c && Array.isArray(c.duo) && c.duo.length === 2);
+
+  /**
+   * Nudité autorisée sur une photo réaliste de scène ? Option activée par l'utilisateur, personnage du catalogue ou
+   * créé dans l'appli (jamais un personnage importé : sa photo vient d'ailleurs), toutes les femmes de 21 ans ou
+   * plus, jamais un duo familial. Jamais d'acte sexuel : nudité seulement.
+   */
+  window.leaRealNudityOk = (c) => {
+    try {
+      if (!c || localStorage.getItem("lea.realNudity") !== "1") return false;
+      if (c.importedAt || c.imported || c.source === "chub") return false;
+      const imported = JSON.parse(localStorage.getItem("lea.imported.characters") || "[]");
+      if (Array.isArray(imported) && imported.some((x) => x && String(x.id) === String(c.id))) return false;
+      if (window.leaIsDuo(c)) return false; // personnages seuls : les duos réalistes nus avaient cassé les générations
+      return (parseInt(c.age, 10) || 0) >= 21;
+    } catch (_) { return false; }
+  };
 
   /** Fiche physique en langage naturel (sans pondérations) pour FLUX / Cloudflare. */
   function physiqueNaturalText(c) {
@@ -5434,6 +5459,19 @@
         prompt = duoChar ? buildDuoImagePrompt(char, isHorde ? "horde" : "cloudflare", imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", imgOpts);
       }
+      // Photo de scène nue (option activée, personnage éligible) : AI Horde en NSFW, sans les interdits de nudité,
+      // mais protections anti-mineurs en tête du négatif et aucun acte sexuel ; jamais Cloudflare.
+      const nudeScene = isHorde && body.kind === "scene" && body.nude === true && window.leaRealNudityOk(char);
+      if (nudeScene) {
+        const k = String(prompt).indexOf(" ### ");
+        let pos = k >= 0 ? String(prompt).slice(0, k) : String(prompt), neg = k >= 0 ? String(prompt).slice(k + 5) : "";
+        pos = pos.replace(/\b(?:both )?stay(?:s)? dressed\b[^,.]*[,.]?/gi, "").replace(/\bno nudity\b,?/gi, "").replace(/fashion safe for work, no explicit content,?/gi, "");
+        neg = neg.replace(/\b(?:nudity|nude|naked|topless|nipples?|bare breasts?)\b,?\s*/gi, "");
+        neg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " + neg + ", sex, sexual intercourse, penetration, sex act, penis, man's genitals, cum";
+        // La tenue nue (effacée plus haut par le nettoyage anti-refus) est remise ici, telle que lue dans la scène
+        const nudeWear = String(body.nudeOutfit || "").trim() || "completely nude";
+        prompt = "[[nsfw:true]] " + pos + ", (" + nudeWear + ":1.3), (adult woman, mature adult body:1.2), tasteful nude photography, natural body" + " ### " + neg.replace(/,\s*,/g, ",");
+      }
       if (isHorde) {
         try {
           // Denoise: 0.48 = copie quasi identique de la ref; 0.58 = nouvelle tenue/pose, visage ancré par le prompt.
@@ -5453,7 +5491,7 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts),
+              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);

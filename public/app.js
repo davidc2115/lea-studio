@@ -2499,7 +2499,8 @@ async function runSceneImageJob(c) {
   try {
     // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
     let desc = null;
-    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, st) : null; } catch (_) { desc = null; }
+    const allowNude = !!(window.leaRealNudityOk && window.leaRealNudityOk(c));
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude })) : null; } catch (_) { desc = null; }
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
@@ -2508,7 +2509,7 @@ async function runSceneImageJob(c) {
         outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
         // Ce qu'elle fait, son expression et la lumière de la scène (lus dans la conversation) ; sinon pose par mots-clés
         poseEn: (desc && desc.poseEn) || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
-        intensity: (desc && desc.intensity) || 0, pov: !desc || desc.pov !== false,
+        intensity: (desc && desc.intensity) || 0, pov: !desc || desc.pov !== false, nude: !!(allowNude && desc && desc.nude), nudeOutfit: (allowNude && desc && desc.nudeOutfit) || "",
         pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(chatMsgs.slice(-2).map((m) => m.content || "").join(" "))) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
@@ -3124,6 +3125,11 @@ function renderSettings() {
       ${typeof storageHtml === "function" ? storageHtml() : ""}
       ${typeof tastesHtml === "function" ? tastesHtml() : ""}
       ${bgGenerationHint()}
+      <div class="section">
+        <h2>🔞 Photos de scène réalistes</h2>
+        <label class="hint gen-check"><input type="checkbox" id="real-nudity"${localStorage.getItem("lea.realNudity") === "1" ? " checked" : ""} /> Nudité autorisée quand la scène l’est</label>
+        <p class="hint">Personnages seuls (pas les duos), du catalogue ou créés dans l’appli, 21 ans et plus (pas les personnages importés). Nudité seulement, jamais d’acte sexuel. AI Horde uniquement. Désactivé : rien ne change.</p>
+      </div>
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">
         <h2>🎨 AI Horde</h2>
