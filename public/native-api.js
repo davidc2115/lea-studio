@@ -1615,6 +1615,7 @@
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const isDuo = window.leaIsDuo(c);
+    const familyDuo = isDuo && !!(c && c.duo_blood);
     // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     // Lumière colorée de la scène (néon, vert, rose, violet…) : elle teintait toute l'image ; on garde une lumière douce
@@ -1622,6 +1623,19 @@
     const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "evening, soft white indoor light") : t;
     sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
+    // Duo familial : ne jamais transformer une scène de famille en scène sexuelle ou dénudée,
+    // même si le modèle de tags renvoie par erreur un acte explicite ou un drapeau NSFW.
+    if (familyDuo) {
+      const intimate = /\b(?:nsfw|hentai|sex(?:ual)?|penetration|fellatio|cunnilingus|blowjob|handjob|masturbat\w*|orgasm|cumshot|anal|paizuri|doggystyle|cowgirl|missionary|fingering|nude|naked|topless|nipples|pussy|genitals|lingerie|bra|panties|underwear|seductive|sensual|erotic|lustful|sexy|intimate|provocative|fellation|masturbation|orgasme|levrette|nud[eé]|seins nus|poitrine nue|à quatre pattes|sexe|chatte|bite|verge|p[eé]n[eé]tration|branlette|caresse intime)\b/i;
+      const safe = (value, fallback) => intimate.test(String(value || "")) ? fallback : String(value || "");
+      sc = Object.assign({}, sc, {
+        nsfw: false,
+        action: safe(sc.action, "standing side by side, friendly non-intimate interaction, relaxed natural expressions"),
+        outfit: safe(sc.outfit, "fully clothed everyday outfits"),
+        tags: safe(sc.tags, "family-friendly, non-intimate scene"),
+        extra: safe(sc.extra, ""),
+      });
+    }
     // Sans source de lumière nommée, l'image sortait sombre et bleue : lumière chaude par défaut
     if (!/\b(?:light|lighting|lamp|sun|sunlight|sunset|candle|daylight)\b/i.test(String(sc.place || ""))) sc = Object.assign({}, sc, { place: (String(sc.place || "").trim() ? String(sc.place).trim() + ", " : "") + "neutral lighting" });
     // Levrette / par derrière en vue subjective : elle est vue de dos (le modèle la dessinait face à toi, à califourchon)
