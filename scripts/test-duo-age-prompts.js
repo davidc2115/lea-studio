@@ -82,24 +82,34 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
   }
 });
 
-test("family duo scene prompts reject sexualized or nude tags and stay non-NSFW", () => {
+test("family duo prompts allow non-sexual nudity but reject sexual acts and erotic framing", () => {
   const family = duos.filter((d) => d.duo_blood);
   assert.ok(family.length > 0, "family duos must exist");
-  const unsafe = {
+  const nonSexualNudity = {
+    nsfw: false, withMan: false,
+    outfit: "LEFT woman: tasteful non-sexual topless artistic study; RIGHT woman: nude figure study",
+    action: "both standing naturally, non-sexual classical figure-study pose",
+    place: "bright artist studio, daylight",
+    extra: "non-sexual artistic nudity, natural anatomy",
+    tags: "nude, naked, topless, nipples",
+  };
+  const sexual = {
     nsfw: true, withMan: true,
-    outfit: "LEFT woman: black lace lingerie; RIGHT woman: nue",
+    outfit: "LEFT woman: black lace lingerie; RIGHT woman: nude",
     action: "LEFT woman: doggystyle sex; RIGHT woman: topless and seductive",
     place: "bedroom, soft light",
     extra: "hentai, erotic, nipples",
-    tags: "nude, sexual, nsfw",
+    tags: "sexual, nsfw",
   };
   for (const duo of family) {
-    const [pos] = buildScene(duo, unsafe).split(" ### ");
-    assert.ok(pos.includes("fully clothed everyday outfits"), duo.id + ": unsafe outfit was not replaced");
-    assert.ok(pos.includes("friendly non-intimate interaction"), duo.id + ": unsafe action was not replaced");
-    assert.ok(!/\b(?:hentai|nsfw|nude|naked|topless|nipples|lingerie|panties|underwear|doggystyle|sexual|erotic|seductive)\b/i.test(pos), duo.id + ": sexualized tags remain in positive prompt");
-    assert.ok(pos.includes("exactly two women"), duo.id + ": two-character composition was lost");
-    for (const person of duo.duo) assert.ok(pos.includes("exactly " + person.age + " years old"), duo.id + ": exact age was lost");
+    const [artPos] = buildScene(duo, nonSexualNudity).split(" ### ");
+    assert.ok(/nude|naked|topless/i.test(artPos), duo.id + ": non-sexual nudity was unexpectedly removed");
+    assert.ok(artPos.includes("exactly two women"), duo.id + ": two-character composition was lost");
+    const [safePos] = buildScene(duo, sexual).split(" ### ");
+    assert.ok(safePos.includes("fully clothed everyday outfits"), duo.id + ": erotic outfit was not replaced");
+    assert.ok(safePos.includes("friendly non-intimate interaction"), duo.id + ": sexual action was not replaced");
+    assert.ok(!/\b(?:hentai|nsfw|doggystyle|sexual|erotic|seductive|lingerie)\b/i.test(safePos), duo.id + ": sexualized tags remain in positive prompt");
+    for (const person of duo.duo) assert.ok(safePos.includes("exactly " + person.age + " years old"), duo.id + ": exact age was lost");
   }
 });
 
