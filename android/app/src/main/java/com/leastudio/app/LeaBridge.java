@@ -834,9 +834,10 @@ public class LeaBridge {
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         // Plusieurs modèles Illustrious : n'importe quel worker libre de l'un d'eux prend l'image (WAI seul = longue file)
-        // WAI-NSFW-illustrious-SDXL écarté : toutes les images teintées signalées (vert, bleu, violet uniformes, cheveux
-        // compris — signe d'un décodage des couleurs défaillant chez ses workers) venaient de lui. Gardé en dernier recours.
-        String[] preferred = new String[] { "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix" };
+        // WAI-NSFW-illustrious-SDXL remis : c'est le modèle anime qui a le plus de workers (7, contre 1 pour chacun des
+        // autres) ; sans lui, chaque image attendait le seul worker d'un autre modèle. Les teintes qu'on lui prêtait venaient
+        // du prompt (soirée, lumière d'ambiance) et sont corrigées après coup (correction des couleurs dans l'appli).
+        String[] preferred = new String[] { "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix", "WAI-NSFW-illustrious-SDXL" };
         JSONArray out = new JSONArray();
         for (String w : preferred) for (int i = 0; i < available.length(); i++) {
             JSONObject m = available.optJSONObject(i);

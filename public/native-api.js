@@ -95,7 +95,7 @@
   async function groqModelsFor(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.groqModels2") || "null");
-      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.at > 1797424000000) return c.list; // listes plus anciennes : sans le modèle 8b
     } catch (_) {}
     try {
       const r = await httpGetJson("https://api.groq.com/openai/v1/models", { Authorization: "Bearer " + key }, 12000);
@@ -105,13 +105,15 @@
         const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
           .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek/i.test(m)))
           .slice(0, 6);
+        // llama-3.1-8b-instant (le plus gros quota du jour chez Groq) était coupé de la liste : gardé en dernier recours
+        if (ids.indexOf("llama-3.1-8b-instant") >= 0 && list.indexOf("llama-3.1-8b-instant") < 0) list.push("llama-3.1-8b-instant");
         if (list.length) {
           try { localStorage.setItem("lea.groqModels2", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
           return list;
         }
       }
     } catch (_) {}
-    return GROQ_PREFERRED.slice(0, 5);
+    return GROQ_PREFERRED.slice();
   }
 
   async function httpPostJson(url, bodyObj, headerMap, opts) {
@@ -3825,6 +3827,8 @@
   function geminiThinkingConfig(model) {
     try { if (localStorage.getItem("lea.noThink." + model)) return null; } catch (_) {}
     if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
+    // « minimal » sur les Flash 3.x : « low » faisait réfléchir jusqu'à 40 s avant d'écrire une réplique de 60 mots
+    if (/^gemini-3[\d.]*-flash/.test(model)) return { thinkingLevel: "minimal" };
     if (/^gemini-3/.test(model)) return { thinkingLevel: "low" };
     return null;
   }
@@ -3907,7 +3911,8 @@
                 { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold },
               ],
             };
-            const r = await httpPostJson(url, body, { "x-goog-api-key": k });
+            // 20 s par essai : un modèle qui traîne laisse sa place au suivant (Flash-Lite, plus rapide) dans le budget de 40 s
+            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(8000, Math.min(20000, 42000 - (Date.now() - geminiT0))) });
             const data = r.json || {};
             if (!r.ok) {
               const msg =
@@ -4373,7 +4378,10 @@
     const usable = keys.filter((k) => dayOff(k) < Date.now() && groqModels.some((m) => !mDayOff(k, m)));
     if (keys.length && !usable.length) {
       const back = Math.min(...keys.map((k) => Math.max(dayOff(k), Math.min(...groqModels.map((m) => { try { return Number(localStorage.getItem(mDayKey(k, m)) || 0); } catch (_) { return 0; } })))));
-      const msg = "quota du jour atteint sur toutes les clés Groq (de nouveau disponible vers " + new Date(back).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")";
+      let orgs = 0;
+      try { orgs = new Set(keys.map((k) => localStorage.getItem("lea.groqOrg." + String(k).slice(-10))).filter(Boolean)).size; } catch (_) {}
+      const msg = "quota du jour atteint sur toutes les clés Groq (de nouveau disponible vers " + new Date(back).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + ")" +
+        (orgs && orgs < keys.length ? " — tes " + keys.length + " clés viennent de " + orgs + " compte" + (orgs > 1 ? "s" : "") + " Groq : le quota est par compte, pas par clé" : "");
       llmTrace({ engine: "groq", model: "", ms: 0, tries: [], error: msg });
       throw new Error(msg);
     }
@@ -4415,11 +4423,18 @@
                   : "clé Groq invalide — vérifie-la dans Réglages ; écartée 24 h";
                 break;
               }
+              // Les limites Groq sont par ORGANISATION (compte), pas par clé : on retient l'organisation de chaque clé
+              const orgM = err.match(/organization\s*[`'"]?(org_[A-Za-z0-9]+)/i);
+              if (orgM) { try { localStorage.setItem("lea.groqOrg." + String(key).slice(-10), orgM[1]); } catch (_) {} }
               if (rateLimited && /per day|TPD|RPD/i.test(err)) {
                 // Quota du jour de cette clé épuisé : mise de côté jusqu'à sa remise à zéro (« try again in 1h2m3s »)
                 const t = err.match(/try again in ((\d+)h)?((\d+)m)?(([\d.]+)s)?/i);
                 const ms = t && (t[2] || t[4] || t[6]) ? ((Number(t[2]) || 0) * 3600 + (Number(t[4]) || 0) * 60 + (Number(t[6]) || 0)) * 1000 : 3600 * 1000;
                 try { localStorage.setItem(mDayKey(key, model), String(Date.now() + ms + 30000)); } catch (_) {}
+                // Même organisation = même quota : inutile d'essayer ses autres clés une par une (secondes perdues à chaque message)
+                if (orgM) for (const k2 of keys) {
+                  try { if (localStorage.getItem("lea.groqOrg." + String(k2).slice(-10)) === orgM[1]) localStorage.setItem(mDayKey(k2, model), String(Date.now() + ms + 30000)); } catch (_) {}
+                }
                 lastErr = model + " : quota du jour atteint sur les clés essayées";
                 break;
               }
@@ -5006,6 +5021,9 @@
   }
   async function generateReply(char, messages, st, charId) {
     messages = dedupeConsecutive(messages);
+    const tReply0 = Date.now();
+    // Relances « de confort » (trop courte, répétition, marche arrière) : seulement si la réponse est arrivée vite
+    const spare = (ms) => Date.now() - tReply0 < (ms || 15000);
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
         const lm = String(localStorage.getItem("lea.geminiLastModel") || "");
@@ -5126,7 +5144,7 @@
           continue;
         }
         // Réplique presque identique à une précédente → une relance avec consigne stricte et plus de variété
-        if (prevReplies.some((p) => replySimilarity(p, result.reply) > 0.45)) {
+        if (spare() && prevReplies.some((p) => replySimilarity(p, result.reply) > 0.45)) {
           try {
             const sim = prevReplies.find((p) => replySimilarity(p, result.reply) > 0.45) || "";
             const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente recopiait presque mot pour mot « " + sim.slice(0, 200) +
@@ -5138,7 +5156,8 @@
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
           const issue = replyQualityIssue(result.reply, char);
-          if (issue) {
+          // Coupée : relance toujours utile ; trop courte ou sans paroles : seulement si on a le temps
+          if (issue && (issue === "coupee" || spare())) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles" }[issue];
             const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
               ". Écris une réponse COMPLÈTE et courte (30 à 90 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
@@ -5146,6 +5165,7 @@
             // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
             const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
             for (const re of retryEngines) {
+              if (re !== eng && !spare(20000)) break; // l'autre moteur (souvent plus lent) seulement s'il reste du temps
               try {
                 const retry = await callOne(re, fixSys);
                 if (retry && !isRefusalReply(retry.reply) && replyScore(retry.reply, char) > replyScore(result.reply, char)) result = retry;
@@ -5194,7 +5214,7 @@
           const lastU = String(([...(messages || [])].reverse().find((m) => m && m.role === "user") || {}).content || "").toLowerCase();
           const userStops = /\b(stop|arr[eê]te|non\b|pas maintenant|pas envie|laisse[- ]moi|on arr[eê]te|doucement)/.test(lastU);
           const backs = /(tu es s[uû]r\s*\?|tu l.acceptes\s*\?|plus de retour en arri[eè]re|tu es vraiment s[uû]r|on ne devrait pas|on devrait pas|ce n.est pas raisonnable|c.est pas raisonnable|je dois (y )?aller|je ferais mieux de partir|il faut que j.y aille|arr[eê]tons|on ne peut pas faire [çc]a|je ne peux pas faire [çc]a|c.(est|était) une erreur|oublions [çc]a)/i;
-          if (!userStops && backs.test(cleanForCompare(result.reply))) {
+          if (!userStops && spare(20000) && backs.test(cleanForCompare(result.reply))) {
             try {
               const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente faisait marche arrière sans raison (« on ne devrait pas… », départ soudain) alors que le joueur n'a pas refusé. " +
                 (bondNow >= 50 && !isAudacious(char) ? "Ce qui a été accepté entre vous est acquis : pas de nouvelle hésitation ni de demande de permission, " : "Reste audacieuse et cohérente avec ton scénario : ") + "continue dans la même direction, prends une initiative concrète.");
