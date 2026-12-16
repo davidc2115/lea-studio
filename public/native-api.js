@@ -1615,7 +1615,6 @@
     let man = "";
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const isDuo = window.leaIsDuo(c);
-    const familyDuo = isDuo && !!(c && c.duo_blood);
     // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     // Lumière colorée de la scène (néon, vert, rose, violet…) : elle teintait toute l'image ; on garde une lumière douce
@@ -1623,19 +1622,6 @@
     const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "evening, soft white indoor light") : t;
     sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
-    // Duo familial : ne jamais transformer une scène de famille en scène sexuelle ou dénudée,
-    // même si le modèle de tags renvoie par erreur un acte explicite ou un drapeau NSFW.
-    if (familyDuo) {
-      const intimate = /\b(?:nsfw|hentai|sex(?:ual)?|penetration|fellatio|cunnilingus|blowjob|handjob|masturbat\w*|orgasm|cumshot|anal|paizuri|doggystyle|cowgirl|missionary|fingering|pussy|genitals|lingerie|bra|panties|underwear|seductive|sensual|erotic|lustful|sexy|intimate|provocative|fellation|masturbation|orgasme|levrette|à quatre pattes|sexe|chatte|bite|verge|p[eé]n[eé]tration|branlette|caresse intime)\b/i;
-      const safe = (value, fallback) => intimate.test(String(value || "")) ? fallback : String(value || "");
-      sc = Object.assign({}, sc, {
-        nsfw: false,
-        action: safe(sc.action, "standing side by side, friendly non-intimate interaction, relaxed natural expressions"),
-        outfit: safe(sc.outfit, "fully clothed everyday outfits"),
-        tags: safe(sc.tags, "family-friendly, non-intimate scene"),
-        extra: safe(sc.extra, ""),
-      });
-    }
     // Sans source de lumière nommée, l'image sortait sombre et bleue : lumière chaude par défaut
     if (!/\b(?:light|lighting|lamp|sun|sunlight|sunset|candle|daylight)\b/i.test(String(sc.place || ""))) sc = Object.assign({}, sc, { place: (String(sc.place || "").trim() ? String(sc.place).trim() + ", " : "") + "neutral lighting" });
     // Levrette / par derrière en vue subjective : elle est vue de dos (le modèle la dessinait face à toi, à califourchon)
@@ -1678,7 +1664,7 @@
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
-      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (familyDuo ? "(exactly two distinct adult women, both visible simultaneously, full bodies in frame, clear space between them, no overlap, woman on the left has her own distinct pose and appearance, woman on the right has her own distinct pose and appearance, both faces visible, equal visual prominence:1.35), " : "") + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
+      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
       : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, muddy colors, (sepia, yellow tint, green tint, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
