@@ -1534,13 +1534,28 @@
     if (sceneRestTags(char, messages)) return ""; // elle se repose contre toi : on ne redessine pas l'acte d'avant
     // Du message le plus récent au plus ancien : l'acte EN COURS gagne (avant, un acte d'un message plus ancien —
     // « dans sa bouche » — passait devant la chevauchée décrite à l'instant)
-    const recent = (Array.isArray(messages) ? messages : []).slice(-3).reverse();
+    const all = Array.isArray(messages) ? messages : [];
+    const recent = all.slice(-3).reverse();
+    const ANAL = SCENE_ACTS.find(([, tags]) => /^anal sex/.test(tags));
     for (const m of recent) {
       const t = String(m.content || "");
       const hits = [];
       for (const [re, tags] of SCENE_ACTS) { const x = t.match(re); if (x) hits.push({ at: x.index, tags }); }
       // dans un même message, l'acte mentionné en dernier d'abord, puis la position qui l'accompagne (« à quatre pattes »)
-      if (hits.length) return [...new Set(hits.sort((a, b) => b.at - a.at).slice(0, 2).flatMap((h) => h.tags.split(", ")))].join(", ");
+      if (hits.length) {
+        let out = [...new Set(hits.sort((a, b) => b.at - a.at).slice(0, 2).flatMap((h) => h.tags.split(", ")))].join(", ");
+        // Pénétration sans précision (« ta queue … me pénétrant une nouvelle fois ») : c'est l'acte déjà en cours qui
+        // continue. Avant, elle devenait « vaginale » même au milieu d'une sodomie décrite un message plus tôt.
+        if (/vaginal penetration/.test(out) && !/anal/.test(out) && !/(chatte|vagin|clito|lèvres intimes)/i.test(t) && ANAL) {
+          const prev = all.slice(-8, all.length - recent.indexOf(m) - 1).reverse();
+          for (const pm of prev) {
+            const pt = String(pm.content || "");
+            if (/(chatte|vagin)/i.test(pt) && !ANAL[0].test(pt)) break; // la dernière précision était vaginale
+            if (ANAL[0].test(pt)) { out = out.replace(/\bsex, vaginal penetration\b|\bvaginal penetration\b/, "anal sex"); break; }
+          }
+        }
+        return out;
+      }
     }
     return "";
   }
@@ -1603,7 +1618,9 @@
         // Acte ou position lus dans le texte : les postures contraires inventées par le modèle (« lying back », « resting ») partent
         const POSTURE = /\b(?:lying|laying|lies|resting|rests|reclining|on (?:her|his) back|on (?:her|his) side|standing|kneeling|on all fours|sleeping|asleep|cuddling|head (?:resting )?(?:on|against) (?:his|the) chest|arms? (?:wrapped )?around (?:the )?man's neck)\b/i;
         if (pose || act) action = action.split(/\s*[,;]\s*/).filter((x) => x && !POSTURE.test(x)).join(", ");
+        if (pose) action = action.replace(/,?\s*\bsex from behind\b/gi, ""); // assise sur toi / contre le mur : pas « par derrière »
         if (pose && !action.toLowerCase().includes(pose.split(",")[0])) action = pose + (action ? ", " + action : "");
+        if (/\banal sex\b/.test(act)) action = action.replace(/,?\s*(?:engaged in )?(?:sex, )?vaginal (?:penetration|sex)\b/gi, "");
         if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
         if (rest && !action.toLowerCase().includes(rest.split(",")[0])) action = rest + (action ? ", " + action : "");
         action = action.slice(0, 240);
@@ -1622,7 +1639,7 @@
     const fo = nudeMem ? (/seins nus|topless|poitrine nue/i.test(memWear) && !/\bnue?\b|naked|nude/i.test(memWear) ? "topless" : "nude") : safeSceneOutfit(memWear);
     const fp = where || safeScenePlace(mem && mem.scene);
     if (act) { const ao = /\b(?:sex|anal|doggystyle|cowgirl|missionary|paizuri)\b/.test(act) ? "nude" : fo;
-      const aa = [act, pose].filter(Boolean).join(", ");
+      const aa = [pose ? act.replace(/,?\s*\bsex from behind\b/gi, "") : act, pose].filter(Boolean).join(", ");
       return { src: "repli (IA indisponible) · acte lu : " + act, nsfw: true, withMan: true, tags: [aa, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: aa, extra: "" }; }
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
@@ -1676,7 +1693,8 @@
     // Sans source de lumière nommée, l'image sortait sombre et bleue : lumière claire par défaut
     if (!/\b(?:light|lighting|lamp|sun|sunlight|sunset|candle|daylight)\b/i.test(String(sc.place || ""))) sc = Object.assign({}, sc, { place: (String(sc.place || "").trim() ? String(sc.place).trim() + ", " : "") + "bright soft daylight, well-lit" });
     // Levrette / par derrière en vue subjective : elle est vue de dos (le modèle la dessinait face à toi, à califourchon)
-    const fromBehind = sc.withMan && /\b(?:doggystyle|sex from behind|all fours|anal sex)\b/i.test(String(sc.action || ""));
+    const fromBehind = sc.withMan && /\b(?:doggystyle|sex from behind|all fours|anal sex)\b/i.test(String(sc.action || "")) &&
+      !/\b(?:sitting on the viewer's lap|straddling|pinned against the wall|edge of the table|missionary)\b/i.test(String(sc.action || ""));
     if (fromBehind) sc = Object.assign({}, sc, { action: String(sc.action || "") + ", pov from behind, rear view, ass focus, looking back at viewer" });
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du

@@ -2184,6 +2184,45 @@ public class LeaBridge {
     private static final ThreadLocal<String> LAST_NSFW_CENSOR_WORKER = new ThreadLocal<>();
     /** Résultat de la dernière balance des blancs (affiché dans la notification « Image prête »). */
     private static final ThreadLocal<String> LAST_WB = new ThreadLocal<>();
+    private static final ThreadLocal<String> LAST_WORKER = new ThreadLocal<>();
+
+    /**
+     * Image manga fortement teintée (lumière verte/jaune, peau violette) : trop loin pour être corrigée proprement.
+     * Mesure faite AVANT la correction : part de pixels à vert dominant parmi les zones colorées, et écart de la peau
+     * à une teinte naturelle. Vrai = on refait l'image ailleurs.
+     */
+    private String colorCastProblem(String key) {
+        try {
+            File f = galleryFile(key);
+            if (f == null || !f.exists()) return "";
+            android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options();
+            op.inSampleSize = 4;
+            op.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), op);
+            if (bmp == null) return "";
+            int w = bmp.getWidth(), h = bmp.getHeight();
+            int[] px = new int[w * h];
+            bmp.getPixels(px, 0, w, 0, 0, w, h);
+            bmp.recycle();
+            long colored = 0, green = 0, n = 0; double scb = 0, scr = 0;
+            for (int c : px) {
+                int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+                double y = 0.299 * r + 0.587 * g + 0.114 * b;
+                if (y < 50 || y > 240) continue;
+                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+                if (Math.hypot(cb - 128, cr - 128) <= 10) continue;
+                colored++;
+                if (g > r + 12 && g > b + 12) { green++; continue; }
+                if (y > 95) { scb += cb; scr += cr; n++; }
+            }
+            if (colored < 2000) return "";
+            double gf = green / (double) colored;
+            double dist = n > 500 ? Math.hypot(scb / n - 117, scr / n - 144) : 0;
+            if (gf > 0.25) return "teinte verte " + Math.round(gf * 100) + " %";
+            if (dist > 26) return "peau teintée (écart " + Math.round(dist) + ")";
+            return "";
+        } catch (Throwable t) { return ""; }
+    }
 
     /**
      * Manga : une censure « nsfw » vient de la liste de mots d'un worker précis (la demande est bien déclarée NSFW).
@@ -2274,10 +2313,24 @@ public class LeaBridge {
 
     private String hordeAnimeBlocking(String prompt, String charId, String cid, String ref, String hordeKey, boolean registered, double strength, HordeProgress prog) throws Exception {
         StringBuilder skip = new StringBuilder();
+        boolean colorRetried = false, noWai = false;
         for (int attempt = 0; ; attempt++) {
             LAST_NSFW_CENSOR_WORKER.set("");
+            LAST_WORKER.set("");
             try {
-                String key = hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
+                String key = hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + (noWai ? "[[nowai]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
+                // Teinte trop forte pour être corrigée : une seule nouvelle image, sur un autre serveur (et sans WAI si possible)
+                String cast = colorRetried ? "" : colorCastProblem(key);
+                if (!cast.isEmpty()) {
+                    colorRetried = true;
+                    String w = LAST_WORKER.get();
+                    if (w != null && w.matches("[A-Za-z0-9-]+")) { if (skip.length() > 0) skip.append(','); skip.append(w); }
+                    if (MODEL_OF.getOrDefault(key, "").startsWith("WAI-")) noWai = true;
+                    try { deleteGalleryImage(key); } catch (Throwable ignored) {}
+                    GenService.status(ctx, "Image aux couleurs faussées (" + cast + "), nouvel essai sur un autre serveur…");
+                    attempt--;
+                    continue;
+                }
                 neutralizeColorCast(key);
                 return key;
             } catch (Exception e) {
@@ -2477,7 +2530,16 @@ public class LeaBridge {
             payload.put("replacement_filter", true);
             if (skipWorkers.length() > 0) { payload.put("workers", skipWorkers); payload.put("worker_blacklist", true); }
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
-            final JSONArray photoModels = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
+            final boolean noWaiMode = promptWork.contains("[[nowai]]");
+            promptWork = promptWork.replace("[[nowai]]", "").trim();
+            JSONArray pmAll = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
+            if (noWaiMode && pmAll.length() > 1) {
+                // Nouvel essai après des couleurs faussées : sans WAI, s'il reste un autre modèle
+                JSONArray f2 = new JSONArray();
+                for (int mi = 0; mi < pmAll.length(); mi++) if (!pmAll.optString(mi).startsWith("WAI-")) f2.put(pmAll.optString(mi));
+                if (f2.length() > 0) pmAll = f2;
+            }
+            final JSONArray photoModels = pmAll;
             if (animeMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle manga disponible sur AI Horde pour le moment.");
             if (xlMode && photoModels.length() == 0) throw new java.io.IOException("Aucun modèle HD (SDXL) disponible.");
             if (xlMode) {
@@ -2787,6 +2849,7 @@ public class LeaBridge {
             if (key == null || !key.startsWith("gallery:")) throw new java.io.IOException("Échec de l’enregistrement dans la galerie.");
             String gm = generation.optString("model", "");
             if (!gm.isEmpty()) MODEL_OF.put(key, gm);
+            LAST_WORKER.set(generation.optString("worker_id", ""));
         return key;
     }
 
