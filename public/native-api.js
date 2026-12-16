@@ -3561,9 +3561,27 @@
     return next;
   }
 
+  /**
+   * Liste cumulative trop longue pour le prompt : on garde le début (premières fois, faits fondateurs) et surtout la fin
+   * (le plus récent), coupés entre deux éléments. Le stockage garde tout ; le résumé condensé est refait en arrière-plan.
+   */
+  const MEMORY_PROMPT_CAP = { intimacy: 1600, facts: 1300, promises: 900, moments: 1000, relationship: 600, story: 2000 };
+  function memoryForPrompt(text, cap) {
+    const t = String(text || "").trim();
+    if (!cap || t.length <= cap) return t;
+    const items = t.split(/\s*·\s*/).filter(Boolean);
+    if (items.length < 3) return "…" + t.slice(-cap);
+    const head = [], tail = [];
+    let used = 0;
+    for (let i = 0; i < items.length && used < cap * 0.25; i++) { head.push(items[i]); used += items[i].length + 3; }
+    for (let i = items.length - 1; i >= head.length && used + items[i].length + 3 <= cap; i--) { tail.unshift(items[i]); used += items[i].length + 3; }
+    return head.join(" · ") + (head.length + tail.length < items.length ? " · … · " : " · ") + tail.join(" · ");
+  }
   function memoryPromptBlock(char, memory) {
     const c = char || LEA;
-    const m = normalizeLongTermMemory(memory);
+    const m0 = normalizeLongTermMemory(memory);
+    const m = Object.assign({}, m0);
+    Object.keys(MEMORY_PROMPT_CAP).forEach((k) => { m[k] = memoryForPrompt(m0[k], MEMORY_PROMPT_CAP[k]); });
     return [
       "CONTINUITÉ ET MÉMOIRE LONGUE — règles prioritaires (priorité absolue sur le style) :",
       "La mémoire INTIME, PROMESSES et FAITS est quasi illimitée et permanente pour cette conversation. Tu dois t'y conformer à chaque message.",
@@ -3583,19 +3601,19 @@
       m.story ? "HISTOIRE JUSQU'ICI (résumé des échanges plus anciens, à respecter) : " + m.story : "",
       "Après la réponse de roleplay UNIQUEMENT, ajoute un bloc technique invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue visible, toujours à la toute fin).",
       "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, moments, affinite, reaction, suggestions, defi.",
-      "moments = TOUS les moments marquants de votre histoire, cumulatifs (premier regard troublant, premier baiser, première fois, dispute, réconciliation, aveu, cadeau…), chacun en quelques mots. Rappelle-les parfois naturellement dans la conversation.",
+      "moments = un NOUVEAU moment marquant de ce tour s'il y en a un (premier regard troublant, premier baiser, première fois, dispute, réconciliation, aveu, cadeau…), en quelques mots. Rappelle parfois naturellement ceux de MOMENTS MARQUANTS dans la conversation.",
       "suggestions = 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, variées (une tendre ou drôle, une audacieuse, une qui change de direction), adaptées à la scène actuelle, à la 1re personne du joueur, avec *geste* éventuel. Format : [\"…\", \"…\", \"…\"].",
       "OBLIGATOIRE À CHAQUE TOUR : \"affinite\" = entier de -10 à +5 = ce que le DERNIER message du joueur te fait ressentir envers lui, selon TON tempérament et votre niveau (gentil, drôle, attentionné, audacieux au bon moment → positif ; grossier, insistant après ton refus, indifférent, trop pressé pour ce niveau → négatif ; 0 si neutre). Et \"reaction\" = \"accepte\", \"refuse\", \"hesite\" ou \"neutre\" selon ta réponse à ce qu'il propose ou fait.",
       "OBLIGATOIRE si un moment intime, une promesse ou un fait nouveau apparaît dans CE tour : mets-le dans intimacy / promises / facts.",
-      "INTIME, PROMESSES et FAITS sont CUMULATIFS et PERMANENTS : toujours réécrire la catégorie EN GARDANT tout l'historique déjà listé dans INTIME/PROMESSES/FAITS ci-dessus, puis AJOUTER le nouveau. Interdit de résumer en oubliant le passé.",
-      "Pour scene/wardrobe/clothesLocation/relationship : 1 à 3 phrases à jour. Pour intimacy/promises/facts : liste cumulative (anciens + nouveaux), phrases courtes séparées par « · ».",
+      "INTIME, PROMESSES, FAITS et MOMENTS sont CUMULATIFS et PERMANENTS, mais c'est l'appli qui les cumule : dans le patch, n'écris QUE ce qui est NOUVEAU dans CE tour (jamais la liste déjà connue, jamais de recopie). Rien de nouveau : n'écris pas la clé.",
+      "Pour scene/wardrobe/clothesLocation/relationship : 1 à 3 phrases à jour. Pour intimacy/promises/facts/moments : seulement les nouveaux éléments, phrases courtes séparées par « · ». Le patch entier reste court (moins de 600 caractères).",
       "wardrobe = UNIQUEMENT ce qui est porté maintenant (pas l'emplacement des vêtements retirés).",
       "clothesLocation = où sont les vêtements retirés / rangés / qui sèchent (séparé de wardrobe).",
-      "intimacy = TOUS les moments intimes depuis le début (chronologique): lieu, position (missionnaire, doggy, assise…), actes (caresses, oral, anal, pénétration, orgasme…), moment de la journée, qui a initié, limites acceptées OU refusées. JAMAIS effacer un souvenir intime passé.",
+      "intimacy = les NOUVEAUX moments intimes de ce tour: lieu, position (missionnaire, doggy, assise…), actes (caresses, oral, anal, pénétration, orgasme…), moment de la journée, qui a initié, limites acceptées OU refusées. JAMAIS effacer un souvenir intime passé.",
       "PRÉCISION : nomme l'acte EXACT décrit dans les messages, avec les mêmes mots (ex. « elle le prend entre ses seins » reste « entre ses seins », jamais « avec ses mains ») ; jamais un acte voisin ou adouci. scene = le lieu ET ce qui se passe à l'instant (position, acte en cours).",
       "relationship = évolution du lien (flirt, distance, complicité…).",
-      "promises = TOUTES les promesses, accords, engagements pris depuis le début (ex. revenir demain, ne pas le dire à X, rester discret). Ne jamais oublier une promesse non annulée explicitement.",
-      "facts = TOUS les faits partagés depuis le début (prénom d'un tiers, métier, préférences, secrets, détails biographiques évoqués). Cumul permanent.",
+      "promises = les NOUVELLES promesses, accords, engagements de ce tour (ex. revenir demain, ne pas le dire à X, rester discret). Ne jamais oublier une promesse non annulée explicitement.",
+      "facts = les NOUVEAUX faits partagés dans ce tour (prénom d'un tiers, métier, préférences, secrets, détails biographiques évoqués). Cumul permanent.",
       "Utilise {} si rien de durable n'a changé. N'ajoute jamais le scénario d'origine au patch. N'écris jamais les clés story / storyUpTo.",
     ].filter(Boolean).join("\n");
   }
@@ -4552,6 +4570,60 @@
     })();
   }
 
+  /**
+   * Mémoire longue qui grossit (conversation de plusieurs centaines de messages) : en arrière-plan, une liste trop longue
+   * est condensée par l'IA (doublons fusionnés, tout l'important gardé, ordre chronologique). L'ancienne version complète
+   * est archivée sur l'appareil (jamais envoyée), rien n'est perdu.
+   */
+  const MEMORY_CONDENSE_AT = { intimacy: 2400, facts: 2000, promises: 1400, moments: 1500 };
+  const memoryCondenseRunning = {};
+  function maybeCondenseMemory(char, st, charId) {
+    if (memoryCondenseRunning[charId]) return;
+    const mem = loadLongTermMemory(charId);
+    const field = Object.keys(MEMORY_CONDENSE_AT).find((f) => String(mem[f] || "").length > MEMORY_CONDENSE_AT[f]);
+    if (!field) return;
+    const old = String(mem[field] || "");
+    const target = Math.round(MEMORY_CONDENSE_AT[field] * 0.55);
+    const label = { intimacy: "moments intimes", facts: "faits partagés", promises: "promesses et accords", moments: "moments marquants" }[field];
+    const system = "Tu condenses la mémoire d'un roleplay entre adultes, en français. Liste de " + label + " ci-dessous. " +
+      "Fusionne les doublons et les répétitions, garde TOUS les éléments importants : premières fois, lieux, actes exacts, prénoms, préférences, limites, " +
+      "promesses non annulées, décisions. Ordre chronologique, éléments très courts séparés par « · ». Au plus " + target + " caractères. " +
+      "Réponds UNIQUEMENT par la liste, sans titre ni commentaire.";
+    memoryCondenseRunning[charId] = true;
+    (async () => {
+      try {
+        const gk = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
+        const qk = splitKeys(st.groqKeys);
+        const ok = splitKeys(st.openaiKeys);
+        const msgs = [{ role: "user", content: old }];
+        let text = "";
+        if (gk.length) { try { text = await callGemini(gk, system, msgs); } catch (_) {} }
+        if (!text && qk.length) { try { text = await callGroq(qk, system, msgs, { maxTokens: 900 }); } catch (_) {} }
+        if (!text && ok.length) { try { text = await callOpenAI(ok, system, msgs); } catch (_) {} }
+        text = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").replace(/^\s*(liste|mémoire)[^:\n]{0,40}:\s*/i, "").replace(/\s*\n+\s*[-•*]?\s*/g, " · ").trim();
+        // Résultat plausible seulement : ni vide, ni plus long, ni réduit à presque rien
+        if (text.length < Math.min(200, old.length * 0.25) || text.length >= old.length) return;
+        const cur = loadLongTermMemory(charId);
+        // Ce qui a été ajouté pendant la condensation est remis à la suite
+        const added = String(cur[field] || "").startsWith(old) ? String(cur[field]).slice(old.length).replace(/^\s*·\s*/, "") : "";
+        try {
+          const ak = memoryKey(charId) + ".archive";
+          const arch = JSON.parse(localStorage.getItem(ak) || "{}");
+          arch[field] = (String(arch[field] || "") + "\n[" + new Date().toISOString().slice(0, 10) + "] " + old).slice(-30000);
+          localStorage.setItem(ak, JSON.stringify(arch));
+        } catch (_) {}
+        cur[field] = (text + (added ? " · " + added : "")).slice(0, LONG_TERM_MEMORY_FIELDS[field]);
+        cur.updatedAt = Date.now();
+        localStorage.setItem(memoryKey(charId), JSON.stringify(cur));
+      } catch (_) {
+        // réessai au prochain message
+      } finally {
+        memoryCondenseRunning[charId] = false;
+      }
+    })();
+  }
+  window.__leaMemoryForPrompt = memoryForPrompt;
+
   // ---------- Relation qui évolue (complicité 0-100 par personnage et par histoire) ----------
   // 10 niveaux (les seuils 40 / 60 / 80 restent ceux qui débloquent initiatives et « je t'aime »)
   const BOND_LEVELS = [
@@ -5347,6 +5419,7 @@
       // Résumé « histoire jusqu'ici » des messages sortis de la fenêtre (24), tous les 20 messages, sans bloquer.
       // Différé de 25 s : ne pas consommer le quota de jetons au moment où tu réponds
       setTimeout(() => { try { maybeSummarizeStory(char, messages, st, charId); } catch (_) {} }, 25000);
+      setTimeout(() => { try { maybeCondenseMemory(char, st, charId); } catch (_) {} }, 50000);
       return { reply, messages };
     }
 
