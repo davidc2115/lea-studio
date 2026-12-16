@@ -1091,7 +1091,10 @@
         const j = JSON.parse(m[0]);
         let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
         const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
-        const nude = !!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?|undressed)\b/i.test(outfit);
+        // Détection sur le texte BRUT : sanitizeForHordePrompt retire « nude », « naked »… (la nudité n'était jamais vue)
+        const rawOutfit = String(j.outfit || "");
+        const nude = !!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?|undressed)\b/i.test(rawOutfit);
+        const nudeOutfit = nude ? rawOutfit.replace(/\b(child|children|kid|kids|underage|loli|shota|minor|schoolgirl|teen\w*)\b/gi, "").replace(/[{}"()]/g, "").replace(/\s{2,}/g, " ").trim().slice(0, 140) : "";
         if (!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?)\b/i.test(outfit)) outfit = "";
         // Pose, expression, lumière de la scène — jamais d'acte sexuel ni de nudité (photos réalistes toujours habillées)
         // Acte sexuel : jamais dans une photo. La nudité, seulement si elle est autorisée pour ce personnage.
@@ -1101,7 +1104,7 @@
         const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
         const pose = one(j.pose, 200), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
-        if (outfit || place || pose) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude };
+        if (outfit || place || pose || nude) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit };
       } catch (_) { /* moteur suivant */ }
     }
     return null;
@@ -1970,9 +1973,8 @@
       if (c.importedAt || c.imported || c.source === "chub") return false;
       const imported = JSON.parse(localStorage.getItem("lea.imported.characters") || "[]");
       if (Array.isArray(imported) && imported.some((x) => x && String(x.id) === String(c.id))) return false;
-      if (window.leaIsDuo(c) && c.duo_blood) return false;
-      const people = window.leaIsDuo(c) ? c.duo : [c];
-      return people.every((p) => (parseInt(p && p.age, 10) || 0) >= 21);
+      if (window.leaIsDuo(c)) return false; // personnages seuls : les duos réalistes nus avaient cassé les générations
+      return (parseInt(c.age, 10) || 0) >= 21;
     } catch (_) { return false; }
   };
 
@@ -5466,7 +5468,9 @@
         pos = pos.replace(/\b(?:both )?stay(?:s)? dressed\b[^,.]*[,.]?/gi, "").replace(/\bno nudity\b,?/gi, "").replace(/fashion safe for work, no explicit content,?/gi, "");
         neg = neg.replace(/\b(?:nudity|nude|naked|topless|nipples?|bare breasts?)\b,?\s*/gi, "");
         neg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " + neg + ", sex, sexual intercourse, penetration, sex act, penis, man's genitals, cum";
-        prompt = "[[nsfw:true]] " + pos + ", (adult woman, mature adult body:1.2), tasteful nude photography, natural body" + " ### " + neg.replace(/,\s*,/g, ",");
+        // La tenue nue (effacée plus haut par le nettoyage anti-refus) est remise ici, telle que lue dans la scène
+        const nudeWear = String(body.nudeOutfit || "").trim() || "completely nude";
+        prompt = "[[nsfw:true]] " + pos + ", (" + nudeWear + ":1.3), (adult woman, mature adult body:1.2), tasteful nude photography, natural body" + " ### " + neg.replace(/,\s*,/g, ",");
       }
       if (isHorde) {
         try {

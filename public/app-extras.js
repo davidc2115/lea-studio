@@ -2018,7 +2018,7 @@ function openBondInfo() {
       <summary>⚙️ Réglages et remise à zéro</summary>
       <label class="hint gen-check"><input type="checkbox" id="reward-on"${rewardOn("lea.rewardOn") ? " checked" : ""} /> Une image à chaque nouveau niveau</label>
       <label class="hint gen-check"><input type="checkbox" id="reward-manga"${rewardOn("lea.rewardManga") ? " checked" : ""} /> Illustrations manga explicites (niveaux Amante, Passion, Fusion)</label>
-      <label class="hint gen-check"><input type="checkbox" id="real-nudity"${localStorage.getItem("lea.realNudity") === "1" ? " checked" : ""} /> Photos de scène réalistes : nudité autorisée quand la scène l’est (personnages du catalogue ou créés dans l’appli, 21 ans et plus, jamais d’acte sexuel)</label>
+      <label class="hint gen-check"><input type="checkbox" id="real-nudity"${localStorage.getItem("lea.realNudity") === "1" ? " checked" : ""} /> Photos de scène réalistes : nudité autorisée quand la scène l’est (personnages seuls, du catalogue ou créés dans l’appli, 21 ans et plus, jamais d’acte sexuel)</label>
       <p class="hint">Remet la relation au niveau Inconnue (jauge, historique, défis et récompenses). Les conversations et les images sont gardées.</p>
       <label class="hint gen-check"><input type="checkbox" id="bond-reset-mem" /> Effacer aussi ses souvenirs intimes (moments, relation)</label>
       <button type="button" class="btn btn-secondary" data-x="bond-reset">🔄 Remettre l'intimité à zéro</button>
