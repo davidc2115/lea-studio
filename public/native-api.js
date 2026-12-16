@@ -1626,7 +1626,7 @@
     // Duo familial : ne jamais transformer une scène de famille en scène sexuelle ou dénudée,
     // même si le modèle de tags renvoie par erreur un acte explicite ou un drapeau NSFW.
     if (familyDuo) {
-      const intimate = /\b(?:nsfw|hentai|sex(?:ual)?|penetration|fellatio|cunnilingus|blowjob|handjob|masturbat\w*|orgasm|cumshot|anal|paizuri|doggystyle|cowgirl|missionary|fingering|nude|naked|topless|nipples|pussy|genitals|lingerie|bra|panties|underwear|seductive|sensual|erotic|lustful|sexy|intimate|provocative|fellation|masturbation|orgasme|levrette|nud[eé]|nue?s?|nues|nudité|déshabill\w*|à poil|seins nus|sein nu|poitrine nue|à quatre pattes|sexe|chatte|bite|verge|p[eé]n[eé]tration|branlette|caresse intime)\b/i;
+      const intimate = /\b(?:nsfw|hentai|sex(?:ual)?|penetration|fellatio|cunnilingus|blowjob|handjob|masturbat\w*|orgasm|cumshot|anal|paizuri|doggystyle|cowgirl|missionary|fingering|pussy|genitals|lingerie|bra|panties|underwear|seductive|sensual|erotic|lustful|sexy|intimate|provocative|fellation|masturbation|orgasme|levrette|à quatre pattes|sexe|chatte|bite|verge|p[eé]n[eé]tration|branlette|caresse intime)\b/i;
       const safe = (value, fallback) => intimate.test(String(value || "")) ? fallback : String(value || "");
       sc = Object.assign({}, sc, {
         nsfw: false,
