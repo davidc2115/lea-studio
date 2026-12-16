@@ -774,6 +774,71 @@ function imageErrorText(e, max) {
   const motif = m.match(/Motif AI Horde : « ([\s\S]*?) »/);
   return motif ? "refus d'AI Horde — " + motif[1] : m.slice(0, max || 200);
 }
+/**
+ * Correction des couleurs d'une illustration manga, dans l'app (testable ici, contrairement au code Android) :
+ * la peau (zones claires et colorées, sans blancs/gris/vert) est ramenée vers une teinte de peau manga rosée
+ * (Cb 117 / Cr 144) et une image sombre est éclaircie. Partant d'une cible, elle ne refait presque rien si l'image
+ * est déjà juste. Renvoie { key, note } — la nouvelle clé remplace l'ancienne (fiche « Scène comprise » recopiée).
+ */
+async function leaFixMangaColors(key, charId) {
+  const A = window.LeaAndroid;
+  if (!key || String(key).indexOf("gallery:") !== 0 || !A || !A.loadGalleryImage || !A.saveGalleryImage) return { key, note: "" };
+  try {
+    const d = A.loadGalleryImage(key);
+    if (!d || d.length < 100) return { key, note: "🎨 image illisible" };
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = d; });
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
+    const id = cx.getImageData(0, 0, w, h), px = id.data;
+    let scb = 0, scr = 0, n = 0, sl = 0, nl = 0;
+    for (let i = 0; i < px.length; i += 8) {
+      const r = px[i], g = px[i + 1], b = px[i + 2], y = 0.299 * r + 0.587 * g + 0.114 * b;
+      sl += y; nl++;
+      if (y <= 95 || y >= 235 || (g > r + 8 && g > b + 8)) continue;
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      if (Math.hypot(cb - 128, cr - 128) <= 6) continue;
+      scb += cb; scr += cr; n++;
+    }
+    const lum = sl / Math.max(1, nl);
+    let dcb = 0, dcr = 0;
+    if (n >= 1000) {
+      const mcb = scb / n, mcr = scr / n;
+      const k = lum < 100 ? 0.5 : 0.8; // image sombre : décalage plus doux (sinon elle virait au brun-orangé)
+      if (Math.hypot(mcb - 117, mcr - 144) >= 7) {
+        dcb = Math.max(-40, Math.min(40, (mcb - 117) * k));
+        dcr = Math.max(-40, Math.min(40, (mcr - 144) * k));
+      }
+    }
+    const dark = lum < 100;
+    if (!dcb && !dcr && !dark) return { key, note: "🎨 couleurs déjà justes" };
+    const gamma = dark ? Math.max(0.55, Math.min(1, Math.log(110 / 255) / Math.log(Math.max(5, lum) / 255))) : 1;
+    const lut = new Float32Array(256);
+    for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, gamma);
+    for (let i = 0; i < px.length; i += 4) {
+      const r = px[i], g = px[i + 1], b = px[i + 2];
+      const y = lut[Math.max(0, Math.min(255, Math.round(0.299 * r + 0.587 * g + 0.114 * b)))];
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb - 128;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr - 128;
+      px[i] = y + 1.402 * cr; px[i + 1] = y - 0.344136 * cb - 0.714136 * cr; px[i + 2] = y + 1.772 * cb;
+    }
+    cx.putImageData(id, 0, 0);
+    const out = cv.toDataURL("image/jpeg", 0.93);
+    const nk = A.saveGalleryImage(charId, out);
+    if (!nk || String(nk).indexOf("gallery:") !== 0) return { key, note: "🎨 correction non enregistrée" };
+    const note = (dcb || dcr ? "🎨 couleurs corrigées" : "🎨 image éclaircie") + " (lum. " + Math.round(lum) + ")";
+    try { window.leaSaveImgMeta(nk, Object.assign({}, imgMeta(key) || {}, { wb: note })); } catch (_) {}
+    try { if (A.deleteGalleryImage) A.deleteGalleryImage(key); } catch (_) {}
+    return { key: nk, note };
+  } catch (e) {
+    return { key, note: "🎨 correction impossible (" + String((e && e.message) || e).slice(0, 60) + ")" };
+  }
+}
+/** Fiche « Scène comprise » : note du résultat de la correction des couleurs. */
+function noteImgWb(key, note) {
+  if (!note) return;
+  try { window.leaSaveImgMeta(key, Object.assign({}, imgMeta(key) || {}, { wb: note })); } catch (_) {}
+}
 /** 🎨 Illustration manga de la scène : ajoutée à la file (chaque appui = une image en plus). */
 function generateMangaScene(c) { enqueueImageJob("manga", c); }
 async function runMangaSceneJob(c) {
@@ -786,7 +851,9 @@ async function runMangaSceneJob(c) {
       character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
       memory: loadRoleplayMemoryFor(charId), messages: chatMessagesFor(charId).slice(-8), settings: st }) });
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
-    const stored = persistGeneratedImage(charId, res.image);
+    const fixed = await leaFixMangaColors(persistGeneratedImage(charId, res.image), charId);
+    const stored = fixed.key;
+    noteImgWb(stored, fixed.note);
     persistImageToCharacter(charId, stored, c);
     appendSceneImageToChat(charId, stored);
   } catch (e) {
@@ -1515,7 +1582,7 @@ function showSceneDetails(key) {
   const row = (l, v) => v ? `<p class="hint"><strong>${l}</strong> ${escapeHtml(String(v))}</p>` : "";
   openSheet("scene-details", `<h2>ℹ️ Scène comprise</h2>
     ${row("Source :", sc.src)}${row("Action :", sc.action)}${row("Tenue :", sc.outfit)}${row("Lieu :", sc.place)}${row("Détails :", sc.extra)}
-    ${row("Modèle :", m.model)}${row("Explicite :", sc.nsfw ? "oui" : "non")}${row("Toi dans l'image :", sc.withMan ? "oui" : "non")}
+    ${row("Modèle :", m.model)}${row("Couleurs :", m.wb)}${row("Explicite :", sc.nsfw ? "oui" : "non")}${row("Toi dans l'image :", sc.withMan ? "oui" : "non")}
     ${m.msgs ? `<p class="hint"><strong>Derniers messages lus :</strong><br>${escapeHtml(m.msgs).replace(/\n/g, "<br>")}</p>` : ""}
     <p class="hint">Fais une capture de cet écran si l'image ne correspond pas à la scène.</p>
     <div class="btn-row"><button type="button" class="btn btn-secondary" onclick="closeSheet('scene-details')">Fermer</button></div>`);
@@ -1792,7 +1859,8 @@ async function levelReward(c, at, force) {
       : await api("/api/image/horde", { method: "POST", body: JSON.stringify({ character: payload, settings: st, extra: "", outfit: "", place: "",
           outfitEn: r.outfitEn, pose: r.pose, placeEn: (where && where.placeEn) || "", lightEn: (where && where.lightEn) || "", faceFix: true, kind: "reward" }) });
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
-    const stored = persistGeneratedImage(charId, res.image);
+    let stored = persistGeneratedImage(charId, res.image);
+    if (r.anime) { const fx = await leaFixMangaColors(stored, charId); stored = fx.key; noteImgWb(stored, fx.note); }
     persistImageToCharacter(charId, stored, c);
     appendSceneImageToChat(charId, stored);
     rewardCaption(charId, "*" + first + " t’envoie une " + (r.anime ? "illustration" : "photo") + "* " + r.caption);

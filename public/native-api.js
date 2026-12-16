@@ -1622,8 +1622,13 @@
     const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "evening, soft white indoor light") : t;
     sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
-    // Sans source de lumière nommée, l'image sortait sombre et bleue : lumière chaude par défaut
-    if (!/\b(?:light|lighting|lamp|sun|sunlight|sunset|candle|daylight)\b/i.test(String(sc.place || ""))) sc = Object.assign({}, sc, { place: (String(sc.place || "").trim() ? String(sc.place).trim() + ", " : "") + "neutral lighting" });
+    // Moments de la journée et ambiances sombres (soirée, nuit, pénombre, tamisé…) : le modèle en faisait des images
+    // sombres et teintées (luminosité 47/255 mesurée). Toujours une lumière claire et neutre.
+    const DARK = /\b(?:evening|night(?:time)?|dusk|twilight|dim(?:ly)?(?:[ -]lit)?|dark room|darkness|low light|moody|ambient light(?:ing)?|warm ambient lighting|candlelit|shadowy|late at night|nocturnal)\b/gi;
+    sc = Object.assign({}, sc, { place: String(sc.place || "").replace(DARK, "").replace(/,\s*(?:,\s*)+/g, ", ").replace(/^\s*,\s*|\s*,\s*$/g, ""),
+      extra: String(sc.extra || "").replace(DARK, "").replace(/\b(?:calm mood|intimate tension|tension)\b/gi, "").replace(/,\s*(?:,\s*)+/g, ", ").replace(/^\s*,\s*|\s*,\s*$/g, "") });
+    // Sans source de lumière nommée, l'image sortait sombre et bleue : lumière claire par défaut
+    if (!/\b(?:light|lighting|lamp|sun|sunlight|sunset|candle|daylight)\b/i.test(String(sc.place || ""))) sc = Object.assign({}, sc, { place: (String(sc.place || "").trim() ? String(sc.place).trim() + ", " : "") + "bright soft daylight, well-lit" });
     // Levrette / par derrière en vue subjective : elle est vue de dos (le modèle la dessinait face à toi, à califourchon)
     const fromBehind = sc.withMan && /\b(?:doggystyle|sex from behind|all fours|anal sex)\b/i.test(String(sc.action || ""));
     if (fromBehind) sc = Object.assign({}, sc, { action: String(sc.action || "") + ", pov from behind, rear view, ass focus, looking back at viewer" });
