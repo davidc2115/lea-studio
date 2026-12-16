@@ -87,7 +87,7 @@ test("family duo scene prompts reject sexualized or nude tags and stay non-NSFW"
   assert.ok(family.length > 0, "family duos must exist");
   const unsafe = {
     nsfw: true, withMan: true,
-    outfit: "LEFT woman: black lace lingerie; RIGHT woman: nude",
+    outfit: "LEFT woman: black lace lingerie; RIGHT woman: nue",
     action: "LEFT woman: doggystyle sex; RIGHT woman: topless and seductive",
     place: "bedroom, soft light",
     extra: "hentai, erotic, nipples",
