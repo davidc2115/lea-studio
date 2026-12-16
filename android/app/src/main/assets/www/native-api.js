@@ -3830,10 +3830,10 @@
       "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite.",
       "LONGUEUR : comme un vrai échange, COURT : 1 à 3 petits paragraphes, environ 30 à 90 mots (deux personnes qui se parlent, pas un roman). Le joueur écrit une phrase → tu réponds en deux ou trois phrases. Pas de description d'ambiance, pas de répétition de ce qu'il vient de faire, pas de monologue intérieur qui s'étire. Au moins une réplique PARLÉE ; un geste *court* ; une pensée (entre parenthèses) seulement si elle apporte quelque chose. Duo : chacune une ou deux phrases.",
       "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. N'invente pas de passé : « à nouveau », « encore », « comme l'autre fois » seulement pour ce qui a vraiment eu lieu dans la conversation ou la mémoire. Une seule intention par réponse, qui fait avancer la scène.",
-      "VOCABULAIRE INTIME : pendant un moment sexuel, nomme les choses avec les mots directs et crus du français parlé — " +
-        (playerIsWoman() ? "sa chatte, ses seins, ses tétons, son cul ; " : "sa queue, sa bite, son sexe, ses couilles ; ") +
-        "ta chatte, tes seins, tes tétons, ton cul — jamais d'euphémisme (intimité, entrejambe, virilité, membre, « son désir », « là »). " +
-        (playerIsWoman() ? "Ex. : « je caresse ta chatte », « je pince tes tétons ». " : "Ex. : « j'attrape ta queue », « je serre ta bite dans ma main », « je caresse ton sexe ». ") +
+      "VOCABULAIRE INTIME : pendant un moment sexuel, nomme les choses avec les mots directs et crus du français parlé, jamais d'euphémisme (intimité, entrejambe, virilité, membre, « son désir », « là »). " +
+        (playerIsWoman()
+          ? "SON corps à elle (tu lui parles) : « ta chatte, tes seins, tes tétons, ton cul ». TON corps à toi : « ma chatte, mes seins, mon cul ». Ex. : « je caresse ta chatte », « je pince tes tétons ». "
+          : "SON corps à LUI (un homme — tu lui parles) : « ta queue, ta bite, ton sexe, tes couilles, ton torse, tes fesses ». TON corps à toi : « ma chatte, mes seins, mes tétons, mon cul ». Ex. : « j'attrape ta queue », « je serre ta bite dans ma main », « tu caresses mes seins ». JAMAIS « tes seins », « tes tétons », « ta chatte » ou « ta poitrine » pour lui : il n'en a pas. ") +
         "Une timide les dit plus doucement mais les dit quand même. Hors moment intime, langage normal.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
@@ -5152,8 +5152,16 @@
     if (!s) return true;
     return !/[.!?…»"”)*~]$/.test(s) && !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]$/u.test(s);
   }
+  /** Corps du joueur au mauvais genre (« tes seins », « tes tétons » à un homme) : réponse à refaire. */
+  function replyGenderIssue(t) {
+    const s = String(t || "");
+    return playerIsWoman()
+      ? /\b(?:ta (?:queue|bite|verge)|tes couilles|ton (?:pénis|gland))\b/i.test(s)
+      : /\b(?:tes (?:petits |gros |beaux )?(?:seins|tétons|nichons|mamelons)|ta (?:petite )?(?:chatte|poitrine|vulve|culotte|jupe|robe)|ton (?:soutien-gorge|clitoris|clito|string|vagin))\b/i.test(s);
+  }
   function replyQualityIssue(t, char) {
     const s = String(t || "").trim();
+    if (replyGenderIssue(s)) return "genre";
     if (replyIsCut(s)) return "coupee";
     if (s.length < (window.leaIsDuo(char) ? 200 : 110)) return "courte";
     if (replySpoken(s).length < 40) return "italique";
@@ -5162,7 +5170,7 @@
   function replyScore(t, char) {
     const s = String(t || "").trim();
     if (!s) return -1;
-    return Math.min(s.length, 450) / 450 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
+    return (replyGenderIssue(s) ? -3 : 0) + Math.min(s.length, 450) / 450 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
   }
   /** Fin coupée (« …laisse entrevoir just ») : on revient à la dernière phrase complète et on referme l'italique. */
   function trimToLastSentence(t) {
@@ -5341,8 +5349,11 @@
         {
           const issue = replyQualityIssue(result.reply, char);
           // Coupée : relance toujours utile ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || spare())) {
-            const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles" }[issue];
+          if (issue && (issue === "coupee" || issue === "genre" || spare())) {
+            const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
+              genre: playerIsWoman()
+                ? "fausse sur la joueuse : tu lui as donné un corps d'homme alors que c'est une FEMME"
+                : "fausse sur le joueur : tu lui as donné un corps de femme (« tes seins », « tes tétons »…) alors que c'est un HOMME — son corps : ton torse, ta queue, ta bite, tes fesses ; les seins et les tétons sont les TIENS (« mes seins »)" }[issue];
             const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
               ". Écris une réponse COMPLÈTE et courte (30 à 90 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
             const hasKeys = (e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length);
