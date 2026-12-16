@@ -1280,19 +1280,32 @@ public class LeaBridge {
     private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
         JSONArray creds = cf.optJSONArray("creds");
         if (creds == null || creds.length() == 0) return cloudflareBlockingOne(cf, charId, cf.optString("account"), cf.optString("token"));
-        Exception last = null;
+        // Résultat de CHAQUE clé dans le message d'échec (avant : seule la dernière, illisible quand toutes sont refusées)
+        StringBuilder sum = new StringBuilder();
+        int refused = 0, tried = 0;
         for (int i = 0; i < creds.length(); i++) {
             JSONObject c = creds.optJSONObject(i);
             if (c == null) continue;
+            tried++;
             try {
                 if (i > 0) GenService.status(ctx, "Cloudflare : clé " + (i + 1) + "/" + creds.length() + "…");
                 return cloudflareBlockingOne(cf, charId, c.optString("account"), c.optString("token"));
             } catch (Exception e) {
-                String acc = c.optString("account");
-                last = new java.io.IOException("clé " + (i + 1) + "/" + creds.length() + " (" + (acc.length() > 6 ? acc.substring(0, 6) : acc) + "…) : " + e.getMessage());
+                String m = String.valueOf(e.getMessage()), low = m.toLowerCase();
+                String why;
+                if (low.contains("http 401") || low.contains("http 403") || low.contains("10000") || low.contains("authentication")) { why = "clé refusée"; refused++; }
+                else if (low.contains("429") || low.contains("4006") || low.contains("daily") || low.contains("quota") || low.contains("neurons")) why = "quota du jour atteint";
+                else if (low.contains("3030") || low.contains("flagged")) why = "image refusée par le filtre";
+                else if (low.contains("timeout") || low.contains("délai")) why = "délai dépassé";
+                else why = m.length() > 60 ? m.substring(0, 60) : m;
+                if (sum.length() > 0) sum.append(" · ");
+                sum.append("clé ").append(i + 1).append(" : ").append(why);
             }
         }
-        throw last != null ? last : new java.io.IOException("aucune clé Cloudflare");
+        if (tried == 0) throw new java.io.IOException("aucune clé Cloudflare");
+        throw new java.io.IOException((refused == tried
+            ? "toutes les clés sont refusées (jeton invalide, expiré ou sans la permission « Workers AI ») — vérifie-les dans Réglages → Clés IA. "
+            : "") + sum);
     }
 
     private String cloudflareBlockingOne(JSONObject cf, String charId, String account, String token) throws Exception {
@@ -2489,7 +2502,7 @@ public class LeaBridge {
             // ControlNet : moins de workers compatibles, on n'attend pas plus de 8 min avant le repli
             // Photo HD : au-delà de 12 min d'attente, on abandonne pour passer à Cloudflare (FLUX, quelques secondes)
             // quand il est configuré, au lieu d'attendre 25 min ; le manga n'a pas d'autre moteur, il garde 25 min.
-            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : (xlMode && !animeMode) ? 12 : 25) * 60 * 1000L;
+            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : (xlMode && !animeMode) ? 20 : 25) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
             for (int route = 0; route < routes.size() && !done; route++) {
