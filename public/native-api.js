@@ -61,7 +61,7 @@
   }
 
   // ---------- Modèles disponibles (Google et Groq retirent régulièrement des modèles) ----------
-  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.5-flash-lite"];
+  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
   function geminiRank(name) {
     const v = parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
     return v * 10 - (/lite/.test(name) ? 3 : 0) - (/preview|exp/.test(name) ? 1 : 0);
@@ -70,7 +70,7 @@
   async function geminiModelsFor(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.geminiModels") || "null");
-      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 2) return c.list;
     } catch (_) {}
     try {
       const r = await httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { "x-goog-api-key": key }, 12000);
@@ -80,9 +80,12 @@
         .map((m) => String(m.name || "").replace(/^models\//, ""))
         .filter((n) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|embed|thinking|computer|robotics|native|-\d{2}-\d{2,4}$|-\d{3}$/.test(n))
         .sort((a, b) => geminiRank(b) - geminiRank(a))
-        .slice(0, 6);
+        .slice(0, 3);
+      // Gemma 4 (même clé, quota séparé des Flash, filtre plus souple) : relais quand les Flash sont au quota ou refusent
+      const names = models.map((m) => String(m.name || "").replace(/^models\//, ""));
+      ["gemma-4-31b-it", "gemma-4-26b-a4b-it"].forEach((g) => { if (names.indexOf(g) >= 0) list.push(g); });
       if (list.length) {
-        try { localStorage.setItem("lea.geminiModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
+        try { localStorage.setItem("lea.geminiModels", JSON.stringify({ at: Date.now(), list, v: 2 })); } catch (_) {}
         return list;
       }
     } catch (_) {}
@@ -95,16 +98,18 @@
   async function groqModelsFor(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.groqModels2") || "null");
-      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.at > 1797424000000) return c.list; // listes plus anciennes : sans le modèle 8b
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.at > 1797439000000) return c.list; // listes plus anciennes : sans le modèle 8b
     } catch (_) {}
     try {
       const r = await httpGetJson("https://api.groq.com/openai/v1/models", { Authorization: "Bearer " + key }, 12000);
       const ids = ((r.json && r.json.data) || []).filter((m) => m.active !== false).map((m) => String(m.id || ""))
-        .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision|gpt-oss/i.test(id)); // gpt-oss refuse le contenu adulte
+        .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision/i.test(id));
       if (ids.length) {
         const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
           .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek/i.test(m)))
           .slice(0, 6);
+        // gpt-oss : chacun son propre quota du jour ; refuse souvent l'intime → en dernier, et un refus passe au suivant
+        ["openai/gpt-oss-120b", "openai/gpt-oss-20b"].forEach((g) => { if (ids.indexOf(g) >= 0 && list.indexOf(g) < 0) list.push(g); });
         // llama-3.1-8b-instant (le plus gros quota du jour chez Groq) était coupé de la liste : gardé en dernier recours
         if (ids.indexOf("llama-3.1-8b-instant") >= 0 && list.indexOf("llama-3.1-8b-instant") < 0) list.push("llama-3.1-8b-instant");
         if (list.length) {
@@ -3844,6 +3849,7 @@
    */
   function geminiThinkingConfig(model) {
     try { if (localStorage.getItem("lea.noThink." + model)) return null; } catch (_) {}
+    if (/^gemma/.test(model)) return null;
     if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
     // « minimal » sur les Flash 3.x : « low » faisait réfléchir jusqu'à 40 s avant d'écrire une réplique de 60 mots
     if (/^gemini-3[\d.]*-flash/.test(model)) return { thinkingLevel: "minimal" };
@@ -3913,8 +3919,10 @@
             if (!contents.length) {
               contents.push({ role: "user", parts: [{ text: "Bonjour" }] });
             }
+            const gemmaInline = /^gemma/.test(model) && (() => { try { return !!localStorage.getItem("lea.gemmaInlineSys." + model); } catch (_) { return false; } })();
+            if (gemmaInline && contents.length) contents[0] = { role: contents[0].role, parts: [{ text: "CONSIGNES (à suivre, ne pas citer) :\n" + system + "\n\n---\n" + contents[0].parts[0].text }] };
             const body = {
-              systemInstruction: { parts: [{ text: system }] },
+              systemInstruction: gemmaInline ? undefined : { parts: [{ text: system }] },
               contents,
               // La réflexion des modèles 3.x consomme la même limite : 2048 coupait ou raccourcissait les réponses
               generationConfig: Object.assign({
@@ -3942,6 +3950,10 @@
               if (/not found|is not supported|404/i.test(full)) {
                 try { localStorage.removeItem("lea.geminiModels"); } catch (_) {}
                 break; // modèle retiré : suivant
+              }
+              if (/^gemma/.test(model) && /developer instruction|system.?instruction|system_instruction/i.test(full)) {
+                try { localStorage.setItem("lea.gemmaInlineSys." + model, "1"); } catch (_) {}
+                if (threshold === "BLOCK_NONE") continue; // même modèle, consignes dans le 1er message
               }
               if (thinkCfg && /thinking/i.test(full)) {
                 // Ce modèle refuse le réglage de réflexion : on le retire et on réessaie
@@ -3981,7 +3993,7 @@
             const cand = data.candidates && data.candidates[0];
             const text =
               cand && cand.content && cand.content.parts
-                ? cand.content.parts.map((p) => p.text || "").join("")
+                ? cand.content.parts.filter((p) => !p.thought).map((p) => p.text || "").join("")
                 : "";
             const frDone = cand && cand.finishReason;
             if (text && text.trim() && frDone && !/^(STOP|FINISH_REASON_UNSPECIFIED)$/.test(String(frDone))) {
@@ -4451,7 +4463,7 @@
             const r = await httpPostJson(
               "https://api.groq.com/openai/v1/chat/completions",
               Object.assign({ model: model, messages: msgs, temperature: 0.9, max_tokens: mt },
-                /qwen3/i.test(model) ? { reasoning_effort: "none" } : {}), // pas de <think> (lent et visible)
+                /qwen3/i.test(model) ? { reasoning_effort: "none" } : /gpt-oss/i.test(model) ? { reasoning_effort: "low" } : {}), // pas de <think> (lent et visible)
               { Authorization: "Bearer " + key },
               { timeout: 25000 }
             );
@@ -4533,7 +4545,8 @@
             }
             if (clean) {
               if (isRefusalReply(clean)) { lastErr = model + ": refus NSFW"; tries.push(model.split("/").pop() + " refus"); break; }
-              try { localStorage.setItem("lea.groqLastModel", model); } catch (_) {}
+              // gpt-oss n'est jamais retenu comme modèle préféré : il refuserait le prochain message intime
+              if (!/gpt-oss/i.test(model)) { try { localStorage.setItem("lea.groqLastModel", model); } catch (_) {} }
               tries.push(model.split("/").pop() + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
               llmTrace({ engine: "groq", model, ms: Date.now() - t0, tries });
               return clean;
