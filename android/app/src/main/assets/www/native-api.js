@@ -1450,7 +1450,7 @@
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
     [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:mes|tes|ses) doigts (?:à l'intérieur|en moi)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
     [/(sodomi\w*|\ban(?:al|ale|ales|aux)\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
-    [/((?:je|tu) (?:la|te) pénètre|en (?:elle|toi) jusqu|(?:mon|ton) sexe (?:en|dans) (?:elle|toi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur))/i, "sex, vaginal penetration"],
+    [/((?:je|tu) (?:la|te) pénètre|\b(?:me|la|te) p[ée]n[èée]tr(?:e|es|ant|ait|ais|ée?)\b|p[ée]n[ée]tration|en (?:elle|toi|moi) jusqu|(?:mon|ton|son) sexe (?:en|dans) (?:elle|toi|moi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton|son) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur)|(?:ta|ma|sa) (?:queue|bite|verge)[^.!?]{0,50}(?:en moi|en elle|en toi|mon corps|son corps|me remplit|la remplit|à l'intérieur)|s'enfonce (?:en|dans) (?:moi|elle|toi)|(?:je|tu) (?:m'empale|s'empale|t'empales?))/i, "sex, vaginal penetration"],
   ];
   /**
    * Après l'acte (ou entre deux moments) : la pose de repos décrite dans le DERNIER message. Avant, l'acte d'un message
@@ -1463,6 +1463,28 @@
     [/(blotti(?:e|r)? contre|lové(?:e|r)? contre|serrée? contre (?:toi|moi)|dans (?:tes|mes) bras|(?:tête|joue) (?:sur|contre) (?:ton|mon) (?:torse|épaule)|sur le côté,? contre)/i, "lying on side, cuddling, on bed"],
     [/(allongée? sur le dos|étendue? sur le lit|allongée? (?:sur|dans) le lit|allongée? à côté de (?:toi|moi))/i, "lying on bed"],
   ];
+  /** Position du moment (où elle est par rapport à toi), lue dans les 3 derniers messages — le plus récent gagne. */
+  const SCENE_POSES = [
+    [/(sur (?:mes|tes|ses) genoux|assise? (?:sur|contre) (?:moi|toi|lui|mes cuisses|tes cuisses)|à califourchon|je te soulève|tu me soulèves|soulevée?)/i, "sitting on the viewer's lap, straddling him, face to face, upright, her arms around his shoulders"],
+    [/(contre le mur|plaquée? contre (?:le|la|un|une)|dos (?:contre|au) (?:le )?mur)/i, "standing, pinned against the wall, face to face"],
+    [/(sur (?:la|le) (?:table|bureau|plan de travail|comptoir)|assise? au bord (?:de la|du) (?:table|bureau|lit))/i, "sitting on the edge of the table, legs apart, face to face"],
+  ];
+  function scenePoseTags(messages) {
+    const arr = (Array.isArray(messages) ? messages : []).slice(-3).reverse();
+    for (const m of arr) {
+      const t = String(m.content || "");
+      let best = null;
+      for (const [re, tags] of SCENE_POSES) { const x = t.match(re); if (x && (!best || x.index > best.at)) best = { at: x.index, tags }; }
+      // Une autre position nommée APRÈS (allongée, à quatre pattes…) : la nouvelle position gagne, on n'impose rien
+      if (best) {
+        const later = t.slice(best.at + 10);
+        if (/(allongée?|couchée?|à quatre pattes|sur le dos|sur le ventre|debout|à genoux)/i.test(later)) return "";
+        return best.tags;
+      }
+      if (/(allongée?|couchée?|à quatre pattes|sur le dos|sur le ventre|à genoux)/i.test(t)) return "";
+    }
+    return "";
+  }
   const SCENE_AFTER = /(haletante|je jouis|orgasme|spasmes|reprend\w* (?:mon|son|ton) souffle|frissons|vidée? de|post-orgasme|après l'orgasme|après l'amour|jouissance|draps (?:froissés|trempés|défaits)|en sueur|trempée? de sueur)/i;
   /** Lieu du moment lu dans les derniers messages (la mémoire gardait souvent un lieu ancien : chambre au lieu de la boutique). */
   const SCENE_PLACES = [
@@ -1539,10 +1561,13 @@
       "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her exact current outfit\", \"action\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her pose and action\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}";
     const act = sceneActTags(char, messages);
     const rest = act ? "" : sceneRestTags(char, messages);
+    // Position lue (genoux, mur, table) : seulement avec un acte en cours ou sans pose de repos ; levrette/missionnaire décrivent déjà la position
+    const pose = !rest && !/\b(?:doggystyle|missionary|all fours|cowgirl)\b/.test(act) ? scenePoseTags(messages) : "";
     const where = scenePlaceTags(messages);
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
       (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act +
         "\nOUTFIT during this act: the memory outfit is often outdated; keep only the garments the latest messages say she still wears, otherwise she is nude." : "") +
+      (pose ? "\n\nCURRENT POSITION (read from the latest messages, keep it exactly; never write lying, resting or another position): " + pose : "") +
       (where ? "\n\nCURRENT PLACE (read from the latest messages, it wins over the memory): " + where : "") +
       (rest ? "\n\nCURRENT POSE (read from the latest message, keep it exactly; the act is over, do not draw an earlier act, do not draw her standing): " + rest : "") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1575,13 +1600,17 @@
         if (where && !place.toLowerCase().includes(where.split(",")[0])) place = (where + (place ? ", " + place : "")).slice(0, 140);
         // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
         let action = clean(j.action, 180);
+        // Acte ou position lus dans le texte : les postures contraires inventées par le modèle (« lying back », « resting ») partent
+        const POSTURE = /\b(?:lying|laying|lies|resting|rests|reclining|on (?:her|his) back|on (?:her|his) side|standing|kneeling|on all fours|sleeping|asleep|cuddling|head (?:resting )?(?:on|against) (?:his|the) chest|arms? (?:wrapped )?around (?:the )?man's neck)\b/i;
+        if (pose || act) action = action.split(/\s*[,;]\s*/).filter((x) => x && !POSTURE.test(x)).join(", ");
+        if (pose && !action.toLowerCase().includes(pose.split(",")[0])) action = pose + (action ? ", " + action : "");
         if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
         if (rest && !action.toLowerCase().includes(rest.split(",")[0])) action = rest + (action ? ", " + action : "");
         action = action.slice(0, 240);
         const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const tags = normalizeAnimeAdultTags(rawTags);
-        if (tags.trim()) return { src: t.src + (act ? " · acte lu : " + act : "") + (rest ? " · pose lue : " + rest : ""), nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
+        if (tags.trim()) return { src: t.src + (act ? " · acte lu : " + act : "") + (pose ? " · position lue : " + pose.split(",")[0] : "") + (rest ? " · pose lue : " + rest : ""), nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
           outfit: normalizeAnimeAdultTags(outfit), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extra) };
       } catch (_) { /* moteur suivant */ }
     }
@@ -1593,7 +1622,8 @@
     const fo = nudeMem ? (/seins nus|topless|poitrine nue/i.test(memWear) && !/\bnue?\b|naked|nude/i.test(memWear) ? "topless" : "nude") : safeSceneOutfit(memWear);
     const fp = where || safeScenePlace(mem && mem.scene);
     if (act) { const ao = /\b(?:sex|anal|doggystyle|cowgirl|missionary|paizuri)\b/.test(act) ? "nude" : fo;
-      return { src: "repli (IA indisponible) · acte lu : " + act, nsfw: true, withMan: true, tags: [act, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: act, extra: "" }; }
+      const aa = [act, pose].filter(Boolean).join(", ");
+      return { src: "repli (IA indisponible) · acte lu : " + act, nsfw: true, withMan: true, tags: [aa, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: aa, extra: "" }; }
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
       const nude = /\bnude\b/.test(rest) || nudeMem, ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
@@ -1660,6 +1690,15 @@
     if (!isDuo && sc.withMan && /\bkiss/i.test(String(sc.action || "") + " " + String(sc.extra || ""))) {
       sc = Object.assign({}, sc, { action: String(sc.action || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss, kissing the viewer, face close to the camera, lips parted"), extra: String(sc.extra || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss") });
     }
+    // Tes mains (vue subjective) : presque toujours sur ses hanches, sa poitrine ou son ventre — le modèle les posait sur son cou
+    if (!isDuo && sc.withMan && !/\b(?:fellatio|handjob|paizuri|cunnilingus|fingering)\b/i.test(String(sc.action || ""))) {
+      const a0 = String(sc.action || "");
+      const exposed = /\b(?:nude|naked|topless)\b/i.test(String(sc.outfit || "") + " " + a0);
+      const pick = /\b(?:doggystyle|from behind|all fours|anal)\b/i.test(a0) ? "pov hands on her hips, gripping her waist"
+        : /\b(?:cowgirl|straddling|lap|vaginal penetration|missionary)\b/i.test(a0) ? (exposed ? ["pov hands on her hips", "pov hands on her breasts", "pov hands on her hips", "pov hand on her belly"] : ["pov hands on her hips", "pov hand on her waist"])[Math.floor(Math.random() * (exposed ? 4 : 2))]
+        : (exposed ? ["pov hands on her hips", "pov hands on her breasts", "pov hand on her belly", "pov hand on her waist"] : ["pov hand on her waist", "pov hands on her hips"])[Math.floor(Math.random() * (exposed ? 4 : 2))];
+      if (!/\bpov hands? on her (?:hips|breasts|belly|waist)\b/i.test(a0)) sc = Object.assign({}, sc, { action: (a0 ? a0 + ", " : "") + pick });
+    }
     const W = isDuo ? { a: 1.1, o: 1.15, p: 1.05 } : { a: 1.2, o: 1.35, p: 1.1 };
     const scenePart = sc.outfit || sc.action || sc.place
       ? [sc.action && fix(sc.action) && "(" + fix(sc.action) + ":" + W.a + ")", sc.outfit && fix(sc.outfit) && "(" + fix(sc.outfit) + ":" + W.o + ")", sc.place && fix(sc.place) && "(" + fix(sc.place) + ":" + W.p + ")"].filter(Boolean).join(", ") + ", "
@@ -1693,6 +1732,8 @@
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
     if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
+    if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
+    if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2040 && rest) posOut = posOut.replace(rest + ", ", "");
