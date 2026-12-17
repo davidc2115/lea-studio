@@ -4479,7 +4479,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|LIEU \(lu)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5307,6 +5307,84 @@
         "Ce qu'il te fait sentir (chaque centimètre, chaque veine), c'est TOI qui le sens : « je sens chaque centimètre de ta queue », jamais « ça te plaît de sentir… ». " : "") +
       "Décris uniquement des gestes possibles dans cette position ; si tu veux en changer, fais-le explicitement (« je me retourne », « je remonte vers toi »).";
   }
+  /**
+   * Chez qui êtes-vous ? « mon lit » dans un message du joueur = SON lit ; dans un message d'elle = le sien. Le modèle
+   * mélangeait (« dans mon lit » alors qu'on est chez le joueur). Lu dans les 8 derniers messages, le plus récent gagne ;
+   * un lieu neutre (hôtel, voiture, bureau…) annule.
+   */
+  const NB = "(?<![\\wÀ-ÿ])", NE = "(?![\\wÀ-ÿ])";
+  const HOME_WORDS = "(?:lit|appart\\w*|canapé|salon|studio|chambre|douche|maison|cuisine|salle de bain|baignoire|draps|logement)";
+  const MINE_RE = new RegExp(NB + "(?:chez moi|(?:mon|ma|mes) " + HOME_WORDS + ")" + NE, "gi");
+  const YOURS_RE = new RegExp(NB + "(?:chez toi|(?:ton|ta|tes) " + HOME_WORDS + ")" + NE, "gi");
+  const NEUTRAL_RE = new RegExp(NB + "(?:à l'hôtel|dans (?:la|ta|ma) voiture|au bureau|à la plage|dans le parc|au restaurant|en boîte|au bar|dans les toilettes du)" + NE, "gi");
+  function homeOwnerNow(messages) {
+    const arr = (Array.isArray(messages) ? messages : []).slice(-8).reverse();
+    for (const m of arr) {
+      const t = String(m && m.content || "");
+      const last = (re) => { re.lastIndex = 0; let x, at = -1; while ((x = re.exec(t))) at = x.index; return at; };
+      const mine = last(MINE_RE), yours = last(YOURS_RE), neutral = last(NEUTRAL_RE);
+      if (mine < 0 && yours < 0 && neutral < 0) continue;
+      if (neutral > mine && neutral > yours) return null;
+      const speakerIsPlayer = m.role === "user";
+      // « mon / chez moi » dit par le joueur = chez lui ; dit par elle = chez elle
+      const firstPerson = mine > yours;
+      return (firstPerson === speakerIsPlayer) ? "lui" : "elle";
+    }
+    return null;
+  }
+  function homeStateBlock(messages) {
+    const who = homeOwnerNow(messages);
+    const L = playerIsWoman() ? "ELLE" : "LUI", l = playerIsWoman() ? "elle" : "lui";
+    if (who === "lui") return "LIEU (lu dans les derniers messages) : vous êtes chez " + L + " (le joueur). Son lit, sa chambre, son canapé, sa douche : « ton lit », « ta chambre », « chez toi ». Jamais « mon lit » ni « ma chambre » pour ce logement ; « chez moi » = TON logement à toi, ailleurs.";
+    if (who === "elle") return "LIEU (lu dans les derniers messages) : vous êtes chez TOI. Ton lit, ta chambre, ton canapé, ta douche : « mon lit », « ma chambre », « chez moi ». Jamais « ton lit » ni « ta chambre » pour ce logement : " + l + " est ton invité" + (playerIsWoman() ? "e" : "") + ".";
+    return "";
+  }
+  const HOME_CONTRA_HIS = new RegExp(NB + "(?:mon lit|ma chambre|mes draps|mon canapé|ma douche|ma salle de bain|mon appart\\w*)" + NE, "i");
+  const HOME_CONTRA_HERS = new RegExp(NB + "(?:ton lit|ta chambre|tes draps|ton canapé|ta douche|ta salle de bain|ton appart\\w*)" + NE, "i");
+
+  /**
+   * Format gestes / paroles / pensées remis d'aplomb (certains modèles mélangent tout) : une action sur plusieurs lignes
+   * est refermée ligne par ligne, les paroles « … » prises dans une action en sortent, un astérisque orphelin est fermé.
+   */
+  function normalizeRpFormat(text) {
+    let s = String(text || "").replace(/\*\*([^*]+)\*\*/g, "*$1*").replace(/\r/g, "");
+    // 1) astérisques ouverts sur plusieurs lignes : fermés en fin de ligne, rouverts au début de la suivante
+    let out = "", open = false;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "*") { open = !open; out += ch; continue; }
+      if (ch === "\n" && open) {
+        out = out.replace(/\*\s*$/, "").replace(/\s+$/, "");
+        if (!/\*$/.test(out)) out += "*";
+        let j = i; while (s[j + 1] === "\n") j++;
+        out += s.slice(i, j + 1);
+        i = j;
+        // rouvre seulement s'il reste du texte avant la fermeture sur la ligne suivante
+        if (s[i + 1] && s[i + 1] !== "*") out += "*"; else open = false;
+        continue;
+      }
+      out += ch;
+    }
+    if (open) out = out.replace(/\s+$/, "") + "*";
+    s = out;
+    // 2) paroles entre guillemets à l'intérieur d'une action → hors action
+    s = s.replace(/\*([^*\n]+)\*/g, (m, inner) => {
+      if (!/«[^»]+»|"[^"\n]{2,}"/.test(inner)) return m;
+      const parts = inner.split(/(«[^»]+»|"[^"\n]{2,}")/);
+      return parts.map((p, k) => {
+        if (k % 2 === 1) return p.trim();
+        const t = p.trim().replace(/^[,;.]\s*/, "");
+        return t ? "*" + t + "*" : "";
+      }).filter(Boolean).join(" ").replace(/[ \t]{2,}/g, " ").trim();
+    });
+    // 3) actions vides, espaces dans les marqueurs
+    // actions vides (« * * ») retirées : on lit les segments entre astérisques (impairs = actions)
+    const seg = s.split("*");
+    if (seg.length % 2 === 1) s = seg.map((x, k) => (k % 2 === 1 ? (x.trim() ? "*" + x + "*" : "") : x)).join("");
+    return s.replace(/[ \t]{2,}/g, " ").trim();
+  }
+  window.leaNormalizeRp = normalizeRpFormat;
+
   function clothingStateBlock(messages) {
     if (!clothingNudeNow(messages)) return "";
     return "ÉTAT DU MOMENT (lu dans les derniers messages, prioritaire sur tout le reste) : vous êtes NUS (douche, bain ou déshabillés). " +
@@ -5398,13 +5476,16 @@
     const posBlock = positionStateBlock(messages);
     const posNow = posBlock ? positionNow(messages) : null;
     const insideNow = posBlock ? heInsideNow(messages) : false;
+    const homeBlock = homeStateBlock(messages);
+    const homeWho = homeBlock ? homeOwnerNow(messages) : null;
+    const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
     const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t))); };
     // Rappel des souvenirs : mots des 3 derniers messages
     RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
     // l'autre (plus rapide, et moins de jetons comptés chez Groq) — puis, à la fin, ce qui change : faits de l'histoire,
     // mémoire, état du moment (en fin de consignes, c'est aussi ce que le modèle suit le mieux).
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, clothBlock, posBlock].filter(Boolean).join("\n");
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, homeBlock, clothBlock, posBlock].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -5480,9 +5561,10 @@
 
     async function callOne(eng, sys) {
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
-      if (eng === "gemini" && geminiKeys.length) return extractMemoryEnvelope(await callGemini(geminiKeys, sys + GEMINI_STYLE, hist));
-      if (eng === "openai" && openaiKeys.length) return extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + GEMINI_STYLE, hist));
-      if (eng === "groq" && groqKeys.length) return extractMemoryEnvelope(await callGroq(groqKeys, sys + GEMINI_STYLE, hist, { maxTokens: 1000 }));
+      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
+      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + GEMINI_STYLE, hist)));
+      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + GEMINI_STYLE, hist)));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + GEMINI_STYLE, hist, { maxTokens: 1000 })));
       return null;
     }
 
@@ -5530,11 +5612,12 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : replyQualityIssue(result.reply, char);
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : replyQualityIssue(result.reply, char);
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
+              lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               position: "impossible ou inversée dans la position du moment : " + posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, "") + " Reprends exactement depuis cette position, dans ton rôle",
               tenue: "incohérente : vous êtes déjà NUS (douche, bain ou déshabillés) et tu as retiré un vêtement qui n'existe plus (ceinture, pantalon, chemise…). Continue depuis votre nudité, sans aucun vêtement",
               genre: playerIsWoman()
@@ -5550,9 +5633,9 @@
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
-                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) ? 3 : 0))) result = retry;
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result)) break;
+              if (!replyQualityIssue(result.reply, char) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result)) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
