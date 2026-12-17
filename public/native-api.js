@@ -4478,7 +4478,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT)/],
       [9, /^(VOCABULAIRE INTIME|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5233,6 +5233,53 @@
     }
     return false;
   }
+  /**
+   * Position du moment (69, levrette, fellation, cunnilingus…) lue dans les derniers messages, avec ce que chacun peut
+   * atteindre : en 69, elle n'a pas accès à tes épaules ni à ton visage. Le modèle l'ignorait (« je t'attrape par les
+   * épaules » en plein 69). Une position est oubliée dès qu'une pause / la fin est décrite ou après 6 messages.
+   */
+  const POS_FELLATIO = /\b(?:(?:je|tu) (?:te |la |me )?(?:suces?|sucer)|(?:me |te )?(?:suçant|sucer)|ta queue (?:dans|entre) (?:ma|mes) (?:bouche|lèvres)|ma queue (?:dans|entre) (?:ta|tes) (?:bouche|lèvres)|(?:prenant|prends|prend) (?:ma|ta) queue (?:en|dans (?:ta|ma)) bouche|fellation|pipe)\b/i;
+  const POS_CUNNI = /\b(?:(?:ta|ma) langue (?:sur|dans|entre|contre) (?:ta|ma) (?:chatte|clito\w*|fente|sexe)|(?:lèche|lèches|lécher|léchant|dévore|dévores|dévorer|dévorant)\w* (?:ta|ma) (?:chatte|clito\w*|fente)|coups? de langue sur (?:ta|ma) (?:chatte|clito\w*)|cunni\w*|bouche (?:sur|contre) (?:ta|ma) chatte)\b/i;
+  const POS_LIST = [
+    ["69", /\b(?:69|soixante-neuf|tête-bêche)\b/i,
+      "69 (tête-bêche) : ta bouche est sur sa queue, la sienne sur ta chatte. Tes mains ne peuvent atteindre que ses cuisses, ses hanches, ses fesses, sa queue et ses couilles ; ton visage est entre ses jambes. Impossible : ses épaules, son torse, son visage, son cou, l'embrasser, le regarder dans les yeux.",
+      /\b(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)\b/i],
+    ["levrette", /\b(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)\b/i,
+      "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
+      /\b(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux)\b/i],
+    ["fellation", POS_FELLATIO,
+      "fellation : tu as sa queue dans la bouche, à genoux ou penchée sur lui. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
+      /\b(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne)\b/i],
+    ["cunnilingus", POS_CUNNI,
+      "cunnilingus : sa tête est entre tes cuisses, sa bouche sur ta chatte. Tu peux tenir sa tête ou ses cheveux, écarter les cuisses, te cambrer ; tu ne peux pas l'embrasser ni toucher son torse.",
+      /\b(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ton torse)\b/i],
+  ];
+  const POS_STOP = /\b(?:on se rhabille|je me rhabille|(?:on|nous) reprenons notre souffle|on reprend notre souffle|blottie? contre (?:toi|moi)|allongés? côte à côte|je jouis|tu jouis|on jouit|tu te retires|je me redresse|je me relève|tu te relèves|je remonte (?:vers|jusqu'à) (?:toi|ton visage)|tu remontes vers moi)\b/i;
+  function positionNow(messages) {
+    const arr = (Array.isArray(messages) ? messages : []).slice(-6).reverse();
+    for (const m of arr) {
+      const t = String(m && m.content || "");
+      // Les deux bouches occupées dans un même message (« tu me suces… mes coups de langue sur ta chatte ») = 69
+      const both = POS_FELLATIO.test(t) && POS_CUNNI.test(t);
+      let best = null;
+      for (const p of POS_LIST) {
+        const re = new RegExp(p[1].source, "gi"); let x, at = -1;
+        while ((x = re.exec(t))) at = x.index;
+        if (at >= 0 && (!best || at > best.at)) best = { at, p };
+      }
+      const stop = (() => { const re = new RegExp(POS_STOP.source, "gi"); let x, at = -1; while ((x = re.exec(t))) at = x.index; return at; })();
+      if (stop >= 0 && (!best || stop > best.at)) return null;
+      if ((both || POS_LIST[0][1].test(t)) && (!best || best.p[0] === "fellation" || best.p[0] === "cunnilingus")) return POS_LIST[0];
+      if (best) return best.p;
+    }
+    return null;
+  }
+  function positionStateBlock(messages) {
+    if (playerIsWoman()) return "";
+    const p = positionNow(messages);
+    return p ? "POSITION DU MOMENT (lue dans les derniers messages, à respecter tant qu'elle ne change pas dans un message) : " + p[2] +
+      " Décris uniquement des gestes possibles dans cette position ; si tu veux en changer, fais-le explicitement (« je me retourne », « je remonte vers toi »)." : "";
+  }
   function clothingStateBlock(messages) {
     if (!clothingNudeNow(messages)) return "";
     return "ÉTAT DU MOMENT (lu dans les derniers messages, prioritaire sur tout le reste) : vous êtes NUS (douche, bain ou déshabillés). " +
@@ -5321,12 +5368,15 @@
     const facts = storyFacts(char);
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
+    const posBlock = positionStateBlock(messages);
+    const posNow = posBlock ? positionNow(messages) : null;
+    const posContra = (r) => !!(posNow && posNow[3].test(String(r && r.reply != null ? r.reply : r || "")));
     // Rappel des souvenirs : mots des 3 derniers messages
     RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
     // l'autre (plus rapide, et moins de jetons comptés chez Groq) — puis, à la fin, ce qui change : faits de l'histoire,
     // mémoire, état du moment (en fin de consignes, c'est aussi ce que le modèle suit le mieux).
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, clothBlock].filter(Boolean).join("\n");
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, clothBlock, posBlock].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -5452,11 +5502,12 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : replyQualityIssue(result.reply, char);
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : replyQualityIssue(result.reply, char);
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
+              position: "impossible dans la position du moment (" + (posNow ? posNow[0] : "") + ") : " + (posNow ? posNow[2] : "") + " Reprends exactement depuis cette position",
               tenue: "incohérente : vous êtes déjà NUS (douche, bain ou déshabillés) et tu as retiré un vêtement qui n'existe plus (ceinture, pantalon, chemise…). Continue depuis votre nudité, sans aucun vêtement",
               genre: playerIsWoman()
                 ? "fausse sur la joueuse : tu lui as donné un corps d'homme alors que c'est une FEMME"
@@ -5471,9 +5522,9 @@
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
-                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) ? 3 : 0))) result = retry;
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || "")))) break;
+              if (!replyQualityIssue(result.reply, char) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result)) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
