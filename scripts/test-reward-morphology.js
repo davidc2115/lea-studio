@@ -50,3 +50,27 @@ test("missing morphology falls back to balanced proportions without inventing a 
   assert.equal(profile.shoulder, 86);
   assert.match(profile.prompt, /balanced natural proportions/);
 });
+
+test("Horde keeps large profile cup geometry explicit within the compact positive prompt budget", () => {
+  const start = source.indexOf("  function buildHordePromptFromPhysique(c, o)");
+  const end = source.indexOf("  /** Prompt du gros plan visage", start);
+  assert.ok(start >= 0 && end > start, "Horde physical prompt builder must remain present");
+  const window = {};
+  const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\\n";
+  vm.runInNewContext(stub + source.slice(start, end) + "\\nwindow.build = buildHordePromptFromPhysique;", { window });
+  const cases = [
+    ["105H", "H", /exceptionally large heavy H-cup bust/],
+    ["110J", "J", /exceptionally massive natural J-cup bust/],
+    ["100F", "F", /very large heavy F-cup bust/],
+  ];
+  for (const [size, cup, expected] of cases) {
+    const prompt = window.build({
+      age: 30,
+      physique: { bonnet: cup, poitrine: size, morph: "pulpeuse", prompt_en: "curvy adult woman, full hips, (large breasts:1.3)", negative_en: "" },
+    }, { outfit: "fitted dress", pose: "standing", scene: "studio", hasRef: false });
+    const positive = prompt.split(" ### ")[0];
+    assert.match(positive, expected);
+    assert.ok(positive.length <= 1100, "positive Horde prompt must remain <= 1100 chars");
+    assert.ok(prompt.includes("###"));
+  }
+});
