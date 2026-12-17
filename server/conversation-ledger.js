@@ -9,7 +9,7 @@ function messageKey(message) {
 
 function detectPromise(message) {
   if (message?.role !== "assistant") return null;
-  const text = clean(message.content, 600);
+  const text = clean(message.content, 420);
   const n = normalize(text);
   const patterns = [
     { type: "message", re: /\b(je t['’ ]?(ecrirai|enverrai|enverrais|envoie)|je vais t['’ ]?(ecrire|envoyer)|je t'enverrai|je t'envoie(?:rai)?)\b/i, label: "Message annoncé par le personnage" },
@@ -35,7 +35,7 @@ export function updateConversationLedger(chat = {}, messages = [], character = {
   const recent = source.slice(-36).map((message) => ({
     key: messageKey(message),
     role: message?.role === "assistant" ? "character" : "player",
-    text: clean(message?.content, 420),
+    text: clean(message?.content, 260),
     ts: Number(message?.ts) || 0,
     image: !!(message?.image || message?.imageUrl),
   })).filter((event) => event.text || event.image);
@@ -67,15 +67,15 @@ export function updateConversationLedger(chat = {}, messages = [], character = {
   const lastCharacter = [...source].reverse().find((message) => message?.role === "assistant");
   const unresolvedQuestion = lastPlayer && /[?？]/.test(String(lastPlayer.content || "")) &&
     (!lastCharacter || Number(lastCharacter.ts) < Number(lastPlayer.ts))
-    ? clean(lastPlayer.content, 240) : "";
-  const pendingPromises = promises.filter((item) => item.status === "pending").slice(-5);
+    ? clean(lastPlayer.content, 200) : "";
+  const pendingPromises = promises.filter((item) => item.status === "pending").slice(-3);
   const relationshipSignals = Array.isArray(prior.relationshipSignals) ? prior.relationshipSignals.slice(-8) : [];
-  const latest = lastPlayer ? clean(lastPlayer.content, 420) : "";
+  const latest = lastPlayer ? clean(lastPlayer.content, 260) : "";
   const relationshipPattern = /(je te fais confiance|je ne te fais pas confiance|je tiens a toi|tu me plais|je t'aime|je suis en colere contre toi|je suis jaloux|je suis jalouse|je suis decu|je suis decue)/i;
   if (latest && relationshipPattern.test(normalize(latest))) {
     const signature = normalize(latest);
     if (!relationshipSignals.some((item) => item.signature === signature)) {
-      relationshipSignals.push({ speaker: "player", text: latest, signature, ts: Number(lastPlayer.ts) || Date.now() });
+      relationshipSignals.push({ speaker: "player", text: clean(latest, 180), signature, ts: Number(lastPlayer.ts) || Date.now() });
     }
   }
 
