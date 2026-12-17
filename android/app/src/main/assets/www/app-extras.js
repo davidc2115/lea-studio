@@ -370,6 +370,30 @@ function flushActiveChat(id) {
     return true;
   } catch (_) { return false; }
 }
+/**
+ * Données propres à UNE histoire, en plus du chat, de la mémoire et de l'intimité : personnages secondaires, direction,
+ * messages spontanés, invitée, archive complète de la mémoire. Avant, elles restaient en place quand on changeait
+ * d'histoire et passaient d'une histoire à l'autre (personnages ou souvenirs d'une autre histoire).
+ */
+function storyExtraKeys(id) {
+  return { npcs: "lea.npcs." + id, direction: "lea.direction." + id, spont: "lea.spont." + id,
+    guest: "lea.guest." + id, memArchive: "lea.memory." + id + ".archive" };
+}
+function storyExtras(id) {
+  const out = {};
+  const keys = storyExtraKeys(id);
+  Object.keys(keys).forEach((k) => { const v = localStorage.getItem(keys[k]); if (v !== null) out[k] = v; });
+  return out;
+}
+function applyStoryExtras(id, extra) {
+  const keys = storyExtraKeys(id);
+  Object.keys(keys).forEach((k) => {
+    try {
+      if (extra && extra[k] != null) localStorage.setItem(keys[k], extra[k]);
+      else localStorage.removeItem(keys[k]);
+    } catch (_) {}
+  });
+}
 /** L'histoire active vit dans lea.chat.<id> / lea.memory.<id> ; les autres sont rangées à part. */
 function archiveActiveStory(id, s) {
   if (!flushActiveChat(id)) return false;
@@ -378,6 +402,7 @@ function archiveActiveStory(id, s) {
     chat: chatValue,
     memory: localStorage.getItem("lea.memory." + id),
     bond: localStorage.getItem("lea.bond." + id),
+    extra: storyExtras(id),
   };
   const key = "lea.storydata." + id + "." + s.active;
   if (!xSave(key, payload)) return false;
@@ -426,6 +451,7 @@ function restoreStory(id, sid, keepArchive = false) {
       localStorage.setItem(bondKey, d.bond);
       if (localStorage.getItem(bondKey) === null) return false;
     } else localStorage.removeItem(bondKey);
+    applyStoryExtras(id, d && d.extra);
   } catch (_) { return false; }
 
   // Ne supprimer l'archive qu'après validation du changement d'histoire.
@@ -479,6 +505,7 @@ function switchStory(c, sid) {
         chat: JSON.stringify(Object.assign({}, currentChat, { storyId: recoveryId, localOnly: true })),
         memory: localStorage.getItem("lea.memory." + id),
         bond: localStorage.getItem("lea.bond." + id),
+        extra: storyExtras(id),
       };
       const recoveryKey = "lea.storydata." + id + "." + recoveryId;
       if (!xSave(recoveryKey, recoveryPayload)) {
@@ -546,6 +573,7 @@ function newStory(c) {
     if (!stored || String(stored.storyId || "") !== sid || !Array.isArray(stored.messages)) throw new Error("chat non vérifié");
     localStorage.removeItem("lea.memory." + id);
     localStorage.removeItem("lea.bond." + id);
+    applyStoryExtras(id, null); // nouvelle histoire : ni personnages secondaires ni souvenirs d'une autre
   } catch (_) {
     restoreStory(id, previous);
     toast("Nouvelle histoire annulée : l'ancienne conversation a été restaurée.", 5000);
@@ -2091,7 +2119,7 @@ async function fillHordeStatus() {
 function llmTraceHtml() {
   const t = (window.leaLlmTrace ? window.leaLlmTrace() : []).slice(-3).reverse();
   if (!t.length) return "";
-  const line = (x) => `${new Date(x.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(x.engine)} ${escapeHtml(String(x.model || "").split("/").pop())} · <strong>${(x.ms / 1000).toFixed(1)} s</strong>${x.tries && x.tries.length > 1 ? " · essais : " + escapeHtml(x.tries.join(", ")) : ""}${x.error ? " · ✗ " + escapeHtml(String(x.error).slice(0, 80)) : ""}`;
+  const line = (x) => `${new Date(x.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(x.engine)} ${escapeHtml(String(x.model || "").split("/").pop())} · <strong>${(x.ms / 1000).toFixed(1)} s</strong>${x.chars ? " · ~" + (x.chars / 3500).toFixed(1) + " k jetons envoyés" : ""}${x.tries && x.tries.length > 1 ? " · essais : " + escapeHtml(x.tries.join(", ")) : ""}${x.error ? " · ✗ " + escapeHtml(String(x.error).slice(0, 80)) : ""}`;
   return `<div class="section"><h2>⏱️ Dernières réponses</h2><p class="hint">${t.map(line).join("<br>")}</p></div>`;
 }
 

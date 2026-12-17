@@ -3630,22 +3630,36 @@
     localStorage.setItem(storageKey, JSON.stringify(next));
     return next;
   }
-
+  // Mots des derniers messages : sert à faire remonter les souvenirs qui en parlent (rempli par generateReply)
+  let RECALL_QUERY = "";
+  const RECALL_STOP = new Set("avec dans pour cette cette mais plus tout tous toute toutes très bien comme quand alors encore aussi même elle elles nous vous leur leurs ton tes ta mon mes ma son ses sa notre votre être avoir fait faire suis sont était peux veux sais dire juste vraiment puis après avant moins entre sans chez vers sous depuis pendant toujours jamais rien quelque chose ainsi donc parce car".split(" "));
+  const recallStems = (t) => new Set(String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !RECALL_STOP.has(w)).map((w) => w.slice(0, 6)));
   /**
-   * Liste cumulative trop longue pour le prompt : on garde le début (premières fois, faits fondateurs) et surtout la fin
-   * (le plus récent), coupés entre deux éléments. Le stockage garde tout ; le résumé condensé est refait en arrière-plan.
+   * Liste cumulative trop longue pour le prompt : on garde les premiers souvenirs (fondateurs), les plus récents, et
+   * ceux qui partagent des mots avec les derniers messages (« le chalet » revient quand on reparle du chalet).
+   * Tout reste stocké ; seule la part utile au moment est envoyée. Calcul local, aucun appel d'IA.
    */
-  const MEMORY_PROMPT_CAP = { intimacy: 1600, facts: 1300, promises: 900, moments: 1000, relationship: 600, story: 2000 };
-  function memoryForPrompt(text, cap) {
+  const MEMORY_PROMPT_CAP = { intimacy: 1400, facts: 1100, promises: 800, moments: 900, relationship: 600, story: 1800 };
+  function memoryForPrompt(text, cap, query) {
     const t = String(text || "").trim();
     if (!cap || t.length <= cap) return t;
     const items = t.split(/\s*·\s*/).filter(Boolean);
     if (items.length < 3) return "…" + t.slice(-cap);
-    const head = [], tail = [];
+    const keep = new Set();
     let used = 0;
-    for (let i = 0; i < items.length && used < cap * 0.25; i++) { head.push(items[i]); used += items[i].length + 3; }
-    for (let i = items.length - 1; i >= head.length && used + items[i].length + 3 <= cap; i--) { tail.unshift(items[i]); used += items[i].length + 3; }
-    return head.join(" · ") + (head.length + tail.length < items.length ? " · … · " : " · ") + tail.join(" · ");
+    const take = (i) => { if (keep.has(i) || used + items[i].length + 3 > cap) return false; keep.add(i); used += items[i].length + 3; return true; };
+    for (let i = 0; i < Math.min(2, items.length); i++) take(i);                         // fondateurs
+    for (let i = items.length - 1; i >= 0 && used < cap * 0.5; i--) take(i);            // les plus récents
+    const q = recallStems(query != null ? query : RECALL_QUERY);
+    if (q.size) {
+      items.map((it, i) => ({ i, sc: [...recallStems(it)].filter((w) => q.has(w)).length }))
+        .filter((x) => x.sc > 0 && !keep.has(x.i)).sort((a, b) => b.sc - a.sc || b.i - a.i)
+        .forEach((x) => take(x.i));                                                        // ceux dont on reparle
+    }
+    for (let i = items.length - 1; i >= 0; i--) take(i);                                 // reste de place : récents
+    const idx = [...keep].sort((a, b) => a - b);
+    return idx.map((i, k) => (k && i !== idx[k - 1] + 1 ? "… · " : "") + items[i]).join(" · ");
   }
   function memoryPromptBlock(char, memory) {
     const c = char || LEA;
@@ -3818,7 +3832,7 @@
       "Apparence: " + String(c.appearance || "").slice(0, 280),
       c.system_extra || "",
       "Profil joueur: " + userName + (userBio ? " — " + userBio : ""),
-      memoryPromptBlock(c, memory),
+      memory === null ? "" : memoryPromptBlock(c, memory),
       "COHÉRENCE STRICTE AVEC LE JOUEUR:",
       "- Réagis UNIQUEMENT à ce qu'il vient d'écrire (gestes, paroles, contact précis).",
       "- QUI FAIT QUOI (critique): ne inverse JAMAIS le sujet et l'objet de l'action du joueur.",
@@ -3928,6 +3942,7 @@
   }
 
   async function callGemini(keys, system, messages) {
+    CUR_REQ_CHARS = reqChars(system, messages);
     // Modèles Gemini actifs (v1beta) ; ignorer les anciens identifiants 404/invalides
     let preferred = "";
     try { preferred = String(localStorage.getItem("lea.geminiLastModel") || ""); } catch (_) {}
@@ -4348,6 +4363,7 @@
   /** Clé Mistral (32 caractères, sans « sk- ») : même format d'API qu'OpenAI, offre gratuite bien plus large que Groq. */
   const isMistralKey = (k) => !/^sk-/.test(String(k || "").trim());
   async function callOpenAI(keys, system, messages) {
+    CUR_REQ_CHARS = reqChars(system, messages);
     let lastErr = "";
     const t0 = Date.now();
     const tries = [];
@@ -4405,10 +4421,13 @@
   }
 
   // Trace de la dernière génération de texte (diagnostic affiché dans Réglages › IA)
+  // Taille de la requête en cours (consignes + messages), affichée dans « Dernières réponses »
+  let CUR_REQ_CHARS = 0;
+  const reqChars = (system, messages) => String(system || "").length + (Array.isArray(messages) ? messages : []).reduce((n, m) => n + String(m && m.content || "").length, 0);
   function llmTrace(entry) {
     try {
       const t = JSON.parse(localStorage.getItem("lea.llmTrace") || "[]");
-      t.push(Object.assign({ at: Date.now() }, entry));
+      t.push(Object.assign({ at: Date.now(), chars: CUR_REQ_CHARS }, entry));
       localStorage.setItem("lea.llmTrace", JSON.stringify(t.slice(-12)));
     } catch (_) {}
   }
@@ -4463,6 +4482,7 @@
   }
 
   async function callGroq(keys, system, messages, opts) {
+    CUR_REQ_CHARS = reqChars(system, messages);
     const maxTokens = (opts && opts.maxTokens) || 900;
     let lastErr = "";
     let preferred = "";
@@ -5263,7 +5283,13 @@
     const facts = storyFacts(char);
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
-    let system = facts.block + "\n" + (clothBlock ? clothBlock + "\n" : "") + buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
+    // Rappel des souvenirs : mots des 3 derniers messages
+    RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
+    // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
+    // l'autre (plus rapide, et moins de jetons comptés chez Groq) — puis, à la fin, ce qui change : faits de l'histoire,
+    // mémoire, état du moment (en fin de consignes, c'est aussi ce que le modèle suit le mieux).
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, clothBlock].filter(Boolean).join("\n");
+    let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
       system += "\nFORMAT DUO OBLIGATOIRE : chaque paragraphe commence par le prénom de celle qui agit ou parle, entre crochets — [" + n[0] + "] : ou [" + n[1] + "] : — y compris pour les gestes et la narration. " +
@@ -5294,7 +5320,9 @@
         prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
         "\nTa nouvelle réplique doit répondre à ce que le joueur VIENT d'écrire, avec d'autres mots, un autre geste et une idée nouvelle.";
     }
+    system += "\n" + memTail;
     system = compactSystemPrompt(system, SYSTEM_BUDGET - facts.reminder.length - 1) + "\n" + facts.reminder;
+    const promptSize = system.length + (messages || []).slice(-16).reduce((n, m) => n + String(m && m.content || "").length, 0);
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
