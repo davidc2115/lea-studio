@@ -4,6 +4,12 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const api = fs.readFileSync("public/native-api.js", "utf8");
+assert.ok(api.includes("const faceDataUrl = await faceReferenceDataUrl(char)"),
+  "Reward layout must use the selected manual face reference and validated gallery fallback");
+assert.ok(api.includes("const W = 512, H = 768, S = 128"),
+  "Reward layout must use a natural head-sized face patch rather than an oversized circular badge");
+assert.ok(api.includes('spec.cfFirst = o.kind === "reward" ||'),
+  "Reward photos must prefer Cloudflare identity conditioning before Horde fallback");
 const catalogue = fs.readFileSync("public/characters-duos.js", "utf8");
 const start = api.indexOf("  function animeTraitTags(");
 const end = api.indexOf("  function buildAnimePrompt(", start);
