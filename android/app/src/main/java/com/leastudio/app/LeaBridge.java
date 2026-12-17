@@ -927,7 +927,7 @@ public class LeaBridge {
                     }
                 }
             }
-            // Plus de workers d'abord (file plus courte), puis ordre de préférence
+            // ETA la plus courte d'abord, puis nombre de workers et ordre de préférence
             java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
                 @Override public int compare(Object[] a, Object[] b) {
                     int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
