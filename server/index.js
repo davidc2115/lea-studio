@@ -198,6 +198,7 @@ app.post("/api/chat/:id/events", (req, res) => {
       };
       if (message.id) message.id = String(message.id).slice(0, 180);
       if (message.spontId) message.spontId = String(message.spontId).slice(0, 180);
+      if (chat.messagesResetAt && message.ts < chat.messagesResetAt) continue;
       const key = keyOf(message);
       if (known.has(key)) continue;
       known.add(key);
