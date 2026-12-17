@@ -2418,7 +2418,7 @@
     pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " : "");
     // Compact high-priority bust geometry: SD1.5 tends to normalize large cup sizes.
     // Put the physical shape before clothing/pose and keep it short for Horde's prompt budget.
-    const bandMatch = String(ph.poitrine || "").match(/(\\d{2,3})\\s*[A-K]/i);
+    const bandMatch = String(ph.poitrine || "").match(/(\d{2,3})\s*[A-K]/i);
     if (/^[E-J]$/.test(cup)) {
       const bustShape = {
         E: "large heavy E-cup bust, visibly fuller than average",
