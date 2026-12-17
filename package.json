@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test server/*.test.js && node scripts/test-catalogue-integrity.js && node scripts/test-duo-age-prompts.js && node scripts/test-reward-morphology.js && node scripts/test-scenario-agency.js"
+    "test": "node --test server/*.test.js && node scripts/test-catalogue-integrity.js && node scripts/test-duo-age-prompts.js && node scripts/test-reward-morphology.js && node scripts/test-scenario-agency.js && node scripts/test-dialogue-quality.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
