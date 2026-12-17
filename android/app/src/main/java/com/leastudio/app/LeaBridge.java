@@ -1137,15 +1137,13 @@ public class LeaBridge {
                                     th[p].start();
                                 }
                                 for (Thread t : th) t.join();
-                                // Moitié ratée (refus d'envoi simultané, worker en panne…) : nouvel essai, seule cette fois
+                                // Ne pas relancer séquentiellement une moitié en échec : cela pouvait ajouter
+                                // 12 à 25 minutes après les deux passes parallèles. La moitié concernée conserve
+                                // simplement le rendu de la scène initiale ; l'autre retouche réussie est gardée.
                                 for (int p = 0; p < 2; p++) {
                                     if (errs[p] == null) continue;
                                     String em = String.valueOf(errs[p].getMessage());
                                     if (em.startsWith("Retirée") || em.startsWith(HORDE_AGE_RULE) || em.contains("csam")) throw errs[p];
-                                    try {
-                                        keys[p] = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + parts.optString(p), charId + (p == 0 ? "_pa" : "_pb"), charId, crops[p], hordeKey, registered, den, prog);
-                                        errs[p] = null;
-                                    } catch (Exception again) { errs[p] = again; }
                                 }
                                 duoDone[0] = (errs[0] == null ? 1 : 0) + (errs[1] == null ? 1 : 0);
                                 String l = errs[0] == null ? loadGalleryImage(keys[0]) : null;
