@@ -24,11 +24,8 @@ export function mergeConversationMessages(persisted = [], incoming = [], resetAt
   };
   for (const message of Array.isArray(persisted) ? persisted : []) add(message);
   for (const message of Array.isArray(incoming) ? incoming : []) add(message);
-  merged.sort((a, b) => {
-    const at = Number(a.message.ts) || 0;
-    const bt = Number(b.message.ts) || 0;
-    return at === bt ? a.order - b.order : at - bt;
-  });
+  // Persisted order is authoritative; append only turns missing from a stale client snapshot.
+  // This keeps a reply before a later user turn even when that turn was submitted while generation was running.
   return merged.map((item) => item.message);
 }
 
