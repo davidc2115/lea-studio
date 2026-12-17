@@ -862,7 +862,9 @@ public class LeaBridge {
         JSONArray out = new JSONArray();
         for (String w : preferred) for (int i = 0; i < available.length(); i++) {
             JSONObject m = available.optJSONObject(i);
-            if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
+            // File d'attente de plus de 6 min (un seul worker et 200 images en attente) : on passe au modèle photo SD 1.5,
+            // prêt en 1 à 2 min, plutôt que de faire attendre 15 min pour la version HD
+            if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0 && m.optInt("eta", 0) <= 360) { out.put(m.optString("name")); break; }
         }
         HORDE_XL_CACHE = out.toString(); HORDE_XL_AT = now;
         return out;

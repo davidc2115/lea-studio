@@ -2516,6 +2516,16 @@ async function runSceneImageJob(c) {
     });
     if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
     const stored = persistGeneratedImage(charId, res.image);
+    // Fiche « Scène comprise » : ce que la photo a retenu de la conversation
+    try {
+      if (window.leaSaveImgMeta) window.leaSaveImgMeta(stored, {
+        scene: desc ? { src: "IA (photo réaliste)" + (desc.nude ? " · nudité" : ""), action: desc.poseEn || "", outfit: desc.nude ? (desc.nudeOutfit || "nude") : (desc.outfitEn || ""), place: desc.placeEn || "",
+          extra: [desc.moodEn, desc.lightEn].filter(Boolean).join(", "), nsfw: !!desc.nude, withMan: desc.pov !== false }
+          : { src: "repli (IA indisponible) — mots-clés", action: "", outfit: mem.wardrobe || "", place: mem.scene || "", extra: "", nsfw: false, withMan: true },
+        msgs: chatMsgs.slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").slice(0, 300)),
+        model: (res.meta && res.meta.model) || "",
+      });
+    } catch (_) {}
     persistImageToCharacter(charId, stored, c);
     // Ajoutée à la bonne conversation, même si tu as changé de personnage entre-temps
     appendSceneImageToChat(charId, stored);
