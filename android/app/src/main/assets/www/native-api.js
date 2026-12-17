@@ -3864,6 +3864,7 @@
       "POSSESSIFS (toi = " + "« je », le joueur = « tu ») : « mon, ma, mes » = TON corps et tes vêtements à toi ; « ton, ta, tes » = SON corps et ses vêtements à " + (playerIsWoman() ? "elle" : "lui") + ". " +
         "Quand tu le touches : « je caresse ta cuisse », « je glisse la main sur " + (playerIsWoman() ? "ta chatte" : "ta queue") + " ». Quand tu parles de toi : « ma culotte », « mes seins ». " +
         "Tu ne te lèches pas toi-même (ta langue va sur " + (playerIsWoman() ? "elle" : "lui") + " : « je lèche ton torse »)" + (playerIsWoman() ? "." : " ; tu n'as ni queue ni bite : « ma queue », « mon désir dressé » sont faux, c'est « ta queue »."),
+      playerIsWoman() ? "" : "SENSATIONS : ce que le joueur décrit te faire (te pénétrer, te lécher, te faire sentir chaque centimètre…), c'est TOI qui le ressens et tu réagis à SA place de receveuse : « je te sens si profond », jamais en lui renvoyant sa phrase (« ça te plaît de sentir… ») ni en t'attribuant son geste (« je pousse », « je m'enfonce »).",
       "PARENTHÈSES ( ) : UNIQUEMENT une pensée ou un ressenti intérieur (« (Il me rend folle…) »), JAMAIS un geste : les gestes vont entre *astérisques*.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
@@ -4479,7 +4480,7 @@
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
       [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT)/],
-      [9, /^(VOCABULAIRE INTIME|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
+      [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
@@ -5213,8 +5214,8 @@
    * Tenue du moment déduite des derniers messages (la mémoire ne suivait que SA tenue, jamais celle du joueur) :
    * sous la douche, dans le bain, déshabillés → personne n'a plus de ceinture ni de chemise à défaire.
    */
-  const NUDE_CUE = /\b(?:nue?s?|à poil|déshabillée?s?|sous la douche|dans la douche|sous l'eau chaude|dans (?:le|un) bain|dans la baignoire|dans le jacuzzi|savonn\w+|couverte? de (?:savon|mousse)|peau mouillée|ruisselante?s?|enlève (?:mon|ton) (?:boxer|caleçon|slip|string|culotte)|plus rien sur (?:moi|toi|nous))\b/i;
-  const DRESS_CUE = /\b(?:(?:je me|tu te|on se|nous nous) rhabill\w*|(?:j'|tu )enfil\w+|(?:je|tu) remets? (?:ma|mon|mes|ta|ton|tes)|(?:j'|tu )attach\w+ (?:ma|ta) (?:serviette|peignoir)|s'enroule\w* dans (?:une|la|sa|ma) serviette|(?:je|tu) passes? (?:un|une|mon|ton|ma|ta) (?:peignoir|t-shirt|robe|chemise|pantalon|jean))\b/i;
+  const NUDE_CUE = /(?<![\wÀ-ÿ])(?:nue?s?|à poil|déshabillée?s?|sous la douche|dans la douche|sous l'eau chaude|dans (?:le|un) bain|dans la baignoire|dans le jacuzzi|savonn\w+|couverte? de (?:savon|mousse)|peau mouillée|ruisselante?s?|enlève (?:mon|ton) (?:boxer|caleçon|slip|string|culotte)|plus rien sur (?:moi|toi|nous))(?![\wÀ-ÿ])/i;
+  const DRESS_CUE = /(?<![\wÀ-ÿ])(?:(?:je me|tu te|on se|nous nous) rhabill\w*|(?:j'|tu )enfil\w+|(?:je|tu) remets? (?:ma|mon|mes|ta|ton|tes)|(?:j'|tu )attach\w+ (?:ma|ta) (?:serviette|peignoir)|s'enroule\w* dans (?:une|la|sa|ma) serviette|(?:je|tu) passes? (?:un|une|mon|ton|ma|ta) (?:peignoir|t-shirt|robe|chemise|pantalon|jean))(?![\wÀ-ÿ])/i;
   function clothingNudeNow(messages) {
     const arr = (Array.isArray(messages) ? messages : []).slice(-10).reverse();
     for (const m of arr) {
@@ -5238,23 +5239,23 @@
    * atteindre : en 69, elle n'a pas accès à tes épaules ni à ton visage. Le modèle l'ignorait (« je t'attrape par les
    * épaules » en plein 69). Une position est oubliée dès qu'une pause / la fin est décrite ou après 6 messages.
    */
-  const POS_FELLATIO = /\b(?:(?:je|tu) (?:te |la |me )?(?:suces?|sucer)|(?:me |te )?(?:suçant|sucer)|ta queue (?:dans|entre) (?:ma|mes) (?:bouche|lèvres)|ma queue (?:dans|entre) (?:ta|tes) (?:bouche|lèvres)|(?:prenant|prends|prend) (?:ma|ta) queue (?:en|dans (?:ta|ma)) bouche|fellation|pipe)\b/i;
-  const POS_CUNNI = /\b(?:(?:ta|ma) langue (?:sur|dans|entre|contre) (?:ta|ma) (?:chatte|clito\w*|fente|sexe)|(?:lèche|lèches|lécher|léchant|dévore|dévores|dévorer|dévorant)\w* (?:ta|ma) (?:chatte|clito\w*|fente)|coups? de langue sur (?:ta|ma) (?:chatte|clito\w*)|cunni\w*|bouche (?:sur|contre) (?:ta|ma) chatte)\b/i;
+  const POS_FELLATIO = /(?<![\wÀ-ÿ])(?:(?:je|tu) (?:te |la |me )?(?:suces?|sucer)|(?:me |te )?(?:suçant|sucer)|ta queue (?:dans|entre) (?:ma|mes) (?:bouche|lèvres)|ma queue (?:dans|entre) (?:ta|tes) (?:bouche|lèvres)|(?:prenant|prends|prend) (?:ma|ta) queue (?:en|dans (?:ta|ma)) bouche|fellation|pipe)(?![\wÀ-ÿ])/i;
+  const POS_CUNNI = /(?<![\wÀ-ÿ])(?:(?:ta|ma) langue (?:sur|dans|entre|contre) (?:ta|ma) (?:chatte|clito\w*|fente|sexe)|(?:lèche|lèches|lécher|léchant|dévore|dévores|dévorer|dévorant)\w* (?:ta|ma) (?:chatte|clito\w*|fente)|coups? de langue sur (?:ta|ma) (?:chatte|clito\w*)|cunni\w*|bouche (?:sur|contre) (?:ta|ma) chatte)(?![\wÀ-ÿ])/i;
   const POS_LIST = [
-    ["69", /\b(?:69|soixante-neuf|tête-bêche)\b/i,
+    ["69", /(?<![\wÀ-ÿ])(?:69|soixante-neuf|tête-bêche)(?![\wÀ-ÿ])/i,
       "69 (tête-bêche) : ta bouche est sur sa queue, la sienne sur ta chatte. Tes mains ne peuvent atteindre que ses cuisses, ses hanches, ses fesses, sa queue et ses couilles ; ton visage est entre ses jambes. Impossible : ses épaules, son torse, son visage, son cou, l'embrasser, le regarder dans les yeux.",
-      /\b(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)\b/i],
-    ["levrette", /\b(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)\b/i,
+      /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
+    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)(?![\wÀ-ÿ])/i,
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
-      /\b(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux)\b/i],
+      /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux)(?![\wÀ-ÿ])/i],
     ["fellation", POS_FELLATIO,
       "fellation : tu as sa queue dans la bouche, à genoux ou penchée sur lui. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
-      /\b(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne)\b/i],
+      /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne)(?![\wÀ-ÿ])/i],
     ["cunnilingus", POS_CUNNI,
       "cunnilingus : sa tête est entre tes cuisses, sa bouche sur ta chatte. Tu peux tenir sa tête ou ses cheveux, écarter les cuisses, te cambrer ; tu ne peux pas l'embrasser ni toucher son torse.",
-      /\b(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ton torse)\b/i],
+      /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ton torse)(?![\wÀ-ÿ])/i],
   ];
-  const POS_STOP = /\b(?:on se rhabille|je me rhabille|(?:on|nous) reprenons notre souffle|on reprend notre souffle|blottie? contre (?:toi|moi)|allongés? côte à côte|je jouis|tu jouis|on jouit|tu te retires|je me redresse|je me relève|tu te relèves|je remonte (?:vers|jusqu'à) (?:toi|ton visage)|tu remontes vers moi)\b/i;
+  const POS_STOP = /(?<![\wÀ-ÿ])(?:on se rhabille|je me rhabille|(?:on|nous) reprenons notre souffle|on reprend notre souffle|blottie? contre (?:toi|moi)|allongés? côte à côte|je jouis|tu jouis|on jouit|tu te retires|je me redresse|je me relève|tu te relèves|je remonte (?:vers|jusqu'à) (?:toi|ton visage)|tu remontes vers moi)(?![\wÀ-ÿ])/i;
   function positionNow(messages) {
     const arr = (Array.isArray(messages) ? messages : []).slice(-6).reverse();
     for (const m of arr) {
@@ -5274,11 +5275,37 @@
     }
     return null;
   }
+  /**
+   * Il est en elle (« je glisse toute ma longueur dans ta chatte ») : c'est LUI qui pousse. Le modèle inversait
+   * (« l'envie de pousser plus fort… je pousse ») et renvoyait au joueur ses propres sensations (« ça te plaît de sentir
+   * chaque centimètre ? »). Pas quand c'est elle qui le chevauche (elle bouge alors sur lui).
+   */
+  const HE_INSIDE = /(?<![\wÀ-ÿ])(?:je (?:glisse|m'enfonce|entre|rentre|plonge|pousse|reviens)[^.!?*]{0,50}(?:en toi|dans ta chatte|dans ton cul|à l'intérieur de (?:toi|ta chatte|ton cul))|ma queue (?:en|dans) (?:toi|ta chatte|ton cul)|je te pénètre|je te prends|mes coups de reins|mes va-et-vient|tu me sens (?:en toi|au fond)|(?:ta|sa) queue (?:en|dans) (?:moi|ma chatte|mon cul)|tu (?:me pénètres|t'enfonces en moi|me prends))(?![\wÀ-ÿ])/i;
+  const SHE_RIDES = /(?<![\wÀ-ÿ])(?:je te chevauche|tu me chevauches|à califourchon|je m'empale|tu t'empales|je monte sur toi|tu montes sur moi|sur toi,? je (?:bouge|ondule|remue))(?![\wÀ-ÿ])/i;
+  const HE_INSIDE_CONTRA = /(?<![\wÀ-ÿ])(?:je pousse(?! un | une | des | la porte| le )|(?:envie|besoin) de pousser|pousser (?:encore )?plus fort|je m'enfonce en toi|je te pénètre|je te prends|mes coups de reins|mes va-et-vient en toi|ça te plaît de sentir (?:chaque|ma|mon|comme)|tu sens chaque (?:centimètre|veine)|tu sens (?:ma chatte|mon cul) (?:se )?(?:serrer|autour))(?![\wÀ-ÿ])/i;
+  function heInsideNow(messages) {
+    if (playerIsWoman()) return false;
+    const arr = (Array.isArray(messages) ? messages : []).slice(-5).reverse();
+    for (const m of arr) {
+      const t = String(m && m.content || "");
+      const last = (re) => { const r = new RegExp(re.source, "gi"); let x, at = -1; while ((x = r.exec(t))) at = x.index; return at; };
+      const ins = last(HE_INSIDE), stop = last(POS_STOP), ride = last(SHE_RIDES);
+      if (ride >= 0 && ride >= ins) return false;
+      if (stop >= 0 && stop > ins) return false;
+      if (ins >= 0) return true;
+    }
+    return false;
+  }
   function positionStateBlock(messages) {
     if (playerIsWoman()) return "";
     const p = positionNow(messages);
-    return p ? "POSITION DU MOMENT (lue dans les derniers messages, à respecter tant qu'elle ne change pas dans un message) : " + p[2] +
-      " Décris uniquement des gestes possibles dans cette position ; si tu veux en changer, fais-le explicitement (« je me retourne », « je remonte vers toi »)." : "";
+    const inside = heInsideNow(messages);
+    if (!p && !inside) return "";
+    return "POSITION DU MOMENT (lue dans les derniers messages, à respecter tant qu'elle ne change pas dans un message) : " +
+      (p ? p[2] + " " : "") +
+      (inside ? "Il est EN TOI : c'est LUI qui pousse, s'enfonce, va et vient ; toi tu le reçois — tu ondules, viens à sa rencontre, te cambres, serres ta chatte autour de lui, gémis. Tu ne « pousses » pas, tu ne t'enfonces pas, tu ne le pénètres pas. " +
+        "Ce qu'il te fait sentir (chaque centimètre, chaque veine), c'est TOI qui le sens : « je sens chaque centimètre de ta queue », jamais « ça te plaît de sentir… ». " : "") +
+      "Décris uniquement des gestes possibles dans cette position ; si tu veux en changer, fais-le explicitement (« je me retourne », « je remonte vers toi »).";
   }
   function clothingStateBlock(messages) {
     if (!clothingNudeNow(messages)) return "";
@@ -5286,7 +5313,7 @@
       "Plus aucun vêtement à retirer, ni sur toi ni sur " + (playerIsWoman() ? "elle" : "lui") + " : pas de ceinture, pantalon, jean, braguette, chemise, t-shirt, robe, jupe, soutien-gorge, culotte, boxer ni bouton. " +
       "Si quelqu'un se rhabille, ce sera écrit dans un message.";
   }
-  const CLOTHES_CONTRADICTION = /\b(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)\b/i;
+  const CLOTHES_CONTRADICTION = /(?<![\wÀ-ÿ])(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)(?![\wÀ-ÿ])/i;
   function replyGenderIssue(t) {
     const s = String(t || "");
     return playerIsWoman()
@@ -5370,7 +5397,8 @@
     const nudeNow = !!clothBlock;
     const posBlock = positionStateBlock(messages);
     const posNow = posBlock ? positionNow(messages) : null;
-    const posContra = (r) => !!(posNow && posNow[3].test(String(r && r.reply != null ? r.reply : r || "")));
+    const insideNow = posBlock ? heInsideNow(messages) : false;
+    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t))); };
     // Rappel des souvenirs : mots des 3 derniers messages
     RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
@@ -5507,7 +5535,7 @@
           if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
-              position: "impossible dans la position du moment (" + (posNow ? posNow[0] : "") + ") : " + (posNow ? posNow[2] : "") + " Reprends exactement depuis cette position",
+              position: "impossible ou inversée dans la position du moment : " + posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, "") + " Reprends exactement depuis cette position, dans ton rôle",
               tenue: "incohérente : vous êtes déjà NUS (douche, bain ou déshabillés) et tu as retiré un vêtement qui n'existe plus (ceinture, pantalon, chemise…). Continue depuis votre nudité, sans aucun vêtement",
               genre: playerIsWoman()
                 ? "fausse sur la joueuse : tu lui as donné un corps d'homme alors que c'est une FEMME"
