@@ -1075,7 +1075,9 @@
       "The latest messages override the memory notes. Keep every concrete detail (garment, colour, fabric, mask, accessories, shoes). " +
       (st.allowNude
         ? "If she is undressed or partly undressed in the current moment, say so plainly in outfit (\"topless, only black panties\", \"completely nude\"…). Never describe a sexual act: if the moment is sexual, describe her nude or undressed pose alone (lying on the bed, kneeling, arching her back…). "
-        : "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. ") +
+        : "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
+          "In the shower, the bath or right after: outfit = \"wrapped in a white bath towel, wet hair, water droplets on her skin\" and place = that shower / bathroom. ") +
+      "The place and the pose must match the CURRENT moment exactly (in the shower → in the shower, sitting on his lap → sitting on his lap); never move her to a bed or another room that is not in the messages. " +
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
       "and make that pose sexy, provocative and suggestive in the spirit of the moment, with precise body language (arched back, looking over her shoulder, lying on her stomach with legs up, leaning toward the viewer with cleavage, biting her lip, lifting the hem of her dress, slipping a strap off her shoulder, hand on her thigh…), while staying dressed. " +
       "her facial expression, and the lighting / time of day. The pose must stay non-explicit and fully dressed: if the scene is sexual, " +
@@ -1108,8 +1110,12 @@
         const EXPLICIT = st.allowNude
           ? /\b(sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|cunnilingus|masturbat\w*|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|spread\w* legs|handjob|riding|straddl\w*)\b/i
           : /\b(nude|naked|topless|undress\w*|strip\w*|sex|intercourse|penetrat\w*|orgasm\w*|blowjob|fellatio|masturbat\w*|nipples?|genital\w*|pussy|cock|penis|cum\w*|thrust\w*|moan\w*|spread\w* legs)\b/i;
-        const one = (v, n) => { const t = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").slice(0, n); return EXPLICIT.test(t) ? "" : t; };
-        const pose = one(j.pose, 200), expression = one(j.expression, 60), light = one(j.light, 60);
+        // Mots interdits retirés un par un (avant : toute la pose sautait pour un seul mot, et la photo perdait la scène)
+        const one = (v, n) => {
+          const parts = sanitizeForHordePrompt(String(v || "")).replace(/[{}"]/g, "").split(/\s*,\s*/).filter((x) => x && !EXPLICIT.test(x));
+          return parts.join(", ").slice(0, n);
+        };
+        const pose = one(j.pose, 220), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
         if (outfit || place || pose || nude) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit };
       } catch (_) { /* moteur suivant */ }
@@ -3671,7 +3677,7 @@
       "OBLIGATOIRE si un moment intime, une promesse ou un fait nouveau apparaît dans CE tour : mets-le dans intimacy / promises / facts.",
       "INTIME, PROMESSES, FAITS et MOMENTS sont CUMULATIFS et PERMANENTS, mais c'est l'appli qui les cumule : dans le patch, n'écris QUE ce qui est NOUVEAU dans CE tour (jamais la liste déjà connue, jamais de recopie). Rien de nouveau : n'écris pas la clé.",
       "Pour scene/wardrobe/clothesLocation/relationship : 1 à 3 phrases à jour. Pour intimacy/promises/facts/moments : seulement les nouveaux éléments, phrases courtes séparées par « · ». Le patch entier reste court (moins de 600 caractères).",
-      "wardrobe = UNIQUEMENT ce qui est porté maintenant (pas l'emplacement des vêtements retirés).",
+      "wardrobe = ce que TOI et LE JOUEUR portez maintenant, les deux (ex. « nue sous la douche ; lui aussi nu » ou « robe rouge ; lui en chemise, ceinture défaite ») — pas l'emplacement des vêtements retirés.",
       "clothesLocation = où sont les vêtements retirés / rangés / qui sèchent (séparé de wardrobe).",
       "intimacy = les NOUVEAUX moments intimes de ce tour: lieu, position (missionnaire, doggy, assise…), actes (caresses, oral, anal, pénétration, orgasme…), moment de la journée, qui a initié, limites acceptées OU refusées. JAMAIS effacer un souvenir intime passé.",
       "PRÉCISION : nomme l'acte EXACT décrit dans les messages, avec les mêmes mots (ex. « elle le prend entre ses seins » reste « entre ses seins », jamais « avec ses mains ») ; jamais un acte voisin ou adouci. scene = le lieu ET ce qui se passe à l'instant (position, acte en cours).",
@@ -3828,7 +3834,7 @@
       "- Français oral et vivant : « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
       "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
       "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite.",
-      "LONGUEUR : comme un vrai échange, COURT : 1 à 3 petits paragraphes, environ 30 à 90 mots (deux personnes qui se parlent, pas un roman). Le joueur écrit une phrase → tu réponds en deux ou trois phrases. Pas de description d'ambiance, pas de répétition de ce qu'il vient de faire, pas de monologue intérieur qui s'étire. Au moins une réplique PARLÉE ; un geste *court* ; une pensée (entre parenthèses) seulement si elle apporte quelque chose. Duo : chacune une ou deux phrases.",
+      "LONGUEUR : comme un vrai échange : 2 ou 3 petits paragraphes, environ 50 à 110 mots, jamais une ou deux phrases seules (deux personnes qui se parlent, pas un roman). Le joueur écrit une phrase → tu réponds en deux ou trois phrases. Pas de description d'ambiance, pas de répétition de ce qu'il vient de faire, pas de monologue intérieur qui s'étire. Au moins une réplique PARLÉE ; un geste *court* ; une pensée (entre parenthèses) seulement si elle apporte quelque chose. Duo : chacune une ou deux phrases.",
       "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. N'invente pas de passé : « à nouveau », « encore », « comme l'autre fois » seulement pour ce qui a vraiment eu lieu dans la conversation ou la mémoire. Une seule intention par réponse, qui fait avancer la scène.",
       "VOCABULAIRE INTIME : pendant un moment sexuel, nomme les choses avec les mots directs et crus du français parlé, jamais d'euphémisme (intimité, entrejambe, virilité, membre, « son désir », « là »). " +
         (playerIsWoman()
@@ -5153,6 +5159,37 @@
     return !/[.!?…»"”)*~]$/.test(s) && !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]$/u.test(s);
   }
   /** Corps du joueur au mauvais genre (« tes seins », « tes tétons » à un homme) : réponse à refaire. */
+  /**
+   * Tenue du moment déduite des derniers messages (la mémoire ne suivait que SA tenue, jamais celle du joueur) :
+   * sous la douche, dans le bain, déshabillés → personne n'a plus de ceinture ni de chemise à défaire.
+   */
+  const NUDE_CUE = /\b(?:nue?s?|à poil|déshabillée?s?|sous la douche|dans la douche|sous l'eau chaude|dans (?:le|un) bain|dans la baignoire|dans le jacuzzi|savonn\w+|couverte? de (?:savon|mousse)|peau mouillée|ruisselante?s?|enlève (?:mon|ton) (?:boxer|caleçon|slip|string|culotte)|plus rien sur (?:moi|toi|nous))\b/i;
+  const DRESS_CUE = /\b(?:(?:je me|tu te|on se|nous nous) rhabill\w*|(?:j'|tu )enfil\w+|(?:je|tu) remets? (?:ma|mon|mes|ta|ton|tes)|(?:j'|tu )attach\w+ (?:ma|ta) (?:serviette|peignoir)|s'enroule\w* dans (?:une|la|sa|ma) serviette|(?:je|tu) passes? (?:un|une|mon|ton|ma|ta) (?:peignoir|t-shirt|robe|chemise|pantalon|jean))\b/i;
+  function clothingNudeNow(messages) {
+    const arr = (Array.isArray(messages) ? messages : []).slice(-10).reverse();
+    for (const m of arr) {
+      const t = String(m && m.content || "");
+      const n = t.search(NUDE_CUE), d = t.search(DRESS_CUE);
+      if (n < 0 && d < 0) continue;
+      if (n >= 0 && d >= 0) {
+        // les deux dans le même message : le dernier mentionné l'emporte
+        let ln = -1, ld = -1, x;
+        const rn = new RegExp(NUDE_CUE.source, "gi"), rd = new RegExp(DRESS_CUE.source, "gi");
+        while ((x = rn.exec(t))) ln = x.index;
+        while ((x = rd.exec(t))) ld = x.index;
+        return ln > ld;
+      }
+      return n >= 0;
+    }
+    return false;
+  }
+  function clothingStateBlock(messages) {
+    if (!clothingNudeNow(messages)) return "";
+    return "ÉTAT DU MOMENT (lu dans les derniers messages, prioritaire sur tout le reste) : vous êtes NUS (douche, bain ou déshabillés). " +
+      "Plus aucun vêtement à retirer, ni sur toi ni sur " + (playerIsWoman() ? "elle" : "lui") + " : pas de ceinture, pantalon, jean, braguette, chemise, t-shirt, robe, jupe, soutien-gorge, culotte, boxer ni bouton. " +
+      "Si quelqu'un se rhabille, ce sera écrit dans un message.";
+  }
+  const CLOTHES_CONTRADICTION = /\b(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)\b/i;
   function replyGenderIssue(t) {
     const s = String(t || "");
     return playerIsWoman()
@@ -5163,7 +5200,7 @@
     const s = String(t || "").trim();
     if (replyGenderIssue(s)) return "genre";
     if (replyIsCut(s)) return "coupee";
-    if (s.length < (window.leaIsDuo(char) ? 200 : 110)) return "courte";
+    if (s.length < (window.leaIsDuo(char) ? 260 : 170)) return "courte";
     if (replySpoken(s).length < 40) return "italique";
     return "";
   }
@@ -5197,7 +5234,7 @@
    * réponses courtes et sages. Consigne de forme et de ton dédiée, avec un exemple (forme seulement).
    */
   const GEMINI_STYLE = "\nFORMAT ET TON (obligatoire, comme dans le reste de la conversation) :\n" +
-    "- COURT et naturel : 1 à 3 petits paragraphes, 30 à 90 mots, comme une vraie conversation ; termine toujours ta dernière phrase.\n" +
+    "- Naturel : 2 ou 3 petits paragraphes, 50 à 110 mots (jamais une ou deux phrases seules), comme une vraie conversation ; termine toujours ta dernière phrase.\n" +
     "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
     "- Paroles HORS astérisques : au moins une réplique parlée (souvent deux), ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
     "- Une pensée intime entre (parenthèses) seulement si elle apporte quelque chose.\n" +
@@ -5224,7 +5261,9 @@
     } catch (_) {}
 
     const facts = storyFacts(char);
-    let system = facts.block + "\n" + buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
+    const clothBlock = clothingStateBlock(messages);
+    const nudeNow = !!clothBlock;
+    let system = facts.block + "\n" + (clothBlock ? clothBlock + "\n" : "") + buildSystemPrompt(char, st, loadLongTermMemory(charId)) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
       system += "\nFORMAT DUO OBLIGATOIRE : chaque paragraphe commence par le prénom de celle qui agit ou parle, entre crochets — [" + n[0] + "] : ou [" + n[1] + "] : — y compris pour les gestes et la narration. " +
@@ -5347,15 +5386,16 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = replyQualityIssue(result.reply, char);
-          // Coupée : relance toujours utile ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || spare())) {
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : replyQualityIssue(result.reply, char);
+          // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "tenue" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
+              tenue: "incohérente : vous êtes déjà NUS (douche, bain ou déshabillés) et tu as retiré un vêtement qui n'existe plus (ceinture, pantalon, chemise…). Continue depuis votre nudité, sans aucun vêtement",
               genre: playerIsWoman()
                 ? "fausse sur la joueuse : tu lui as donné un corps d'homme alors que c'est une FEMME"
                 : "fausse sur le joueur : tu lui as donné un corps de femme (« tes seins », « tes tétons »…) alors que c'est un HOMME — son corps : ton torse, ta queue, ta bite, tes fesses ; les seins et les tétons sont les TIENS (« mes seins »)" }[issue];
             const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
-              ". Écris une réponse COMPLÈTE et courte (30 à 90 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
+              ". Écris une réponse COMPLÈTE de 2 ou 3 petits paragraphes (50 à 110 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
             const hasKeys = (e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length);
             // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
             const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
@@ -5363,9 +5403,10 @@
               if (re !== eng && !spare(20000)) break; // l'autre moteur (souvent plus lent) seulement s'il reste du temps
               try {
                 const retry = await callOne(re, fixSys);
-                if (retry && !isRefusalReply(retry.reply) && replyScore(retry.reply, char) > replyScore(result.reply, char)) result = retry;
+                const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char)) break;
+              if (!replyQualityIssue(result.reply, char) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || "")))) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
