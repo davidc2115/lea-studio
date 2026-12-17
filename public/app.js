@@ -627,6 +627,7 @@ function findBundledCharacterForPrompt(id) {
         physique: bundled.physique || c.physique || null,
         duo: Array.isArray(bundled.duo) ? bundled.duo : c.duo,
         duo_blood: typeof bundled.duo_blood === "boolean" ? bundled.duo_blood : c.duo_blood,
+        duo_type: bundled.duo_type || c.duo_type || "",
       }) : c;
       const coverPath = String(source.cover || "").trim();
       const galleryPaths = Array.isArray(source.gallery) ? source.gallery.slice(0, 12) : [];
@@ -659,6 +660,7 @@ function findBundledCharacterForPrompt(id) {
         // Duo : les deux fiches physiques (images où les deux apparaissent, dialogue à deux voix)
         duo: Array.isArray(source.duo) ? source.duo : undefined,
         duo_blood: source.duo_blood === true,
+        duo_type: source.duo_type || "",
         system_extra: source.system_extra,
         // Tempérament et réactions propres : n'étaient pas transmis au dialogue (personnages trop semblables)
         temperament: source.temperament || c.temperament || "",

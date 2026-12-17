@@ -1462,7 +1462,8 @@
     return /^[A-C]$/.test(cup) ? String(desc || "").replace(/\b(?:full bust|busty|large breasts|big breasts|voluptuous|curvy)\b,?\s*/gi, "") : desc;
   }
 
-  function buildAnimePrompt(c, stage) {
+  function buildAnimePrompt(c, stage, opts) {
+    const o = opts || {};
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
     const strip = (t) => String(t || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").replace(/[()]/g, "");
@@ -1480,8 +1481,10 @@
       nude: "both completely nude, naked, full body, breasts, nipples, pussy, lying together on a bed side by side, bedroom, soft natural light, blush, lustful look, looking at viewer",
     };
     const duoT = duoAnimeTags(c);
+    const stageTags = duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie);
+    const rewardCustom = [o.outfitExtra, o.moodEn].filter(Boolean).map((x) => String(x).replace(/[()#]/g, "").trim()).filter(Boolean).join(", ").slice(0, 140);
     const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "soft natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
-      (duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie) + ", " + soloDescForAnime(c, desc).slice(0, 200));
+      (duoT ? stageTags + (rewardCustom ? ", " + rewardCustom : "") : stageTags + (rewardCustom ? ", " + rewardCustom : "") + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, yellow tint, green tint, blue tint, orange tint, color cast, monochromatic palette:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
       (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
@@ -1501,11 +1504,11 @@
   /**
    * Acte intime en cours, lu directement dans les derniers messages (français) → mots-clés précis du dessin.
    * Le modèle de texte le résumait souvent en un acte voisin (« entre ses seins » devenu « dans ses mains »).
-   * Adultes uniquement ; jamais pour un duo familial.
+   * Adultes uniquement (pour un duo familial, chacune interagit uniquement avec le joueur).
    */
   const SCENE_ACTS = [
     [/(entre (?:ses|tes|mes) (?:seins|nichons|obus)|branlette espagnole|serre (?:ses|tes) seins autour|seins autour de (?:mon|ton|sa) (?:sexe|queue|bite|verge))/i, "paizuri, penis between breasts, breasts squeezed together"],
-    [/(fellation|(?:me|le|la) suce|suçe|dans (?:sa|ta) bouche|prend(?:s)? (?:mon|ton) (?:sexe|queue|bite|verge) (?:dans|en) (?:sa|ta) bouche|lèche (?:mon|ton) (?:sexe|gland|queue))/i, "fellatio, oral, penis in mouth"],
+    [/(fellation|(?:me|le|la|te) suce|suçe|dans (?:sa|ta|ma) bouche|prend(?:s)? (?:mon|ton|ta|sa) (?:sexe|queue|bite|verge) (?:dans|en) (?:sa|ta|ma)? ?bouche|lèche (?:mon|ton|ta) (?:sexe|gland|queue))/i, "fellatio, oral, penis in mouth"],
     [/(cunnilingus|(?:je|tu) (?:la|te) lèche|lèche (?:sa|ta|son|ton) (?:chatte|sexe|clito|intimité)|ma langue (?:sur|en|dans) (?:son|sa|ton|ta) (?:sexe|chatte|intimité))/i, "cunnilingus, oral"],
     [/(chevauche|à califourchon sur (?:moi|toi|lui)|elle (?:monte|s'assoit|s'empale) sur (?:moi|lui)|position (?:de l'|d')amazone|andromaque)/i, "cowgirl position, woman on top, straddling, sex"],
     [/(levrette|à quatre pattes|par derrière|derrière (?:elle|toi) (?:et|en) (?:la|te) pénètre)/i, "doggystyle, sex from behind, all fours"],
@@ -1578,7 +1581,6 @@
     return "";
   }
   function sceneRestTags(char, messages) {
-    if (window.leaIsDuo(char) && char.duo_blood) return "";
     const arr = Array.isArray(messages) ? messages : [];
     const last = arr.length ? String(arr[arr.length - 1].content || "") : "";
     if (!last) return "";
@@ -1593,7 +1595,6 @@
     return best.tags + (after ? ", nude, afterglow, relaxed, messy bed sheets, light sweat" : "");
   }
   function sceneActTags(char, messages) {
-    if (window.leaIsDuo(char) && char.duo_blood) return "";
     if (sceneRestTags(char, messages)) return ""; // elle se repose contre toi : on ne redessine pas l'acte d'avant
     // Du message le plus récent au plus ancien : l'acte EN COURS gagne (avant, un acte d'un message plus ancien —
     // « dans sa bouche » — passait devant la chevauchée décrite à l'instant)
@@ -1848,7 +1849,7 @@
     return last[1] > last[0] ? 1 : 0;
   }
   function duoFocusPrompt(char, sc, messages) {
-    if (!window.leaIsDuo(char) || char.duo_blood) return "";
+    if (!window.leaIsDuo(char)) return "";
     const act = sceneActTags(char, messages);
     if (!act) return "";
     const i = duoFocusIndex(char, messages, act);
@@ -1873,7 +1874,7 @@
       ? ", (second woman beside the viewer, at the side of the frame, fully visible:1.4), " + otherLook + ", " + oAct
       : ", (second woman in the background, fully visible:1.4), " + otherLook + (oAct ? ", " + oAct : ", watching") + ", smaller in the background");
     // Exclusions propres à une femme seule retirées (seconde femme, couleurs de cheveux de l'autre)
-    neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men";
+    neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men" + (char.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     return (pos + " ### " + neg).slice(0, 2030);
   }
 
@@ -1887,9 +1888,9 @@
     return startAnimeJob(char, "scene", "scene", buildAnimeScenePrompt(char, sc), sc);
   };
 
-  /** Prompts « une femme seule » pour chacune des deux femmes d'un duo (sans lien familial), ou null. */
+  /** Prompts « une femme seule » pour chacune des deux femmes d'un duo, ou null. */
   function duoMangaParts(char, stage, extra) {
-    if (!window.leaIsDuo(char) || char.duo_blood) return null;
+    if (!window.leaIsDuo(char)) return null;
     const member = (m, i) => Object.assign({}, m, {
       id: String(char.id || "duo") + "_" + i, physique: m.physique || {},
       looks_en: String((m.physique && m.physique.prompt_en) || m.looks_en || ""),
@@ -1985,7 +1986,172 @@
     80: { anime: "topless", caption: "j'ose de plus en plus avec toi… 💋" },
     92: { anime: "nude", caption: "plus aucun secret entre nous… 💞" },
   };
-  window.leaLevelReward = (at) => LEVEL_REWARDS[at] || null;
+  const REWARD_SCENARIOS = [
+    {
+      re: /secr[eé]taire|patronne?|coll[eè]gue|avocat|directrice|bureau|comptable|assistante|rh\b/i,
+      placeEn: "sleek modern private office, warm evening desk lamp",
+      outfits: {
+        10: "fitted crisp white office blouse unbuttoned at collar, high-waisted pencil mini skirt, heels",
+        20: "open tailored black blazer over satin lace camisole, tight slit pencil skirt, stilettos",
+        30: "sheer silk office shirt partially unbuttoned showing lace bra, ultra-short skirt, black stockings",
+        40: "black French lace lingerie under an open satin blouse, hold-up stockings, heels",
+        50: "burgundy lace bra and thong, suspender garter belt, sheer black stockings",
+        60: "sheer black lace babydoll unbuttoned down the front, lace thong, stockings, stilettos",
+      },
+      animeExtra: { 70: "glasses, unbuttoned office blouse off shoulders, lace lingerie, office desk", 80: "unbuttoned white shirt open topless, pencil skirt, warm desk lamp", 92: "completely nude on leather office chair, heels, evening office" },
+    },
+    {
+      re: /prof|enseignant|docteur|m[eé]decin|infirmi|chercheuse|[eé]tudiant|biblioth/i,
+      placeEn: "quiet sunlit study room with bookshelves, warm lamp",
+      outfits: {
+        10: "fitted off-shoulder knit top, tailored mini skirt, delicate necklace",
+        20: "fitted white shirt unbuttoned low at neckline, high-waisted slit skirt, heels",
+        30: "soft cardigan slipped over lace bralette, short pleated skirt, thigh-high stockings",
+        40: "ivory French lace lingerie set under a draped open cardigan, sheer stockings",
+        50: "deep emerald lace bra and panties, garter belt, thigh-high stockings",
+        60: "sheer lace chemise over matching thong, sheer stockings",
+      },
+      animeExtra: { 70: "glasses, delicate lace lingerie, open white shirt slipped off shoulders, study", 80: "glasses, open shirt topless, sitting on wooden desk, warm lamp", 92: "completely nude resting against wooden desk, soft warm study light" },
+    },
+    {
+      re: /belle[- ]?m[eè]re|femme de (?:mon|ton) p[eè]re|voisine|mari[eé]e|h[oô]tesse|m[eè]re d|tante|divorc/i,
+      placeEn: "upscale warm bedroom lounge, soft golden bedside lamp",
+      outfits: {
+        10: "glamorous low-cut silk wrap dress, gold earrings, heels",
+        20: "deep-V burgundy satin slip cocktail dress with thigh slit, stiletto heels",
+        30: "ultra-fitted black cocktail dress with plunging neckline, sheer black stockings",
+        40: "wine-red French lace bustier lingerie, open silk kimono robe, thigh-high stockings",
+        50: "black and red lace balconette bra and thong, garter belt, sheer stockings, heels",
+        60: "transparent black lace babydoll negligee over lace thong, stockings",
+      },
+      animeExtra: { 70: "silk open kimono robe, burgundy lace bustier lingerie, garter belt, bedroom", 80: "open silk robe topless, lace panties, velvet armchair, warm lamp", 92: "nude on silk sheets, pearl earrings, soft warm bedroom light" },
+    },
+    {
+      re: /belle[- ]?fille|fille de (?:ta|ma)|amie de ta fille|belle[- ]?s[oœ]ur|coloc|babysitter|amie d.enfance/i,
+      placeEn: "cozy sunlit modern bedroom, soft pillows",
+      outfits: {
+        10: "cropped ribbed off-shoulder top, high-waisted fitted mini shorts",
+        20: "tight short sundress hugging curves, plunging neckline",
+        30: "delicate lace-trim bralette and ultra-short mini skirt, thigh-high stockings",
+        40: "pastel blush lace bralette and panties under a sheer open oversized shirt",
+        50: "strappy black lace lingerie set, thigh-high stockings",
+        60: "sheer lace crop camisole and tiny lace thong, thigh-high stockings",
+      },
+      animeExtra: { 70: "cute lacy bralette and panties, open oversized shirt off shoulder, bedroom", 80: "unbuttoned oversized shirt topless, lace panties, warm bedroom light", 92: "completely nude on soft white bed sheets, warm daylight" },
+    },
+    {
+      re: /barmaid|serveuse|danseuse|bo[iî]te|club|mannequin|striptease|escort|chanteuse|cabaret/i,
+      placeEn: "warm intimate VIP lounge with soft amber lighting",
+      outfits: {
+        10: "sparkling backless halter crop top, tight fitted mini skirt, high heels",
+        20: "plunging satin party mini dress with high slit, strappy stiletto heels",
+        30: "strappy cut-out bodycon mini dress, fishnet stockings, stiletto heels",
+        40: "black strappy mesh bodysuit under an open sheer silk robe, heels",
+        50: "crimson lace harness-strap lingerie set, garter belt, fishnet stockings",
+        60: "sheer black mesh babydoll, lace thong, thigh-high stockings, stilettos",
+      },
+      animeExtra: { 70: "black strappy lingerie, garter belt, fishnet thighhighs, vanity mirror light", 80: "leather mini skirt pulled low, topless, backstage warm light", 92: "completely nude reclining on velvet sofa, warm amber light" },
+    },
+    {
+      re: /sport|fitness|coach|yoga|nage|ma[iî]tre[- ]nage|plage|piscine|surf/i,
+      placeEn: "sunlit private poolside terrace, warm golden daylight",
+      outfits: {
+        10: "tight front-zipper sports crop top partially unzipped, sculpted mini shorts",
+        20: "glamorous cut-out string bikini, sheer pareo tied low on hips",
+        30: "skimpy metallic triangle bikini, glistening sun-kissed skin",
+        40: "strappy athletic-lace bralette and cheeky panties, toned silhouette",
+        50: "red strappy lingerie bodysuit with sheer mesh cutouts, stockings",
+        60: "ultra-sheer mesh bralette and thong set, sunlit luminous skin",
+      },
+      animeExtra: { 70: "strappy athletic lace lingerie set, glistening skin, sunlit terrace", 80: "skimpy bikini bottom only, topless, poolside sunlit lounge", 92: "completely nude lying on sunlit outdoor daybed, warm sunlight" },
+    },
+    {
+      re: /goth|vampire|sorci|reine|princesse|ch[aâ]telaine|aristocrat|manoir|fantas|elf|demon|extravagante/i,
+      placeEn: "opulent candlelit bedroom suite with velvet drapes",
+      outfits: {
+        10: "fitted velvet off-shoulder corset top, dark slit skirt, silver choker",
+        20: "dramatic plunging velvet slit gown, black choker, stiletto heels",
+        30: "dark lace bustier dress with sheer sleeves, garter belt, stockings",
+        40: "ornate black embroidered lace corset lingerie, open dark silk robe, stockings",
+        50: "crimson velvet and black lace lingerie set, ornate garter belt, thigh-highs",
+        60: "transparent black Chantilly lace negligee, lace choker, stockings",
+      },
+      animeExtra: { 70: "ornate black lace corset lingerie, choker, candlelit velvet bed", 80: "black lace corset unlaced topless, velvet bed sheets, candlelight", 92: "completely nude on dark satin sheets, choker, warm candlelight" },
+    },
+  ];
+  function rewardTempGroup(c) {
+    const t = String((c && c.temperament) || "") + " " + String((c && c.personality) || "").slice(0, 120);
+    if (/timide|douce_maternelle|devouee|reveuse|sensuelle_lente|réservée/i.test(t)) return "shy";
+    if (/coquine|provocatrice|dominante|directe_assuree|rebelle|fiere|sportive|jalouse_possessive|audacieuse/i.test(t)) return "bold";
+    if (/sarcastique|mysterieuse|froide_distante|calculatrice|intello|tiraillee/i.test(t)) return "enigmatic";
+    return "neutral";
+  }
+  function rewardFrOutfitLabel(at, roleHit, hasOwn) {
+    if (hasOwn && at <= 20) return "tenue fétiche du scénario";
+    if (!roleHit) return "";
+    const M = {
+      10: "tenue suggestive du scénario",
+      20: "tenue sexy moulante du rôle",
+      30: "décolleté plongeant et bas",
+      40: "lingerie et kimono ouvert",
+      50: "ensemble porte-jarretelles et dentelle",
+      60: "nuisette transparente très coquine",
+    };
+    return M[at] || "";
+  }
+  window.leaLevelReward = (at, char) => {
+    const base = LEVEL_REWARDS[at];
+    if (!base) return null;
+    if (!char) return base;
+    const blob = [char.role_hint, char.title, char.style, char.scenario, Array.isArray(char.tags) ? char.tags.join(" ") : "", char.system_extra].filter(Boolean).join(" ");
+    const sc = REWARD_SCENARIOS.find((s) => s.re.test(blob)) || null;
+    const tg = rewardTempGroup(char);
+    const POSES = {
+      shy: { 10: "bretelle", 20: "assise", 30: "miroir", 40: "lit", 50: "assise", 60: "lit" },
+      bold: { 10: "decollete", 20: "penchee", 30: "cambree", 40: "mur", 50: "cambree", 60: "lit" },
+      enigmatic: { 10: "mur", 20: "decollete", 30: "miroir", 40: "assise", 50: "penchee", 60: "lit" },
+      neutral: { 10: base.pose, 20: base.pose, 30: base.pose, 40: base.pose, 50: base.pose, 60: base.pose },
+    };
+    const MOODS = {
+      shy: { photo: "soft blush, shy coy seductive smile, tender intimate gaze", anime: "soft blush, shy seductive smile", cap: { 10: "un petit selfie timide… 😊", 20: "j'espère que ça te plaît… 😊", 30: "j'ose un peu plus avec toi… 💕", 40: "j'ai hésité avant d'envoyer celle-là… 💓", 50: "rien que pour toi ce soir… 🔥", 60: "je t'attends… 💕", 70: "j'ai osé ce petit dessin rien que pour toi… 💕", 80: "ne me regarde pas comme ça… 💋", 92: "je n'ai plus rien à te cacher… 💞" } },
+      bold: { photo: "bold smoldering gaze, biting lip, provocative confident smile", anime: "bold smirk, smoldering gaze, biting lip", cap: { 10: "cadeau… regarde-moi bien 😏", 20: "tu sais ce qui t'attend ? 😉", 30: "essaie de rester concentré… 🔥", 40: "viens voir ça de plus près… 🔥", 50: "j'ai gardé juste ça pour toi… tu viens l'enlever ? 🔥", 60: "ce soir, c'est toi et moi sans limite… 🔥", 70: "un avant-goût bien coquin… 🔥", 80: "dis-moi ce que tu me ferais là… 💋", 92: "entièrement à toi… prends-moi 💞" } },
+      enigmatic: { photo: "knowing sultry half-smile, alluring poised gaze", anime: "knowing half-smile, sultry gaze", cap: { 10: "une petite exception pour toi 😉", 20: "ne t'y habitue pas trop vite… 😏", 30: "tu mérites peut-être la suite… 😉", 40: "à garder entre nous deux…", 50: "je crois que j'ai ton attention maintenant… 🔥", 60: "viens découvrir le reste…", 70: "juste un secret sur papier… 🔥", 80: "tu voulais voir ce qu'il y a dessous ? 💋", 92: "plus aucun secret entre nous… 💞" } },
+      neutral: { photo: "seductive confident expression, natural alluring pose", anime: "", cap: {} },
+    };
+    const ownPlaces = Array.isArray(char.places) ? char.places.filter(Boolean).map(String) : [];
+    const fallbackPlace = ownPlaces[0] || (sc && sc.placeEn) || safeScenePlace(char.scenario) || "";
+    const moodObj = MOODS[tg] || MOODS.neutral;
+    if (base.anime) {
+      const aExtra = [sc && sc.animeExtra && sc.animeExtra[at], moodObj.anime].filter(Boolean).join(", ");
+      return Object.assign({}, base, {
+        outfitExtra: aExtra,
+        moodEn: moodObj.anime,
+        placeEn: fallbackPlace,
+        caption: moodObj.cap[at] || base.caption,
+      });
+    }
+    const ownOutfits = Array.isArray(char.outfits) ? char.outfits.filter(Boolean).map(String) : [];
+    const RISKY_OWN = /bikini|swimsuit|lingerie|towel|babydoll|bodysuit|nude|naked|nipples|topless/i;
+    const safeOwn = ownOutfits.filter((o) => !RISKY_OWN.test(o));
+    let outfitEn = (sc && sc.outfits && sc.outfits[at]) || base.outfitEn;
+    let usedOwn = false;
+    if (at === 10 && safeOwn.length && !window.leaIsDuo(char)) {
+      outfitEn = safeOwn[0];
+      usedOwn = true;
+    } else if (at === 20 && safeOwn.length > 1 && !window.leaIsDuo(char)) {
+      outfitEn = safeOwn[1];
+      usedOwn = true;
+    }
+    if (tg === "bold" && at >= 30 && !/choker|garter|lace|sheer|heels|stockings/i.test(outfitEn)) outfitEn += ", sexy fitted cut";
+    return {
+      outfitEn,
+      pose: (POSES[tg] && POSES[tg][at]) || base.pose,
+      moodEn: moodObj.photo,
+      placeEn: fallbackPlace,
+      caption: moodObj.cap[at] || base.caption,
+      labelFr: rewardFrOutfitLabel(at, !!sc, usedOwn),
+    };
+  };
   window.leaAnimeJob = startAnimeJob;
 
   /** Pose déduite des derniers messages (pour l'image de la scène). */
@@ -3839,11 +4005,10 @@
     const patch = {};
     const intimateRe = /\b(suce|fellation|branle|p[ée]n[ée]tr|baise|baiser|orgasme|jouissance|missionnaire|doggy|levrette|cowgirl|anal|chatte|cul|fesses|seins|caresse|doigte|l[eè]che|nude|nue|culotte|lingerie|mouill)/i;
     if (intimateRe.test(blob)) {
-      let note = blob.slice(0, 280);
-      // Prefer last user explicit bit
-      const u = String(userText || "").replace(/\s+/g, " ").trim();
-      if (intimateRe.test(u) && u.length > 15) note = u.slice(0, 280);
-      patch.intimacy = note;
+      const cleanNote = (s) => String(s || "").replace(/\([^()]{0,180}\)/g, " ").replace(/[*<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 220).replace(/\s+\S*$/, "").trim();
+      const u = cleanNote(userText);
+      const note = intimateRe.test(u) && u.length > 15 ? u : cleanNote(blob);
+      if (note) patch.intimacy = note;
     }
     const promRe = /\b(je (te )?promet|promis|on se revoit|ne (le )?dis (pas|à)|je (ne )?dirai pas|engagement|d'?accord pour|je reviendrai|on garde (ça )?secret)/i;
     if (promRe.test(blob)) {
@@ -3918,17 +4083,12 @@
       "- QUI FAIT QUOI (critique): ne inverse JAMAIS le sujet et l'objet de l'action du joueur.",
       "  Exemple: s'il écrit « tu caresses ma queue / tu serres ma bite » → C'EST TOI (" + charName + ") qui le touches. Tu réponds en faisant l'action (je caresse ta queue…), PAS « tes mains sur moi ».",
       "  Exemple: s'il écrit « je te caresse / mes doigts sur toi » → C'EST LUI qui te touche. Tu réagis à son contact, tu ne prétends pas le caresser à sa place.",
-      "- Reprends ses actions concrètes sans les inverser (s'il dit que TU le touches, tu le touches; s'il dit que LUI te touche, tu ressens son contact).",
-      "- Pas d'inversion sujet/objet. Pas de réécriture du passé.",
+      "- Pas de réécriture du passé.",
       "- INTERDIT d'inventer ce que le joueur pense, dit ou veut (« tu te dis… », « tu veux que… »).",
       "- INTERDIT de parler à sa place ou de décrire SES pensées.",
-      "Format (sans écrire les mots action, dialogue, pensée) : gestes entre * *, paroles en texte normal, ressenti intérieur entre ( ).",
-      "NATUREL AVANT TOUT : écris comme une vraie personne qui parle, pas comme un roman.",
-      "- La PAROLE domine : surtout ce que tu dis à voix haute ; les gestes en une courte phrase ; au plus UNE pensée intime ( ), pas forcément à chaque réponse.",
-      "- Français oral et vivant : « t'es », « j'sais pas », hésitations, rires, mots crus quand la scène s'y prête, selon ton tempérament.",
-      "- Réponds précisément à ce que le joueur vient de dire ou faire (reprends un mot à lui, réagis à son geste), comme dans une vraie conversation.",
-      "- Varie l'ordre et la forme d'une réponse à l'autre (parfois parole puis geste, parfois geste puis parole, une pensée au milieu ou à la fin) ; jamais le même moule deux fois de suite.",
-      "LONGUEUR : comme un vrai échange : 2 ou 3 petits paragraphes, environ 50 à 110 mots, jamais une ou deux phrases seules (deux personnes qui se parlent, pas un roman). Le joueur écrit une phrase → tu réponds en deux ou trois phrases. Pas de description d'ambiance, pas de répétition de ce qu'il vient de faire, pas de monologue intérieur qui s'étire. Au moins une réplique PARLÉE ; un geste *court* ; une pensée (entre parenthèses) seulement si elle apporte quelque chose. Duo : chacune une ou deux phrases.",
+      "Format (sans écrire les mots action, dialogue, pensée) : gestes courts entre * *, paroles en texte normal, pensée intime entre ( ).",
+      "NATUREL & RYTHME : parle comme une vraie personne (« t'es », hésitations, rires, mots crus si la scène s'y prête). La parole domine ; réagis précisément à ce que le joueur vient de dire ou faire ; varie la structure d'un tour à l'autre.",
+      "LONGUEUR : 2 ou 3 petits paragraphes (50 à 110 mots), jamais une ou deux phrases seules, sans description d'ambiance ni monologue qui s'étire. Duo : chacune une ou deux phrases.",
       "COHÉRENCE : tes gestes sont à la 1re personne (« je »), jamais « elle » pour toi-même. Tu sais ce que ton personnage sait : ne demande pas au joueur ce que tu es venue lui raconter ni ce que le scénario te dit déjà ; garde qui est venu voir qui, où vous êtes, ce qui vient d'être dit, sans te contredire d'une réplique à l'autre. N'invente pas de passé : « à nouveau », « encore », « comme l'autre fois » seulement pour ce qui a vraiment eu lieu dans la conversation ou la mémoire. Une seule intention par réponse, qui fait avancer la scène.",
       "VOCABULAIRE INTIME : pendant un moment sexuel, nomme les choses avec les mots directs et crus du français parlé, jamais d'euphémisme (intimité, entrejambe, virilité, membre, « son désir », « là »). " +
         (playerIsWoman()
@@ -4553,7 +4713,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|LIEU \(lu)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|LIEU \(lu)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5216,10 +5376,7 @@
       out.push("PERSONNAGES SECONDAIRES PRÉSENTS (tu les joues aussi quand ils interviennent, chacun avec sa propre voix et son caractère) :\n" +
         npcs.map((n) => "- " + (n.name || "?") + (n.role ? " (" + n.role + ")" : "") + (n.desc ? " : " + String(n.desc).slice(0, 220) : "")).join("\n"));
     }
-    out.push("TIERCES PERSONNES : si le joueur introduit quelqu'un dans la scène (vendeuse, serveuse, voisin, passante…) ou si la situation l'exige, " +
-      "tu joues aussi cette personne comme un vrai personnage : donne-lui un prénom si elle n'en a pas, une personnalité et une façon de parler à elle, différente de la tienne. " +
-      "Écris ses répliques sur une ligne à part, précédées de son prénom entre crochets ([Prénom] : « … »), puis reviens à ton propre personnage. Elle garde le même prénom et le même caractère pour la suite, et tu le notes dans les faits de la mémoire. " +
-      "Les tierces personnes sont toujours des adultes ; elles ne prennent pas ta place et ne parlent jamais à la place du joueur.");
+    out.push("TIERCES PERSONNES : si la scène introduit une tierce personne adulte, joue-la sur une ligne à part ([Prénom] : « … ») avec un caractère constant mémorisé dans les faits, sans jamais parler pour le joueur.");
     const guestId = get("lea.guest." + charId);
     const g = guestId && guestId !== String(charId) ? findCharById(guestId) : null;
     if (g && Number(g.age) >= 18) {
@@ -5321,7 +5478,8 @@
   function clothingNudeNow(messages) {
     const arr = (Array.isArray(messages) ? messages : []).slice(-10).reverse();
     for (const m of arr) {
-      const t = String(m && m.content || "");
+      // « pieds nus », « épaules nues », « dos nu » ne signifient pas que la personne est déshabillée
+      const t = String(m && m.content || "").replace(/(?:dos|[ée]paules?|bras|jambes?|pieds?|cou|nuque|cuisses?|mains?|t[eê]te)\s+nu(?:e|s|es)?\b/gi, "");
       const n = t.search(NUDE_CUE), d = t.search(DRESS_CUE);
       if (n < 0 && d < 0) continue;
       if (n >= 0 && d >= 0) {
@@ -5595,8 +5753,18 @@
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
     // l'autre (plus rapide, et moins de jetons comptés chez Groq) — puis, à la fin, ce qui change : faits de l'histoire,
     // mémoire, état du moment (en fin de consignes, c'est aussi ce que le modèle suit le mieux).
-    const perspectiveBlock = "POINT DE VUE FIXE : tu incarnes " + String(char.name || "le personnage") + ". Raconte tes propres gestes à la première personne (je, mon, ma) et adresse le joueur directement à la deuxième personne (tu, ton, ta). Ne le désigne pas comme un tiers (« il », « son corps », « ses mains ») quand tu lui parles. Si le tutoiement est établi, ne passe jamais au vouvoiement.";
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock].filter(Boolean).join("\n");
+  function turnFocusBlock(messages) {
+    const lastU = [...(Array.isArray(messages) ? messages : [])].reverse()
+      .find((m) => m && m.role === "user" && String(m.content || "").trim() && !/Hors scène — consigne/.test(String(m.content)));
+    if (!lastU) return "";
+    const txt = String(lastU.content || "").replace(/\s+/g, " ").trim();
+    if (/\?/.test(txt)) {
+      return "SUIVI DU TOUR : le joueur pose une question directe — réponds-y franchement avant d'enchaîner.";
+    }
+    return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver.";
+  }
+  const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -5618,7 +5786,7 @@
     // faisait écrire « mes lèvres frôlent à nouveau les tiennes » alors qu'il n'y avait jamais eu de baiser)
     try {
       const n = (messages || []).filter((m) => m && (m.role === "user" || m.role === "assistant")).length;
-      if (n <= 12) system += "\nDÉBUT DE CONVERSATION : votre histoire commence avec les messages ci-dessous ; avant eux, il ne s'est rien passé de physique entre vous (aucun baiser, aucune caresse, aucune nuit). N'écris jamais « à nouveau », « encore », « comme la dernière fois » pour un geste qui n'apparaît pas dans ces messages.";
+      if (n <= 12) system += "\nDÉBUT DE CONVERSATION : l'histoire commence ici (aucun baiser, caresse ni nuit avant ces messages). N'écris pas « à nouveau » ou « encore » pour un geste absent.";
     } catch (_) {}
     // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
     const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
@@ -5645,13 +5813,12 @@
     // Historique envoyé : tous les messages pas encore couverts par le résumé de l'histoire (rien ne tombe entre
     // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
     const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
-    const baseMsgs = upToStory > 0 && upToStory < (messages || []).length ? messages.slice(upToStory) : (messages || []);
-    const all = baseMsgs.filter((m) => !(m && m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400)).slice(-16);
+    const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
+    const realMsgs = (messages || []).filter((m) => m && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
+    const winStart = upToStory > 0 && upToStory < realMsgs.length ? Math.min(upToStory, Math.max(0, realMsgs.length - 8)) : 0;
+    const all = realMsgs.slice(winStart).slice(-16);
     const hist = all.map((m, i) => {
-      let content = String(m.content || "")
-        .replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "")
-        .replace(/<LEA_MEMORY>[\s\S]*$/gi, "")
-        .trim();
+      const content = cleanText(m.content);
       const fromEnd = all.length - 1 - i;
       const maxLen = fromEnd < 6 ? 1100 : fromEnd < 12 ? 600 : 350;
       return { role: m.role, content: content.slice(0, maxLen) };
@@ -5811,7 +5978,7 @@
         if (isAudacious(char) || bondNow >= 50) {
           const lastU = String(([...(messages || [])].reverse().find((m) => m && m.role === "user") || {}).content || "").toLowerCase();
           const userStops = /\b(stop|arr[eê]te|non\b|pas maintenant|pas envie|laisse[- ]moi|on arr[eê]te|doucement)/.test(lastU);
-          const backs = /(tu es s[uû]r\s*\?|tu l.acceptes\s*\?|plus de retour en arri[eè]re|tu es vraiment s[uû]r|on ne devrait pas|on devrait pas|ce n.est pas raisonnable|c.est pas raisonnable|je dois (y )?aller|je ferais mieux de partir|il faut que j.y aille|arr[eê]tons|on ne peut pas faire [çc]a|je ne peux pas faire [çc]a|c.(est|était) une erreur|oublions [çc]a)/i;
+          const backs = /(tu es s[uû]r\s*\?|tu l.acceptes\s*\?|plus de retour en arri[eè]re|tu es vraiment s[uû]r|on ne devrait pas|on devrait pas|ce n.est pas raisonnable|c.est pas raisonnable|je dois (y )?aller|je ferais mieux de partir|il faut que j.y aille|arr[eê]tons|on ne peut pas faire [çc]a|je ne peux pas faire [çc]a|c.(est|était) une erreur|oublions [çc]a|je retire ma main|je croise les bras|ce n.est pas le moment|pas ici finalement|je me rhabille pr[eé]cipitamment)/i;
           if (!userStops && spare(20000) && backs.test(cleanForCompare(result.reply))) {
             try {
               const retry = await callOne(eng, system + "\n\nATTENTION : ta réponse précédente faisait marche arrière sans raison (« on ne devrait pas… », départ soudain) alors que le joueur n'a pas refusé. " +
@@ -5914,7 +6081,7 @@
       const chat = load(key, { messages: [] });
       let messages = Array.isArray(body.messages) ? body.messages.slice() : chat.messages.slice();
       if (body.message && !messages.some((m) => m.role === "user" && m.content === body.message && m === messages[messages.length - 1])) {
-        // already included by client usually
+        messages.push({ role: "user", content: String(body.message), ts: Date.now() });
       }
       const char = body.character || load("lea.char." + charId, null) || LEA;
       const st = body.settings || settings();
@@ -6032,18 +6199,18 @@
     }
     if (path === "/api/image/anime" && method === "POST") {
       const char = body.character || LEA;
-      // Récompense manga : dans le lieu de la scène en cours (inséré avant la partie négative)
+      // Récompense manga : dans le lieu de la scène en cours ou du scénario, adaptée au tempérament
       const stageName = String(body.stage || "lingerie");
-      let animePrompt = null;
+      const base = buildAnimePrompt(char, stageName, { outfitExtra: body.outfitExtra || "", moodEn: body.moodEn || "" });
+      let animePrompt = base;
       if (body.placeEn) {
-        const base = buildAnimePrompt(char, stageName);
         const cut = base.indexOf(" ### ");
         // Récompense dans le lieu de la scène : lumière colorée / clair de lune neutralisés (image bleutée sinon)
         const placeTag = "(" + sanitizeForHordePrompt(String(body.placeEn)).replace(NEON, "soft light").replace(/[()]/g, "").slice(0, 70) + (body.lightEn ? ", " + sanitizeForHordePrompt(String(body.lightEn)).replace(NEON, "soft light").replace(/[()]/g, "").slice(0, 40) : "") + ":1.1), detailed background";
         // Jamais au-delà de 2048 caractères (« [[wide]] » des duos compris) : sinon le lieu est omis
         if (base.length + placeTag.length + 12 <= 2040) animePrompt = cut >= 0 ? base.slice(0, cut) + ", " + placeTag + base.slice(cut) : base + ", " + placeTag;
       }
-      const jobId = await startAnimeJob(char, stageName, body.kind || "reward", animePrompt || undefined);
+      const jobId = await startAnimeJob(char, stageName, body.kind || "reward", animePrompt);
       const r = await waitHordeJob(jobId);
       return { ok: true, image: r.galleryKey, engine: "horde", meta: r.meta, background: true };
     }
@@ -6071,8 +6238,8 @@
         const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
         // Toi en vue subjective : elle te regarde dans l'objectif
         const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
-        const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ") || "provocative sexy pose, seductive confident expression";
-        body.extra = (body.extra ? String(body.extra) + ", " : "") + add;
+        const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ");
+        body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || "provocative sexy pose, seductive confident expression");
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);

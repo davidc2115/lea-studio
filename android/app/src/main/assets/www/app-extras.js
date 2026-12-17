@@ -1864,7 +1864,7 @@ function refreshBondPill(c) {
 function rewardOn(k) { try { return localStorage.getItem(k) !== "0"; } catch (_) { return true; } }
 async function levelReward(c, at, force) {
   if (!c || !window.leaLevelReward) return;
-  const r = window.leaLevelReward(at);
+  const r = window.leaLevelReward(at, c);
   if (!r || !rewardOn("lea.rewardOn")) return;
   if (r.anime && !rewardOn("lea.rewardManga")) return;
   const flag = "lea.reward." + c.id + "." + at;
@@ -1877,15 +1877,17 @@ async function levelReward(c, at, force) {
     const key = typeof resolveHordeApiKey === "function" ? resolveHordeApiKey() : "";
     if (key) st.hordeApiKey = key;
     const payload = Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true });
-    // Photo de récompense : prise dans le lieu et la lumière de la scène en cours (tenue de la récompense gardée)
+    // Photo de récompense : prise dans le lieu de la scène en cours (repli sur le scénario du personnage)
     let where = null;
     if (window.leaSceneDescribe) {
       try { where = await window.leaSceneDescribe(loadRoleplayMemoryFor(charId), chatMessagesFor(charId), st); } catch (_) { where = null; }
     }
+    const placeEn = (where && where.placeEn) || r.placeEn || "";
+    const lightEn = (where && where.lightEn) || "";
     const res = r.anime
-      ? await api("/api/image/anime", { method: "POST", body: JSON.stringify({ character: payload, stage: r.anime, kind: "reward", placeEn: (where && where.placeEn) || "", lightEn: (where && where.lightEn) || "" }) })
-      : await api("/api/image/horde", { method: "POST", body: JSON.stringify({ character: payload, settings: st, extra: "", outfit: "", place: "",
-          outfitEn: r.outfitEn, pose: r.pose, placeEn: (where && where.placeEn) || "", lightEn: (where && where.lightEn) || "", faceFix: true, kind: "reward" }) });
+      ? await api("/api/image/anime", { method: "POST", body: JSON.stringify({ character: payload, stage: r.anime, kind: "reward", placeEn, lightEn, outfitExtra: r.outfitExtra || "", moodEn: r.moodEn || "" }) })
+      : await api("/api/image/horde", { method: "POST", body: JSON.stringify({ character: payload, settings: st, extra: r.moodEn || "", outfit: "", place: "",
+          outfitEn: r.outfitEn, pose: r.pose, placeEn, lightEn, faceFix: true, kind: "reward" }) });
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
     let stored = persistGeneratedImage(charId, res.image);
     if (r.anime) { const fx = await leaFixMangaColors(stored, charId); stored = fx.key; noteImgWb(stored, fx.note); }
@@ -1893,7 +1895,7 @@ async function levelReward(c, at, force) {
     try {
       const prev = imgMeta(stored) || {};
       if (!prev.scene) window.leaSaveImgMeta(stored, Object.assign({}, prev, { scene: { src: "Récompense du niveau " + at + (r.anime ? " (manga)" : " (photo)"),
-        action: r.pose || r.anime || "", outfit: r.outfitEn || r.anime || "", place: (where && where.placeEn) || "", extra: (where && where.lightEn) || "", nsfw: false, withMan: false } }));
+        action: r.pose || r.anime || "", outfit: r.outfitEn || r.outfitExtra || r.anime || "", place: placeEn, extra: [lightEn, r.moodEn].filter(Boolean).join(", "), nsfw: false, withMan: false } }));
     } catch (_) {}
     persistImageToCharacter(charId, stored, c);
     appendSceneImageToChat(charId, stored);
@@ -1971,9 +1973,9 @@ function openBondInfo() {
   const list = (v) => String(v || "").split(/\s*·\s*|\n+/).map((x) => x.trim()).filter(Boolean);
   const mo = list(m.moments), pr = list(m.promises);
   const rewardTxt = (n) => {
-    const r = window.leaLevelReward ? window.leaLevelReward(n) : null;
+    const r = window.leaLevelReward ? window.leaLevelReward(n, c) : null;
     if (!r) return "";
-    return r.anime ? ({ lingerie: "illustration manga en lingerie", topless: "illustration manga seins nus", nude: "illustration manga nue (explicite)" }[r.anime]) : "photo : " + r.outfitEn.split(",")[0];
+    return r.anime ? ({ lingerie: "illustration manga en lingerie", topless: "illustration manga seins nus", nude: "illustration manga nue (explicite)" }[r.anime]) : "photo : " + (r.labelFr || r.outfitEn.split(",")[0]);
   };
   const absence = b.absence && b.absence.loss > 0 && Date.now() - (b.absence.since || 0) < 30 * 86400000 ? b.absence : null;
   const html = `
