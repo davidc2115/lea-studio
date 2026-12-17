@@ -67,3 +67,11 @@ test("the real character system prompt gives direct questions priority", () => {
   assert.match(system, /PRIORITÉ DU DERNIER TOUR — QUESTION À RÉSOUDRE/);
   assert.match(system, /ne l'esquive pas par du flirt/);
 });
+
+test("keeps image-only spontaneous events when histories are merged", () => {
+  const merged = mergeConversationMessages([], [
+    { role: "assistant", spontId: "image-1", content: "", image: "gallery:scene-1", ts: 5 },
+  ]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].image, "gallery:scene-1");
+});
