@@ -302,3 +302,37 @@ test("every character receives concise turn-by-turn continuity rules without cha
   assert.match(system, /Tempérament propre: Taquine mais attentive/);
   assert.match(system, /Réactions et comportement à respecter/);
 });
+
+
+test("all characters receive anti-loop, anatomy and time-continuity rules", () => {
+  const ordinary = { id: "ordinary", name: "Lana Tessier", age: 31, appearance: "Femme adulte, cheveux bruns." };
+  const system = buildSystem(ordinary, { memories: [], summaries: [], relationship: {} }, {}, "", [
+    { role: "assistant", content: "Elle murmure à ton oreille et pose sa main sur ton épaule." },
+    { role: "user", content: "Je souris." },
+    { role: "assistant", content: "Elle se rapproche et effleure encore ton épaule." },
+    { role: "user", content: "Je lui réponds avec humour." },
+  ]);
+  assert.match(system, /ANTI-BOUCLE ET ANATOMIE/);
+  assert.match(system, /compare les trois dernières réponses/i);
+  assert.match(system, /Ne fais pas avancer le temps sans indice explicite/i);
+  assert.match(system, /n'attribue jamais à un personnage un organe/i);
+});
+
+test("authorized audacious profiles are not instructed to repeat a fixed list of physical actions", () => {
+  const character = {
+    id: "married_secretaire_24",
+    name: "Personnage de test",
+    role_hint: "secretaire",
+    age: 24,
+    tags: ["autorisation_initiatives_flirt_scenario"],
+    scenario: "Scène de flirt entre adultes.",
+  };
+  const system = buildSystem(character, { memories: [], summaries: [], relationship: {} }, {}, "", [
+    { role: "assistant", content: "Elle vient de se rapprocher." },
+    { role: "user", content: "Je souris." },
+  ]);
+  assert.match(system, /Ne transforme pas chaque tour en nouvelle initiative physique/i);
+  assert.match(system, /une réaction émotionnelle ou un changement subtil/i);
+  assert.match(system, /Reste non graphique et fidèle à l'anatomie canonique/i);
+  assert.doesNotMatch(system, /caresses sous la veste ou la chemise/i);
+});
