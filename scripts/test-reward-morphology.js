@@ -36,7 +36,7 @@ test("reward morphology preserves the exact profile height, bust and detailed ph
     },
   });
   assert.equal(profile.height, 164);
-  assert.equal(profile.bust, "H");
+  assert.equal(profile.bust, "105H");
   assert.match(profile.prompt, /164 cm/);
   assert.match(profile.prompt, /H/);
   assert.match(profile.prompt, /broad hips, thick thighs/);
