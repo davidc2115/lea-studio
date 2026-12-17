@@ -50,3 +50,55 @@ test("missing morphology falls back to balanced proportions without inventing a 
   assert.equal(profile.shoulder, 86);
   assert.match(profile.prompt, /balanced natural proportions/);
 });
+
+test("Horde keeps large profile cup geometry explicit within the compact positive prompt budget", () => {
+  const start = source.indexOf("  function buildHordePromptFromPhysique(c, o)");
+  const end = source.indexOf("  /** Prompt du gros plan visage", start);
+  assert.ok(start >= 0 && end > start, "Horde physical prompt builder must remain present");
+  const window = {};
+  const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\n";
+  vm.runInNewContext(stub + source.slice(start, end) + "\nwindow.build = buildHordePromptFromPhysique;", { window });
+  const cases = [
+    ["105H", "H", /exceptionally large heavy H-cup bust/],
+    ["110J", "J", /exceptionally massive natural J-cup bust/],
+    ["100F", "F", /very large heavy F-cup bust/],
+  ];
+  for (const [size, cup, expected] of cases) {
+    const prompt = window.build({
+      age: 30,
+      physique: { bonnet: cup, poitrine: size, morph: "pulpeuse", prompt_en: "curvy adult woman, full hips, (large breasts:1.3)", negative_en: "" },
+    }, { outfit: "fitted dress", pose: "standing", scene: "studio", hasRef: false });
+    const positive = prompt.split(" ### ")[0];
+    assert.match(positive, expected);
+    assert.ok(positive.length <= 1100, "positive Horde prompt must remain <= 1100 chars");
+    assert.ok(prompt.includes("###"));
+  }
+});
+
+
+test("prompt compaction preserves each character's temperament, reactions and daily mood", () => {
+  const compactStart = source.indexOf("  function compactSystemPrompt(sys, target)");
+  const compactEnd = source.indexOf("\n\n  async function callGroq", compactStart);
+  assert.ok(compactStart >= 0 && compactEnd > compactStart, "system prompt compactor must remain present");
+  const window = {};
+  vm.runInNewContext(source.slice(compactStart, compactEnd) + "\nwindow.compact = compactSystemPrompt;", { window });
+  const temperament = "Tempérament propre: réservée, observatrice, mais spontanément taquine lorsqu'elle est en confiance.";
+  const reactions = "Réactions et comportement à respecter: elle rougit facilement, répond avec humour et garde une voix douce.";
+  const identity = "Identité comportementale obligatoire : adapte réellement le vocabulaire, le rythme et les initiatives à ce tempérament précis.";
+  const mood = "HUMEUR DU JOUR : d'humeur joueuse et taquine, elle cherche le jeu et la provocation.";
+  const longPrompt = [
+    "Nom: Personnage de test",
+    "Scénario: Une scène ordinaire qui doit rester cohérente.",
+    temperament,
+    reactions,
+    identity,
+    mood,
+    "LIBERTÉ & PEU DE QUESTIONS: " + "style secondaire répétitif ".repeat(900),
+  ].join("\n");
+  assert.ok(longPrompt.length > 11000, "fixture must trigger prompt compaction");
+  const compacted = window.compact(longPrompt, 11000);
+  assert.ok(compacted.length <= 11000, "system prompt must respect the existing 11,000-character budget");
+  for (const required of [temperament, reactions, identity, mood]) {
+    assert.ok(compacted.includes(required), "protected behavioral block was lost: " + required);
+  }
+});
