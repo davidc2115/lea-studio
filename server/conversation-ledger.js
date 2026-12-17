@@ -96,10 +96,10 @@ export function updateConversationLedger(chat = {}, messages = [], character = {
 export function buildConversationLedgerBlock(chat = {}) {
   const ledger = chat.conversationLedger;
   if (!ledger || typeof ledger !== "object") return "";
-  const events = (Array.isArray(ledger.events) ? ledger.events : []).slice(-12);
+  const events = (Array.isArray(ledger.events) ? ledger.events : []).slice(-8);
   const pending = (Array.isArray(ledger.promises) ? ledger.promises : [])
-    .filter((item) => item.status === "pending").slice(-5);
-  const signals = (Array.isArray(ledger.relationshipSignals) ? ledger.relationshipSignals : []).slice(-4);
+    .filter((item) => item.status === "pending").slice(-3);
+  const signals = (Array.isArray(ledger.relationshipSignals) ? ledger.relationshipSignals : []).slice(-3);
   const lines = [
     "=== REGISTRE DE CONTINUITÉ — FAITS ORDONNÉS ===",
     ...events.map((event) => `[${event.role === "player" ? "JOUEUR" : "PERSONNAGE"}] ${event.text || "[image/événement visuel]"}`),
