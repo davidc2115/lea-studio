@@ -4107,8 +4107,8 @@
                 { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold },
               ],
             };
-            // 20 s par essai : un modèle qui traîne laisse sa place au suivant (Flash-Lite, plus rapide) dans le budget de 40 s
-            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(6000, Math.min(10000, 24000 - (Date.now() - geminiT0))) });
+            // 10 s maximum par essai : un modèle lent laisse rapidement sa place au suivant dans le budget de 22 s
+            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(1000, Math.min(10000, 22000 - (Date.now() - geminiT0))) });
             const data = r.json || {};
             if (!r.ok) {
               const msg =
@@ -5774,10 +5774,12 @@
         const remainingQualityIssue = replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly });
         const hasLaterQualityEngine = order.slice(order.indexOf(eng) + 1).some((e) =>
           (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
-        if (remainingQualityIssue && hasLaterQualityEngine) {
+        if (remainingQualityIssue) {
           if (!qualityFallback || replyScore(result.reply, char) > replyScore(qualityFallback.reply, char)) qualityFallback = result;
-          errors.push(eng + ": qualité narrative insuffisante (" + remainingQualityIssue + ")");
-          continue;
+          if (hasLaterQualityEngine) {
+            errors.push(eng + ": qualité narrative insuffisante (" + remainingQualityIssue + ")");
+            continue;
+          }
         }
         // Duo : réponse coupée au moment où la seconde allait parler (« [E ») ou une seule des deux s'exprime
         if (window.leaIsDuo(char)) {
@@ -5818,6 +5820,7 @@
             } catch (_) {}
           }
         }
+        if (qualityFallback && replyScore(qualityFallback.reply, char) > replyScore(result.reply, char)) return qualityFallback;
         return result;
       } catch (e) {
         errors.push(eng + ": " + e.message);
