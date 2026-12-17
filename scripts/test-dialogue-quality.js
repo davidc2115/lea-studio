@@ -35,5 +35,5 @@ test("repeated metaphor families are detected", () => {
 });
 test("Gemini timeout budget is reduced for faster fallback", () => {
   assert.match(native, /Date\.now\(\) - geminiT0 > 22000/);
-  assert.match(native, /Math\.max\(6000, Math\.min\(10000, 24000 - \(Date\.now\(\) - geminiT0\)\)\)/);
+  assert.match(native, /Math\.max\(1000, Math\.min\(10000, 22000 - \(Date\.now\(\) - geminiT0\)\)\)/);
 });
