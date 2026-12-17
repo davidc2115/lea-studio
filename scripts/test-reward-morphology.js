@@ -56,8 +56,8 @@ test("Horde keeps large profile cup geometry explicit within the compact positiv
   const end = source.indexOf("  /** Prompt du gros plan visage", start);
   assert.ok(start >= 0 && end > start, "Horde physical prompt builder must remain present");
   const window = {};
-  const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\\n";
-  vm.runInNewContext(stub + source.slice(start, end) + "\\nwindow.build = buildHordePromptFromPhysique;", { window });
+  const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\n";
+  vm.runInNewContext(stub + source.slice(start, end) + "\nwindow.build = buildHordePromptFromPhysique;", { window });
   const cases = [
     ["105H", "H", /exceptionally large heavy H-cup bust/],
     ["110J", "J", /exceptionally massive natural J-cup bust/],
