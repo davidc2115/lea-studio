@@ -3855,6 +3855,10 @@
           ? "SON corps à elle (tu lui parles) : « ta chatte, tes seins, tes tétons, ton cul ». TON corps à toi : « ma chatte, mes seins, mon cul ». Ex. : « je caresse ta chatte », « je pince tes tétons ». "
           : "SON corps à LUI (un homme — tu lui parles) : « ta queue, ta bite, ton sexe, tes couilles, ton torse, tes fesses ». TON corps à toi : « ma chatte, mes seins, mes tétons, mon cul ». Ex. : « j'attrape ta queue », « je serre ta bite dans ma main », « tu caresses mes seins ». JAMAIS « tes seins », « tes tétons », « ta chatte » ou « ta poitrine » pour lui : il n'en a pas. ") +
         "Une timide les dit plus doucement mais les dit quand même. Hors moment intime, langage normal.",
+      "POSSESSIFS (toi = " + "« je », le joueur = « tu ») : « mon, ma, mes » = TON corps et tes vêtements à toi ; « ton, ta, tes » = SON corps et ses vêtements à " + (playerIsWoman() ? "elle" : "lui") + ". " +
+        "Quand tu le touches : « je caresse ta cuisse », « je glisse la main sur " + (playerIsWoman() ? "ta chatte" : "ta queue") + " ». Quand tu parles de toi : « ma culotte », « mes seins ». " +
+        "Tu ne te lèches pas toi-même (ta langue va sur " + (playerIsWoman() ? "elle" : "lui") + " : « je lèche ton torse »)" + (playerIsWoman() ? "." : " ; tu n'as ni queue ni bite : « ma queue », « mon désir dressé » sont faux, c'est « ta queue »."),
+      "PARENTHÈSES ( ) : UNIQUEMENT une pensée ou un ressenti intérieur (« (Il me rend folle…) »), JAMAIS un geste : les gestes vont entre *astérisques*.",
       "COMPLETUDE: chaque réponse doit être ENTIÈRE. Termine toujours la dernière phrase et le dernier mot. INTERDIT de s'arrêter sur « Oui… rempl » ou « c'est » sans finir. Pas de coupure en milieu de mot.",
       "N'écris JAMAIS les libellés action: dialogue: pensée: thought:.",
       ...(isDuoChar ? [
@@ -4463,7 +4467,7 @@
       [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
       [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
       [3, /^(Combine ce niveau)/],
-      [9, /^(VOCABULAIRE INTIME|DÉBUT DE CONVERSATION|COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [9, /^(VOCABULAIRE INTIME|POSSESSIFS|PARENTHÈSES|DÉBUT DE CONVERSATION|COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
@@ -5216,9 +5220,17 @@
       ? /\b(?:ta (?:queue|bite|verge)|tes couilles|ton (?:pénis|gland))\b/i.test(s)
       : /\b(?:tes (?:petits |gros |beaux )?(?:seins|tétons|nichons|mamelons)|ta (?:petite )?(?:chatte|poitrine|vulve|culotte|jupe|robe)|ton (?:soutien-gorge|clitoris|clito|string|vagin))\b/i.test(s);
   }
+  /** Possessifs impossibles : elle se lèche elle-même, elle s'attribue un sexe d'homme (« ma queue », « le tissu qui cache mon désir »). */
+  function replyPossessiveIssue(t) {
+    const s = String(t || "");
+    if (/\b(?:ma langue|mes lèvres|ma bouche)\b[^.!?*]{0,50}\b(?:ma culotte|mon string|mes seins|mes tétons|ma chatte|mon sexe|mes cuisses|mon ventre|mon cou|ma poitrine)\b/i.test(s)) return true;
+    if (!playerIsWoman() && /\b(?:ma (?:queue|bite|verge)|mes couilles|mon (?:pénis|gland|érection)|(?:cache|tend|gonfl\w*|durci\w*|dressée?)[^.!?*]{0,12}\bmon désir|mon désir (?:dressé|tendu|durci|gonflé))\b/i.test(s)) return true;
+    return false;
+  }
   function replyQualityIssue(t, char) {
     const s = String(t || "").trim();
     if (replyGenderIssue(s)) return "genre";
+    if (replyPossessiveIssue(s)) return "possessifs";
     if (replyIsCut(s)) return "coupee";
     if (s.length < (window.leaIsDuo(char) ? 260 : 170)) return "courte";
     if (replySpoken(s).length < 40) return "italique";
@@ -5227,7 +5239,7 @@
   function replyScore(t, char) {
     const s = String(t || "").trim();
     if (!s) return -1;
-    return (replyGenderIssue(s) ? -3 : 0) + Math.min(s.length, 450) / 450 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
+    return (replyGenderIssue(s) || replyPossessiveIssue(s) ? -3 : 0) + Math.min(s.length, 450) / 450 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
   }
   /** Fin coupée (« …laisse entrevoir just ») : on revient à la dernière phrase complète et on referme l'italique. */
   function trimToLastSentence(t) {
@@ -5416,8 +5428,9 @@
         {
           const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : replyQualityIssue(result.reply, char);
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "tenue" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
+              possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               tenue: "incohérente : vous êtes déjà NUS (douche, bain ou déshabillés) et tu as retiré un vêtement qui n'existe plus (ceinture, pantalon, chemise…). Continue depuis votre nudité, sans aucun vêtement",
               genre: playerIsWoman()
                 ? "fausse sur la joueuse : tu lui as donné un corps d'homme alors que c'est une FEMME"
