@@ -278,3 +278,27 @@ test("opening a character from discovery prefers their most recent saved convers
   assert.match(body, /latestSaved/);
   assert.match(body, /switchStory\(selected, String\(latestSaved\.storyId\)\)/);
 });
+
+test("every character receives concise turn-by-turn continuity rules without changing its canon", () => {
+  const ordinary = {
+    id: "ordinary_profile_01",
+    name: "Lana Tessier",
+    age: 31,
+    title: "Personnage de test",
+    scenario: "La scène se déroule dans un appartement.",
+    personality: "Elle est ironique et joueuse.",
+    temperament: "Taquine mais attentive.",
+    reactions: "Répond avec humour, sans perdre le fil.",
+  };
+  const system = buildSystem(ordinary, { memories: [], summaries: [], relationship: {} }, {}, "", [
+    { role: "assistant", content: "Elle pose son téléphone sur la table." },
+    { role: "user", content: "Je lui demande de me montrer l'original." },
+  ]);
+  assert.match(system, /COHÉRENCE DE CHAQUE TOUR/);
+  assert.match(system, /STYLE NATUREL/);
+  assert.match(system, /2 à 4 phrases/);
+  assert.match(system, /La personnalité, le tempérament et les réactions canoniques/);
+  assert.match(system, /Personnalité: Elle est ironique et joueuse/);
+  assert.match(system, /Tempérament propre: Taquine mais attentive/);
+  assert.match(system, /Réactions et comportement à respecter/);
+});
