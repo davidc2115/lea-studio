@@ -1,6 +1,7 @@
 import { buildMemoryBlock } from "./memory.js";
 import { hasScenarioInitiativeAuthorization, buildContinuityDirective } from "./roleplay-continuity.js";
 import { buildLatestTurnDirective } from "./conversation-state.js";
+import { buildConversationLedgerBlock } from "./conversation-ledger.js";
 
 export function buildSystem(char, chat, settings, memoryQuery = "", messages = [], turnOptions = {}) {
   const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} }, memoryQuery);
@@ -34,6 +35,7 @@ export function buildSystem(char, chat, settings, memoryQuery = "", messages = [
     ] : []),
     `Joueur: ${userName}${userBio ? " — " + userBio : ""}`,
     mem,
+    buildConversationLedgerBlock(chat || {}),
     buildLatestTurnDirective(messages, turnOptions),
     "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
     "COHÉRENCE DE CHAQUE TOUR : réponds d'abord au dernier message réel du joueur, précisément, sans le détourner. Reprends le lieu, les personnes présentes et l'action en cours tels qu'ils sont établis dans les derniers échanges et la mémoire. Ne recommence pas la scène, ne change pas de lieu ou de sujet sans événement introduit et ne contredis pas un fait déjà établi.",
