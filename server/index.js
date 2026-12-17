@@ -11,6 +11,7 @@ import { buildSystem } from "./roleplay-prompt.js";
 import { shouldRepairPositiveWithdrawal } from "./roleplay-continuity.js";
 import { buildDialogueRequest } from "./dialogue-turn.js";
 import { mergeConversationMessages } from "./conversation-state.js";
+import { updateConversationLedger } from "./conversation-ledger.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -206,6 +207,8 @@ app.post("/api/chat/:id/events", (req, res) => {
       added++;
     }
     chat.messages.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+    const character = loadCharacters().find((item) => item.id === id) || {};
+    updateConversationLedger(chat, chat.messages, character);
     saveChat(id, chat);
     res.json({ ok: true, added, messages: chat.messages });
     if (added > 0) {
@@ -244,6 +247,7 @@ app.post("/api/chat/:id", async (req, res) => {
       const chat = getChat(id);
       chat.messages = mergeConversationMessages(chat.messages, req.body.messages, chat.messagesResetAt);
       chat.messagesResetAt = 0;
+      updateConversationLedger(chat, chat.messages, char);
       saveChat(id, chat);
       res.json({ messages: chat.messages });
       const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
@@ -268,6 +272,7 @@ app.post("/api/chat/:id", async (req, res) => {
     // Persist the complete conversation before calling an external model.
     // A provider error must never erase the user's latest message or older turns.
     chat.messages = messages;
+    updateConversationLedger(chat, messages, char);
     saveChat(id, chat);
 
     const memoryQuery = messages.slice(-6).map((m) => String(m.content || "")).join(" ");
@@ -309,6 +314,7 @@ app.post("/api/chat/:id", async (req, res) => {
     messages = mergeConversationMessages(latestChat.messages, messages, latestChat.messagesResetAt);
     messages.push({ role: "assistant", content: reply, ts: Date.now() });
     latestChat.messages = messages;
+    updateConversationLedger(latestChat, messages, char);
     saveChat(id, latestChat);
     // Long-term extraction runs after the reply is ready; it must not add latency to chat responses.
     res.json({ reply, messages: latestChat.messages });
