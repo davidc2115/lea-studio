@@ -524,7 +524,8 @@
 
   function rewardMorphologyProfile(char) {
     const ph = (char && char.physique) || {};
-    const morph = String(ph.morph || ph.morphologie || "").toLowerCase().trim();
+    const morphRaw = String(ph.morph || ph.morphologie || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").trim();
+    const morph = morphRaw.replace(/[\\s-]+/g, "_").replace(/^tres_/, "tres_");
     const profiles = {
       tres_mince: { label: "very slender, narrow shoulders, narrow waist, narrow hips and slim thighs", shoulder: 70, waist: 42, hips: 66, thighs: 52 },
       mince: { label: "slim natural build, narrow waist and proportionately slim hips and thighs", shoulder: 78, waist: 48, hips: 76, thighs: 60 },
@@ -543,7 +544,7 @@
     const shape = profiles[morph] || profiles.equilibree;
     const rawHeight = Number.parseInt(ph.taille_cm || char.taille_cm, 10) || 0;
     const height = rawHeight > 0 ? Math.max(140, Math.min(205, rawHeight)) : 0;
-    const bust = String(ph.bonnet || ph.poitrine || char.Poitrine || char.poitrine || "").trim();
+    const bust = String(ph.poitrine || char.Poitrine || char.poitrine || ph.bonnet || "").trim();
     const details = String(ph.prompt_en || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
     const heightText = height ? "exact profile height " + height + " cm" : "";
     const bustText = bust ? "exact profile bust measurement " + bust : "";
