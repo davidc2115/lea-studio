@@ -3286,8 +3286,8 @@
         };
         // Moteur d'images choisi : Cloudflare (FLUX) d'abord quand des clés existent, sauf choix « AI Horde »
         // Les photos de récompense privilégient FLUX : meilleure fidélité du visage à partir de la référence.
-      // AI Horde reste le repli automatique si toutes les clés Cloudflare sont en quota ou indisponibles.
-      spec.cfFirst = o.kind === "reward" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
+        // AI Horde reste le repli automatique si toutes les clés Cloudflare sont en quota ou indisponibles.
+        spec.cfFirst = o.kind === "reward" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
       }
     } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
