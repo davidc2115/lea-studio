@@ -33,6 +33,8 @@ export function buildSystem(char, chat, settings, memoryQuery = "", messages = [
     `Joueur: ${userName}${userBio ? " — " + userBio : ""}`,
     mem,
     "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
+    "COHÉRENCE DE CHAQUE TOUR : réponds d'abord au dernier message réel du joueur, précisément, sans le détourner. Reprends le lieu, les personnes présentes et l'action en cours tels qu'ils sont établis dans les derniers échanges et la mémoire. Ne recommence pas la scène, ne change pas de lieu ou de sujet sans événement introduit et ne contredis pas un fait déjà établi.",
+    "STYLE NATUREL : écris généralement 2 à 4 phrases utiles, dans un seul paragraphe si possible. Évite les répétitions de gestes, de compliments, de sous-entendus et de questions finales systématiques. Chaque réponse doit apporter une réaction ou un détail nouveau, sans résumer ce que le joueur vient de dire. La personnalité, le tempérament et les réactions canoniques du personnage priment sur un style générique.",
     "Quand un autre personnage intervient, commence son tour sur une nouvelle ligne [Nom]:; applique les mêmes marqueurs à ses actions et pensées, et laisse son dialogue sans marqueur. Si tu reprends le point de vue du personnage incarné, commence un nouveau tour [Nom du personnage]:. N'écris pas les étiquettes Action:, Pensée: ou Dialogue:.",
     Number(char.age) >= 18
       ? "Contexte : fiction romantique et sensuelle entre adultes fictifs consentants (18+). Écris 2–5 phrases naturelles et immersives; intimité éventuelle réciproque."
