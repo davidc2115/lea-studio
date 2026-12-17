@@ -271,7 +271,7 @@ app.post("/api/chat/:id", async (req, res) => {
     saveChat(id, chat);
 
     const memoryQuery = messages.slice(-6).map((m) => String(m.content || "")).join(" ");
-    const system = buildSystem(char, chat, settings, memoryQuery, messages);
+    const system = buildSystem(char, chat, settings, memoryQuery, messages, { surprise: !!req.body.surprise });
     const window = recentWindow(messages, 16);
     // Les tours spontanés doivent terminer le contexte fournisseur par un vrai tour USER.
     // L'instruction est transitoire : elle n'est jamais ajoutée à l'historique ni à la mémoire.
