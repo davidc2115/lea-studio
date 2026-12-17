@@ -3387,7 +3387,7 @@
         } catch (_) {}
         return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "", provider: data.provider || "" };
       }
-      throw new Error("AI Horde n’a pas terminé dans le délai maximal de 40 minutes. La génération a été interrompue côté application ; réessaie lorsque les workers seront moins chargés.");
+      throw new Error("Le suivi AI Horde dépasse 40 minutes. Vérifie la galerie avant de relancer : la tâche native peut encore se terminer en arrière-plan.");
     } finally {
       window.__leaAwaitedJobs.delete(jobId);
     }
