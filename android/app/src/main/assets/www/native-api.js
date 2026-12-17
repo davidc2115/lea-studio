@@ -524,8 +524,8 @@
 
   function rewardMorphologyProfile(char) {
     const ph = (char && char.physique) || {};
-    const morphRaw = String(ph.morph || ph.morphologie || "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").trim();
-    const morph = morphRaw.replace(/[\\s-]+/g, "_").replace(/^tres_/, "tres_");
+    const morphRaw = String(ph.morph || ph.morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    const morph = morphRaw.replace(/[\s-]+/g, "_").replace(/^tres_/, "tres_");
     const profiles = {
       tres_mince: { label: "very slender, narrow shoulders, narrow waist, narrow hips and slim thighs", shoulder: 70, waist: 42, hips: 66, thighs: 52 },
       mince: { label: "slim natural build, narrow waist and proportionately slim hips and thighs", shoulder: 78, waist: 48, hips: 76, thighs: 60 },
