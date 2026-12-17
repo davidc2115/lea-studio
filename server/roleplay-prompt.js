@@ -2,7 +2,7 @@ import { buildMemoryBlock } from "./memory.js";
 import { hasScenarioInitiativeAuthorization, buildContinuityDirective } from "./roleplay-continuity.js";
 import { buildLatestTurnDirective } from "./conversation-state.js";
 
-export function buildSystem(char, chat, settings, memoryQuery = "", messages = []) {
+export function buildSystem(char, chat, settings, memoryQuery = "", messages = [], turnOptions = {}) {
   const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} }, memoryQuery);
   const userName = settings?.personaName || settings?.userName || "toi";
   const userBio = settings?.personaBio || settings?.userBio || "";
@@ -34,7 +34,7 @@ export function buildSystem(char, chat, settings, memoryQuery = "", messages = [
     ] : []),
     `Joueur: ${userName}${userBio ? " — " + userBio : ""}`,
     mem,
-    buildLatestTurnDirective(messages),
+    buildLatestTurnDirective(messages, turnOptions),
     "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
     "COHÉRENCE DE CHAQUE TOUR : réponds d'abord au dernier message réel du joueur, précisément, sans le détourner. Reprends le lieu, les personnes présentes et l'action en cours tels qu'ils sont établis dans les derniers échanges et la mémoire. Ne recommence pas la scène, ne change pas de lieu ou de sujet sans événement introduit et ne contredis pas un fait déjà établi.",
     "STYLE NATUREL : écris généralement 2 à 4 phrases utiles, dans un seul paragraphe si possible. Évite les répétitions de gestes, de compliments, de sous-entendus et de questions finales systématiques. Chaque réponse doit apporter une réaction ou un détail nouveau, sans résumer ce que le joueur vient de dire. La personnalité, le tempérament et les réactions canoniques du personnage priment sur un style générique.",
