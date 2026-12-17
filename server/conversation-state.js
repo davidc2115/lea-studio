@@ -10,12 +10,12 @@ export function mergeConversationMessages(persisted = [], incoming = [], resetAt
     if (!raw || typeof raw !== "object") return;
     const role = raw.role === "assistant" ? "assistant" : "user";
     const content = String(raw.content || "");
-    if (!content.trim()) return;
+    if (!content.trim() && !raw.image && !raw.imageUrl) return;
     const ts = Number(raw.ts) || 0;
     // A deliberate chat clear must not be undone by a stale WebView snapshot.
     if (cutoff && ts && ts < cutoff) return;
     const id = raw.id ? "id:" + String(raw.id) : raw.spontId ? "spont:" + String(raw.spontId) : "";
-    const key = id || [role, ts, content].join("|");
+    const key = id || [role, ts, content, String(raw.image || raw.imageUrl || "")].join("|");
     if (seen.has(key)) return;
     seen.add(key);
     const message = { ...raw, role, content };
