@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildLatestTurnDirective, mergeConversationMessages } from "./conversation-state.js";
+import { buildSystem } from "./roleplay-prompt.js";
 
 test("merges a stale client snapshot without dropping the latest persisted assistant reply", () => {
   const persisted = [
@@ -50,4 +51,19 @@ test("direct questions receive an explicit-answer directive", () => {
 
 test("ordinary statements do not receive a question-only directive", () => {
   assert.equal(buildLatestTurnDirective([{ role: "user", content: "Je souris." }]), "");
+});
+
+test("the real character system prompt gives direct questions priority", () => {
+  const system = buildSystem(
+    { id: "lana_test", name: "Lana Tessier", age: 25, scenario: "Une rencontre au domicile." },
+    { memories: [], summaries: [], relationship: {} },
+    {},
+    "",
+    [
+      { role: "assistant", content: "Je t'ai envoyé une photo." },
+      { role: "user", content: "Tu voulais vraiment me l'envoyer ?" },
+    ]
+  );
+  assert.match(system, /PRIORITÉ DU DERNIER TOUR — QUESTION À RÉSOUDRE/);
+  assert.match(system, /ne l'esquive pas par du flirt/);
 });
