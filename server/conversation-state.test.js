@@ -75,3 +75,11 @@ test("keeps image-only spontaneous events when histories are merged", () => {
   assert.equal(merged.length, 1);
   assert.equal(merged[0].image, "gallery:scene-1");
 });
+
+test("a spontaneous turn does not reuse an older direct question as its focus", () => {
+  const directive = buildLatestTurnDirective(
+    [{ role: "user", content: "Tu voulais vraiment me l'envoyer ?" }],
+    { surprise: true }
+  );
+  assert.equal(directive, "");
+});
