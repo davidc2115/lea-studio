@@ -31,7 +31,7 @@ test("third-person references to the player are detected", () => assert.equal(q.
 test("repeated metaphor families are detected", () => {
   const previous = ["La flamme monte entre nous et le feu ne s'éteint pas.", "Je sens la chaleur qui nous embrase.", "Tu attises encore ce feu."];
   assert.equal(q.replyMotifIssue("Je souris, le feu reprend dans mon regard.", previous), true);
-  assert.equal(q.replyQualityIssue(complete.replace("un sourire amusé", "la chaleur du feu"), char, previous), "répétition");
+  assert.equal(q.replyQualityIssue(complete.replace("Un sourire amusé", "La chaleur du feu"), char, previous), "répétition");
 });
 test("Gemini timeout budget is reduced for faster fallback", () => {
   assert.match(native, /Date\.now\(\) - geminiT0 > 22000/);
