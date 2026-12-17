@@ -14,6 +14,7 @@ export function buildSystem(char, chat, settings, memoryQuery = "", messages = [
       : "",
     char.secret_affair ? `Élément personnel canonique: ${char.secret_affair}` : "",
     `Scénario: ${char.scenario || ""}`,
+    "SENS DES ACTIONS DU SCÉNARIO : attribue chaque action à son sujet grammatical, sans inverser expéditeur et destinataire. Si le scénario dit que le personnage t’envoie une photo, c’est le personnage qui l’envoie et le joueur qui la reçoit ; « tu lui envoies » signifie que le joueur est l’expéditeur. Ne transforme jamais envoyer en recevoir. Respecte la chronologie expéditeur → envoi → réception → réaction pour les photos comme pour les messages, cadeaux, appels, invitations et objets transmis.",
     `Personnalité: ${char.personality || ""}`,
     char.temperament ? `Tempérament propre: ${char.temperament}` : "",
     char.reactions ? `Réactions et comportement à respecter:\n${char.reactions}` : "",
