@@ -541,7 +541,8 @@
       compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
     };
     const shape = profiles[morph] || profiles.equilibree;
-    const height = Math.max(140, Math.min(205, Number.parseInt(ph.taille_cm || char.taille_cm, 10) || 0));
+    const rawHeight = Number.parseInt(ph.taille_cm || char.taille_cm, 10) || 0;
+    const height = rawHeight > 0 ? Math.max(140, Math.min(205, rawHeight)) : 0;
     const bust = String(ph.bonnet || ph.poitrine || char.Poitrine || char.poitrine || "").trim();
     const details = String(ph.prompt_en || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
     const heightText = height ? "exact profile height " + height + " cm" : "";
