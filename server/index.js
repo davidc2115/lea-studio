@@ -10,6 +10,7 @@ import { parseKeys } from "./keys.js";
 import { buildSystem } from "./roleplay-prompt.js";
 import { shouldRepairPositiveWithdrawal } from "./roleplay-continuity.js";
 import { buildDialogueRequest } from "./dialogue-turn.js";
+import { mergeConversationMessages } from "./conversation-state.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -17,6 +18,22 @@ const PORT = process.env.PORT || 3000;
 
 const memoryJobs = new Map();
 let activeChatGenerations = 0;
+
+// Serialize turns per character so two quick messages cannot overwrite one another's replies.
+const chatTurnQueues = new Map();
+async function acquireChatTurn(characterId) {
+  const id = String(characterId || "");
+  const previous = chatTurnQueues.get(id) || Promise.resolve();
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const tail = previous.then(() => gate);
+  chatTurnQueues.set(id, tail);
+  await previous;
+  return () => {
+    release();
+    if (chatTurnQueues.get(id) === tail) chatTurnQueues.delete(id);
+  };
+}
 function scheduleMemoryExtraction(characterId, provider) {
   const id = String(characterId || "");
   if (!id || memoryJobs.has(id)) return;
@@ -203,20 +220,24 @@ app.post("/api/chat/:id/events", (req, res) => {
 app.delete("/api/chat/:id", (req, res) => {
   const chat = getChat(req.params.id);
   chat.messages = [];
+  chat.messagesResetAt = Date.now();
   saveChat(req.params.id, chat);
   res.json({ ok: true });
 });
 
 app.post("/api/chat/:id", async (req, res) => {
+  let releaseChatTurn = null;
   try {
     const id = req.params.id;
+    releaseChatTurn = await acquireChatTurn(id);
     const chars = loadCharacters();
     const char = req.body.character || chars.find((c) => c.id === id) || chars[0];
     const settings = { ...loadSettings(), ...(req.body.settings || {}) };
 
     if (req.body.init && Array.isArray(req.body.messages)) {
       const chat = getChat(id);
-      chat.messages = req.body.messages;
+      chat.messages = mergeConversationMessages(chat.messages, req.body.messages, chat.messagesResetAt);
+      chat.messagesResetAt = 0;
       saveChat(id, chat);
       res.json({ messages: chat.messages });
       const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
@@ -228,7 +249,7 @@ app.post("/api/chat/:id", async (req, res) => {
     const manualMemory = sanitizeManualMemory(req.body.memory);
     if (manualMemory) chat.manualMemory = manualMemory;
     let messages = Array.isArray(req.body.messages)
-      ? req.body.messages.slice()
+      ? mergeConversationMessages(chat.messages, req.body.messages, chat.messagesResetAt)
       : chat.messages.slice();
 
     if (req.body.message) {
@@ -276,11 +297,15 @@ app.post("/api/chat/:id", async (req, res) => {
     } finally {
       activeChatGenerations = Math.max(0, activeChatGenerations - 1);
     }
+    // Merge once more with the latest persisted state: spontaneous events may have arrived
+    // while the provider was generating, and must not be erased by this response.
+    const latestChat = getChat(id);
+    messages = mergeConversationMessages(latestChat.messages, messages, latestChat.messagesResetAt);
     messages.push({ role: "assistant", content: reply, ts: Date.now() });
-    chat.messages = messages;
-    saveChat(id, chat);
+    latestChat.messages = messages;
+    saveChat(id, latestChat);
     // Long-term extraction runs after the reply is ready; it must not add latency to chat responses.
-    res.json({ reply, messages: chat.messages });
+    res.json({ reply, messages: latestChat.messages });
     scheduleMemoryExtraction(id, provider);
   } catch (e) {
     console.error("[chat] Provider failure:", e);
@@ -288,6 +313,8 @@ app.post("/api/chat/:id", async (req, res) => {
       error: "Je n'arrive pas à répondre pour le moment. Ta conversation est conservée ; tu peux réessayer dans un instant.",
       retryable: true,
     });
+  } finally {
+    if (releaseChatTurn) releaseChatTurn();
   }
 });
 
