@@ -9,6 +9,7 @@ import { buildMemoryBlock, maybeExtractMemory, recentWindow } from "./memory.js"
 import { parseKeys } from "./keys.js";
 import { buildSystem } from "./roleplay-prompt.js";
 import { shouldRepairPositiveWithdrawal } from "./roleplay-continuity.js";
+import { buildDialogueRequest } from "./dialogue-turn.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -245,13 +246,9 @@ app.post("/api/chat/:id", async (req, res) => {
     const memoryQuery = messages.slice(-6).map((m) => String(m.content || "")).join(" ");
     const system = buildSystem(char, chat, settings, memoryQuery, messages);
     const window = recentWindow(messages, 16);
-    const apiMessages = [
-      { role: "system", content: system },
-      ...window.map((m) => ({
-        role: m.role === "assistant" ? "assistant" : "user",
-        content: m.content,
-      })),
-    ];
+    // Les tours spontanés doivent terminer le contexte fournisseur par un vrai tour USER.
+    // L'instruction est transitoire : elle n'est jamais ajoutée à l'historique ni à la mémoire.
+    const apiMessages = buildDialogueRequest(system, window, { surprise: !!req.body.surprise });
 
     const provider = settings.chatEngine || settings.provider || process.env.DEFAULT_PROVIDER;
     activeChatGenerations += 1;

@@ -522,6 +522,43 @@
   }
   window.leaLayoutFromSceneText = layoutFromSceneText;
 
+  function rewardMorphologyProfile(char) {
+    const ph = (char && char.physique) || {};
+    const morphRaw = String(ph.morph || ph.morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+    const morph = morphRaw.replace(/[\s-]+/g, "_").replace(/^tres_/, "tres_");
+    const profiles = {
+      tres_mince: { label: "very slender, narrow shoulders, narrow waist, narrow hips and slim thighs", shoulder: 70, waist: 42, hips: 66, thighs: 52 },
+      mince: { label: "slim natural build, narrow waist and proportionately slim hips and thighs", shoulder: 78, waist: 48, hips: 76, thighs: 60 },
+      elancee: { label: "tall lean elongated build, long legs, narrow waist and balanced hips", shoulder: 78, waist: 48, hips: 76, thighs: 58 },
+      athletique: { label: "athletic toned build, defined shoulders, firm waist, balanced hips and muscular thighs", shoulder: 88, waist: 58, hips: 86, thighs: 68 },
+      musclee: { label: "muscular strong build, broad shoulders, defined waist, solid hips and muscular thighs", shoulder: 96, waist: 64, hips: 94, thighs: 78 },
+      equilibree: { label: "balanced natural proportions, moderate waist, hips and thighs", shoulder: 86, waist: 60, hips: 90, thighs: 70 },
+      sablier: { label: "distinct hourglass figure, full bust, clearly defined narrow waist, wide rounded hips and full thighs", shoulder: 90, waist: 50, hips: 108, thighs: 78 },
+      pulpeuse: { label: "voluptuous curvy figure, full bust, defined but soft waist, rounded wide hips and full thighs", shoulder: 94, waist: 66, hips: 116, thighs: 88 },
+      poire: { label: "pear-shaped figure, narrower shoulders and waist, distinctly wider rounded hips and full thighs", shoulder: 84, waist: 56, hips: 122, thighs: 94 },
+      genereuse: { label: "full-figured generous curves, soft waist, broad rounded hips and substantial thighs", shoulder: 100, waist: 76, hips: 128, thighs: 100 },
+      ronde: { label: "round plus-size figure, soft rounded midsection, broad waist, wide hips and full thighs", shoulder: 102, waist: 88, hips: 134, thighs: 108 },
+      tres_ronde: { label: "very round plus-size figure, visibly full torso and midsection, broad waist, very wide hips and thick thighs", shoulder: 110, waist: 100, hips: 148, thighs: 118 },
+      compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
+    };
+    const shape = profiles[morph] || profiles.equilibree;
+    const rawHeight = Number.parseInt(ph.taille_cm || char.taille_cm, 10) || 0;
+    const height = rawHeight > 0 ? Math.max(140, Math.min(205, rawHeight)) : 0;
+    const bust = String(ph.poitrine || char.Poitrine || char.poitrine || ph.bonnet || "").trim();
+    const details = String(ph.prompt_en || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+    const heightText = height ? "exact profile height " + height + " cm" : "";
+    const bustText = bust ? "exact profile bust measurement " + bust : "";
+    const prompt = [
+      "CANONICAL CHARACTER BODY MORPHOLOGY — " + shape.label + ".",
+      heightText,
+      bustText,
+      details,
+      "Preserve the character's exact natural body type and distribution of volume: shoulder width, waist width, hip width, abdomen, bust, buttocks and thigh thickness. Do not slim, flatten, enlarge or otherwise redesign her body. The profile's physical description takes priority over generic beauty defaults and over the reference image's camera angle."
+    ].filter(Boolean).join(" ");
+    return { ...shape, morph, height, bust, prompt };
+  }
+  window.leaRewardMorphologyProfile = rewardMorphologyProfile;
+
   async function profileLayoutReferenceB64(char, outfitRgb, layout) {
     // Même source que la référence faciale choisie : sélection manuelle, cover, puis meilleure photo de galerie.
     // L'ancien appel direct à profileReferenceImageB64 ignorait lea.faceRefManual et réutilisait parfois une cover
@@ -559,49 +596,59 @@
     grad.addColorStop(1, "rgb(" + bg[1].join(",") + ")");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
-    // Silhouette debout très floue : donne au modèle un cadrage en pied
+    // Silhouette de référence proportionnelle : la morphologie complète guide épaules, taille, hanches et cuisses.
+    // Le flou reste léger pour que FLUX voie la répartition des volumes sans prendre la toile pour une photo finie.
     ctx.save();
-    ctx.filter = "blur(18px)";
+    ctx.filter = "blur(9px)";
     const body = outfitRgb || [120, 118, 124];
-    ctx.fillStyle = "rgba(" + body[0] + "," + body[1] + "," + body[2] + ",0.7)";
-    // Largeur selon la morphologie de la fiche (ne pas affiner une silhouette ronde)
-    const WIDTH = { tres_mince: 0.8, mince: 0.9, elancee: 0.85, athletique: 1, musclee: 1.1, equilibree: 1.05, sablier: 1.1,
-      pulpeuse: 1.2, poire: 1.2, genereuse: 1.2, ronde: 1.35, tres_ronde: 1.55, compacte: 1.25 };
-    const k = WIDTH[(char && char.physique && char.physique.morph) || ""] || 1;
+    ctx.fillStyle = "rgba(" + body[0] + "," + body[1] + "," + body[2] + ",0.86)";
+    const morphology = rewardMorphologyProfile(char);
+    const k = Math.max(0.78, Math.min(1.58, morphology.hips / 90));
     const poseKind = LAYOUT_POSE[lay.pose] || "standing";
     const BUST_R = { A: 0, B: 14, C: 22, D: 30, E: 38, F: 46, G: 54, H: 60, I: 64, J: 66 };
     const cupKey = String((char && char.physique && char.physique.bonnet) || "").toUpperCase();
     const br = BUST_R[cupKey] || 0;
-    // Position et taille du visage, du buste et du corps selon la pose
     let face = { x: W / 2, y: 26 + S / 2, s: S };
     let chest = { x: W / 2, y: 292 };
     ctx.beginPath();
     if (poseKind === "lying") {
-      // Allongée sur le lit, en diagonale : tête à gauche, jambes vers la droite
       face = { x: 120, y: 330, s: 128 };
       chest = { x: 220, y: 400 };
-      ctx.ellipse(250, 420, 120 * k, 62, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(250, 420, 120 * k, 62 * k, 0.35, 0, Math.PI * 2);
       ctx.ellipse(390, 520, 110, 42 * k, 0.55, 0, Math.PI * 2);
     } else if (poseKind === "sitting") {
       face = { x: W / 2, y: 120, s: 140 };
       chest = { x: W / 2, y: 290 };
-      ctx.ellipse(W / 2, 320, 88 * k, 115, 0, 0, Math.PI * 2);
-      ctx.ellipse(W / 2 + 40, 470, 120, 50 * k, 0.1, 0, Math.PI * 2);
+      ctx.ellipse(W / 2, 320, morphology.shoulder * 0.92, 115, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2 + 40, 470, morphology.hips * 1.15, morphology.thighs * 0.58, 0.1, 0, Math.PI * 2);
       ctx.ellipse(W / 2 + 120, 610, 34, 110, 0.15, 0, Math.PI * 2);
     } else if (poseKind === "leaning") {
       face = { x: W / 2, y: 190, s: 150 };
       chest = { x: W / 2, y: 340 };
-      ctx.ellipse(W / 2, 360, 96 * k, 110, 0, 0, Math.PI * 2);
-      ctx.ellipse(W / 2, 580, 66 * k, 170, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2, 360, morphology.shoulder, 110, 0, 0, Math.PI * 2);
+      ctx.ellipse(W / 2, 580, morphology.hips * 0.72, 170, 0, 0, Math.PI * 2);
     } else {
-      ctx.ellipse(W / 2, 330, 92 * k, 130, 0, 0, Math.PI * 2);
-      ctx.ellipse(W / 2, 560, 70 * k, 200, 0, 0, Math.PI * 2);
+      const heightScale = morphology.height ? Math.max(0.92, Math.min(1.08, morphology.height / 165)) : 1;
+      const shoulder = morphology.shoulder;
+      const waist = morphology.waist;
+      const hips = morphology.hips;
+      const thighs = morphology.thighs;
+      const yBottom = Math.round(690 * heightScale);
+      ctx.moveTo(W / 2 - shoulder, 205);
+      ctx.bezierCurveTo(W / 2 - shoulder * 1.08, 246, W / 2 - waist * 1.05, 320, W / 2 - waist, 385);
+      ctx.bezierCurveTo(W / 2 - waist * 0.92, 430, W / 2 - hips, 448, W / 2 - hips, 500);
+      ctx.bezierCurveTo(W / 2 - hips * 1.02, 548, W / 2 - thighs, 610, W / 2 - thighs, yBottom);
+      ctx.lineTo(W / 2 + thighs, yBottom);
+      ctx.bezierCurveTo(W / 2 + thighs, 610, W / 2 + hips * 1.02, 548, W / 2 + hips, 500);
+      ctx.bezierCurveTo(W / 2 + hips, 448, W / 2 + waist * 0.92, 430, W / 2 + waist, 385);
+      ctx.bezierCurveTo(W / 2 + waist * 1.05, 320, W / 2 + shoulder * 1.08, 246, W / 2 + shoulder, 205);
+      ctx.closePath();
     }
     ctx.fill();
-    // Volume de poitrine (pas en vue de dos) : la 1re passe reprend ces volumes
+    // Volume de poitrine selon la fiche, distinct du volume des hanches et de la taille.
     if (br > 0 && poseKind !== "back") {
-      const lift = (c) => Math.min(255, c + 46);
-      ctx.fillStyle = "rgba(" + lift(body[0]) + "," + lift(body[1]) + "," + lift(body[2]) + ",0.75)";
+      const lift = (value) => Math.min(255, value + 46);
+      ctx.fillStyle = "rgba(" + lift(body[0]) + "," + lift(body[1]) + "," + lift(body[2]) + ",0.78)";
       const off = 14 + br * 0.55;
       ctx.beginPath();
       ctx.ellipse(chest.x - off, chest.y, br, br * 0.92, 0, 0, Math.PI * 2);
@@ -3268,8 +3315,8 @@
           } catch (_) { layout = null; }
           if (layout) prepared = {
             referenceB64: layout,
-            prompt: "input_image_0 is only a LAYOUT: the face at the top is her real face (keep her exact facial identity, adult woman); the flat silhouette and plain background are placeholders to replace by a real photograph of the scene below. " +
-              "Keep the vertical full-body framing (from head to knees, whole outfit visible), never a close-up portrait, new outfit, new pose, new place. " + String(o.cfPrompt || ""),
+            prompt: "input_image_0 is a full-body identity AND body-proportion guide. Preserve the exact adult face and the character's canonical morphology: shoulder width, waist, hips, abdomen, bust volume, buttocks, thigh thickness and overall body mass distribution. The silhouette is a deliberate proportion guide, not a generic placeholder: do not slim, flatten, enlarge or reshape it. Replace only the soft placeholder clothing, background and pose with the requested photo. Keep the vertical full-body framing from head to knees and follow the requested outfit, pose and location. " +
+              rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || ""),
           };
         }
         let idx = 0;
@@ -5209,6 +5256,7 @@
     if (Array.isArray(c.duo) && c.duo.length === 2) lines.push("- Vous êtes deux : " + c.duo.map((p) => String(p.name || "") + " (" + String(p.role || p.age + " ans") + ")").join(" et ") + ". Chacune garde son identité, son âge et son rôle.");
     if (start) lines.push("- Situation de départ : " + start.slice(0, 340));
     lines.push("- Ce que le scénario dit de TOI (ton logement, ta famille, ton travail, tes problèmes) reste à toi ; ce qu'il dit du joueur reste à lui. Ne les échange jamais : ton logement n'est pas le sien, ta famille n'est pas la sienne.");
+    lines.push("- SENS DES ACTIONS DU SCÉNARIO : le scénario est raconté depuis le point de vue du joueur, mais chaque action reste attribuée à son sujet grammatical. Quand il dit que « " + first + " t'envoie une photo », c'est TOI (" + first + ") qui prends et envoies la photo au joueur ; le joueur la reçoit. « Tu lui envoies » signifie au contraire que le joueur est l'expéditeur. Ne transforme jamais envoyer en recevoir, ni l'expéditeur en destinataire. Applique la même règle à montrer, transmettre, appeler, inviter, apporter, demander et recevoir. Conserve cet ordre dans les réponses suivantes : expéditeur → envoi → réception → réaction. N'affirme jamais que le joueur a envoyé une photo si le scénario dit que tu la lui envoies.");
     const youAre = isDuoC ? "vous êtes " + c.duo.map((p) => String(p.name || "").split(" ")[0]).join(" et ") : "tu es " + first + (role ? " (vu par le joueur : « " + role + " »)" : "");
     return { block: lines.join("\n"), reminder: "RAPPEL DES RÔLES : " + youAre + "." + (who ? (() => { const core = (who.split(".")[1] || "").trim() || who.replace(/\.$/, ""); const words = /MOTS À EMPLOYER/.test(who) && !/MOTS À EMPLOYER/.test(core) ? " " + who.slice(who.indexOf("MOTS À EMPLOYER")) : ""; return " " + core + "." + words; })() : "") + " Ne confonds jamais ce qui est à toi et ce qui est au joueur." };
   }

@@ -1,0 +1,52 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const source = fs.readFileSync("public/native-api.js", "utf8");
+const start = source.indexOf("  function rewardMorphologyProfile(char)");
+const end = source.indexOf("  async function profileLayoutReferenceB64", start);
+assert.ok(start >= 0 && end > start, "reward morphology helper must remain present");
+const window = {};
+vm.runInNewContext(source.slice(start, end) + "\nwindow.profile = rewardMorphologyProfile;", { window });
+
+test("reward morphology maps every supported body type to distinct shoulder, waist, hip and thigh proportions", () => {
+  const types = ["tres_mince", "mince", "elancee", "athletique", "musclee", "equilibree", "sablier", "pulpeuse", "poire", "genereuse", "ronde", "tres_ronde", "compacte"];
+  const profiles = types.map((morph) => window.profile({ physique: { morph } }));
+  for (const profile of profiles) {
+    assert.ok(profile.shoulder > 0 && profile.waist > 0 && profile.hips > 0 && profile.thighs > 0);
+    assert.ok(profile.prompt.includes("CANONICAL CHARACTER BODY MORPHOLOGY"));
+    assert.ok(profile.prompt.includes("Do not slim, flatten, enlarge"));
+  }
+  assert.notEqual(window.profile({ physique: { morph: "tres_mince" } }).hips,
+    window.profile({ physique: { morph: "tres_ronde" } }).hips);
+  assert.notEqual(window.profile({ physique: { morph: "sablier" } }).waist,
+    window.profile({ physique: { morph: "poire" } }).waist);
+});
+
+test("reward morphology preserves the exact profile height, bust and detailed physical description", () => {
+  const profile = window.profile({
+    age: 23,
+    physique: {
+      morph: "tres_ronde",
+      taille_cm: 164,
+      poitrine: "105H",
+      bonnet: "H",
+      prompt_en: "soft full-figured body, broad hips, thick thighs",
+    },
+  });
+  assert.equal(profile.height, 164);
+  assert.equal(profile.bust, "105H");
+  assert.match(profile.prompt, /164 cm/);
+  assert.match(profile.prompt, /H/);
+  assert.match(profile.prompt, /broad hips, thick thighs/);
+  assert.match(profile.prompt, /very round plus-size figure/);
+});
+
+test("missing morphology falls back to balanced proportions without inventing a height", () => {
+  const profile = window.profile({ physique: {} });
+  assert.equal(profile.morph, "");
+  assert.equal(profile.height, 0);
+  assert.equal(profile.shoulder, 86);
+  assert.match(profile.prompt, /balanced natural proportions/);
+});

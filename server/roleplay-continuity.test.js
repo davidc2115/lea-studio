@@ -278,3 +278,61 @@ test("opening a character from discovery prefers their most recent saved convers
   assert.match(body, /latestSaved/);
   assert.match(body, /switchStory\(selected, String\(latestSaved\.storyId\)\)/);
 });
+
+test("every character receives concise turn-by-turn continuity rules without changing its canon", () => {
+  const ordinary = {
+    id: "ordinary_profile_01",
+    name: "Lana Tessier",
+    age: 31,
+    title: "Personnage de test",
+    scenario: "La scène se déroule dans un appartement.",
+    personality: "Elle est ironique et joueuse.",
+    temperament: "Taquine mais attentive.",
+    reactions: "Répond avec humour, sans perdre le fil.",
+  };
+  const system = buildSystem(ordinary, { memories: [], summaries: [], relationship: {} }, {}, "", [
+    { role: "assistant", content: "Elle pose son téléphone sur la table." },
+    { role: "user", content: "Je lui demande de me montrer l'original." },
+  ]);
+  assert.match(system, /COHÉRENCE DE CHAQUE TOUR/);
+  assert.match(system, /STYLE NATUREL/);
+  assert.match(system, /2 à 4 phrases/);
+  assert.match(system, /La personnalité, le tempérament et les réactions canoniques/);
+  assert.match(system, /Personnalité: Elle est ironique et joueuse/);
+  assert.match(system, /Tempérament propre: Taquine mais attentive/);
+  assert.match(system, /Réactions et comportement à respecter/);
+});
+
+
+test("all characters receive anti-loop, anatomy and time-continuity rules", () => {
+  const ordinary = { id: "ordinary", name: "Lana Tessier", age: 31, appearance: "Femme adulte, cheveux bruns." };
+  const system = buildSystem(ordinary, { memories: [], summaries: [], relationship: {} }, {}, "", [
+    { role: "assistant", content: "Elle murmure à ton oreille et pose sa main sur ton épaule." },
+    { role: "user", content: "Je souris." },
+    { role: "assistant", content: "Elle se rapproche et effleure encore ton épaule." },
+    { role: "user", content: "Je lui réponds avec humour." },
+  ]);
+  assert.match(system, /ANTI-BOUCLE ET ANATOMIE/);
+  assert.match(system, /compare les trois dernières réponses/i);
+  assert.match(system, /Ne fais pas avancer le temps sans indice explicite/i);
+  assert.match(system, /attribue jamais à un personnage un organe/i);
+});
+
+test("authorized audacious profiles are not instructed to repeat a fixed list of physical actions", () => {
+  const character = {
+    id: "married_secretaire_24",
+    name: "Personnage de test",
+    role_hint: "secretaire",
+    age: 24,
+    tags: ["autorisation_initiatives_flirt_scenario"],
+    scenario: "Scène de flirt entre adultes.",
+  };
+  const system = buildSystem(character, { memories: [], summaries: [], relationship: {} }, {}, "", [
+    { role: "assistant", content: "Elle vient de se rapprocher." },
+    { role: "user", content: "Je souris." },
+  ]);
+  assert.match(system, /Ne transforme pas chaque tour en nouvelle initiative physique/i);
+  assert.match(system, /une réaction émotionnelle ou un changement subtil/i);
+  assert.match(system, /Reste non graphique et fidèle à l.anatomie canonique/i);
+  assert.doesNotMatch(system, /caresses sous la veste ou la chemise/i);
+});
