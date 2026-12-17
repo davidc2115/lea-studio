@@ -28,6 +28,15 @@ const context = {
   fetch: async () => { throw new Error('Unexpected network access in prompt test'); },
 };
 let source = fs.readFileSync(path.join(root, 'public/native-api.js'), 'utf8');
+if (!source.includes('const faceDataUrl = await faceReferenceDataUrl(char)')) {
+  throw new Error('Reward/layout reference must use the selected manual face reference and validated gallery fallback');
+}
+if (!source.includes('const W = 512, H = 768, S = 128')) {
+  throw new Error('Full-body layout must use a natural head-sized face patch, not an oversized circular badge');
+}
+if (!source.includes('spec.cfFirst = o.kind === "reward" ||')) {
+  throw new Error('Photo rewards must prefer Cloudflare identity conditioning before Horde fallback');
+}
 source = source.replace(/\}\)\(\);\s*$/, 'window.__buildHordePrompt = buildPhysicalImagePrompt; window.__profileReferenceForTest = profileReferenceImageB64; window.__animePromptNeedsNsfwFlag = animePromptNeedsNsfwFlag; window.__animeStageNeedsNsfwFlag = animeStageNeedsNsfwFlag; window.__normalizeAnimeAdultTags = normalizeAnimeAdultTags; window.__containsUnderageAnimeTerms = containsUnderageAnimeTerms; window.__buildAnimePromptForTest = buildAnimePrompt; window.__buildAnimeScenePromptForTest = buildAnimeScenePrompt; })();');
 vm.runInNewContext(source, context, { timeout: 5000 });
 if (typeof window.__buildHordePrompt !== 'function') throw new Error('Could not load runtime prompt builder');
