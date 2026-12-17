@@ -1,0 +1,39 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const native = readFileSync(new URL("../public/native-api.js", import.meta.url), "utf8");
+const android = readFileSync(new URL("../android/app/src/main/assets/www/native-api.js", import.meta.url), "utf8");
+test("Web and Android use the exact same dialogue engine", () => assert.equal(android, native));
+
+const start = native.indexOf("  function replySpoken(t)");
+const end = native.indexOf("  window.__leaReplyQuality", start);
+assert.ok(start >= 0 && end > start, "dialogue quality helpers must remain present");
+const context = { window: { leaIsDuo: () => false }, playerIsWoman: () => false, replyGenderIssue: () => false, replyPossessiveIssue: () => false };
+vm.runInNewContext(native.slice(start, end) + "\nwindow.quality = { replyQualityIssue, replyScore, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue };", context);
+const q = context.window.quality, char = { name: "Lana Tessier" };
+const complete = "*Je garde ton regard sans bouger.* Tu viens de me surprendre, et je ne vais pas faire semblant du contraire. J'aime ta façon de répondre franchement, même quand tu cherches à me provoquer. (Cette assurance me plaît davantage que je ne veux l'admettre.) « Tu sais déjà que je ne vais pas détourner les yeux. » *Un sourire amusé me revient.*";
+
+test("short roleplay replies are rejected", () => assert.equal(q.replyQualityIssue("*Je souris.* « Oui, David, je le sens. »", char), "courte"));
+test("normal replies need a specific inner thought", () => {
+  assert.equal(q.replyQualityIssue(complete.replace(/\([^()]+\)/, ""), char), "pensée");
+  assert.equal(q.replyHasThought(complete), true);
+  assert.ok(q.replyWordCount(complete) >= 34);
+});
+test("short spontaneous SMS remain valid", () => assert.equal(q.replyQualityIssue("Oui, je t'envoie ça demain.", char, [], { shortFormat: true }), ""));
+test("sudden switch from tu to vous is detected", () => {
+  const previous = ["Je te regarde, tu me fais rire.", "Tu sais que j'aime ton humour."];
+  assert.equal(q.replyTutoiementIssue("Je vous embrasse doucement.", previous, char), true);
+  assert.equal(q.replyQualityIssue(complete.replace("Tu sais déjà", "Vous savez déjà"), char, previous), "vouvoiement");
+});
+test("third-person references to the player are detected", () => assert.equal(q.replyPlayerThirdPersonIssue("Je sens son corps contre le mien.", char), true));
+test("repeated metaphor families are detected", () => {
+  const previous = ["La flamme monte entre nous et le feu ne s'éteint pas.", "Je sens la chaleur qui nous embrase.", "Tu attises encore ce feu."];
+  assert.equal(q.replyMotifIssue("Je souris, le feu reprend dans mon regard.", previous), true);
+  assert.equal(q.replyQualityIssue(complete.replace("un sourire amusé", "la chaleur du feu"), char, previous), "répétition");
+});
+test("Gemini timeout budget is reduced for faster fallback", () => {
+  assert.match(native, /Date\.now\(\) - geminiT0 > 22000/);
+  assert.match(native, /Math\.max\(6000, Math\.min\(10000, 24000 - \(Date\.now\(\) - geminiT0\)\)\)/);
+});
