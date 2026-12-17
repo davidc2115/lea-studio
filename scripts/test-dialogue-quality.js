@@ -11,11 +11,20 @@ const start = native.indexOf("  function replySpoken(t)");
 const end = native.indexOf("  window.__leaReplyQuality", start);
 assert.ok(start >= 0 && end > start, "dialogue quality helpers must remain present");
 const context = { window: { leaIsDuo: () => false }, playerIsWoman: () => false, replyGenderIssue: () => false, replyPossessiveIssue: () => false };
-vm.runInNewContext(native.slice(start, end) + "\nwindow.quality = { replyQualityIssue, replyScore, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue };", context);
+vm.runInNewContext(native.slice(start, end) + "\nwindow.quality = { replyQualityIssue, replyScore, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue, replyEchoIssue };", context);
 const q = context.window.quality, char = { name: "Lana Tessier" };
 const complete = "*Je garde ton regard sans bouger.* Tu viens de me surprendre, et je ne vais pas faire semblant du contraire. J'aime ta façon de répondre franchement, même quand tu cherches à me provoquer. (Cette assurance me plaît davantage que je ne veux l'admettre.) « Tu sais déjà que je ne vais pas détourner les yeux. » *Un sourire amusé me revient.*";
 
 test("short roleplay replies are rejected", () => assert.equal(q.replyQualityIssue("*Je souris.* « Oui, David, je le sens. »", char), "courte"));
+test("copied player message is rejected and asks for a fresh in-character reaction", () => {
+  const messages = [{ role: "user", content: "Oui, David, crie plus fort" }];
+  assert.equal(q.replyEchoIssue("Oui, David, crie plus fort.", messages), true);
+  assert.equal(q.replyQualityIssue("Oui, David, crie plus fort.", char, [], { messages }), "miroir");
+});
+test("a natural reply that advances the scene is not an echo", () => {
+  const messages = [{ role: "user", content: "Hmmm oui belle-sœur crie, je veux que les passants entendent." }];
+  assert.equal(q.replyEchoIssue("*Je hausse la voix en riant.* « Tu vas finir par attirer toute la rue ! »", messages), false);
+});
 test("normal replies need a specific inner thought", () => {
   assert.equal(q.replyQualityIssue(complete.replace(/\([^()]+\)/, ""), char), "pensée");
   assert.equal(q.replyHasThought(complete), true);
