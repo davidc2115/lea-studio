@@ -217,12 +217,17 @@ app.post("/api/chat/:id/events", (req, res) => {
   }
 });
 
-app.delete("/api/chat/:id", (req, res) => {
-  const chat = getChat(req.params.id);
-  chat.messages = [];
-  chat.messagesResetAt = Date.now();
-  saveChat(req.params.id, chat);
-  res.json({ ok: true });
+app.delete("/api/chat/:id", async (req, res) => {
+  const releaseChatTurn = await acquireChatTurn(req.params.id);
+  try {
+    const chat = getChat(req.params.id);
+    chat.messages = [];
+    chat.messagesResetAt = Date.now();
+    saveChat(req.params.id, chat);
+    res.json({ ok: true });
+  } finally {
+    releaseChatTurn();
+  }
 });
 
 app.post("/api/chat/:id", async (req, res) => {
