@@ -5668,8 +5668,8 @@
   }
   function replyEchoIssue(reply, messages) {
     const normalize = (value) => String(value || "").toLocaleLowerCase("fr")
-      .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, " ").trim().replace(/\\s+/g, " ");
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
     const answer = normalize(reply);
     if (!answer || answer.split(" ").length < 4) return false;
     const lastUser = [...(Array.isArray(messages) ? messages : [])].reverse()
@@ -5819,7 +5819,7 @@
     const turnStyle = smsOnly
       ? "\nFORMAT SMS : écris uniquement 1 à 3 phrases courtes de message, sans action, sans narration et sans pensée entre parenthèses. Reste fidèle à la conversation."
       : GEMINI_STYLE;
-    system += "\\nATTRIBUTION DES ACTIONS : identifie qui parle, qui est interpellé et qui doit accomplir chaque action. « tu » désigne ton personnage quand le joueur s'adresse à toi ; « je » désigne ton personnage. Ne transfère jamais au joueur une action demandée à ton personnage, ni l'inverse. Ne réponds pas en recopiant le message du joueur. Réagis à son intention avec une action ou une parole originale.\\n";
+    system += "\nATTRIBUTION DES ACTIONS : identifie qui parle, qui est interpellé et qui doit accomplir chaque action. « tu » désigne ton personnage quand le joueur s'adresse à toi ; « je » désigne ton personnage. Ne transfère jamais au joueur une action demandée à ton personnage, ni l'inverse. Ne réponds pas en recopiant le message du joueur. Réagis à son intention avec une action ou une parole originale.\n";
     if (prevReplies.length) {
       system += "\nTES DERNIÈRES RÉPLIQUES (à NE PAS réutiliser, ni les phrases, ni les gestes, ni les images) :\n" +
         prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
