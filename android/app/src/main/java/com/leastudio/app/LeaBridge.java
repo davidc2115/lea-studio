@@ -828,25 +828,34 @@ public class LeaBridge {
 
     private static volatile String HORDE_ANIME_CACHE = "";
     private static volatile long HORDE_ANIME_AT = 0;
-    /** Modèles anime SDXL (Illustrious) pour les illustrations manga, avec workers actifs. */
+    /** Modèles anime SDXL (Illustrious), classés par attente annoncée puis workers actifs. */
     private JSONArray hordeAnimeModels(String apiKey) throws Exception {
         long now = System.currentTimeMillis();
-        if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
+        // La disponibilité Horde évolue vite : ne pas conserver une liste de workers obsolète pendant 5 minutes.
+        if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 90 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        // Plusieurs modèles Illustrious : n'importe quel worker libre de l'un d'eux prend l'image (WAI seul = longue file)
-        // WAI-NSFW-illustrious-SDXL remis : c'est le modèle anime qui a le plus de workers (7, contre 1 pour chacun des
-        // autres) ; sans lui, chaque image attendait le seul worker d'un autre modèle. Les teintes qu'on lui prêtait venaient
-        // du prompt (soirée, lumière d'ambiance) et sont corrigées après coup (correction des couleurs dans l'appli).
         String[] preferred = new String[] { "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix", "WAI-NSFW-illustrious-SDXL" };
+        java.util.List<Object[]> found = new java.util.ArrayList<>();
+        for (int pi = 0; pi < preferred.length; pi++) {
+            for (int i = 0; i < available.length(); i++) {
+                JSONObject model = available.optJSONObject(i);
+                if (model == null || !preferred[pi].equalsIgnoreCase(model.optString("name", ""))) continue;
+                int workers = model.optInt("count", 0);
+                if (workers > 0) found.add(new Object[] { model.optString("name"), model.optInt("eta", 900), workers, pi });
+                break;
+            }
+        }
+        // L'ETA est le meilleur indicateur de délai ; le nombre de workers départage les ETA identiques.
+        java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
+            @Override public int compare(Object[] a, Object[] b) {
+                int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
+                if (eta != 0) return eta;
+                int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
+                return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
+            }
+        });
         JSONArray out = new JSONArray();
-        for (String w : preferred) for (int i = 0; i < available.length(); i++) {
-            JSONObject m = available.optJSONObject(i);
-            if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
-        }
-        if (out.length() == 0) for (int i = 0; i < available.length(); i++) {
-            JSONObject m = available.optJSONObject(i);
-            if (m != null && "WAI-NSFW-illustrious-SDXL".equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0) { out.put(m.optString("name")); break; }
-        }
+        for (Object[] item : found) out.put((String) item[0]);
         HORDE_ANIME_CACHE = out.toString(); HORDE_ANIME_AT = now;
         return out;
     }
@@ -856,7 +865,7 @@ public class LeaBridge {
     /** Modèles photo SDXL (1024 px, rendu proche de FLUX) ayant des workers actifs. */
     private JSONArray hordeXlModels(String apiKey) throws Exception {
         long now = System.currentTimeMillis();
-        if (!HORDE_XL_CACHE.isEmpty() && now - HORDE_XL_AT < 5 * 60 * 1000L) return new JSONArray(HORDE_XL_CACHE);
+        if (!HORDE_XL_CACHE.isEmpty() && now - HORDE_XL_AT < 90 * 1000L) return new JSONArray(HORDE_XL_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         String[] preferred = new String[] { "Juggernaut XL", "AlbedoBase XL (SDXL)", "ICBINP XL", "AlbedoBase XL 3.1", "SDXL 1.0" };
         JSONArray out = new JSONArray();
@@ -873,7 +882,7 @@ public class LeaBridge {
     private JSONArray hordePhotoModels(String apiKey) throws Exception {
         long now = System.currentTimeMillis();
         String cached = HORDE_PHOTO_MODELS_CACHE;
-        if (!cached.isEmpty() && now - HORDE_PHOTO_MODELS_CACHED_AT < 5 * 60 * 1000L) {
+        if (!cached.isEmpty() && now - HORDE_PHOTO_MODELS_CACHED_AT < 90 * 1000L) {
             return new JSONArray(cached);
         }
         synchronized (LeaBridge.class) {
@@ -898,7 +907,7 @@ public class LeaBridge {
                     if (!"image".equalsIgnoreCase(model.optString("type", ""))) continue;
                     String name = model.optString("name", "").trim();
                     if (wanted.equalsIgnoreCase(name) && !name.toLowerCase().contains("inpainting")) {
-                        found.add(new Object[] { name, model.optInt("count", 0), pi });
+                        found.add(new Object[] { name, model.optInt("eta", 900), model.optInt("count", 0), pi });
                         break;
                     }
                 }
@@ -906,8 +915,10 @@ public class LeaBridge {
             // Plus de workers d'abord (file plus courte), puis ordre de préférence
             java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
                 @Override public int compare(Object[] a, Object[] b) {
-                    int c = Integer.compare((Integer) b[1], (Integer) a[1]);
-                    return c != 0 ? c : Integer.compare((Integer) a[2], (Integer) b[2]);
+                    int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
+                    if (eta != 0) return eta;
+                    int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
+                    return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
                 }
             });
             JSONArray selected = new JSONArray();
@@ -2565,10 +2576,10 @@ public class LeaBridge {
             java.util.List<JSONArray> routes = new java.util.ArrayList<>();
             if (!faceMode && !xlMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
             routes.add(photoModels);
-            // ControlNet : moins de workers compatibles, on n'attend pas plus de 8 min avant le repli
-            // Photo HD : au-delà de 12 min d'attente, on abandonne pour passer à Cloudflare (FLUX, quelques secondes)
-            // quand il est configuré, au lieu d'attendre 25 min ; le manga n'a pas d'autre moteur, il garde 25 min.
-            final long overallDeadline = System.currentTimeMillis() + (faceMode ? 9 : controlMode ? 8 : (xlMode && !animeMode) ? 20 : 25) * 60 * 1000L;
+            // Délais bornés : le manga utilise plusieurs passes pour les duos, donc une attente de 25 min par passe
+            // pouvait dépasser une heure. 12 min par image gardent une marge aux workers lents sans bloquer indéfiniment.
+            // Les photos HD et les autres modes conservent leurs délais dédiés.
+            final long overallDeadline = System.currentTimeMillis() + (animeMode ? 12 : faceMode ? 9 : controlMode ? 8 : xlMode ? 20 : 25) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
             // « Aucun worker ne peut faire cette image » : avant d'abandonner, on allège ce que peu de workers acceptent
