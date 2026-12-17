@@ -682,6 +682,8 @@ function stripLeaMemory(text) {
 
 function formatMessageHtml(text, options) {
   let raw = stripLeaMemory(text);
+  // Format remis d'aplomb à l'affichage (tes messages comme les siens) : actions sur plusieurs lignes, « paroles » dans une action
+  try { if (window.leaNormalizeRp) raw = window.leaNormalizeRp(raw); } catch (_) {}
   raw = raw
     .replace(/\*\*([^*]+)\*\*/g, "*$1*")
     .replace(/(^|\n)[ \t]*(?:\*{0,2})(?:actions?|dialogues?|pens[eé]es?|thoughts?|paroles?)\s*[:：]\s*/gi, "$1")
