@@ -78,10 +78,10 @@ test("Horde keeps large profile cup geometry explicit within the compact positiv
 
 test("prompt compaction preserves each character's temperament, reactions and daily mood", () => {
   const compactStart = source.indexOf("  function compactSystemPrompt(sys, target)");
-  const compactEnd = source.indexOf("\\n\\n  async function callGroq", compactStart);
+  const compactEnd = source.indexOf("\n\n  async function callGroq", compactStart);
   assert.ok(compactStart >= 0 && compactEnd > compactStart, "system prompt compactor must remain present");
   const window = {};
-  vm.runInNewContext(source.slice(compactStart, compactEnd) + "\\nwindow.compact = compactSystemPrompt;", { window });
+  vm.runInNewContext(source.slice(compactStart, compactEnd) + "\nwindow.compact = compactSystemPrompt;", { window });
   const temperament = "Tempérament propre: réservée, observatrice, mais spontanément taquine lorsqu'elle est en confiance.";
   const reactions = "Réactions et comportement à respecter: elle rougit facilement, répond avec humour et garde une voix douce.";
   const identity = "Identité comportementale obligatoire : adapte réellement le vocabulaire, le rythme et les initiatives à ce tempérament précis.";
@@ -94,7 +94,7 @@ test("prompt compaction preserves each character's temperament, reactions and da
     identity,
     mood,
     "LIBERTÉ & PEU DE QUESTIONS: " + "style secondaire répétitif ".repeat(900),
-  ].join("\\n");
+  ].join("\n");
   assert.ok(longPrompt.length > 11000, "fixture must trigger prompt compaction");
   const compacted = window.compact(longPrompt, 11000);
   assert.ok(compacted.length <= 11000, "system prompt must respect the existing 11,000-character budget");
