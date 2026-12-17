@@ -4049,7 +4049,7 @@
     let quotaHits = 0;
     const geminiT0 = Date.now();
 
-    // Toutes les clés (avant : 3 au plus), dans la limite de 40 s ; quotas du jour suivis par clé ET par modèle
+    // Toutes les clés (avant : 3 au plus), dans la limite de 22 s ; quotas du jour suivis par clé ET par modèle
     // (chez Gemini, chaque modèle a son propre quota quotidien : une clé épuisée sur Flash peut encore servir sur Flash-Lite)
     const maxKeys = validKeys.length;
     const modelsToTry = models.slice(0, 5);
@@ -4061,7 +4061,7 @@
     let gPartial = null;
     let dayHits = 0;
     for (let i = 0; i < maxKeys; i++) {
-      if (Date.now() - geminiT0 > 40000) break;
+      if (Date.now() - geminiT0 > 22000) break;
       const idx = (start + i) % validKeys.length;
       const k = validKeys[idx];
       if (modelsToTry.every((m) => gDayOff(k, m))) continue; // tous ses modèles au quota du jour
@@ -4070,7 +4070,7 @@
 
       for (const model of modelsToTry) {
         if (gDayOff(k, model)) continue;
-        if (Date.now() - geminiT0 > 40000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
+        if (Date.now() - geminiT0 > 22000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
           try {
@@ -4108,7 +4108,7 @@
               ],
             };
             // 20 s par essai : un modèle qui traîne laisse sa place au suivant (Flash-Lite, plus rapide) dans le budget de 40 s
-            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(8000, Math.min(20000, 42000 - (Date.now() - geminiT0))) });
+            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(6000, Math.min(10000, 24000 - (Date.now() - geminiT0))) });
             const data = r.json || {};
             if (!r.ok) {
               const msg =
@@ -5284,6 +5284,33 @@
     if (!s) return true;
     return !/[.!?…»"”)*~]$/.test(s) && !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]$/u.test(s);
   }
+  function replyWordCount(t) {
+    const words = String(t || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, " ").replace(/\[[^\]\n]{1,30}\]\s*:/g, " ").replace(/[()*]/g, " ").match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu);
+    return words ? words.length : 0;
+  }
+  function replyHasThought(t) { return /\([^()\n]{8,180}\)/.test(String(t || "")); }
+  function normalizeReplyForChecks(t) { return String(t || "").toLocaleLowerCase("fr").normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+  function replyMotifIssue(t, previousReplies) {
+    const motifs = [
+      /\b(?:feu|flamme\w*|brul\w*|embras\w*|chaleur|temperature|incendie\w*|combustion)\b/,
+      /\b(?:electricite|electrique|etincelle\w*|courant electrique)\b/,
+      /\b(?:souffle|respiration|haleine)\b/,
+      /\b(?:danse|rythme|synchronis\w*|mouvement)\b/,
+      /\b(?:frisson\w*|trembl\w*|vibr\w*)\b/,
+    ];
+    const prior = (Array.isArray(previousReplies) ? previousReplies : []).slice(-4).map(normalizeReplyForChecks);
+    const current = normalizeReplyForChecks(t);
+    return motifs.some((pattern) => prior.filter((text) => pattern.test(text)).length >= 2 && pattern.test(current));
+  }
+  function replyTutoiementIssue(t, previousReplies, char) {
+    if (window.leaIsDuo(char) || !/\b(?:vous|votre|vos)\b/i.test(String(t || ""))) return false;
+    const familiar = /\b(?:tu|te|toi|ton|ta|tes)\b/i, formal = /\b(?:vous|votre|vos)\b/i;
+    return (Array.isArray(previousReplies) ? previousReplies : []).slice(-4).filter((text) => familiar.test(text) && !formal.test(text)).length >= 2;
+  }
+  function replyPlayerThirdPersonIssue(t, char) {
+    if (window.leaIsDuo(char)) return false;
+    return /\b(?:son corps|ses mains|son torse|sa nuque|ses epaules|ses levres|sa peau|son cou|ses hanches)\b/i.test(normalizeReplyForChecks(t));
+  }
   /** Corps du joueur au mauvais genre (« tes seins », « tes tétons » à un homme) : réponse à refaire. */
   /**
    * Tenue du moment déduite des derniers messages (la mémoire ne suivait que SA tenue, jamais celle du joueur) :
@@ -5480,19 +5507,27 @@
     if (!playerIsWoman() && /\b(?:ma (?:queue|bite|verge)|mes couilles|mon (?:pénis|gland|érection)|(?:cache|tend|gonfl\w*|durci\w*|dressée?)[^.!?*]{0,12}\bmon désir|mon désir (?:dressé|tendu|durci|gonflé))\b/i.test(s)) return true;
     return false;
   }
-  function replyQualityIssue(t, char) {
-    const s = String(t || "").trim();
-    if (replyGenderIssue(s)) return "genre";
-    if (replyPossessiveIssue(s)) return "possessifs";
-    if (replyIsCut(s)) return "coupee";
-    if (s.length < (window.leaIsDuo(char) ? 260 : 170)) return "courte";
-    if (replySpoken(s).length < 40) return "italique";
+  function replyQualityIssue(t, char, previousReplies = [], options = {}) {
+    const text = String(t || "").trim();
+    if (replyGenderIssue(text)) return "genre";
+    if (replyPossessiveIssue(text)) return "possessifs";
+    if (replyIsCut(text)) return "coupee";
+    if (options.shortFormat) return "";
+    if (text.length < 220 || replyWordCount(text) < 34) return "courte";
+    if (!replyHasThought(text)) return "pensée";
+    if (replyPlayerThirdPersonIssue(text, char)) return "point de vue";
+    if (replyTutoiementIssue(text, previousReplies, char)) return "vouvoiement";
+    if (replyMotifIssue(text, previousReplies)) return "répétition";
+    if (replySpoken(text).length < 40) return "italique";
     return "";
   }
   function replyScore(t, char) {
-    const s = String(t || "").trim();
-    if (!s) return -1;
-    return (replyGenderIssue(s) || replyPossessiveIssue(s) ? -3 : 0) + Math.min(s.length, 450) / 450 + (replyIsCut(s) ? 0 : 1) + (replySpoken(s).length >= 40 ? 1 : 0) + (/\([^)]{8,}\)/.test(s) ? 0.3 : 0);
+    const text = String(t || "").trim();
+    if (!text) return -1;
+    return (replyGenderIssue(text) || replyPossessiveIssue(text) ? -3 : 0) +
+      Math.min(text.length, 450) / 450 + Math.min(replyWordCount(text), 80) / 80 +
+      (replyIsCut(text) ? 0 : 1) + (replySpoken(text).length >= 40 ? 1 : 0) +
+      (replyHasThought(text) ? 0.45 : 0) - (replyPlayerThirdPersonIssue(text, char) ? 0.8 : 0);
   }
   /** Fin coupée (« …laisse entrevoir just ») : on revient à la dernière phrase complète et on referme l'italique. */
   function trimToLastSentence(t) {
@@ -5512,7 +5547,7 @@
     if ((s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) s += ")";
     return s;
   }
-  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence };
+  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue };
 
   /**
    * Gemini suit moins bien la forme que les modèles de Groq : tout en italique, peu de paroles, pas de pensées,
@@ -5522,7 +5557,7 @@
     "- Naturel : 2 ou 3 petits paragraphes, 50 à 110 mots (jamais une ou deux phrases seules), comme une vraie conversation ; termine toujours ta dernière phrase.\n" +
     "- Gestes et narration COURTS entre *astérisques*, à la 1re personne. Ne mets JAMAIS toute la réponse en italique.\n" +
     "- Paroles HORS astérisques : au moins une réplique parlée (souvent deux), ton oral, vivant, direct, audacieux selon votre niveau ; tu t'adresses à lui.\n" +
-    "- Une pensée intime entre (parenthèses) seulement si elle apporte quelque chose.\n" +
+    "- Une pensée intérieure courte entre parenthèses, propre à CE tour, qui révèle ce que tu ressens sans répéter la narration ; jamais une formule générique.\n" +
     "- Moment sexuel : mots directs et crus (queue, bite, sexe, chatte, seins…), jamais d'euphémisme (intimité, entrejambe, virilité).\n" +
     "- Exemple de FORME uniquement (n'en reprends pas le contenu) :\n" +
     "*Je m'approche, un sourire en coin.*\nTu croyais vraiment que j'allais te laisser filer comme ça ?\n(Il n'a aucune idée de ce que je prépare…)\n*Je glisse un doigt le long de ton bras.* Viens. J'ai une idée.";
@@ -5560,7 +5595,8 @@
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
     // l'autre (plus rapide, et moins de jetons comptés chez Groq) — puis, à la fin, ce qui change : faits de l'histoire,
     // mémoire, état du moment (en fin de consignes, c'est aussi ce que le modèle suit le mieux).
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, homeBlock, clothBlock, posBlock].filter(Boolean).join("\n");
+    const perspectiveBlock = "POINT DE VUE FIXE : tu incarnes " + String(char.name || "le personnage") + ". Raconte tes propres gestes à la première personne (je, mon, ma) et adresse le joueur directement à la deuxième personne (tu, ton, ta). Ne le désigne pas comme un tiers (« il », « son corps », « ses mains ») quand tu lui parles. Si le tutoiement est établi, ne passe jamais au vouvoiement.";
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -5586,7 +5622,12 @@
     } catch (_) {}
     // Anti-répétition : on montre ses dernières répliques et on exige du neuf (certains modèles recopient)
     const prevReplies = (messages || []).filter((m) => m && m.role === "assistant" && !isRefusalReply(m.content))
-      .slice(-3).map((m) => cleanForCompare(m.content)).filter((t) => t.length > 20);
+      .slice(-4).map((m) => cleanForCompare(m.content)).filter((t) => t.length > 20);
+    const lastUserForFormat = [...(messages || [])].reverse().find((m) => m && m.role === "user");
+    const smsOnly = !!(lastUserForFormat && /uniquement le texte du SMS|1 à 3 phrases courtes, ton naturel et taquin/i.test(String(lastUserForFormat.content || "")));
+    const turnStyle = smsOnly
+      ? "\nFORMAT SMS : écris uniquement 1 à 3 phrases courtes de message, sans action, sans narration et sans pensée entre parenthèses. Reste fidèle à la conversation."
+      : GEMINI_STYLE;
     if (prevReplies.length) {
       system += "\nTES DERNIÈRES RÉPLIQUES (à NE PAS réutiliser, ni les phrases, ni les gestes, ni les images) :\n" +
         prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
@@ -5637,9 +5678,9 @@
     async function callOne(eng, sys) {
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
-      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + GEMINI_STYLE, hist)));
-      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + GEMINI_STYLE, hist)));
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + GEMINI_STYLE, hist, { maxTokens: 1000 })));
+      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + turnStyle, hist)));
+      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + turnStyle, hist)));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000 })));
       return null;
     }
 
@@ -5648,6 +5689,7 @@
 
     const errors = [];
     let cutFallback = null;
+    let qualityFallback = null;
     for (const eng of order) {
       try {
         let result = await callOne(eng, system);
@@ -5687,19 +5729,23 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : replyQualityIssue(result.reply, char);
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
           if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               position: "impossible ou inversée dans la position du moment : " + posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, "") + " Reprends exactement depuis cette position, dans ton rôle",
+              pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
+              "point de vue": "tu as parlé du joueur à la troisième personne au lieu de t'adresser directement à lui : parle-lui en « tu » et garde « je » pour ton propre personnage",
+              vouvoiement: "tu es passée brusquement au vouvoiement alors que vous vous tutoyez déjà : garde « tu / ton / ta »",
+              répétition: "tu réutilises une image déjà répétée dans les derniers tours (feu, chaleur, souffle, électricité, rythme ou frisson) : choisis une réaction et des mots réellement nouveaux",
               tenue: "incohérente : vous êtes déjà NUS (douche, bain ou déshabillés) et tu as retiré un vêtement qui n'existe plus (ceinture, pantalon, chemise…). Continue depuis votre nudité, sans aucun vêtement",
               genre: playerIsWoman()
                 ? "fausse sur la joueuse : tu lui as donné un corps d'homme alors que c'est une FEMME"
                 : "fausse sur le joueur : tu lui as donné un corps de femme (« tes seins », « tes tétons »…) alors que c'est un HOMME — son corps : ton torse, ta queue, ta bite, tes fesses ; les seins et les tétons sont les TIENS (« mes seins »)" }[issue];
             const fixSys = system + "\n\nATTENTION : ta réponse précédente était " + why +
-              ". Écris une réponse COMPLÈTE de 2 ou 3 petits paragraphes (50 à 110 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques, une pensée entre (parenthèses), et termine ta dernière phrase.";
+              ". Écris une réponse COMPLÈTE de 2 ou 3 petits paragraphes (45 à 90 mots) : des gestes courts entre *astérisques*, au moins une réplique PARLÉE hors astérisques et une pensée intérieure courte entre (parenthèses), spécifique à ce tour. Termine ta dernière phrase.";
             const hasKeys = (e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length);
             // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
             const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
@@ -5710,7 +5756,7 @@
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
                 if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result)) break;
+              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result)) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
@@ -5722,6 +5768,16 @@
           }
           const trimmed = trimToLastSentence(result.reply);
           if (trimmed !== String(result.reply || "")) result = Object.assign({}, result, { reply: trimmed });
+        }
+        // Si le modèle produit une réponse complète mais encore trop courte, sans pensée,
+        // avec un point de vue instable ou une métaphore déjà répétée, essayer le moteur suivant.
+        const remainingQualityIssue = replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly });
+        const hasLaterQualityEngine = order.slice(order.indexOf(eng) + 1).some((e) =>
+          (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
+        if (remainingQualityIssue && hasLaterQualityEngine) {
+          if (!qualityFallback || replyScore(result.reply, char) > replyScore(qualityFallback.reply, char)) qualityFallback = result;
+          errors.push(eng + ": qualité narrative insuffisante (" + remainingQualityIssue + ")");
+          continue;
         }
         // Duo : réponse coupée au moment où la seconde allait parler (« [E ») ou une seule des deux s'exprime
         if (window.leaIsDuo(char)) {
@@ -5771,7 +5827,9 @@
         }
       }
     }
-    if (cutFallback) return Object.assign({}, cutFallback, { reply: trimToLastSentence(cutFallback.reply) });
+    const bestFallback = [qualityFallback, cutFallback].filter(Boolean)
+      .sort((a, b) => replyScore(b.reply, char) - replyScore(a.reply, char))[0];
+    if (bestFallback) return Object.assign({}, bestFallback, { reply: trimToLastSentence(bestFallback.reply) });
     const joined = errors.join(" · ") || "Aucune clé API configurée — ajoute une clé Gemini (aq… ou AIza…) dans Réglages";
     if (/SAFETY|filtre|prompt bloqué|PROHIBITED/i.test(joined)) {
       throw new Error(
