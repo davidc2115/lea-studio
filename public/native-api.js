@@ -3246,7 +3246,22 @@
       try { await resolveCloudflareAccounts(merged); } catch (_) {}
       const creds = parseCloudflareCreds(merged);
       if (creds.length && o.cfPrompt) {
-        const prepared = duo ? { prompt: o.cfPrompt, referenceB64: "" } : await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
+        let prepared = duo ? { prompt: o.cfPrompt, referenceB64: "" } : await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
+        // Récompense / scène : avec le visage seul en référence, FLUX (modèle de retouche) rendait presque la photo de
+        // profil, en gros plan, quelle que soit la tenue demandée (« toujours la même image »). On lui donne la toile
+        // plein pied (son visage en petit en haut, silhouette à remplacer) : le cadrage suit la scène, le visage reste le sien.
+        if (!duo && (o.kind === "reward" || o.kind === "scene")) {
+          let layout = null;
+          try {
+            const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
+            layout = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
+          } catch (_) { layout = null; }
+          if (layout) prepared = {
+            referenceB64: layout,
+            prompt: "input_image_0 is only a LAYOUT: the face at the top is her real face (keep her exact facial identity, adult woman); the flat silhouette and plain background are placeholders to replace by a real photograph of the scene below. " +
+              "Keep the vertical full-body framing (from head to knees, whole outfit visible), never a close-up portrait, new outfit, new pose, new place. " + String(o.cfPrompt || ""),
+          };
+        }
         let idx = 0;
         try { idx = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
         const cred = creds[idx % creds.length];
@@ -3294,9 +3309,9 @@
         try { if (window.LeaAndroid.bgAck) window.LeaAndroid.bgAck(jobId); } catch (_) {}
         try {
           let m = data.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
-          if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), Object.assign({}, m || {}, { faceFixed: !!data.faceFixed }));
+          if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), Object.assign({}, m || {}, { faceFixed: !!data.faceFixed, provider: data.provider || "" }));
         } catch (_) {}
-        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "" };
+        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "", provider: data.provider || "" };
       }
       throw new Error("La file AI Horde est toujours en attente.");
     } finally {

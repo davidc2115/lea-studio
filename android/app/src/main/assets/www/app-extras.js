@@ -1609,7 +1609,7 @@ function showSceneDetails(key) {
   if (!sc) { toast("Pas de détail de scène pour cette image."); return; }
   const row = (l, v) => v ? `<p class="hint"><strong>${l}</strong> ${escapeHtml(String(v))}</p>` : "";
   openSheet("scene-details", `<h2>ℹ️ Scène comprise</h2>
-    ${row("Source :", sc.src)}${row("Action :", sc.action)}${row("Tenue :", sc.outfit)}${row("Lieu :", sc.place)}${row("Détails :", sc.extra)}
+    ${row("Source :", sc.src)}${row("Moteur :", m.provider)}${row("Action :", sc.action)}${row("Tenue :", sc.outfit)}${row("Lieu :", sc.place)}${row("Détails :", sc.extra)}
     ${row("Modèle :", m.model)}${row("Couleurs :", m.wb)}${row("Explicite :", sc.nsfw ? "oui" : "non")}${row("Toi dans l'image :", sc.withMan ? "oui" : "non")}
     ${m.msgs ? `<p class="hint"><strong>Derniers messages lus :</strong><br>${escapeHtml(m.msgs).replace(/\n/g, "<br>")}</p>` : ""}
     <p class="hint">Fais une capture de cet écran si l'image ne correspond pas à la scène.</p>
@@ -1889,6 +1889,12 @@ async function levelReward(c, at, force) {
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
     let stored = persistGeneratedImage(charId, res.image);
     if (r.anime) { const fx = await leaFixMangaColors(stored, charId); stored = fx.key; noteImgWb(stored, fx.note); }
+    // Fiche « Scène comprise » pour la récompense : ce qui était demandé (tenue, pose, lieu)
+    try {
+      const prev = imgMeta(stored) || {};
+      if (!prev.scene) window.leaSaveImgMeta(stored, Object.assign({}, prev, { scene: { src: "Récompense du niveau " + at + (r.anime ? " (manga)" : " (photo)"),
+        action: r.pose || r.anime || "", outfit: r.outfitEn || r.anime || "", place: (where && where.placeEn) || "", extra: (where && where.lightEn) || "", nsfw: false, withMan: false } }));
+    } catch (_) {}
     persistImageToCharacter(charId, stored, c);
     appendSceneImageToChat(charId, stored);
     rewardCaption(charId, "*" + first + " t’envoie une " + (r.anime ? "illustration" : "photo") + "* " + r.caption);
