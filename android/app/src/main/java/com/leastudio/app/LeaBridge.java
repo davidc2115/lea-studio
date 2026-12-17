@@ -862,19 +862,34 @@ public class LeaBridge {
 
     private static volatile String HORDE_XL_CACHE = "";
     private static volatile long HORDE_XL_AT = 0;
-    /** Modèles photo SDXL (1024 px, rendu proche de FLUX) ayant des workers actifs. */
+    /** Modèles photo SDXL (1024 px), classés par ETA puis nombre de workers. */
     private JSONArray hordeXlModels(String apiKey) throws Exception {
         long now = System.currentTimeMillis();
         if (!HORDE_XL_CACHE.isEmpty() && now - HORDE_XL_AT < 90 * 1000L) return new JSONArray(HORDE_XL_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         String[] preferred = new String[] { "Juggernaut XL", "AlbedoBase XL (SDXL)", "ICBINP XL", "AlbedoBase XL 3.1", "SDXL 1.0" };
-        JSONArray out = new JSONArray();
-        for (String w : preferred) for (int i = 0; i < available.length(); i++) {
-            JSONObject m = available.optJSONObject(i);
-            // File d'attente de plus de 6 min (un seul worker et 200 images en attente) : on passe au modèle photo SD 1.5,
-            // prêt en 1 à 2 min, plutôt que de faire attendre 15 min pour la version HD
-            if (m != null && w.equalsIgnoreCase(m.optString("name", "")) && m.optInt("count", 0) > 0 && m.optInt("eta", 0) <= 360) { out.put(m.optString("name")); break; }
+        java.util.List<Object[]> found = new java.util.ArrayList<>();
+        for (int pi = 0; pi < preferred.length; pi++) {
+            for (int i = 0; i < available.length(); i++) {
+                JSONObject model = available.optJSONObject(i);
+                if (model == null || !preferred[pi].equalsIgnoreCase(model.optString("name", ""))) continue;
+                int workers = model.optInt("count", 0);
+                int eta = model.optInt("eta", 900);
+                // Au-delà de 6 min, le pipeline photo revient au SD 1.5 plutôt que d'attendre la HD.
+                if (workers > 0 && eta <= 360) found.add(new Object[] { model.optString("name"), eta, workers, pi });
+                break;
+            }
         }
+        java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
+            @Override public int compare(Object[] a, Object[] b) {
+                int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
+                if (eta != 0) return eta;
+                int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
+                return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
+            }
+        });
+        JSONArray out = new JSONArray();
+        for (Object[] item : found) out.put((String) item[0]);
         HORDE_XL_CACHE = out.toString(); HORDE_XL_AT = now;
         return out;
     }
