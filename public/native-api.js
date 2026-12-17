@@ -2379,10 +2379,13 @@
     // Les modèles photo SD1.5 comprennent mal les lettres de bonnet (« F-cup ») : on décrit le volume
     // avec des mots qu'ils connaissent, pondérés de plus en plus fort selon la taille.
     const BUST_EN = {
-      A: "(flat chest, small A-cup breasts:1.25)", B: "(small perky breasts:1.2)", C: "(medium natural breasts:1.15)",
-      D: "(large full breasts, busty:1.3)", E: "(very large heavy breasts, very busty:1.4)", F: "(huge heavy breasts, very busty, big bust:1.45)",
-      G: "(huge heavy breasts, extremely busty:1.4)", H: "(gigantic heavy breasts:1.45)",
-      I: "(gigantic heavy breasts:1.45)", J: "(gigantic heavy breasts:1.45)",
+      A: "(flat chest, small A-cup breasts:1.25)", B: "(small natural B-cup breasts:1.2)", C: "(medium natural C-cup breasts:1.15)",
+      D: "(large full natural D-cup breasts:1.3)", E: "(very large heavy natural E-cup breasts:1.4)",
+      F: "(very large heavy natural F-cup breasts, broad bust:1.45)",
+      G: "(extremely full heavy natural G-cup breasts, broad bust:1.45)",
+      H: "(exceptionally large heavy natural H-cup breasts, broad breast base, strong forward projection:1.5)",
+      I: "(extremely large heavy natural I-cup breasts, very broad breast base, pronounced forward projection:1.5)",
+      J: "(exceptionally massive but natural J-cup breasts, very broad breast base, pronounced forward projection:1.5)",
     };
     // « defined waist » donnait des abdos de sportive aux silhouettes sablier / pulpeuses
     const sporty = /athletique|musclee|sportive|tonique/.test(String(ph.morph || ""));
@@ -2413,14 +2416,26 @@
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
     pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " : "");
+    // Compact high-priority bust geometry: SD1.5 tends to normalize large cup sizes.
+    // Put the physical shape before clothing/pose and keep it short for Horde's prompt budget.
+    const bandMatch = String(ph.poitrine || "").match(/(\\d{2,3})\\s*[A-K]/i);
+    if (/^[E-J]$/.test(cup)) {
+      const bustShape = {
+        E: "large heavy E-cup bust, visibly fuller than average",
+        F: "very large heavy F-cup bust, broad base and clear forward projection",
+        G: "extremely full heavy G-cup bust, broad base and strong forward projection",
+        H: "exceptionally large heavy H-cup bust, broad base, deep lower fullness and strong forward projection",
+        I: "extremely large heavy I-cup bust, very broad base, deep lower fullness and pronounced projection",
+        J: "exceptionally massive natural J-cup bust, very broad base, deep lower fullness and pronounced projection",
+      };
+      pos += "(" + bustShape[cup] + (bandMatch ? ", " + bandMatch[1] + " band" : "") + ":1.5), ";
+    }
     // Choix de l'utilisateur placés tôt et pondérés : les modèles SD1.5 suivent surtout le début du prompt
     // Poids modérés : trop de groupes à 1,4-1,5 donnent des images « cuites » (saturées, peau plastique, HDR)
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
     // « breasts fully covered » faisait rétrécir les grosses poitrines (Carmen, bonnet F) : simple « clothed »,
     // les négatifs anti-nudité restent forts
     pos += "(wearing " + o.outfit + ":" + wO + "), (clothed:1.15), ";
-    // Grosses poitrines : rappel juste après la tenue, sinon le haut choisi « réduit » la poitrine
-    if (/^[E-J]$/.test(cup) && o.poseKey !== "fesses" && o.poseKey !== "cambree") pos += "(" + (/^[F-J]$/.test(cup) ? "her huge heavy breasts filling the top, very big bust, deep cleavage" : "her large heavy breasts filling the top, big bust, cleavage") + ":1.35), ";
     pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
     pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
