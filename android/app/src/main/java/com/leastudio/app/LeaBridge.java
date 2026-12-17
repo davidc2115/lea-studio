@@ -691,11 +691,18 @@ public class LeaBridge {
                                 errSummary.append(lastErr);
                             }
                             String lowerDetail = cfDetail.toLowerCase(java.util.Locale.ROOT);
-                            // 401/403 ou filtre contenu 3030 → inutile de tester d'autres modèles avec le même token/prompt
-                            if (code == 401 || code == 403 || lowerDetail.contains("3030") || lowerDetail.contains("flagged") || lowerDetail.contains("choose another prompt")) {
+                            // Erreurs propres au compte, quota, filtre ou panne serveur : changer de modèle
+                            // avec le même compte ne peut pas les résoudre. Le pipeline pourra alors essayer
+                            // un autre compte (si quota/auth) ou basculer vers AI Horde.
+                            if (code == 401 || code == 403 || code == 429 || code >= 500
+                                    || lowerDetail.contains("3030") || lowerDetail.contains("flagged")
+                                    || lowerDetail.contains("choose another prompt")
+                                    || lowerDetail.contains("rate limit") || lowerDetail.contains("quota")) {
                                 HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(lastErr) + "}");
                                 return;
                             }
+                            // Les erreurs de modèle / paramètres (400, 404, modèle retiré) peuvent
+                            // être résolues en essayant le modèle suivant.
                             continue;
                         }
                         // Chercher base64 image dans result.image ou image
@@ -714,6 +721,13 @@ public class LeaBridge {
                     } catch (Exception e) {
                         lastErr = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
                         if (lastErr.length() > 180) lastErr = lastErr.substring(0, 180);
+                        // Timeout / erreur réseau : ne pas relancer immédiatement le même prompt
+                        // sur 5 autres modèles. Cela doublonnait les requêtes et ajoutait jusqu'à
+                        // plusieurs minutes avant le repli gratuit AI Horde.
+                        if (e instanceof java.io.IOException || e instanceof java.net.SocketTimeoutException) {
+                            HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(lastErr) + "}");
+                            return;
+                        }
                     } finally {
                         if (tmp != null) try { tmp.delete(); } catch (Exception ignored) {}
                         if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
@@ -1304,6 +1318,20 @@ public class LeaBridge {
 
     /** Image Cloudflare complète (bloquante, depuis la file). Renvoie la clé gallery:… */
     /** Multi-clés : essaie chaque compte Cloudflare (quota du jour épuisé, clé invalide…) jusqu'à réussir. */
+    private boolean isCloudflareCredentialRetryable(String message) {
+        String low = String.valueOf(message == null ? "" : message).toLowerCase(java.util.Locale.ROOT);
+        // Le refus de contenu dépend du prompt, pas du compte ; une erreur réseau / timeout
+        // ne doit pas non plus déclencher une nouvelle génération sur chaque compte.
+        if (low.contains("3030") || low.contains("flagged") || low.contains("choose another prompt")
+                || low.contains("content policy") || low.contains("timeout") || low.contains("délai")
+                || low.contains("unknownhost") || low.contains("socket") || low.contains("connectexception")
+                || low.contains("http 5")) return false;
+        return low.contains("http 401") || low.contains("http 403") || low.contains("10000")
+                || low.contains("authentication") || low.contains("unauthorized") || low.contains("forbidden")
+                || low.contains("http 429") || low.contains("4006") || low.contains("quota")
+                || low.contains("daily") || low.contains("neurons") || low.contains("rate limit");
+    }
+
     private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
         JSONArray creds = cf.optJSONArray("creds");
         if (creds == null || creds.length() == 0) return cloudflareBlockingOne(cf, charId, cf.optString("account"), cf.optString("token"));
@@ -1320,13 +1348,16 @@ public class LeaBridge {
             } catch (Exception e) {
                 String m = String.valueOf(e.getMessage()), low = m.toLowerCase();
                 String why;
-                if (low.contains("http 401") || low.contains("http 403") || low.contains("10000") || low.contains("authentication")) { why = "clé refusée"; refused++; }
-                else if (low.contains("429") || low.contains("4006") || low.contains("daily") || low.contains("quota") || low.contains("neurons")) why = "quota du jour atteint";
-                else if (low.contains("3030") || low.contains("flagged")) why = "image refusée par le filtre";
+                if (low.contains("3030") || low.contains("flagged") || low.contains("choose another prompt")) why = "image refusée par le filtre";
+                else if (low.contains("http 401") || low.contains("http 403") || low.contains("10000") || low.contains("authentication")) { why = "clé refusée"; refused++; }
+                else if (low.contains("429") || low.contains("4006") || low.contains("daily") || low.contains("quota") || low.contains("neurons") || low.contains("rate limit")) why = "quota / limite Cloudflare";
                 else if (low.contains("timeout") || low.contains("délai")) why = "délai dépassé";
                 else why = m.length() > 60 ? m.substring(0, 60) : m;
                 if (sum.length() > 0) sum.append(" · ");
                 sum.append("clé ").append(i + 1).append(" : ").append(why);
+                // Une autre clé ne corrige ni un prompt filtré, ni un timeout, ni une panne serveur.
+                // On ne tourne entre comptes que pour une vraie erreur d'authentification ou de quota.
+                if (!isCloudflareCredentialRetryable(m)) break;
             }
         }
         if (tried == 0) throw new java.io.IOException("aucune clé Cloudflare");
