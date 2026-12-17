@@ -523,15 +523,18 @@
   window.leaLayoutFromSceneText = layoutFromSceneText;
 
   async function profileLayoutReferenceB64(char, outfitRgb, layout) {
-    const faceB64 = await profileReferenceImageB64(char, "image/jpeg", true, true);
-    if (!faceB64) return null;
+    // Même source que la référence faciale choisie : sélection manuelle, cover, puis meilleure photo de galerie.
+    // L'ancien appel direct à profileReferenceImageB64 ignorait lea.faceRefManual et réutilisait parfois une cover
+    // inadéquate, d'où un visage différent ou une référence mal placée sur les récompenses.
+    const faceDataUrl = await faceReferenceDataUrl(char);
+    if (!faceDataUrl) return null;
     const face0 = await new Promise((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error("Visage de référence illisible."));
-      el.src = "data:image/jpeg;base64," + faceB64;
+      el.src = faceDataUrl;
     });
-    const W = 512, H = 768, S = 168;
+    const W = 512, H = 768, S = 128;
     const canvas = document.createElement("canvas");
     canvas.width = W; canvas.height = H;
     const ctx = canvas.getContext("2d");
@@ -639,12 +642,19 @@
     tmp.width = FS; tmp.height = FS;
     const tctx = tmp.getContext("2d");
     tctx.drawImage(face0, 0, 0, FS, FS);
+    // Masque ovale vertical de tête, plutôt qu'un disque circulaire : le disque était recopié
+    // par FLUX comme un médaillon/halo visible autour du visage sur certaines récompenses.
     tctx.globalCompositeOperation = "destination-in";
-    const mask = tctx.createRadialGradient(FS / 2, FS / 2, FS * 0.3, FS / 2, FS / 2, FS * 0.5);
+    tctx.save();
+    tctx.translate(0, -FS * 0.08);
+    tctx.scale(1, 1.16);
+    const mask = tctx.createRadialGradient(FS / 2, FS / 2, FS * 0.28, FS / 2, FS / 2, FS * 0.5);
     mask.addColorStop(0, "rgba(0,0,0,1)");
+    mask.addColorStop(0.82, "rgba(0,0,0,0.98)");
     mask.addColorStop(1, "rgba(0,0,0,0)");
     tctx.fillStyle = mask;
     tctx.fillRect(0, 0, FS, FS);
+    tctx.restore();
     ctx.drawImage(tmp, face.x - FS / 2, (poseKind === "back" ? 40 : face.y - FS / 2));
     const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
     return dataUrl.slice(dataUrl.indexOf(",") + 1);
@@ -3275,7 +3285,9 @@
           creds: ordered.map((x) => ({ account: x.account, token: x.token })),
         };
         // Moteur d'images choisi : Cloudflare (FLUX) d'abord quand des clés existent, sauf choix « AI Horde »
-        spec.cfFirst = (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
+        // Les photos de récompense privilégient FLUX : meilleure fidélité du visage à partir de la référence.
+      // AI Horde reste le repli automatique si toutes les clés Cloudflare sont en quota ou indisponibles.
+      spec.cfFirst = o.kind === "reward" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
       }
     } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
