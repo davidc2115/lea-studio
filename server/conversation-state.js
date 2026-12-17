@@ -29,7 +29,8 @@ export function mergeConversationMessages(persisted = [], incoming = [], resetAt
   return merged.map((item) => item.message);
 }
 
-export function buildLatestTurnDirective(messages = []) {
+export function buildLatestTurnDirective(messages = [], options = {}) {
+  if (options.surprise) return "";
   const lastUser = [...(Array.isArray(messages) ? messages : [])]
     .reverse().find((message) => message?.role === "user");
   const text = String(lastUser?.content || "").trim();
