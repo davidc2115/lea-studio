@@ -3363,7 +3363,7 @@
     window.__leaAwaitedJobs.add(jobId);
     try {
       const started = Date.now();
-      while (Date.now() - started < 6 * 3600 * 1000) {
+      while (Date.now() - started < 40 * 60 * 1000) {
         await new Promise((resolve) => setTimeout(resolve, 2500));
         let result = "";
         try { result = String(window.LeaAndroid.httpPostJsonPoll(jobId) || ""); }
@@ -3387,7 +3387,7 @@
         } catch (_) {}
         return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "", provider: data.provider || "" };
       }
-      throw new Error("La file AI Horde est toujours en attente.");
+      throw new Error("AI Horde n’a pas terminé dans le délai maximal de 40 minutes. La génération a été interrompue côté application ; réessaie lorsque les workers seront moins chargés.");
     } finally {
       window.__leaAwaitedJobs.delete(jobId);
     }
