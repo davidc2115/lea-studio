@@ -555,6 +555,7 @@
     ].filter(Boolean).join(" ");
     return { ...shape, morph, height, bust, prompt };
   }
+  window.leaRewardMorphologyProfile = rewardMorphologyProfile;
 
   async function profileLayoutReferenceB64(char, outfitRgb, layout) {
     // Même source que la référence faciale choisie : sélection manuelle, cover, puis meilleure photo de galerie.
