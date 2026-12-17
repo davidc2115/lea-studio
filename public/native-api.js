@@ -5728,7 +5728,7 @@
     if ((s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) s += ")";
     return s;
   }
-  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue };
+  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue, replyEchoIssue };
 
   /**
    * Gemini suit moins bien la forme que les modèles de Groq : tout en italique, peu de paroles, pas de pensées,
