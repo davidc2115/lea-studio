@@ -3640,7 +3640,7 @@
    * ceux qui partagent des mots avec les derniers messages (« le chalet » revient quand on reparle du chalet).
    * Tout reste stocké ; seule la part utile au moment est envoyée. Calcul local, aucun appel d'IA.
    */
-  const MEMORY_PROMPT_CAP = { intimacy: 1400, facts: 1100, promises: 800, moments: 900, relationship: 600, story: 1800 };
+  const MEMORY_PROMPT_CAP = { intimacy: 950, facts: 750, promises: 450, moments: 550, relationship: 400, story: 1300 };
   function memoryForPrompt(text, cap, query) {
     const t = String(text || "").trim();
     if (!cap || t.length <= cap) return t;
@@ -3673,7 +3673,6 @@
       "Les événements de la conversation évoluent : continue depuis la scène la plus récente sans inventer une nouvelle arrivée.",
       "Ne contredis pas les derniers messages ni la mémoire ci-dessous. N'invente ni actions, paroles, promesses, limites ou événements passés.",
       "Qui fait quoi: le personnage féminin et le joueur (" + (playerIsWoman() ? "une femme" : "un homme") + ") ne s'inversent jamais. Dans FAITS / SCÈNE / INTIME, garde le sujet correct (ex. « elle a demandé du shampoing », pas « il a demandé »).",
-      "SCÉNARIO (lecture seule): " + String(c.scenario || "").slice(0, 450),
       "SCÈNE: " + (m.scene || "suivre derniers messages"),
       "TENUE: " + (m.wardrobe || "suivre dialogue"),
       "VÊTEMENTS DÉPOSÉS: " + (m.clothesLocation || "—"),
@@ -3683,22 +3682,14 @@
       "FAITS: " + (m.facts || "—"),
       "MOMENTS MARQUANTS: " + (m.moments || "—"),
       m.story ? "HISTOIRE JUSQU'ICI (résumé des échanges plus anciens, à respecter) : " + m.story : "",
-      "Après la réponse de roleplay UNIQUEMENT, ajoute un bloc technique invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue visible, toujours à la toute fin).",
-      "Le JSON est un patch invisible à la fin. Clés possibles: scene, wardrobe, clothesLocation, relationship, intimacy, promises, facts, moments, affinite, reaction, suggestions, defi.",
-      "moments = un NOUVEAU moment marquant de ce tour s'il y en a un (premier regard troublant, premier baiser, première fois, dispute, réconciliation, aveu, cadeau…), en quelques mots. Rappelle parfois naturellement ceux de MOMENTS MARQUANTS dans la conversation.",
-      "suggestions = 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, variées (une tendre ou drôle, une audacieuse, une qui change de direction), adaptées à la scène actuelle, à la 1re personne du joueur, avec *geste* éventuel. Format : [\"…\", \"…\", \"…\"].",
-      "OBLIGATOIRE À CHAQUE TOUR : \"affinite\" = entier de -10 à +5 = ce que le DERNIER message du joueur te fait ressentir envers lui, selon TON tempérament et votre niveau (gentil, drôle, attentionné, audacieux au bon moment → positif ; grossier, insistant après ton refus, indifférent, trop pressé pour ce niveau → négatif ; 0 si neutre). Et \"reaction\" = \"accepte\", \"refuse\", \"hesite\" ou \"neutre\" selon ta réponse à ce qu'il propose ou fait.",
-      "OBLIGATOIRE si un moment intime, une promesse ou un fait nouveau apparaît dans CE tour : mets-le dans intimacy / promises / facts.",
-      "INTIME, PROMESSES, FAITS et MOMENTS sont CUMULATIFS et PERMANENTS, mais c'est l'appli qui les cumule : dans le patch, n'écris QUE ce qui est NOUVEAU dans CE tour (jamais la liste déjà connue, jamais de recopie). Rien de nouveau : n'écris pas la clé.",
-      "Pour scene/wardrobe/clothesLocation/relationship : 1 à 3 phrases à jour. Pour intimacy/promises/facts/moments : seulement les nouveaux éléments, phrases courtes séparées par « · ». Le patch entier reste court (moins de 600 caractères).",
-      "wardrobe = ce que TOI et LE JOUEUR portez maintenant, les deux (ex. « nue sous la douche ; lui aussi nu » ou « robe rouge ; lui en chemise, ceinture défaite ») — pas l'emplacement des vêtements retirés.",
-      "clothesLocation = où sont les vêtements retirés / rangés / qui sèchent (séparé de wardrobe).",
-      "intimacy = les NOUVEAUX moments intimes de ce tour: lieu, position (missionnaire, doggy, assise…), actes (caresses, oral, anal, pénétration, orgasme…), moment de la journée, qui a initié, limites acceptées OU refusées. JAMAIS effacer un souvenir intime passé.",
-      "PRÉCISION : nomme l'acte EXACT décrit dans les messages, avec les mêmes mots (ex. « elle le prend entre ses seins » reste « entre ses seins », jamais « avec ses mains ») ; jamais un acte voisin ou adouci. scene = le lieu ET ce qui se passe à l'instant (position, acte en cours).",
-      "relationship = évolution du lien (flirt, distance, complicité…).",
-      "promises = les NOUVELLES promesses, accords, engagements de ce tour (ex. revenir demain, ne pas le dire à X, rester discret). Ne jamais oublier une promesse non annulée explicitement.",
-      "facts = les NOUVEAUX faits partagés dans ce tour (prénom d'un tiers, métier, préférences, secrets, détails biographiques évoqués). Cumul permanent.",
-      "Utilise {} si rien de durable n'a changé. N'ajoute jamais le scénario d'origine au patch. N'écris jamais les clés story / storyUpTo.",
+      // Consignes du bloc mémoire, condensées en un seul bloc protégé (avant : 3 000 caractères éparpillés, coupés en route,
+      // et la tenue, l'intime ou les suggestions n'étaient plus mis à jour)
+      "LEA_MEMORY — après ta réponse, à la toute fin, un bloc invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue). Clés :",
+      "- affinite (OBLIGATOIRE) : entier de -10 à +5, ce que le DERNIER message du joueur te fait ressentir selon ton tempérament et votre niveau (gentil, drôle, audacieux au bon moment → positif ; grossier, insistant après un refus, trop pressé → négatif ; 0 si neutre). reaction : \"accepte\", \"refuse\", \"hesite\" ou \"neutre\".",
+      "- suggestions (OBLIGATOIRE) : 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, à sa 1re personne, variées (tendre ou drôle, audacieuse, qui change de direction), avec *geste* éventuel : [\"…\", \"…\", \"…\"].",
+      "- scene (le lieu ET ce qui se passe à l'instant : position, acte en cours), wardrobe (ce que TOI et LE JOUEUR portez maintenant, les deux), clothesLocation (où sont les vêtements retirés), relationship : 1 à 2 phrases à jour, seulement si ça change.",
+      "- intimacy, promises, facts, moments : UNIQUEMENT ce qui est NOUVEAU dans ce tour (l'appli cumule l'historique), phrases courtes séparées par « · ». intimacy = lieu, position, actes avec les MÊMES mots que les messages (jamais un acte voisin ou adouci), qui a initié, limites ; promises = engagements ; facts = prénoms, métier, goûts, secrets ; moments = premier baiser, première fois, dispute, aveu…",
+      "- Patch court (moins de 600 caractères). Jamais le scénario d'origine ni les clés story / storyUpTo.",
     ].filter(Boolean).join("\n");
   }
 
@@ -4451,38 +4442,58 @@
    * on les resserre par blocs, les moins importants d'abord. Identité, scénario, mémoire, niveau de relation,
    * humeur, défi et format LEA_MEMORY sont gardés le plus longtemps possible.
    */
-  const SYSTEM_BUDGET = 10000; // ≈ 3 300 jetons : la moitié d'avant, pour ménager les quotas quotidiens
+  const SYSTEM_BUDGET = 11000; // ≈ 3 300 jetons : la moitié d'avant, pour ménager les quotas quotidiens
+  /**
+   * Consignes trop longues (souvent 20 000 caractères et plus) ramenées au budget SANS perdre l'essentiel.
+   * Avant : coupe au hasard des blocs, en plein mot (« Voi… »), qui faisait disparaître la personnalité, l'apparence,
+   * le profil du joueur et la fin du scénario. Maintenant : niveaux de priorité clairs, coupe ligne par ligne,
+   * la fiche du personnage et les faits de l'histoire ne sont jamais retirés.
+   */
   function compactSystemPrompt(sys, target) {
     sys = String(sys || "");
     if (sys.length <= target) return sys;
     const UP = "A-ZÉÈÊÀÂÎÔÛÇ";
-    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\s*(:|—|\\(|$)").test(l) ||
-      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\s+[" + UP + "'’\\-]{2,})+\b").test(l) || /^(Nom|Âge|Rôle|Tu incarnes|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay)\b/.test(l);
+    const isHead = (l) => new RegExp("^[" + UP + "][" + UP + "0-9 &'’«»\\-\\/(),.]{3,}\\s*(:|—|\\(|$)").test(l) ||
+      new RegExp("^[" + UP + "]{2,}[" + UP + "'’\\-]*(\\s+[" + UP + "'’\\-]{2,})+\\b").test(l) ||
+      /^(Nom|Âge|Rôle|Tu incarnes|Personnalité|Apparence|Profil joueur|INTERDIT de dire|Tu peux dire « je|Après la réponse de roleplay|Le JSON|LEA_MEMORY|Format \(sans)\b/.test(l);
     const blocks = [];
     for (const line of sys.split("\n")) {
       if (!blocks.length || isHead(line)) blocks.push({ head: line, lines: [line] });
       else blocks[blocks.length - 1].lines.push(line);
     }
+    // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [1, /^(TES DERNIÈRES RÉPLIQUES|NATUREL AVANT TOUT|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas)/],
-      [2, /^(UN SEUL LOCUTEUR|CONTINUITÉ ET MÉMOIRE|CONTINUITÉ OBLIGATOIRE|ANATOMIE|INTERDIT de dire|Tu peux dire « je t'aime)/],
-      [3, /^(Combine ce niveau)/],
-      [9, /^(VOCABULAIRE INTIME|POSSESSIFS|PARENTHÈSES|DÉBUT DE CONVERSATION|COHÉRENCE|CHANGEMENT DE MOMENT|SORTIR DE L'INTIMITÉ|VIE RÉELLE ET RYTHME|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|RELATION\s*:|SCÈNE\s*:|TENUE|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|- TOI = |- Tu es |- Ton conjoint|- Votre lien|- Vous êtes deux|- Situation de départ|- Ce que le scénario dit|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO|NIVEAU DE RELATION|HUMEUR DU JOUR|DÉFI DU JOUEUR|RETOUR APRÈS|OBLIGATOIRE À CHAQUE TOUR|FORMAT DUO|SCÈNE ACTIVE|PERSONNAGE AUDACIEUX|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES)/],
+      [9, /^(VOCABULAIRE INTIME|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
+      [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
     blocks.forEach((b) => { const hit = PRIO.find(([, re]) => re.test(b.head)); b.prio = hit ? hit[0] : 5; b.text = b.lines.join("\n"); });
     const total = () => blocks.reduce((n, b) => n + (b.text ? b.text.length + 1 : 0), 0);
-    const cut = (b, n) => { if (b.text.length > n) b.text = b.text.slice(0, n).replace(/\s+\S*$/, "") + "…"; };
-    // 1) raccourcir les blocs secondaires ; 2) les retirer ; 3) raccourcir le reste proportionnellement
-    for (const [maxPrio, len] of [[3, 320], [5, 700], [2, 0], [3, 0], [5, 300]]) {
+    // Coupe propre : lignes entières ; une ligne trop longue s'arrête à la fin d'une phrase (ou d'un mot), jamais en plein mot
+    const cut = (b, n) => {
+      if (!b.text || b.text.length <= n) return;
+      const ls = b.text.split("\n"), out = [];
+      let used = 0;
+      for (const l of ls) {
+        if (used + l.length + 1 <= n) { out.push(l); used += l.length + 1; continue; }
+        const room = n - used;
+        if (room > 80) {
+          const part = l.slice(0, room);
+          const end = Math.max(part.lastIndexOf(". "), part.lastIndexOf(" ; "), part.lastIndexOf("» "));
+          out.push(end > room * 0.5 ? part.slice(0, end + 1) : part.replace(/\s+\S*$/, "") + "…");
+        }
+        break;
+      }
+      b.text = out.join("\n");
+    };
+    const steps = [[1, 260], [1, 0], [5, 420], [5, 0], [9, 700], [9, 420]];
+    for (const [p, len] of steps) {
       if (total() <= target) break;
-      blocks.filter((b) => b.prio <= maxPrio && b.text).forEach((b) => { if (len) cut(b, len); else b.text = ""; });
+      blocks.filter((b) => b.prio === p && b.text).forEach((b) => { if (len) cut(b, len); else b.text = ""; });
     }
-    if (total() > target) {
-      const ratio = target / total();
-      // Les faits de l'histoire (qui est qui, à qui sont les lieux) ne sont jamais coupés
-      blocks.filter((b) => b.text && !/^(FAITS DE L'HISTOIRE|RAPPEL DES RÔLES)/.test(b.head)).forEach((b) => cut(b, Math.max(160, Math.floor(b.text.length * ratio))));
-    }
-    return blocks.filter((b) => b.text).map((b) => b.text).join("\n").slice(0, Math.max(target, 2500));
+    // Encore trop long : les blocs protégés ne sont raccourcis qu'en dernier, sans descendre sous 500 caractères
+    if (total() > target) blocks.filter((b) => b.prio === 0 && b.text).forEach((b) => cut(b, Math.max(500, Math.floor(b.text.length * target / total()))));
+    return blocks.filter((b) => b.text).map((b) => b.text).join("\n");
   }
 
   async function callGroq(keys, system, messages, opts) {
