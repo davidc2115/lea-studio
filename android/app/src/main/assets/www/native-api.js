@@ -1270,7 +1270,7 @@
     const MORPH_TAGS = { tres_mince: "slim, slender", mince: "slim", elancee: "tall, slender", athletique: "toned, athletic", musclee: "muscular female, toned",
       equilibree: "", sablier: "curvy, hourglass figure, wide hips, narrow waist", pulpeuse: "curvy, voluptuous, wide hips, thick thighs",
       poire: "wide hips, thick thighs, pear-shaped", genereuse: "curvy, voluptuous, thick thighs", ronde: "plump, chubby, thick thighs, soft belly",
-      tres_ronde: "plump, fat, chubby, thick thighs, wide hips", compacte: "petite, curvy" };
+      tres_ronde: "plump, fat, chubby, bbw, plus-size woman, thick thighs, wide hips, soft belly, thick arms, big ass", compacte: "petite, curvy" };
     if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
     const cup = String(ph.bonnet || "").toUpperCase();
     // « gigantic breasts » (G à J) donnait des poitrines caricaturales plus grosses que le torse sur les modèles manga
@@ -1495,7 +1495,7 @@
     t = t.replace(/\b((?:small|medium|large|huge|gigantic) breasts)\b/, "($1:" + W + ")");
     // Morphologie et peau de la fiche renforcées : la scène (action, tenue) passe avant et le modèle revenait à son
     // corps par défaut (mince, peau claire)
-    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, "($1:1.2)")
+    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, "($1:1.2)")
       .replace(/(?<![(\w-])(brown skin, dark skin|dark skin, dark-skinned female|tan skin|pale skin)(?![\w:])/, "($1:1.3)");
     return t;
   }
@@ -1874,6 +1874,14 @@
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
     if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
     if (!isDuo) neg += ", (hyper breasts, gigantic breasts:1.15), flat colors, low contrast, dull colors, grayish skin";
+    // Personnage rond / très rond : les modèles manga redessinent une silhouette mince ; « fat man » du négatif tirait
+    // aussi vers un corps fin — on l'enlève et on exclut la minceur
+    {
+      const mph = String(((c && c.physique) || {}).morph || ((c && c.physique) || {}).morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/[\s-]+/g, "_");
+      if (!isDuo && /^(ronde|tres_ronde|genereuse)$/.test(mph)) {
+        neg = neg.replace(/,?\s*fat man\b/, "") + ", (slim, skinny, thin, slender, narrow waist, thin thighs, flat stomach, petite:1.3)";
+      }
+    }
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
