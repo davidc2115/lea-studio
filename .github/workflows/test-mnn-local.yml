@@ -8,6 +8,7 @@ on:
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/build.gradle"
       - ".github/workflows/test-mnn-local.yml"
+      - ".github/workflows/build-apk.yml"
 
 permissions:
   contents: read
