@@ -2579,7 +2579,8 @@ function generateSceneImage(c) { enqueueImageJob("scene", c); }
 async function runSceneImageJob(c) {
   const charId = String(c.id);
   const mem = loadRoleplayMemoryFor(charId);
-  const chatMsgs = chatMessagesFor(charId);
+  // Sans les bulles d'image ni les légendes « t'envoie une photo » (sinon l'image décrit le dernier selfie)
+  const chatMsgs = window.leaSceneMessages ? window.leaSceneMessages(chatMessagesFor(charId)) : chatMessagesFor(charId);
   const st = Object.assign({}, loadSettings() || {});
   const key = resolveHordeApiKey();
   if (key) st.hordeApiKey = key;
