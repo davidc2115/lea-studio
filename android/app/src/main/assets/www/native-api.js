@@ -108,10 +108,10 @@
         const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
           .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek/i.test(m)))
           .slice(0, 6);
-        // gpt-oss : chacun son propre quota du jour ; refuse souvent l'intime → en dernier, et un refus passe au suivant
-        ["openai/gpt-oss-120b", "openai/gpt-oss-20b"].forEach((g) => { if (ids.indexOf(g) >= 0 && list.indexOf(g) < 0) list.push(g); });
-        // llama-3.1-8b-instant (le plus gros quota du jour chez Groq) était coupé de la liste : gardé en dernier recours
+        // llama-3.1-8b-instant : dernier modèle généraliste de secours, avant les modèles gpt-oss.
         if (ids.indexOf("llama-3.1-8b-instant") >= 0 && list.indexOf("llama-3.1-8b-instant") < 0) list.push("llama-3.1-8b-instant");
+        // gpt-oss : certains retours refusent plus souvent les scènes adultes fictives ; on le garde strictement en dernier.
+        ["openai/gpt-oss-120b", "openai/gpt-oss-20b"].forEach((g) => { if (ids.indexOf(g) >= 0 && list.indexOf(g) < 0) list.push(g); });
         if (list.length) {
           try { localStorage.setItem("lea.groqModels2", JSON.stringify({ at: Date.now(), list })); } catch (_) {}
           return list;

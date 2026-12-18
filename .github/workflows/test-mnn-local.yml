@@ -8,8 +8,11 @@ on:
       - "android/app/src/main/java/com/leastudio/app/LeaBridge.java"
       - "android/app/src/main/assets/www/**"
       - "public/app.js"
+      - "public/app-extras.js"
       - "public/native-api.js"
       - "scripts/test-sd-cpp-profile-img2img.js"
+      - "scripts/test-sd-cpp-pack-settings.js"
+      - "scripts/test-dialogue-provider-fallback.js"
       - "package.json"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/build.gradle"
@@ -32,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Tester le flux local img2img
-        run: node scripts/test-sd-cpp-profile-img2img.js
+        run: node scripts/test-sd-cpp-profile-img2img.js && node scripts/test-sd-cpp-pack-settings.js && node scripts/test-dialogue-provider-fallback.js
 
       - name: Synchroniser le frontend web dans les assets Android
         run: |
