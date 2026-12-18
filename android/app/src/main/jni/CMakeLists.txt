@@ -9,7 +9,8 @@ set_target_properties(MNN PROPERTIES
 add_library(lea_local SHARED
   src/pipeline.cpp
   src/tokenizer.cpp
-  src/lea_jni.cpp)
+  src/lea_jni.cpp
+  src/mnn_diffusion_jni.cpp)
 
 target_include_directories(lea_local PRIVATE
   ${CMAKE_SOURCE_DIR}/include
