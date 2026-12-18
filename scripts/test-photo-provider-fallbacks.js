@@ -27,6 +27,7 @@ assert.ok(java.includes('Aucune nouvelle soumission automatique n\'a été cré�
 const xlFallback = java.match(/catch \(Exception xlErr\) \{([\s\S]*?)\n                                \}/);
 assert.ok(xlFallback && xlFallback[1].includes('Une HD saturée ne condamne pas les modèles photo SD 1.5'));
 assert.ok(!xlFallback[1].includes('cfFallback'), 'HD saturation must not jump over the SD 1.5 photo route to Cloudflare');
+assert.ok(xlFallback[1].includes('xlMessage.contains("HTTP 429")'), 'A global Horde 429 must stop both HD and SD 1.5 submissions');
 
 // Cloudflare: Klein 4B is the default and Klein 9B is never an implicit fallback.
 assert.ok(java.includes(') : "@cf/black-forest-labs/flux-2-klein-4b"'));
