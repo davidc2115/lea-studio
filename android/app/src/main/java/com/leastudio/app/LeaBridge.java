@@ -4714,7 +4714,15 @@ public class LeaBridge {
                     if (log.length() < 4000) log.append(line).append('\n');
                     // Barre de progression de sd.cpp : « |=====>   | 5/17 - 11.2s/it » (sans « % » : elle n'était jamais remontée)
                     if (line.contains("%") || line.toLowerCase().contains("step") || line.matches(".*\\b\\d+/\\d+\\b.*")) {
-                        sdJson = "{\"pending\":true,\"note\":\"" + line.replace("\"", "'").replace("\n", " ") + "\"}";
+                        // JSON construit proprement : la barre de progression contient des codes ANSI / caractères de
+                        // contrôle qui rendaient la réponse illisible (« SD.cpp a terminé sans renvoyer d'image »)
+                        try {
+                            String clean = line.replaceAll("\u001B\\[[0-9;]*[A-Za-z]", "").replaceAll("[\\p{Cntrl}]", " ").trim();
+                            JSONObject pj = new JSONObject();
+                            pj.put("pending", true);
+                            pj.put("note", clean.length() > 200 ? clean.substring(clean.length() - 200) : clean);
+                            sdJson = pj.toString();
+                        } catch (Exception ignored) {}
                     }
                 }
                 int code = proc.waitFor();

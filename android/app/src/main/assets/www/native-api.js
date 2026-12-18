@@ -6566,7 +6566,8 @@
         while (Date.now() - startedAt < 45 * 60 * 1000) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           let result = {};
-          try { result = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) {}
+          // Réponse illisible (ligne de journal mal formée) : on continue d'attendre au lieu de conclure « sans image »
+          try { result = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) { result = { pending: true }; }
           if (result.pending) {
             if (typeof window.leaOnImageProgress === "function") {
               // « | 5/17 - 11.2s/it » → étape, pourcentage réel et temps restant (avant : 45 % figé et la ligne brute du journal)
