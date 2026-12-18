@@ -1,0 +1,108 @@
+name: Test MNN local image engine
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "android/app/src/main/jni/**"
+      - "android/app/src/main/AndroidManifest.xml"
+      - "android/app/build.gradle"
+      - ".github/workflows/test-mnn-local.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mnn-local-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build MNN 3.6.2 OpenCL + Léa Studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer Android SDK et NDK
+        run: |
+          set -e
+          SDK="$HOME/android-sdk"
+          mkdir -p "$SDK/cmdline-tools"
+          curl -sS -L -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+          mkdir -p "$SDK/cmdline-tools/latest"
+          mv /tmp/cmdtools/cmdline-tools/* "$SDK/cmdline-tools/latest/"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" --licenses || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" \
+            "platform-tools" "platforms;android-34" "build-tools;34.0.0" \
+            "ndk;26.1.10909125" "cmake;3.22.1"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$SDK/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/26.1.10909125" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK" > android/local.properties
+
+      - name: Compiler MNN 3.6.2 avec diffusion et OpenCL
+        run: |
+          set -euo pipefail
+          git clone https://github.com/alibaba/MNN.git /tmp/MNN
+          git -C /tmp/MNN checkout 13a0794a565e247a57802f98e8df5db5246db48f
+          cmake -S /tmp/MNN -B /tmp/MNN/build-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_static \
+            -DANDROID_NATIVE_API_LEVEL=android-24 \
+            -DMNN_BUILD_FOR_ANDROID_COMMAND=ON \
+            -DMNN_USE_LOGCAT=ON \
+            -DMNN_LOW_MEMORY=ON \
+            -DMNN_ARM82=ON \
+            -DMNN_BUILD_TEST=OFF \
+            -DMNN_BUILD_BENCHMARK=OFF \
+            -DMNN_BUILD_DIFFUSION=ON \
+            -DMNN_BUILD_LLM=ON \
+            -DMNN_BUILD_OPENCV=ON \
+            -DMNN_IMGCODECS=ON \
+            -DMNN_OPENCL=ON \
+            -DMNN_SEP_BUILD=OFF \
+            -DMNN_SUPPORT_TRANSFORMER_FUSE=ON
+          cmake --build /tmp/MNN/build-android --target MNN --parallel 2
+          LIB=$(find /tmp/MNN/build-android /tmp/MNN -type f -name "libMNN.so" | head -1)
+          test -n "$LIB"
+          mkdir -p android/app/src/main/jni/prebuilt/arm64-v8a
+          cp "$LIB" android/app/src/main/jni/prebuilt/arm64-v8a/libMNN.so
+          echo "MNN library: $LIB"
+          ls -lh android/app/src/main/jni/prebuilt/arm64-v8a/libMNN.so
+          readelf -d android/app/src/main/jni/prebuilt/arm64-v8a/libMNN.so | grep -E "NEEDED|SONAME" || true
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Compiler APK
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace -PversionName="1.0.0-mnn" -PversionCode="${{ github.run_number }}"
+
+      - name: Vérifier APK et bibliothèques
+        run: |
+          set -e
+          APK=$(find android/app/build/outputs/apk -name "*.apk" | head -1)
+          test -n "$APK"
+          unzip -t "$APK" >/dev/null
+          unzip -l "$APK" | grep -E "libMNN.so|liblea_local.so"
+          mkdir -p output
+          cp "$APK" output/lea-studio-mnn-test.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lea-studio-mnn-test-apk
+          path: output/lea-studio-mnn-test.apk
+          retention-days: 14
+          compression-level: 0
