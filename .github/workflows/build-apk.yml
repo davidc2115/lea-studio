@@ -50,6 +50,41 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/26.1.10909125" >> "$GITHUB_ENV"
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
+      # La libMNN.so versionnée dans le dépôt ne contient pas MNN::DIFFUSION.
+      # Recompiler la même révision/options que le workflow MNN validé avant le lien JNI.
+      - name: Compiler MNN 3.6.2 avec diffusion et OpenCL
+        run: |
+          set -euo pipefail
+          git clone https://github.com/alibaba/MNN.git /tmp/MNN
+          git -C /tmp/MNN checkout 13a0794a565e247a57802f98e8df5db5246db48f
+          cmake -S /tmp/MNN -B /tmp/MNN/build-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-24 \
+            -DANDROID_STL=c++_static \
+            -DANDROID_NATIVE_API_LEVEL=android-24 \
+            -DMNN_BUILD_FOR_ANDROID_COMMAND=ON \
+            -DMNN_USE_LOGCAT=ON \
+            -DMNN_LOW_MEMORY=ON \
+            -DMNN_ARM82=ON \
+            -DMNN_BUILD_TEST=OFF \
+            -DMNN_BUILD_BENCHMARK=OFF \
+            -DMNN_BUILD_DIFFUSION=ON \
+            -DMNN_BUILD_LLM=ON \
+            -DMNN_BUILD_OPENCV=ON \
+            -DMNN_IMGCODECS=ON \
+            -DMNN_OPENCL=ON \
+            -DMNN_SEP_BUILD=OFF \
+            -DMNN_SUPPORT_TRANSFORMER_FUSE=ON
+          cmake --build /tmp/MNN/build-android --target MNN --parallel 2
+          LIB=$(find /tmp/MNN/build-android /tmp/MNN -type f -name "libMNN.so" | head -1)
+          test -n "$LIB"
+          install -D "$LIB" android/app/src/main/jni/prebuilt/arm64-v8a/libMNN.so
+          echo "MNN diffusion/OpenCL library: $LIB"
+          ls -lh android/app/src/main/jni/prebuilt/arm64-v8a/libMNN.so
+          readelf -Ws android/app/src/main/jni/prebuilt/arm64-v8a/libMNN.so | grep -F "createDiffusion" | head -5
+
       - name: Build stable-diffusion.cpp CLI (arm64, upload séparé)
         run: |
           set -e
