@@ -75,9 +75,12 @@ function updateSdCppPackStatus() {
     return;
   }
   const { status, info } = readSdCppPackStatus();
+  const detail = String(status.downloadStatus || info.dlStatus || "").trim();
   box.textContent = status.ready
     ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
-    : (String(info.dlStatus || "").trim() || status.note || "Pack SD.cpp non installé.");
+    : status.downloading
+      ? (detail || "Installation du pack SD.cpp en cours…")
+      : (status.note || "Pack SD.cpp non installé.") + (/échec|erreur|http [45]\\d\\d/i.test(detail) ? " · " + detail : "");
   if (button) {
     button.disabled = !!status.ready || !!status.downloading || sdPackPollActive || typeof window.LeaAndroid.downloadSdCppModel !== "function";
     button.textContent = status.ready ? "✓ Pack installé" : (status.downloading || sdPackPollActive) ? "⏳ Installation en cours…" : "⬇️ Installer le pack SD.cpp";
@@ -102,10 +105,12 @@ function startSdCppPackDownload() {
   }
   const poll = () => {
     const { status, info } = readSdCppPackStatus();
-    const detail = String(info.dlStatus || "").trim();
+    const detail = String(status.downloadStatus || info.dlStatus || "").trim();
     if (box) box.textContent = status.ready
       ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
-      : (detail || status.note || "Téléchargement du pack SD.cpp en cours…");
+      : status.downloading
+        ? (detail || "Installation du pack SD.cpp en cours…")
+        : (status.note || "Pack SD.cpp non installé.") + (detail ? " · " + detail : "");
     if (status.ready) { sdPackPollActive = false; updateSdCppPackStatus(); return; }
     if (status.downloading === false) {
       sdPackPollActive = false;
