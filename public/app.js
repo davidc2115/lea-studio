@@ -79,8 +79,8 @@ function updateSdCppPackStatus() {
     ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
     : (String(info.dlStatus || "").trim() || status.note || "Pack SD.cpp non installé.");
   if (button) {
-    button.disabled = !!status.ready || sdPackPollActive || typeof window.LeaAndroid.downloadSdCppModel !== "function";
-    button.textContent = status.ready ? "✓ Pack installé" : sdPackPollActive ? "⏳ Installation en cours…" : "⬇️ Installer le pack SD.cpp";
+    button.disabled = !!status.ready || !!status.downloading || sdPackPollActive || typeof window.LeaAndroid.downloadSdCppModel !== "function";
+    button.textContent = status.ready ? "✓ Pack installé" : (status.downloading || sdPackPollActive) ? "⏳ Installation en cours…" : "⬇️ Installer le pack SD.cpp";
   }
 }
 function startSdCppPackDownload() {
