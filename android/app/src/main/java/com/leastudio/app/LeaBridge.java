@@ -1379,8 +1379,45 @@ public class LeaBridge {
     }
 
     private String cloudflareBlockingOne(JSONObject cf, String charId, String account, String token) throws Exception {
+        String key = cloudflareBlockingRef(cf, charId, account, token, cf.optString("ref"));
+        // FLUX a parfois renvoyé la toile de référence telle quelle (ovale du visage + silhouette grise floue), enregistrée
+        // comme récompense : on la jette et on refait une fois sans toile (le texte décrit la scène et le corps).
+        String ref = cf.optString("ref");
+        if (ref.length() > 500 && looksLikeReference(key, ref)) {
+            try { deleteGalleryImage(key); } catch (Exception ignored) {}
+            key = cloudflareBlockingRef(cf, charId, account, token, "");
+        }
+        return key;
+    }
+
+    /** Image rendue presque identique à la référence envoyée (écart moyen faible sur une vignette 24×36). */
+    private boolean looksLikeReference(String key, String refB64) {
+        try {
+            String d = loadGalleryImage(key);
+            if (d == null || d.length() < 100) return false;
+            int c1 = d.indexOf(','); if (c1 > 0) d = d.substring(c1 + 1);
+            String r = refB64; int c2 = r.indexOf(','); if (c2 > 0) r = r.substring(c2 + 1);
+            byte[] a = android.util.Base64.decode(d, android.util.Base64.DEFAULT), b = android.util.Base64.decode(r, android.util.Base64.DEFAULT);
+            android.graphics.Bitmap ba = android.graphics.BitmapFactory.decodeByteArray(a, 0, a.length);
+            android.graphics.Bitmap bb = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+            if (ba == null || bb == null) return false;
+            android.graphics.Bitmap sa = android.graphics.Bitmap.createScaledBitmap(ba, 24, 36, true);
+            android.graphics.Bitmap sb = android.graphics.Bitmap.createScaledBitmap(bb, 24, 36, true);
+            long sum = 0;
+            for (int y = 0; y < 36; y++) for (int x = 0; x < 24; x++) {
+                int p = sa.getPixel(x, y), q = sb.getPixel(x, y);
+                sum += Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
+            }
+            double mean = sum / (24.0 * 36 * 3);
+            return mean < 14;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private String cloudflareBlockingRef(JSONObject cf, String charId, String account, String token, String refB64) throws Exception {
         String jid = cloudflareImageStart(account, token, cf.optString("model"),
-            cf.optString("prompt"), charId, cf.optString("ref"));
+            cf.optString("prompt"), charId, refB64);
         if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
         long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
         while (System.currentTimeMillis() < deadline) {
@@ -4225,6 +4262,7 @@ public class LeaBridge {
             o.put("downloading", sdPackDownloadBusy);
             o.put("downloadStatus", dlStatus);
             o.put("model", model != null ? model.getName() : "");
+            o.put("upgrade", model != null && isBaseSdModel(model));
             o.put("modelMb", model != null ? model.length() / (1024 * 1024) : 0);
             o.put("path", dir.getAbsolutePath());
             o.put("binPath", bin.getAbsolutePath());
@@ -4264,10 +4302,21 @@ public class LeaBridge {
             String n = f.getName().toLowerCase();
             if (!(n.endsWith(".gguf") || n.endsWith(".safetensors") || n.endsWith(".ckpt"))) continue;
             if (f.length() < 30_000_000L) continue;
-            if (best == null || f.length() > best.length()) best = f;
+            // Le modèle photoréaliste (Realistic Vision) passe devant le SD 1.5 de base, quelle que soit la taille
+            if (best == null || (isBaseSdModel(best) && !isBaseSdModel(f)) || (isBaseSdModel(best) == isBaseSdModel(f) && f.length() > best.length())) best = f;
         }
         return best;
     }
+
+    /** SD 1.5 « de base » (premier pack) : visages déformés, corps approximatifs, nudité fréquente. */
+    private static boolean isBaseSdModel(File f) {
+        String n = f == null ? "" : f.getName().toLowerCase();
+        return n.contains("v1-5") || n.contains("v1_5") || n.contains("stable-diffusion-v1");
+    }
+
+    /** Modèle photo du pack : Realistic Vision 6 (SD 1.5 affiné pour les photos de personnes), GGUF Q4_0, 1,6 Go. */
+    private static final String SD_REALISTIC_URL =
+        "https://huggingface.co/second-state/Realistic_Vision_V6.0_B1-GGUF/resolve/main/realisticVisionV60B1_v51HyperVAE-Q4_0.gguf";
 
     /** Extrait assets/native/sd-arm64 → filesDir/bin/sd */
     private File ensureSdBinary() throws Exception {
@@ -4387,12 +4436,14 @@ public class LeaBridge {
         File existingDir = new File(ctx.getFilesDir(), "models/sdcpp");
         File existingModel = findSdModel(existingDir);
         File existingBinary = new File(ctx.getFilesDir(), "bin/sd");
-        if (existingBinary.isFile() && existingBinary.length() > 100_000 && existingModel != null) {
+        if (existingBinary.isFile() && existingBinary.length() > 100_000 && existingModel != null && !isBaseSdModel(existingModel)) {
             dlStatus = "Pack SD.cpp déjà installé.";
             return dlStatus;
         }
         final String[] fallbacks = new String[] {
             (url != null && !url.isEmpty()) ? url : null,
+            SD_REALISTIC_URL,
+            "https://huggingface.co/second-state/Realistic_Vision_V6.0_B1-GGUF/resolve/main/realisticVisionV60B1_v51HyperVAE-Q4_1.gguf",
             "https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF/resolve/main/stable-diffusion-v1-5-pruned-emaonly-Q4_0.gguf",
             "https://huggingface.co/kostakoff/stable-diffusion-v1-5-GGUF/resolve/main/v1-5-pruned_Q4_0.gguf",
             "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors"
@@ -4415,7 +4466,7 @@ public class LeaBridge {
                 File dir = new File(ctx.getFilesDir(), "models/sdcpp");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("Impossible de créer le dossier du modèle.");
                 File current = findSdModel(dir);
-                if (current != null) {
+                if (current != null && !isBaseSdModel(current)) {
                     dlStatus = "Pack SD.cpp prêt : " + current.getName() + " (" + (current.length() / 1048576) + " Mo).";
                     return;
                 }
@@ -4476,6 +4527,11 @@ public class LeaBridge {
                         if (out.length() < 30_000_000L) {
                             out.delete();
                             throw new Exception("Modèle téléchargé incomplet (" + out.length() + " octets).");
+                        }
+                        // Mise à niveau : l'ancien SD 1.5 de base est supprimé une fois le modèle photo installé (place libérée)
+                        if (!isBaseSdModel(out)) {
+                            File[] olds = dir.listFiles();
+                            if (olds != null) for (File o : olds) if (o.isFile() && !o.equals(out) && isBaseSdModel(o)) o.delete();
                         }
                         dlStatus = "Pack SD.cpp prêt : " + out.getName() + " (" + (out.length() / 1048576) + " Mo).";
                         return;
