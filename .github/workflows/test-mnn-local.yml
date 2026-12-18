@@ -5,6 +5,10 @@ on:
   pull_request:
     paths:
       - "android/app/src/main/jni/**"
+      - "android/app/src/main/java/com/leastudio/app/LeaBridge.java"
+      - "android/app/src/main/assets/www/**"
+      - "public/app.js"
+      - "public/native-api.js"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/build.gradle"
       - ".github/workflows/test-mnn-local.yml"

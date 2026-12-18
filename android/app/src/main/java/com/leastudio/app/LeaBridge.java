@@ -3489,7 +3489,16 @@ public class LeaBridge {
 
     @JavascriptInterface
     public String mnnPoll() {
-        return mnnResult;
+        try {
+            JSONObject result = new JSONObject(mnnResult == null ? "{\"pending\":false}" : mnnResult);
+            if (result.optBoolean("pending", false)) {
+                result.put("progress", Math.max(0, Math.min(100, mnnProgress)));
+                result.put("note", mnnNote);
+            }
+            return result.toString();
+        } catch (Exception e) {
+            return mnnResult == null ? "{\"pending\":false}" : mnnResult;
+        }
     }
 
     @JavascriptInterface
@@ -3583,13 +3592,17 @@ public class LeaBridge {
         if (!mnnModelReady()) return "{\"done\":true,\"pending\":false,\"needModel\":true,\"error\":\"Télécharge d’abord le modèle local MNN (environ 1,2 Go).\"}";
         final String prompt;
         final String charId;
+        final String reference;
+        final boolean faceFix;
         final int steps;
         final int seed;
         try {
             JSONObject request = new JSONObject(raw == null ? "{}" : raw);
             prompt = request.optString("prompt", "").trim();
             charId = request.optString("charId", "lea").trim();
-            steps = Math.max(10, Math.min(20, request.optInt("steps", 15)));
+            reference = request.optString("reference", "").trim();
+            faceFix = request.optBoolean("faceFix", true);
+            steps = Math.max(10, Math.min(25, request.optInt("steps", 20)));
             seed = request.has("seed") ? request.optInt("seed") : (int) (System.currentTimeMillis() & 0x7fffffff);
         } catch (Exception e) {
             return "{\"done\":true,\"pending\":false,\"error\":\"Paramètres MNN invalides\"}";
@@ -3597,6 +3610,7 @@ public class LeaBridge {
         if (prompt.isEmpty()) return "{\"done\":true,\"pending\":false,\"error\":\"Prompt vide\"}";
         mnnBusy = true;
         mnnResult = "{\"pending\":true}";
+        mnnProgress = 0;
         mnnNote = "Initialisation du moteur MNN…";
         new Thread(() -> {
             long handle = 0;
@@ -3616,6 +3630,8 @@ public class LeaBridge {
                 if (handle == 0) throw new Exception("MNN n’a pas réussi à charger le modèle (GPU et CPU).");
                 String nativeResult = nativeMnnGenerate(handle, prompt, out.getAbsolutePath(), steps, seed);
                 if (!"OK".equals(nativeResult)) throw new Exception(nativeResult);
+                mnnProgress = Math.max(mnnProgress, 92);
+                mnnNote = "Finition du rendu local…";
                 if (!out.isFile() || out.length() < 1000) throw new Exception("MNN n’a pas produit d’image valide.");
                 byte[] bytes;
                 try (FileInputStream in = new FileInputStream(out); ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
@@ -3630,6 +3646,18 @@ public class LeaBridge {
                 try { decoded.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, jpegBytes); }
                 finally { decoded.recycle(); }
                 String dataUrl = "data:image/jpeg;base64," + android.util.Base64.encodeToString(jpegBytes.toByteArray(), android.util.Base64.NO_WRAP);
+                boolean faceFixed = false;
+                if (faceFix && reference.length() > 100) {
+                    mnnProgress = Math.max(mnnProgress, 96);
+                    mnnNote = "Finition · alignement du visage de référence…";
+                    String faceB64 = composeFaceOnto(dataUrl, reference);
+                    if (faceB64 != null && faceB64.length() > 100) {
+                        dataUrl = "data:image/jpeg;base64," + faceB64;
+                        faceFixed = true;
+                    }
+                }
+                mnnProgress = Math.max(mnnProgress, 98);
+                mnnNote = "Enregistrement de l’image dans la galerie…";
                 String key = null;
                 try { key = saveGalleryImage(charId.isEmpty() ? "lea" : charId, dataUrl); } catch (Exception ignored) {}
                 JSONObject result = new JSONObject();
@@ -3641,8 +3669,12 @@ public class LeaBridge {
                 result.put("height", 512);
                 result.put("steps", steps);
                 result.put("seed", seed);
+                result.put("faceFixed", faceFixed);
                 mnnResult = result.toString();
-                mnnNote = "Image générée localement · " + (engine.equals("mnn_opencl") ? "GPU OpenCL" : "CPU");
+                mnnProgress = 100;
+                mnnNote = faceFixed
+                    ? "Image prête · visage de référence appliqué · " + (engine.equals("mnn_opencl") ? "GPU OpenCL" : "CPU")
+                    : "Image prête · " + (engine.equals("mnn_opencl") ? "GPU OpenCL" : "CPU");
                 try { out.delete(); } catch (Exception ignored) {}
             } catch (Exception e) {
                 try {
@@ -3666,7 +3698,9 @@ public class LeaBridge {
     }
 
     public void onMnnProgress(int progress) {
-        mnnNote = "Génération locale MNN · " + Math.max(0, Math.min(100, progress)) + "%";
+        // Réserve les 10 derniers points à la finition faciale et à l'enregistrement.
+        mnnProgress = Math.max(0, Math.min(90, Math.round(Math.max(0, Math.min(100, progress)) * 0.9f)));
+        mnnNote = "Génération locale MNN · " + mnnProgress + "%";
     }
 
     @JavascriptInterface

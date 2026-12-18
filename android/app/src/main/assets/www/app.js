@@ -58,6 +58,23 @@ function setGenBanner(msg, kind) {
   }
 }
 
+/** Progression réelle du moteur MNN, alimentée par les callbacks natifs des étapes de diffusion. */
+window.leaOnImageProgress = function (payload) {
+  if (!state.genRunning) return;
+  const p = payload || {};
+  const pct = Math.max(0, Math.min(100, Math.round(Number(p.progress) || 0)));
+  const note = String(p.note || "Génération locale en cours…").slice(0, 150);
+  setGenBanner("📱 " + note + " · " + pct + "%", "");
+  const status = $("gen-status");
+  if (status) {
+    status.innerHTML =
+      '<span class="status-pill busy">' + escapeHtml(note) + " · " + pct + '%</span>' +
+      '<div role="progressbar" aria-label="Progression de la génération locale" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"' +
+      ' style="height:6px;margin-top:8px;width:100%;overflow:hidden;border-radius:8px;background:rgba(127,127,127,.22)">' +
+      '<div style="height:100%;width:' + pct + '%;border-radius:8px;background:var(--accent,#8b7cff);transition:width .25s ease"></div></div>';
+  }
+};
+
 
 async function api(path, opts = {}) {
   if (typeof window.leaNativeApi === "function") {
@@ -2918,8 +2935,8 @@ async function generateProfileImage() {
       const next = persistImageToCharacter(targetId, stored, jobChar);
       jobChar.gallery = next.gallery; jobChar.cover = next.cover;
       done++;
-      const via = res.engine === "mnn_opencl" ? " · MNN local (GPU demandé)"
-        : res.engine === "mnn_cpu" ? " · MNN local (CPU)"
+      const via = res.engine === "mnn_opencl" ? " · MNN local (GPU OpenCL)" + (res.faceFixed ? " · visage de référence appliqué" : " · visage non corrigé")
+        : res.engine === "mnn_cpu" ? " · MNN local (CPU)" + (res.faceFixed ? " · visage de référence appliqué" : " · visage non corrigé")
         : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
         : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
