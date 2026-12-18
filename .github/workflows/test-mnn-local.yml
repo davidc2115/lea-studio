@@ -9,6 +9,8 @@ on:
       - "android/app/src/main/assets/www/**"
       - "public/app.js"
       - "public/native-api.js"
+      - "scripts/test-sd-cpp-profile-img2img.js"
+      - "package.json"
       - "android/app/src/main/AndroidManifest.xml"
       - "android/app/build.gradle"
       - ".github/workflows/test-mnn-local.yml"
@@ -28,6 +30,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      - name: Tester le flux local img2img
+        run: node scripts/test-sd-cpp-profile-img2img.js
+
+      - name: Synchroniser le frontend web dans les assets Android
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp -R public/. android/app/src/main/assets/www/
 
       - uses: actions/setup-java@v4
         with:

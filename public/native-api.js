@@ -6299,65 +6299,75 @@
         prompt = "[[nsfw:true]] " + pos + ", (" + nudeWear + ":1.3), (adult woman, mature adult body:1.2), tasteful nude photography, natural body" + " ### " + neg.replace(/,\s*,/g, ",");
       }
       if (isMnn) {
-        if (duoChar) throw new Error("Le moteur local MNN est d’abord limité aux personnages seuls.");
-        if (!window.LeaAndroid || typeof window.LeaAndroid.mnnStatus !== "function" ||
-            typeof window.LeaAndroid.mnnGenerate !== "function" || typeof window.LeaAndroid.mnnPoll !== "function") {
-          throw new Error("Pont natif MNN indisponible sur cette version de l’application.");
+        if (duoChar) throw new Error("Le moteur local SD.cpp est limité aux personnages seuls.");
+        if (!window.LeaAndroid || typeof window.LeaAndroid.sdCppStatus !== "function" ||
+            typeof window.LeaAndroid.sdCppGenerate !== "function" || typeof window.LeaAndroid.sdCppPoll !== "function") {
+          throw new Error("Pont natif SD.cpp indisponible sur cette version de l’application.");
         }
         let localStatus = {};
-        try { localStatus = JSON.parse(window.LeaAndroid.mnnStatus() || "{}"); } catch (_) {}
+        try { localStatus = JSON.parse(window.LeaAndroid.sdCppStatus() || "{}"); } catch (_) {}
         if (!localStatus.ready) {
-          throw new Error("Le modèle Stable Diffusion 1.5 local n’est pas téléchargé. Ouvre Réglages › Moteur d’images et lance le téléchargement (environ 1,2 Go).");
+          throw new Error("Le moteur local img2img n’est pas prêt. Dans Réglages › Moteur d’images, installe le pack SD.cpp (binaire + modèle). Le modèle MNN seul ne suffit pas pour utiliser une photo de référence.");
         }
-        const positivePrompt = String(prompt || "").split(" ### ")[0].trim();
-        // Le pont JNI MNN n’expose qu’un prompt positif : pas de tenue suggestive par défaut.
-        const mnnPrompt = (positivePrompt + ", fully clothed adult woman, opaque everyday clothing, clothing fully covers breasts and intimate areas, natural realistic fashion photograph, preserve the character’s described body shape, hairstyle and facial identity").replace(/\s+/g, " ").trim().slice(0, 1500);
-        // La même référence faciale sélectionnée pour Horde est transmise au moteur local.
-        // MNN SD 1.5 reste text-to-image : la fidélité est renforcée par une finition faciale locale,
-        // sans envoyer la photo à un service distant.
-        const reference = body.faceFix === false ? "" : await faceReferenceDataUrl(char);
-        const started = JSON.parse(window.LeaAndroid.mnnGenerate(JSON.stringify({
+        const rawPrompt = String(prompt || "");
+        const splitAt = rawPrompt.indexOf(" ### ");
+        const positivePrompt = (splitAt >= 0 ? rawPrompt.slice(0, splitAt) : rawPrompt).trim();
+        const negativePrompt = (splitAt >= 0 ? rawPrompt.slice(splitAt + 5) : "different person, wrong face, altered hairstyle, wrong body proportions, wrong outfit, nude, naked, topless, exposed breasts, nipples, lingerie, bikini, transparent clothing, cropped head, close-up portrait, extra limbs, malformed hands, deformed anatomy, blurry, low quality").trim();
+        const mnnPrompt = (positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
+        // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
+        // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
+        let sourceImage = "";
+        const hasReference = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery.length)));
+        if (hasReference && body.faceFix !== false) {
+          const layoutB64 = await profileLayoutReferenceB64(char, outfitColorFromPrompt(mnnPrompt), {
+            pose: body.pose || "", place: body.place || ""
+          });
+          if (!layoutB64 || layoutB64.length < 500) throw new Error("La référence visage/silhouette n’a pas pu être préparée : génération annulée pour éviter une image sans identité.");
+          sourceImage = "data:image/jpeg;base64," + layoutB64;
+        }
+        const request = {
           prompt: mnnPrompt,
-          charId: String(char && char.id || "lea"),
-          reference: reference || "",
-          faceFix: body.faceFix !== false,
-          steps: 20
-        })) || "{}");
-        if (!started.pending) throw new Error(started.error || "Impossible de démarrer MNN.");
+          negative: negativePrompt.slice(0, 1400),
+          source_image: sourceImage,
+          strength: sourceImage ? 0.62 : 1.0,
+          steps: 24,
+          width: 512,
+          height: 768,
+          cfg: 7
+        };
+        const started = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(request)) || "{}");
+        if (!started.pending) throw new Error(started.error || "Impossible de démarrer la génération locale img2img.");
         if (typeof window.leaOnImageProgress === "function") {
-          window.leaOnImageProgress({ progress: 0, note: "Initialisation du moteur local…" });
+          window.leaOnImageProgress({ progress: 2, note: sourceImage ? "Référence visage et silhouette préparées · img2img…" : "Génération locale sans photo de référence…" });
         }
         const startedAt = Date.now();
-        while (Date.now() - startedAt < 30 * 60 * 1000) {
-          await new Promise((resolve) => setTimeout(resolve, 700));
+        while (Date.now() - startedAt < 45 * 60 * 1000) {
+          await new Promise((resolve) => setTimeout(resolve, 900));
           let result = {};
-          try { result = JSON.parse(window.LeaAndroid.mnnPoll() || "{}"); } catch (_) {}
+          try { result = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) {}
           if (result.pending) {
             if (typeof window.leaOnImageProgress === "function") {
-              window.leaOnImageProgress({
-                progress: Number(result.progress) || 0,
-                note: String(result.note || "Génération locale en cours…")
-              });
+              window.leaOnImageProgress({ progress: 45, note: String(result.note || (sourceImage ? "SD.cpp · transformation guidée par la référence…" : "SD.cpp · génération locale…")) });
             }
             continue;
           }
           if (result.error) throw new Error(String(result.error));
-          if (!result.url) throw new Error("MNN a terminé sans renvoyer d’image.");
+          if (!result.url) throw new Error("SD.cpp a terminé sans renvoyer d’image.");
           if (typeof window.leaOnImageProgress === "function") {
-            window.leaOnImageProgress({ progress: 100, note: String(result.faceFixed ? "Visage de référence appliqué" : "Image locale terminée") });
+            window.leaOnImageProgress({ progress: 100, note: sourceImage ? "Image img2img terminée · référence utilisée" : "Image locale terminée · sans référence disponible" });
           }
           return {
             ok: true,
             image: String(result.url),
             prompt: mnnPrompt.slice(0, 400),
-            engine: result.engine || "mnn_local",
+            engine: "sd_cpp_img2img",
             mode: "profile",
-            faceFixed: !!result.faceFixed,
+            referenceUsed: !!sourceImage,
             width: result.width || 512,
-            height: result.height || 512
+            height: result.height || 768
           };
         }
-        throw new Error("La génération MNN dépasse 30 minutes. Vérifie la mémoire et la température du téléphone.");
+        throw new Error("La génération SD.cpp dépasse 45 minutes. Vérifie la mémoire et la température du téléphone.");
       }
       if (isHorde) {
         try {
