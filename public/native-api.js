@@ -6299,26 +6299,47 @@
           throw new Error("Le modèle Stable Diffusion 1.5 local n’est pas téléchargé. Ouvre Réglages › Moteur d’images et lance le téléchargement (environ 1,2 Go).");
         }
         const positivePrompt = String(prompt || "").split(" ### ")[0].trim();
+        // La même référence faciale sélectionnée pour Horde est transmise au moteur local.
+        // MNN SD 1.5 reste text-to-image : la fidélité est renforcée par une finition faciale locale,
+        // sans envoyer la photo à un service distant.
+        const reference = body.faceFix === false ? "" : await faceReferenceDataUrl(char);
         const started = JSON.parse(window.LeaAndroid.mnnGenerate(JSON.stringify({
           prompt: positivePrompt,
           charId: String(char && char.id || "lea"),
-          steps: 15
+          reference: reference || "",
+          faceFix: body.faceFix !== false,
+          steps: 20
         })) || "{}");
         if (!started.pending) throw new Error(started.error || "Impossible de démarrer MNN.");
+        if (typeof window.leaOnImageProgress === "function") {
+          window.leaOnImageProgress({ progress: 0, note: "Initialisation du moteur local…" });
+        }
         const startedAt = Date.now();
         while (Date.now() - startedAt < 30 * 60 * 1000) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
+          await new Promise((resolve) => setTimeout(resolve, 700));
           let result = {};
           try { result = JSON.parse(window.LeaAndroid.mnnPoll() || "{}"); } catch (_) {}
-          if (result.pending) continue;
+          if (result.pending) {
+            if (typeof window.leaOnImageProgress === "function") {
+              window.leaOnImageProgress({
+                progress: Number(result.progress) || 0,
+                note: String(result.note || "Génération locale en cours…")
+              });
+            }
+            continue;
+          }
           if (result.error) throw new Error(String(result.error));
           if (!result.url) throw new Error("MNN a terminé sans renvoyer d’image.");
+          if (typeof window.leaOnImageProgress === "function") {
+            window.leaOnImageProgress({ progress: 100, note: String(result.faceFixed ? "Visage de référence appliqué" : "Image locale terminée") });
+          }
           return {
             ok: true,
             image: String(result.url),
             prompt: positivePrompt.slice(0, 400),
             engine: result.engine || "mnn_local",
             mode: "profile",
+            faceFixed: !!result.faceFixed,
             width: result.width || 512,
             height: result.height || 512
           };
