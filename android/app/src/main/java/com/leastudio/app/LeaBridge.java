@@ -4207,6 +4207,8 @@ public class LeaBridge {
             o.put("binarySize", hasBinFile ? bin.length() : 0);
             // Prêt UNIQUEMENT si binaire exécutable + modèle
             o.put("ready", hasBin && model != null && model.length() > 30_000_000L);
+            o.put("downloading", sdPackDownloadBusy);
+            o.put("downloadStatus", dlStatus);
             o.put("model", model != null ? model.getName() : "");
             o.put("modelMb", model != null ? model.length() / (1024 * 1024) : 0);
             o.put("path", dir.getAbsolutePath());
@@ -4366,110 +4368,117 @@ public class LeaBridge {
 
     @JavascriptInterface
     public String downloadSdCppModel(String url) {
-        // URLs valides (le nom Q4_0 sans "pruned-emaonly" renvoyait 404)
+        if (sdPackDownloadBusy) return "Téléchargement du pack SD.cpp déjà en cours.";
+        File existingDir = new File(ctx.getFilesDir(), "models/sdcpp");
+        File existingModel = findSdModel(existingDir);
+        File existingBinary = new File(ctx.getFilesDir(), "bin/sd");
+        if (existingBinary.isFile() && existingBinary.length() > 100_000 && existingModel != null) {
+            dlStatus = "Pack SD.cpp déjà installé.";
+            return dlStatus;
+        }
         final String[] fallbacks = new String[] {
             (url != null && !url.isEmpty()) ? url : null,
             "https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF/resolve/main/stable-diffusion-v1-5-pruned-emaonly-Q4_0.gguf",
             "https://huggingface.co/kostakoff/stable-diffusion-v1-5-GGUF/resolve/main/v1-5-pruned_Q4_0.gguf",
             "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors"
         };
+        sdPackDownloadBusy = true;
+        dlStatus = "Préparation du pack SD.cpp…";
         new Thread(() -> {
-            // D'abord tenter d'obtenir le binaire
             try {
-                dlStatus = "sd.cpp : binaire…";
-                ensureSdBinary();
-                dlStatus = "Binaire sd OK";
-            } catch (Exception e) {
-                dlStatus = "Binaire: " + (e.getMessage() != null ? e.getMessage() : "échec");
-            }
-            File dir = new File(ctx.getFilesDir(), "models/sdcpp");
-            if (!dir.exists()) dir.mkdirs();
-            Exception last = null;
-            for (String u : fallbacks) {
-                if (u == null) continue;
+                // Le binaire est obligatoire : ne pas télécharger plusieurs Go de modèle s'il est indisponible.
+                dlStatus = "SD.cpp : installation du binaire Android arm64…";
                 try {
-                    dlStatus = "sd.cpp : " + u.substring(Math.max(0, u.lastIndexOf('/') + 1));
-                    String name = u.substring(u.lastIndexOf('/') + 1);
-                    if (name.isEmpty() || !name.contains(".")) name = "model.gguf";
-                    // query params strip
-                    int q = name.indexOf('?');
-                    if (q > 0) name = name.substring(0, q);
-                    File out = new File(dir, name);
-                    if (out.isFile() && out.length() > 50_000_000L) {
-                        dlStatus = "Déjà présent : " + name + " (" + (out.length() / 1048576) + " Mo)";
-                        return;
-                    }
-                    File tmp = new File(dir, name + ".part");
-                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
-                    c.setConnectTimeout(30000);
-                    c.setReadTimeout(600000);
-                    c.setInstanceFollowRedirects(true);
-                    c.setRequestProperty("User-Agent", "LeaStudio/1.0");
-                    c.connect();
-                    int code = c.getResponseCode();
-                    // suivre redirections manuelles si besoin
-                    int redirects = 0;
-                    while (code >= 300 && code < 400 && redirects < 5) {
-                        String loc = c.getHeaderField("Location");
-                        c.disconnect();
-                        if (loc == null) break;
-                        c = (HttpURLConnection) new URL(loc).openConnection();
-                        c.setConnectTimeout(30000);
-                        c.setReadTimeout(600000);
-                        c.setInstanceFollowRedirects(true);
-                        c.setRequestProperty("User-Agent", "LeaStudio/1.0");
-                        c.connect();
-                        code = c.getResponseCode();
-                        redirects++;
-                    }
-                    if (code == 404) {
-                        dlStatus = "404 sur " + name + " — essai suivant…";
-                        c.disconnect();
-                        continue;
-                    }
-                    if (code >= 400) {
-                        dlStatus = "HTTP " + code + " — " + name;
-                        c.disconnect();
-                        continue;
-                    }
-                    long total = c.getContentLengthLong();
-                    InputStream in = c.getInputStream();
-                    FileOutputStream fos = new FileOutputStream(tmp);
-                    byte[] buf = new byte[65536];
-                    long got = 0;
-                    int r;
-                    while ((r = in.read(buf)) > 0) {
-                        fos.write(buf, 0, r);
-                        got += r;
-                        if (total > 0) {
-                            dlStatus = "sd.cpp " + (got * 100 / total) + "% · " + (got / 1048576) + " Mo / " + (total / 1048576) + " Mo";
-                        } else {
-                            dlStatus = "sd.cpp " + (got / 1048576) + " Mo…";
-                        }
-                    }
-                    fos.close();
-                    in.close();
-                    c.disconnect();
-                    if (out.exists()) out.delete();
-                    if (!tmp.renameTo(out)) {
-                        // copy fallback
-                        java.nio.file.Files.move(tmp.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    }
-                    if (out.length() < 10_000_000L) {
-                        out.delete();
-                        dlStatus = "Fichier trop petit, URL invalide — essai suivant…";
-                        continue;
-                    }
-                    dlStatus = "Modèle OK : " + out.getName() + " (" + (out.length() / 1048576) + " Mo)";
-                    return;
+                    ensureSdBinary();
                 } catch (Exception e) {
-                    last = e;
-                    dlStatus = "Échec : " + e.getMessage() + " — essai suivant…";
+                    throw new Exception("Binaire SD.cpp indisponible : " + String.valueOf(e.getMessage()));
                 }
+                File bin = new File(ctx.getFilesDir(), "bin/sd");
+                if (!bin.isFile() || bin.length() < 100_000) {
+                    throw new Exception("Binaire SD.cpp absent après installation.");
+                }
+                File dir = new File(ctx.getFilesDir(), "models/sdcpp");
+                if (!dir.exists() && !dir.mkdirs()) throw new Exception("Impossible de créer le dossier du modèle.");
+                File current = findSdModel(dir);
+                if (current != null) {
+                    dlStatus = "Pack SD.cpp prêt : " + current.getName() + " (" + (current.length() / 1048576) + " Mo).";
+                    return;
+                }
+                Exception last = null;
+                for (String u : fallbacks) {
+                    if (u == null) continue;
+                    HttpURLConnection conn = null;
+                    try {
+                        String name = u.substring(u.lastIndexOf('/') + 1);
+                        if (name.isEmpty() || !name.contains(".")) name = "model.gguf";
+                        int q = name.indexOf('?');
+                        if (q > 0) name = name.substring(0, q);
+                        dlStatus = "SD.cpp : téléchargement du modèle " + name + "…";
+                        File out = new File(dir, name);
+                        File tmp = new File(dir, name + ".part");
+                        conn = (HttpURLConnection) new URL(u).openConnection();
+                        conn.setConnectTimeout(30000);
+                        conn.setReadTimeout(600000);
+                        conn.setInstanceFollowRedirects(true);
+                        conn.setRequestProperty("User-Agent", "LeaStudio/1.0");
+                        conn.connect();
+                        int code = conn.getResponseCode();
+                        int redirects = 0;
+                        while (code >= 300 && code < 400 && redirects < 5) {
+                            String loc = conn.getHeaderField("Location");
+                            conn.disconnect();
+                            if (loc == null) break;
+                            conn = (HttpURLConnection) new URL(loc).openConnection();
+                            conn.setConnectTimeout(30000);
+                            conn.setReadTimeout(600000);
+                            conn.setInstanceFollowRedirects(true);
+                            conn.setRequestProperty("User-Agent", "LeaStudio/1.0");
+                            conn.connect();
+                            code = conn.getResponseCode();
+                            redirects++;
+                        }
+                        if (code >= 400) {
+                            last = new Exception("HTTP " + code + " pour " + name);
+                            dlStatus = last.getMessage() + " — essai du miroir suivant…";
+                            continue;
+                        }
+                        long total = conn.getContentLengthLong(), got = 0;
+                        try (InputStream in = conn.getInputStream(); FileOutputStream fos = new FileOutputStream(tmp)) {
+                            byte[] buffer = new byte[65536];
+                            int n;
+                            while ((n = in.read(buffer)) > 0) {
+                                fos.write(buffer, 0, n);
+                                got += n;
+                                dlStatus = total > 0
+                                    ? "Modèle SD.cpp " + (got * 100 / total) + "% · " + (got / 1048576) + " / " + (total / 1048576) + " Mo"
+                                    : "Modèle SD.cpp · " + (got / 1048576) + " Mo téléchargés";
+                            }
+                        }
+                        if (out.exists()) out.delete();
+                        if (!tmp.renameTo(out)) {
+                            java.nio.file.Files.move(tmp.toPath(), out.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        }
+                        if (out.length() < 30_000_000L) {
+                            out.delete();
+                            throw new Exception("Modèle téléchargé incomplet (" + out.length() + " octets).");
+                        }
+                        dlStatus = "Pack SD.cpp prêt : " + out.getName() + " (" + (out.length() / 1048576) + " Mo).";
+                        return;
+                    } catch (Exception e) {
+                        last = e;
+                        dlStatus = "Miroir SD.cpp en échec : " + String.valueOf(e.getMessage()) + " — essai suivant…";
+                    } finally {
+                        if (conn != null) conn.disconnect();
+                    }
+                }
+                throw new Exception("Téléchargement du modèle SD.cpp impossible. " + (last != null ? last.getMessage() : "Aucun miroir disponible."));
+            } catch (Exception e) {
+                dlStatus = "Échec installation SD.cpp : " + String.valueOf(e.getMessage());
+            } finally {
+                sdPackDownloadBusy = false;
             }
-            dlStatus = "Échec téléchargement modèle" + (last != null ? (" : " + last.getMessage()) : "");
-        }, "lea-sd-dl").start();
-        return "Téléchargement modèle sd.cpp (plusieurs miroirs)…";
+        }, "lea-sd-pack-download").start();
+        return "Installation du pack SD.cpp lancée.";
     }
 
     @JavascriptInterface
