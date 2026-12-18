@@ -5583,7 +5583,8 @@
       /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
     ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)(?![\wÀ-ÿ])/i,
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
-      /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux)(?![\wÀ-ÿ])/i],
+      // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
+      /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux|mes seins[^.!?*]{0,30}(?:tes épaules|ta poitrine|contre toi|ton visage)|mes bras autour de (?:ton cou|tes épaules)|mes yeux (?:dans|accrochés? (?:aux|à)) (?:les tiens|tes yeux)|mes lèvres (?:sur|contre) (?:les tiennes|tes lèvres|ta bouche)|mes doigts[^.!?*]{0,25}autour de tes cuisses)(?![\wÀ-ÿ])/i],
     ["fellation", POS_FELLATIO,
       "fellation : tu as sa queue dans la bouche, à genoux ou penchée sur lui. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne)(?![\wÀ-ÿ])/i],
@@ -5672,6 +5673,37 @@
       .concat(partsIn(new RegExp("(?:mes|ma|mon) " + PART_RE + "[^.!?*]{0,30}?sous tes (?:caresses|mains|doigts)", "gi"), t));
     return his.some((p) => g.hands.indexOf(p) < 0 && !(p === "hanches" && g.hands.indexOf("fesses") >= 0) && !(p === "fesses" && g.hands.indexOf("hanches") >= 0));
   }
+  /**
+   * Geste inventé : le joueur n'a parlé de ses mains dans aucun de ses 2 derniers messages, et la réponse lui en prête
+   * (« la chaleur de tes doigts qui se mêlent à la douceur de mes seins » après « j'aime ce qui est sucré »).
+   */
+  function inventedGesture(messages, reply) {
+    if (playerIsWoman()) return false;
+    const us = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user").slice(-2).map((m) => String(m.content || "")).join(" ").replace(/[’‘]/g, "'");
+    if (!us || /(?:mes mains|ma main|mes doigts|mes paumes|je (?:te )?(?:caresse|touche|pétris|palpe|masse|serre|agrippe|empoigne|pince|saisis)|mes caresses)/i.test(us)) return false;
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    return /(?:tes mains|ta main|tes doigts|tes paumes|tes caresses)[^.!?*]{0,40}?(?:sur|contre|le long de|à la douceur de|autour de|entre|sous) (?:mes|ma|mon) (?:seins|poitrine|tétons|fesses|cuisses|hanches|ventre|chatte|sexe|clito)/i.test(t)
+      || /(?:tu me caresses|tu me touches|tu me pétris)/i.test(t);
+  }
+  /** Mots manquants : un déterminant suivi d'une ponctuation (« s'accrocher à tes, un léger… »). */
+  function brokenWords(reply) {
+    return /(?<![\wÀ-ÿ'])(?:tes|mes|ses|ton|ta|mon|ma|son|sa|nos|vos|leurs|un|une|des|du|aux|au)\s*(?:[,;»]|\.(?!\.))/i.test(String(reply || "").replace(/\([^)]*\)/g, ""));
+  }
+  /**
+   * Le joueur a quitté la scène intime : son dernier message n'a plus rien de sexuel après des échanges qui l'étaient.
+   * Les blocs « POSITION DU MOMENT : il est EN TOI » restaient alors envoyés (lus sur 5 messages) et contredisaient la
+   * consigne de passer à autre chose : la conversation restait bloquée en mode intime.
+   */
+  const SEXY_TURN = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|seins?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|l[eè]ch\w*|caress\w*|baise\w*|chevauch\w*|levrette|gémi\w*|excit\w*|désir|envie de toi|culotte|soutien-gorge|déshabill\w*|embrass\w*|lèvres|fesses|cuisses|cul|reins|coups?|pousse\w*|en toi|en moi|prends-moi|encore plus fort|plus fort|corps|par derrière|derrière moi|à quatre pattes|baiser|mouillée?|trempée?|dur|bander|bandes?|sperme|jus|69|nichons|langue|sucer|branle\w*|doigte\w*|missionnaire|califourchon|genoux|contre le mur|sous la douche|nue?|nus|tétons|clito)(?![\wÀ-ÿ])/i;
+  function calmTurnNow(messages) {
+    const msgs = (Array.isArray(messages) ? messages : []).filter((m) => m && (m.role === "user" || m.role === "assistant"));
+    const lastUser = [...msgs].reverse().find((m) => m.role === "user");
+    if (!lastUser) return false;
+    const recentSexy = msgs.slice(-6, -1).filter((m) => SEXY_TURN.test(String(m.content || ""))).length >= 2;
+    return recentSexy && !SEXY_TURN.test(String(lastUser.content || ""));
+  }
+  /** Réponse encore explicite alors que le joueur est passé à autre chose. */
+  const EXPLICIT_REPLY = /(?<![\wÀ-ÿ])(queue|bite|verge|chatte|p[ée]n[ée]tr\w*|jouir|jouis|orgasme|gémi\w*|tes (?:doigts|mains|caresses)[^.!?*]{0,40}(?:mes|ma|mon) (?:seins|poitrine|tétons|fesses|cuisses|chatte)|tu me caresses|chaque poussée|tes coups de reins|en moi)(?![\wÀ-ÿ])/i;
   function positionStateBlock(messages) {
     if (playerIsWoman()) return "";
     const p = positionNow(messages);
@@ -5879,8 +5911,9 @@
     const facts = storyFacts(char);
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
-    const posBlock = positionStateBlock(messages);
-    const gestNow = playerGesturesNow(messages);
+    const calmNow = calmTurnNow(messages);
+    const posBlock = calmNow ? "" : positionStateBlock(messages);
+    const gestNow = calmNow ? null : playerGesturesNow(messages);
     const gestBlock = playerGesturesBlock(gestNow);
     const posNow = posBlock ? positionNow(messages) : null;
     const insideNow = posBlock ? heInsideNow(messages) : false;
@@ -5935,7 +5968,9 @@
       const msgs = (messages || []).filter((m) => m && (m.role === "user" || m.role === "assistant"));
       const lastUser = [...msgs].reverse().find((m) => m.role === "user");
       const recentSexy = msgs.slice(-6, -1).filter((m) => SEXY.test(String(m.content || ""))).length >= 2;
-      if (lastUser && recentSexy && !SEXY.test(String(lastUser.content || ""))) {
+      // calmTurnNow : liste plus large (« par derrière », « fesses », « coups »…) — l'ancienne liste croyait le joueur
+      // « passé à autre chose » au milieu d'une levrette décrite sans « sexe » ni « queue »
+      if (lastUser && recentSexy !== undefined && calmTurnNow(messages)) {
         system += "\nCHANGEMENT DE MOMENT : le joueur vient de passer à autre chose (son dernier message n'est plus intime). Suis-le : réponds sur CE sujet, ambiance normale, aucune allusion sexuelle, aucune proposition de reprendre. Tu peux garder un petit sourire complice, rien de plus.";
       }
     } catch (_) {}
@@ -6074,12 +6109,15 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
+              intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
+              geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
+              mots: "incomplète : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point). Écris des phrases entières et correctes",
               saut: "un saut de scène : tu as fait apparaître « " + sceneJump(messages, result.reply) + " », absent(s) de la scène en cours, sans aucun déplacement. Reste exactement là où vous êtes, dans la même position et le même moment ; un sous-entendu du joueur se comprend dans ce contexte",
               position: "incohérente avec la scène : " + [posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, ""), gestBlock.replace(/^GESTES DU JOUEUR[^:]*:\s*/, "")].filter(Boolean).join(" ") + " Reprends exactement depuis là, dans ton rôle",
               pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
@@ -6100,9 +6138,9 @@
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
-                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) ? 3 : 0))) result = retry;
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) || inventedGesture(messages, retry.reply) || brokenWords(retry.reply) || (calmNow && EXPLICIT_REPLY.test(String(retry.reply || ""))) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) || inventedGesture(messages, result.reply) || brokenWords(result.reply) || (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply)) break;
+              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply) && !inventedGesture(messages, result.reply) && !brokenWords(result.reply) && !(calmNow && EXPLICIT_REPLY.test(String(result.reply || "")))) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
