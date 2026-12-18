@@ -27,7 +27,6 @@
         </intent>
     </queries>
     <application
-        <uses-native-library android:name="libOpenCL.so" android:required="false" />
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:label="Léa Studio"
@@ -36,6 +35,7 @@
         android:largeHeap="true"
         android:hardwareAccelerated="true"
         android:extractNativeLibs="true">
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
