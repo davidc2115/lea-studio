@@ -1607,7 +1607,7 @@ function renderProfile() {
       <select class="edit-input" id="gen-provider" style="margin:4px 0 10px">
         <option value="cloudflare" ${!resolveHordeApiKey() && localStorage.getItem("lea.imgEngine") !== "mnn" ? "selected" : ""}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
         <option value="horde" ${resolveHordeApiKey() && localStorage.getItem("lea.imgEngine") !== "mnn" ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
-         <option value="mnn" ${localStorage.getItem("lea.imgEngine") === "mnn" ? "selected" : ""}>📱 Local MNN · Stable Diffusion 1.5 (512×512)</option>
+         <option value="mnn" ${localStorage.getItem("lea.imgEngine") === "mnn" ? "selected" : ""}>📱 Local SD.cpp · img2img (pack requis)</option>
       </select>
       <div class="dsc-label">Tenue</div>
       <div class="dsc-chips dsc-wrap gen-chips" data-gen="outfit">
@@ -2429,11 +2429,12 @@ async function generatePortraitChoices(c) {
   if (btn) btn.disabled = true;
   const made = [];
   const outfits = ["decontracte", "soiree", "bureau"];
-  // Sans photo de profil : on part de zéro (pas de visage existant à reprendre)
-  const base = Object.assign({}, c, { cover: "", gallery: [] });
+  // Pour le moteur local, conserver les références existantes : SD.cpp les utilise comme image de départ img2img.
+  // Les autres moteurs gardent le comportement historique de création d’un nouveau visage sans référence.
+  const base = provider === "mnn" ? Object.assign({}, c) : Object.assign({}, c, { cover: "", gallery: [] });
   const bodyFor = (i) => ({
-    character: Object.assign(promptCharacterPayload(base, provider === "mnn" ? "horde" : provider), { adultConfirmed: true }),
-    settings: st, extra: "", outfit: outfits[i], place: "", faceFix: false, seedVariant: i + 1, kind: "portrait",
+    character: Object.assign(promptCharacterPayload(base, provider), { adultConfirmed: true }),
+    settings: st, extra: "", outfit: outfits[i], place: "", faceFix: provider === "mnn", seedVariant: i + 1, kind: "portrait",
   });
   // AI Horde : les 3 propositions partent tout de suite dans la file Android (continue écran verrouillé).
   const queued = [];
