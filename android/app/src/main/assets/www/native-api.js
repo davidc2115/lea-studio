@@ -3500,12 +3500,14 @@
           let layout = null;
           try {
             const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
-            layout = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
+            // Silhouette GRISE pour FLUX : coloriée avec la tenue de la fiche (bordeaux pour Apolline), elle était recopiée
+            // telle quelle (même couleur, même posture, quelle que soit la récompense)
+            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
           } catch (_) { layout = null; }
           // La SCÈNE en tête : derrière le long verrou de morphologie et la description physique, elle était coupée à
           // 2 048 caractères — FLUX recopiait alors la toile (debout, fond uni de studio, tenue par défaut).
           const sceneTxt = [
-            o.poseEn ? "Pose: " + String(o.poseEn).slice(0, 220) : "",
+            o.poseEn ? "Pose: " + String(o.poseEn).slice(0, 220) : (o.pose && POSE_CHOICES[o.pose] ? "Pose: " + String(POSE_CHOICES[o.pose][0]).slice(0, 220) : ""),
             o.outfitEn ? "Outfit: " + String(o.outfitEn).slice(0, 200) : (o.outfit ? "Outfit: " + String(o.outfit).slice(0, 120) : ""),
             o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
             o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
@@ -3514,7 +3516,7 @@
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
               "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
-              "do NOT keep its gray background, its standing silhouette or its framing — build the real place, pose and outfit described above. " +
+              "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
               rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
           };
         }
