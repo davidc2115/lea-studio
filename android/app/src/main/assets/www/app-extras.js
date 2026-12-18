@@ -887,7 +887,7 @@ async function runMangaSceneJob(c) {
     const st = Object.assign({}, loadSettings() || {});
     const res = await api("/api/image/anime-scene", { method: "POST", body: JSON.stringify({
       character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
-      memory: loadRoleplayMemoryFor(charId), messages: chatMessagesFor(charId).slice(-8), settings: st }) });
+      memory: loadRoleplayMemoryFor(charId), messages: (window.leaSceneMessages ? window.leaSceneMessages(chatMessagesFor(charId)) : chatMessagesFor(charId)).slice(-8), settings: st }) });
     if (!res || !res.image) throw new Error((res && res.error) || "pas d’image");
     const fixed = await leaFixMangaColors(persistGeneratedImage(charId, res.image), charId);
     const stored = fixed.key;

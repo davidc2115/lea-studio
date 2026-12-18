@@ -1123,7 +1123,18 @@
    * Le dictionnaire mot à mot ratait les tenues inhabituelles (bal masqué → peignoir). Renvoie
    * { outfitEn, placeEn } en anglais, toujours habillé ; null si aucun moteur ne répond.
    */
+  /**
+   * Messages de la scène, sans les bulles d'image ni les légendes de photo (« *Apolline t'envoie une photo* un petit
+   * selfie… ») : quand elles étaient les derniers messages, l'image décrivait le selfie et la tenue de la mémoire,
+   * plus la scène en cours.
+   */
+  const PHOTO_CAPTION = /^\s*\*[^*]{0,60}\bt[’'‘]envoie (?:une|un|des) (?:photo|illustration|selfie|image|vidéo)s?\b[^*]{0,40}\*/i;
+  function sceneOnlyMessages(list) {
+    return (Array.isArray(list) ? list : []).filter((m) => m && !m.image && String(m.content || "").trim() && !PHOTO_CAPTION.test(String(m.content || "")));
+  }
+  window.leaSceneMessages = sceneOnlyMessages;
   async function sceneDescribe(mem, messages, stIn) {
+    messages = sceneOnlyMessages(messages);
     const st = Object.assign({}, settings(), stIn || {});
     // Les deux derniers messages en entier (le moment présent), les précédents en bref (contexte)
     const all = Array.isArray(messages) ? messages : [];
@@ -1882,7 +1893,7 @@
   }
 
   window.leaAnimeScene = async (char, mem, messages, st) => {
-    messages = dedupeConsecutive((messages || []).filter((m) => m && String(m.content || "").trim())); // sans les bulles d'image vides
+    messages = dedupeConsecutive(sceneOnlyMessages(messages)); // sans les bulles d'image ni les légendes de photo
     const sc = await animeSceneTags(char, mem, messages, st);
     try { sc.msgs = (messages || []).slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").replace(/\s+/g, " ").slice(0, 240)).join("\n"); } catch (_) {}
     let focus = "";
