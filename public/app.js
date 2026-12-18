@@ -1590,6 +1590,7 @@ function renderProfile() {
       <select class="edit-input" id="gen-provider" style="margin:4px 0 10px">
         <option value="cloudflare" ${resolveHordeApiKey() ? "" : "selected"}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
         <option value="horde" ${resolveHordeApiKey() ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
+         <option value="mnn" ${localStorage.getItem("lea.imgEngine") === "mnn" ? "selected" : ""}>📱 Local MNN · Stable Diffusion 1.5 (512×512)</option>
       </select>
       <div class="dsc-label">Tenue</div>
       <div class="dsc-chips dsc-wrap gen-chips" data-gen="outfit">
@@ -2400,7 +2401,8 @@ function revealText(el, scroller) {
 async function generatePortraitChoices(c) {
   if (state.portraitRunning) return;
   const charId = String(c.id);
-  const provider = ($("gen-provider") && $("gen-provider").value) || (resolveHordeApiKey() ? "horde" : "cloudflare");
+  const savedImageEngine = localStorage.getItem("lea.imgEngine") || "";
+  const provider = ($("gen-provider") && $("gen-provider").value) || (savedImageEngine === "mnn" ? "mnn" : (resolveHordeApiKey() ? "horde" : "cloudflare"));
   const st = Object.assign({}, loadSettings() || {});
   const key = resolveHordeApiKey();
   if (key) st.hordeApiKey = key;
@@ -2413,7 +2415,7 @@ async function generatePortraitChoices(c) {
   // Sans photo de profil : on part de zéro (pas de visage existant à reprendre)
   const base = Object.assign({}, c, { cover: "", gallery: [] });
   const bodyFor = (i) => ({
-    character: Object.assign(promptCharacterPayload(base, provider), { adultConfirmed: true }),
+    character: Object.assign(promptCharacterPayload(base, provider === "mnn" ? "horde" : provider), { adultConfirmed: true }),
     settings: st, extra: "", outfit: outfits[i], place: "", faceFix: false, seedVariant: i + 1, kind: "portrait",
   });
   // AI Horde : les 3 propositions partent tout de suite dans la file Android (continue écran verrouillé).
@@ -2427,7 +2429,7 @@ async function generatePortraitChoices(c) {
     if (status) status.textContent = "⏳ Proposition " + (i + 1) + "/3…" + (provider === "horde" ? " " + BG_HINT : "");
     try {
       if (queued[i] && queued[i].enqueueError) throw queued[i].enqueueError;
-      const res = provider === "horde" ? await hordeAwait(queued[i]) : await api("/api/image/cloudflare", {
+      const res = provider === "horde" ? await hordeAwait(queued[i]) : await api(provider === "mnn" ? "/api/image/mnn" : "/api/image/cloudflare", {
         method: "POST",
         body: JSON.stringify(bodyFor(i)),
       });
@@ -2847,14 +2849,14 @@ async function generateProfileImage() {
   if (hordeKey) st.hordeApiKey = hordeKey;
   // Ne pas forcer 0000000000 ici : generateHordeImage gère anonyme + message clair
   const extra = ($("gen-extra") && $("gen-extra").value.trim()) || "";
-  const provider = $("gen-provider")?.value === "horde" ? "horde" : "cloudflare";
+  const selectedProvider = $("gen-provider")?.value || localStorage.getItem("lea.imgEngine") || "cloudflare";
+  const provider = selectedProvider === "horde" || selectedProvider === "mnn" ? selectedProvider : "cloudflare";
   const btn = $("btn-gen-img");
   if (btn) { btn.disabled = true; btn.textContent = "⏳ Génération…"; }
   state.genRunning = true;
   const startMsg = provider === "horde"
-    ? (hordeKey
-        ? "⏳ Horde… file en cours"
-        : "⏳ Horde anonyme… file en cours")
+    ? (hordeKey ? "⏳ Horde… file en cours" : "⏳ Horde anonyme… file en cours")
+    : provider === "mnn" ? "📱 Génération locale MNN… (512×512)"
     : "⏳ Cloudflare…";
   setGenBanner(startMsg, "");
   const statusEl = $("gen-status");
@@ -2878,7 +2880,7 @@ async function generateProfileImage() {
   const sessionPlaceEn = session && window.leaChoiceText ? window.leaChoiceText("place", placeChoice) : "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
   const genBody = (n) => ({
-    character: Object.assign(promptCharacterPayload(jobChar, provider), { adultConfirmed: adultOk }),
+    character: Object.assign(promptCharacterPayload(jobChar, provider === "mnn" ? "horde" : provider), { adultConfirmed: adultOk }),
     settings: st,
     extra,
     outfit: outfitChoice,
@@ -2905,7 +2907,7 @@ async function generateProfileImage() {
     if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…" + (provider === "horde" ? " " + BG_HINT : ""), "");
     try {
       if (queued[n] && queued[n].enqueueError) throw queued[n].enqueueError;
-      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api("/api/image/cloudflare", {
+      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : "/api/image/cloudflare", {
         method: "POST",
         body: JSON.stringify(genBody(n)),
       });
@@ -2916,8 +2918,9 @@ async function generateProfileImage() {
       const next = persistImageToCharacter(targetId, stored, jobChar);
       jobChar.gallery = next.gallery; jobChar.cover = next.cover;
       done++;
-      const via = res.fallbackFrom === "horde"
-        ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
+      const via = res.engine === "mnn_opencl" ? " · MNN local (GPU demandé)"
+        : res.engine === "mnn_cpu" ? " · MNN local (CPU)"
+        : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
         : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
