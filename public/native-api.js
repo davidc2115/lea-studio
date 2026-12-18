@@ -2306,7 +2306,8 @@
   function buildPhysicalImagePrompt(char, extra, engine, choice) {
     const ch = choice || {};
     const c = char || LEA;
-    const forCloudflare = String(engine || "").toLowerCase().indexOf("horde") < 0;
+    const forMnn = String(engine || "").toLowerCase() === "mnn";
+    const forCloudflare = !forMnn && String(engine || "").toLowerCase().indexOf("horde") < 0;
     // Cloudflare (FLUX) : description tirée de la fiche physique quand elle existe (le texte
     // prompt_cloudflare de certaines fiches anciennes contredisait la fiche : morphologie, poitrine…)
     const phCf = c.physique && c.physique.prompt_en ? physiqueNaturalText(c) : "";
