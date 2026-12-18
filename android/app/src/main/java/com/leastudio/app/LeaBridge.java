@@ -1218,7 +1218,9 @@ public class LeaBridge {
                                     final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.92, strength1 > 0 ? strength1 : 0.84)) : 1.0;
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
-                                    if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
+                                    String xlMessage = String.valueOf(xlErr.getMessage());
+                                    if (xlMessage.startsWith("Retirée") || xlMessage.startsWith(HORDE_REFUSED)
+                                            || xlMessage.startsWith(HORDE_AGE_RULE) || xlMessage.contains("HTTP 429")) throw xlErr;
                                     // Une HD saturée ne condamne pas les modèles photo SD 1.5 :
                                     // poursuivre le parcours Horde standard avant le fallback Cloudflare.
                                     key = null;
