@@ -917,7 +917,7 @@ public class LeaBridge {
         synchronized (LeaBridge.class) {
             now = System.currentTimeMillis();
             cached = HORDE_PHOTO_MODELS_CACHE;
-            if (!cached.isEmpty() && now - HORDE_PHOTO_MODELS_CACHED_AT < 5 * 60 * 1000L) {
+            if (!cached.isEmpty() && now - HORDE_PHOTO_MODELS_CACHED_AT < 90 * 1000L) {
                 return new JSONArray(cached);
             }
             JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
@@ -1399,9 +1399,11 @@ public class LeaBridge {
             android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
             String key = "m_" + charId;
             String saved = sp.getString(key, "");
-            for (int i = 0; i < available.length(); i++) if (available.getString(i).equals(saved)) return saved;
-            // Modèles notés 👎 pour ce personnage : écartés tant qu'il en reste d'autres
+            // Modèles notés 👎 pour ce personnage : écartés même s'ils étaient précédemment épinglés.
             String bad = "|" + sp.getString("bad_" + charId, "") + "|";
+            if (!saved.isEmpty() && !bad.contains("|" + saved + "|")) {
+                for (int i = 0; i < available.length(); i++) if (available.getString(i).equals(saved)) return saved;
+            }
             JSONArray ok = new JSONArray();
             for (int i = 0; i < available.length(); i++) if (!bad.contains("|" + available.getString(i) + "|")) ok.put(available.getString(i));
             if (ok.length() > 0) available = ok;
@@ -2623,7 +2625,7 @@ public class LeaBridge {
             // Délais bornés : le manga utilise plusieurs passes pour les duos, donc une attente de 25 min par passe
             // pouvait dépasser une heure. 12 min par image gardent une marge aux workers lents sans bloquer indéfiniment.
             // Les photos HD et les autres modes conservent leurs délais dédiés.
-            final long overallDeadline = System.currentTimeMillis() + (animeMode ? 12 : faceMode ? 9 : controlMode ? 8 : xlMode ? 20 : 25) * 60 * 1000L;
+            final long overallDeadline = System.currentTimeMillis() + (animeMode ? 12 : faceMode ? 7 : controlMode ? 8 : xlMode ? 12 : 12) * 60 * 1000L;
             String requestId = null;
             boolean done = false;
             // « Aucun worker ne peut faire cette image » : avant d'abandonner, on allège ce que peu de workers acceptent
@@ -2811,9 +2813,9 @@ public class LeaBridge {
                     if (progress != null) progress.update(queue, wait);
                     long now = System.currentTimeMillis();
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
-                    // Modèle attitré bloqué (pas d'avancée depuis 3 min, ou attente annoncée > 8 min) : autre itinéraire
-                    // Plus patient sur le modèle attitré : changer de modèle change aussi le rendu du corps
-                    boolean stuck = !processing && (now - lastProgress > 5 * 60 * 1000L || (wait > 900 && now - routeStart > 2 * 60 * 1000L));
+                    // Modèle photo attitré sans progression : basculer plus tôt vers les autres modèles.
+                    // Une file estimée à plus de 5 min n'est pas utile à conserver si un autre modèle est disponible.
+                    boolean stuck = !processing && (now - lastProgress > 2 * 60 * 1000L || (wait > 300 && now - routeStart > 60 * 1000L));
                     if (stuck && !lastRoute) { reroute = true; break; }
                 }
                 if (reroute) {
