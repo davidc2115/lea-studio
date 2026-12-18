@@ -1403,13 +1403,17 @@ public class LeaBridge {
             if (ba == null || bb == null) return false;
             android.graphics.Bitmap sa = android.graphics.Bitmap.createScaledBitmap(ba, 24, 36, true);
             android.graphics.Bitmap sb = android.graphics.Bitmap.createScaledBitmap(bb, 24, 36, true);
-            long sum = 0;
+            long sum = 0, edge = 0; int edgeN = 0;
             for (int y = 0; y < 36; y++) for (int x = 0; x < 24; x++) {
                 int p = sa.getPixel(x, y), q = sb.getPixel(x, y);
-                sum += Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
+                int dd = Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
+                sum += dd;
+                // Bords (fond de la toile) : une vraie photo y montre la pièce ; une copie garde le dégradé uni de la toile
+                if (x < 4 || x >= 20 || y < 3 || y >= 33) { edge += dd; edgeN++; }
             }
             double mean = sum / (24.0 * 36 * 3);
-            return mean < 14;
+            double edgeMean = edge / (edgeN * 3.0);
+            return mean < 14 || edgeMean < 9;
         } catch (Throwable t) {
             return false;
         }
@@ -4708,7 +4712,8 @@ public class LeaBridge {
                 StringBuilder log = new StringBuilder();
                 while ((line = br.readLine()) != null) {
                     if (log.length() < 4000) log.append(line).append('\n');
-                    if (line.contains("%") || line.toLowerCase().contains("step")) {
+                    // Barre de progression de sd.cpp : « |=====>   | 5/17 - 11.2s/it » (sans « % » : elle n'était jamais remontée)
+                    if (line.contains("%") || line.toLowerCase().contains("step") || line.matches(".*\\b\\d+/\\d+\\b.*")) {
                         sdJson = "{\"pending\":true,\"note\":\"" + line.replace("\"", "'").replace("\n", " ") + "\"}";
                     }
                 }

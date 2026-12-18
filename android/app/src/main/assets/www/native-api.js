@@ -695,7 +695,23 @@
     const tmp = document.createElement("canvas");
     tmp.width = FS; tmp.height = FS;
     const tctx = tmp.getContext("2d");
-    tctx.drawImage(face0, 0, 0, FS, FS);
+    // Le VISAGE seul dans l'ovale : la photo entière y était écrasée (corps, mer, transat en miniature), et FLUX
+    // recopiait ce médaillon tel quel en haut de la récompense
+    let fb = null;
+    try { fb = await detectFaceBox(face0); } catch (_) { fb = null; }
+    const iw = face0.naturalWidth || face0.width, ih = face0.naturalHeight || face0.height;
+    let side, sx, sy;
+    if (fb) {
+      side = Math.min(iw, ih, Math.max(fb.width, fb.height) * 1.6);
+      sx = Math.max(0, Math.min(iw - side, fb.x + fb.width / 2 - side / 2));
+      sy = Math.max(0, Math.min(ih - side, fb.y + fb.height / 2 - side / 2));
+    } else {
+      // Sans détection : haut de l'image, centré (une photo plein pied montre la tête en haut)
+      side = Math.min(iw, ih * (ih / iw > 1.3 ? 0.34 : 0.5));
+      sx = Math.max(0, (iw - side) / 2);
+      sy = Math.max(0, ih * 0.04);
+    }
+    tctx.drawImage(face0, sx, sy, side, side, 0, 0, FS, FS);
     // Masque ovale vertical de tête, plutôt qu'un disque circulaire : le disque était recopié
     // par FLUX comme un médaillon/halo visible autour du visage sur certaines récompenses.
     tctx.globalCompositeOperation = "destination-in";
@@ -6484,7 +6500,22 @@
           try { result = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) {}
           if (result.pending) {
             if (typeof window.leaOnImageProgress === "function") {
-              window.leaOnImageProgress({ progress: 45, note: String(result.note || (sourceImage ? "SD.cpp · transformation guidée par la référence…" : "SD.cpp · génération locale…")) });
+              // « | 5/17 - 11.2s/it » → étape, pourcentage réel et temps restant (avant : 45 % figé et la ligne brute du journal)
+              const raw = String(result.note || "");
+              const st = raw.match(/(\d+)\s*\/\s*(\d+)/), spd = raw.match(/([\d.]+)\s*s\/it/), ips = raw.match(/([\d.]+)\s*it\/s/);
+              let note = sourceImage ? "SD.cpp · transformation guidée par la référence…" : "SD.cpp · génération locale…", pct = 8;
+              if (st && +st[2] > 0 && +st[1] <= +st[2]) {
+                const done = +st[1], total = +st[2];
+                pct = Math.max(10, Math.min(97, Math.round(10 + 87 * done / total)));
+                const per = spd ? +spd[1] : ips && +ips[1] > 0 ? 1 / +ips[1] : 0;
+                const left = per ? Math.round(per * (total - done)) : 0;
+                note = "SD.cpp · étape " + done + "/" + total + (left ? " · encore ~" + (left >= 90 ? Math.round(left / 60) + " min" : left + " s") : "");
+              } else if (/sampling started/i.test(raw)) {
+                note = "SD.cpp · calcul de l'image (étape 0)…";
+              } else if (/load|loading|model/i.test(raw)) {
+                note = "SD.cpp · chargement du modèle…"; pct = 5;
+              }
+              window.leaOnImageProgress({ progress: pct, note });
             }
             continue;
           }
