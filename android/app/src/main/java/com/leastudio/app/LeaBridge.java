@@ -214,6 +214,11 @@ public class LeaBridge {
 
     public native String nativeSd(String prompt, String modelDir, String outPath);
 
+    // MNN 3.6.2 Diffusion API: OpenCL first, CPU fallback.
+    private native long nativeMnnCreate(String modelDir, int backendType, int memoryMode);
+    private native String nativeMnnGenerate(long handle, String prompt, String outPath, int steps, int seed);
+    private native void nativeMnnRelease(long handle);
+
     /** Local-only preparation for the visually validated segmented profile flow. */
     @JavascriptInterface
     public String prepareSegmentedProfileHead(String encoded) {
@@ -3427,6 +3432,234 @@ public class LeaBridge {
             File f = new File(ctx.getFilesDir(), "gallery/" + rel);
             if (f.isFile()) f.delete();
         } catch (Exception ignored) {}
+    }
+
+    // —— MNN Stable Diffusion 1.5 : modèle autonome téléchargé à la demande ——
+    private static final String MNN_MODEL_BASE =
+        "https://huggingface.co/LlamaPal/Stable-Diffusion-1.5-MNN/resolve/22d593a4acba7c28f5c53783dbc064d09d89b44f/";
+    private static final String[][] MNN_MODEL_FILES = {
+        {"text_encoder.mnn", "100000"},
+        {"text_encoder.mnn.weight", "200000000"},
+        {"tokenizer.mtok", "1000000"},
+        {"unet.mnn", "1000000"},
+        {"unet.mnn.weight", "800000000"},
+        {"vae_decoder.mnn", "100000"},
+        {"vae_decoder.mnn.weight", "40000000"},
+        {"vae_encoder.mnn", "30000000"}
+    };
+    private volatile boolean mnnDownloadBusy = false;
+    private volatile boolean mnnBusy = false;
+    private volatile String mnnNote = "Modèle MNN non téléchargé";
+    private volatile String mnnResult = "{\"pending\":false}";
+    private volatile int mnnProgress = 0;
+
+    private File mnnModelDir() {
+        return new File(ctx.getFilesDir(), "models/mnn-sd15");
+    }
+
+    private boolean mnnModelReady() {
+        File dir = mnnModelDir();
+        if (!dir.isDirectory()) return false;
+        for (int i = 0; i < MNN_MODEL_FILES.length - 1; i++) {
+            File f = new File(dir, MNN_MODEL_FILES[i][0]);
+            if (!f.isFile() || f.length() < Long.parseLong(MNN_MODEL_FILES[i][1])) return false;
+        }
+        return true;
+    }
+
+    @JavascriptInterface
+    public String mnnStatus() {
+        try {
+            JSONObject o = new JSONObject();
+            File dir = mnnModelDir();
+            long bytes = 0;
+            File[] files = dir.listFiles();
+            if (files != null) for (File f : files) if (f.isFile() && !f.getName().endsWith(".part")) bytes += f.length();
+            o.put("ready", mnnModelReady());
+            o.put("downloading", mnnDownloadBusy);
+            o.put("pending", mnnBusy);
+            o.put("progress", mnnProgress);
+            o.put("note", mnnNote);
+            o.put("modelMb", bytes / 1048576L);
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"ready\":false,\"error\":\"statut MNN indisponible\"}";
+        }
+    }
+
+    @JavascriptInterface
+    public String mnnPoll() {
+        return mnnResult;
+    }
+
+    @JavascriptInterface
+    public String mnnDownloadModel() {
+        if (mnnDownloadBusy) return "{\"pending\":true,\"note\":\"Téléchargement déjà en cours\"}";
+        if (mnnModelReady()) return "{\"ready\":true,\"note\":\"Modèle déjà présent\"}";
+        mnnDownloadBusy = true;
+        mnnProgress = 0;
+        mnnNote = "Préparation du modèle Stable Diffusion 1.5…";
+        new Thread(() -> {
+            try {
+                File dir = mnnModelDir();
+                if (!dir.exists() && !dir.mkdirs()) throw new Exception("Impossible de créer le dossier du modèle");
+                long required = 0;
+                for (String[] spec : MNN_MODEL_FILES) {
+                    File part = new File(dir, spec[0] + ".part");
+                    File dest = new File(dir, spec[0]);
+                    long min = Long.parseLong(spec[1]);
+                    if (!dest.isFile() || dest.length() < min) required += Math.max(0, min - (part.isFile() ? part.length() : 0));
+                }
+                if (dir.getUsableSpace() < required + 150L * 1024L * 1024L) {
+                    throw new Exception("Espace insuffisant : libère environ " + ((required + 150L * 1024L * 1024L) / 1048576L) + " Mo");
+                }
+                for (int i = 0; i < MNN_MODEL_FILES.length; i++) {
+                    downloadMnnFile(dir, MNN_MODEL_FILES[i][0], Long.parseLong(MNN_MODEL_FILES[i][1]), i + 1, MNN_MODEL_FILES.length);
+                }
+                if (!mnnModelReady()) throw new Exception("Pack téléchargé mais incomplet");
+                mnnProgress = 100;
+                mnnNote = "Modèle Stable Diffusion 1.5 prêt (environ 1,2 Go)";
+            } catch (Exception e) {
+                mnnNote = "Téléchargement MNN : " + String.valueOf(e.getMessage());
+            } finally {
+                mnnDownloadBusy = false;
+            }
+        }, "lea-mnn-model-download").start();
+        return "{\"pending\":true,\"note\":\"Téléchargement du modèle local lancé\"}";
+    }
+
+    private void downloadMnnFile(File dir, String name, long minimumBytes, int index, int totalFiles) throws Exception {
+        File dest = new File(dir, name);
+        if (dest.isFile() && dest.length() >= minimumBytes) return;
+        File part = new File(dir, name + ".part");
+        long offset = part.isFile() ? part.length() : 0L;
+        HttpURLConnection c = (HttpURLConnection) new URL(MNN_MODEL_BASE + name).openConnection();
+        c.setInstanceFollowRedirects(true);
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(600000);
+        c.setRequestProperty("User-Agent", "LeaStudio/1.0");
+        if (offset > 0) c.setRequestProperty("Range", "bytes=" + offset + "-");
+        int code = c.getResponseCode();
+        boolean append = offset > 0 && code == HttpURLConnection.HTTP_PARTIAL;
+        if (code == 416 && part.isFile() && part.length() >= minimumBytes) {
+            c.disconnect();
+            if (dest.exists()) dest.delete();
+            if (!part.renameTo(dest)) throw new Exception("Renommage impossible : " + name);
+            return;
+        }
+        if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
+            c.disconnect();
+            throw new Exception("HTTP " + code + " pour " + name);
+        }
+        if (!append) offset = 0;
+        long totalBytes = c.getContentLengthLong();
+        if (totalBytes > 0 && append) totalBytes += offset;
+        try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part, append)) {
+            byte[] buf = new byte[65536];
+            long got = offset;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+                got += n;
+                if (totalBytes > 0) {
+                    mnnProgress = (int) Math.min(99, (got * 100L) / totalBytes);
+                    mnnNote = "Modèle MNN · fichier " + index + "/" + totalFiles + " · " + (got / 1048576L) + "/" + (totalBytes / 1048576L) + " Mo";
+                } else {
+                    mnnNote = "Modèle MNN · fichier " + index + "/" + totalFiles + " · " + (got / 1048576L) + " Mo";
+                }
+            }
+            out.flush();
+        } finally {
+            c.disconnect();
+        }
+        if (!part.isFile() || part.length() < minimumBytes) throw new Exception("Fichier incomplet : " + name);
+        if (dest.exists()) dest.delete();
+        if (!part.renameTo(dest)) throw new Exception("Renommage impossible : " + name);
+    }
+
+    @JavascriptInterface
+    public String mnnGenerate(String raw) {
+        if (mnnBusy) return "{\"pending\":true,\"note\":\"Génération locale déjà en cours\"}";
+        if (!mnnModelReady()) return "{\"done\":true,\"pending\":false,\"needModel\":true,\"error\":\"Télécharge d’abord le modèle local MNN (environ 1,2 Go).\"}";
+        final String prompt;
+        final int steps;
+        final int seed;
+        try {
+            JSONObject request = new JSONObject(raw == null ? "{}" : raw);
+            prompt = request.optString("prompt", "").trim();
+            steps = Math.max(10, Math.min(20, request.optInt("steps", 15)));
+            seed = request.has("seed") ? request.optInt("seed") : (int) (System.currentTimeMillis() & 0x7fffffff);
+        } catch (Exception e) {
+            return "{\"done\":true,\"pending\":false,\"error\":\"Paramètres MNN invalides\"}";
+        }
+        if (prompt.isEmpty()) return "{\"done\":true,\"pending\":false,\"error\":\"Prompt vide\"}";
+        mnnBusy = true;
+        mnnResult = "{\"pending\":true}";
+        mnnNote = "Initialisation du moteur MNN…";
+        new Thread(() -> {
+            long handle = 0;
+            try {
+                if (!ensureNative()) throw new Exception("Bibliothèque native MNN indisponible");
+                File outDir = new File(ctx.getFilesDir(), "mnn-output");
+                if (!outDir.exists()) outDir.mkdirs();
+                File out = new File(outDir, "image-" + System.currentTimeMillis() + ".png");
+                mnnNote = "Chargement du modèle sur le GPU…";
+                handle = nativeMnnCreate(mnnModelDir().getAbsolutePath(), 3, 0);
+                String engine = "mnn_opencl";
+                if (handle == 0) {
+                    mnnNote = "OpenCL indisponible : essai sur CPU…";
+                    handle = nativeMnnCreate(mnnModelDir().getAbsolutePath(), 0, 0);
+                    engine = "mnn_cpu";
+                }
+                if (handle == 0) throw new Exception("MNN n’a pas réussi à charger le modèle (GPU et CPU).");
+                String nativeResult = nativeMnnGenerate(handle, prompt, out.getAbsolutePath(), steps, seed);
+                if (!"OK".equals(nativeResult)) throw new Exception(nativeResult);
+                if (!out.isFile() || out.length() < 1000) throw new Exception("MNN n’a pas produit d’image valide.");
+                byte[] bytes;
+                try (FileInputStream in = new FileInputStream(out); ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
+                    byte[] chunk = new byte[65536];
+                    int n;
+                    while ((n = in.read(chunk)) > 0) buffer.write(chunk, 0, n);
+                    bytes = buffer.toByteArray();
+                }
+                String dataUrl = "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+                String key = null;
+                try { key = saveGalleryImage("lea", dataUrl); } catch (Exception ignored) {}
+                JSONObject result = new JSONObject();
+                result.put("done", true);
+                result.put("pending", false);
+                result.put("engine", engine);
+                result.put("url", key != null && key.startsWith("gallery:") ? key : dataUrl);
+                result.put("width", 512);
+                result.put("height", 512);
+                result.put("steps", steps);
+                result.put("seed", seed);
+                mnnResult = result.toString();
+                mnnNote = "Image générée localement · " + (engine.equals("mnn_opencl") ? "GPU OpenCL" : "CPU");
+                try { out.delete(); } catch (Exception ignored) {}
+            } catch (Exception e) {
+                try {
+                    JSONObject result = new JSONObject();
+                    result.put("done", true);
+                    result.put("pending", false);
+                    result.put("error", String.valueOf(e.getMessage()));
+                    mnnResult = result.toString();
+                } catch (Exception ignored) {
+                    mnnResult = "{\"done\":true,\"pending\":false,\"error\":\"Échec MNN\"}";
+                }
+                mnnNote = "Échec de la génération locale : " + String.valueOf(e.getMessage());
+            } finally {
+                if (handle != 0) {
+                    try { nativeMnnRelease(handle); } catch (Throwable ignored) {}
+                }
+                mnnBusy = false;
+            }
+        }, "lea-mnn-generation").start();
+        return "{\"pending\":true,\"note\":\"Génération MNN lancée\"}";
+    }
+
+    public void onMnnProgress(int progress) {
+        mnnNote = "Génération locale MNN · " + Math.max(0, Math.min(100, progress)) + "%";
     }
 
     @JavascriptInterface
