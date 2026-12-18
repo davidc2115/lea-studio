@@ -107,8 +107,9 @@ function startSdCppPackDownload() {
       ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
       : (detail || status.note || "Téléchargement du pack SD.cpp en cours…");
     if (status.ready) { sdPackPollActive = false; updateSdCppPackStatus(); return; }
-    if (/échec|introuvable|http 4\d\d|erreur/i.test(detail) && !/téléchargement|binaire…|sd\.cpp :/i.test(detail)) {
+    if (status.downloading === false) {
       sdPackPollActive = false;
+      if (box) box.textContent = status.note || detail || "Installation terminée sans pack complet. Consulte le statut et réessaie.";
       if (button) { button.disabled = false; button.textContent = "↻ Réessayer l’installation"; }
       return;
     }
