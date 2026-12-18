@@ -2815,7 +2815,8 @@ public class LeaBridge {
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
                     // Modèle photo attitré sans progression : basculer plus tôt vers les autres modèles.
                     // Une file estimée à plus de 5 min n'est pas utile à conserver si un autre modèle est disponible.
-                    boolean stuck = !processing && (now - lastProgress > 2 * 60 * 1000L || (wait > 300 && now - routeStart > 60 * 1000L));
+                    boolean stuck = !processing && (now - lastProgress > (animeMode ? 5 : 2) * 60 * 1000L
+                        || (wait > (animeMode ? 900 : 300) && now - routeStart > (animeMode ? 2 : 1) * 60 * 1000L));
                     if (stuck && !lastRoute) { reroute = true; break; }
                 }
                 if (reroute) {
