@@ -3502,10 +3502,20 @@
             const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
             layout = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
           } catch (_) { layout = null; }
+          // La SCÈNE en tête : derrière le long verrou de morphologie et la description physique, elle était coupée à
+          // 2 048 caractères — FLUX recopiait alors la toile (debout, fond uni de studio, tenue par défaut).
+          const sceneTxt = [
+            o.poseEn ? "Pose: " + String(o.poseEn).slice(0, 220) : "",
+            o.outfitEn ? "Outfit: " + String(o.outfitEn).slice(0, 200) : (o.outfit ? "Outfit: " + String(o.outfit).slice(0, 120) : ""),
+            o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
+            o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
+          ].filter(Boolean).join(". ");
           if (layout) prepared = {
             referenceB64: layout,
-            prompt: "input_image_0 is a full-body identity AND body-proportion guide. Preserve the exact adult face and the character's canonical morphology: shoulder width, waist, hips, abdomen, bust volume, buttocks, thigh thickness and overall body mass distribution. The silhouette is a deliberate proportion guide, not a generic placeholder: do not slim, flatten, enlarge or reshape it. Replace only the soft placeholder clothing, background and pose with the requested photo. Keep the vertical full-body framing from head to knees and follow the requested outfit, pose and location. " +
-              rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || ""),
+            prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
+              "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
+              "do NOT keep its gray background, its standing silhouette or its framing — build the real place, pose and outfit described above. " +
+              rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
           };
         }
         let idx = 0;
@@ -5559,7 +5569,7 @@
    */
   const HE_INSIDE = /(?<![\wÀ-ÿ])(?:je (?:glisse|m'enfonce|entre|rentre|plonge|pousse|reviens)[^.!?*]{0,50}(?:en toi|dans ta chatte|dans ton cul|à l'intérieur de (?:toi|ta chatte|ton cul))|ma queue (?:en|dans) (?:toi|ta chatte|ton cul)|je te pénètre|je te prends|mes coups de reins|mes va-et-vient|tu me sens (?:en toi|au fond)|(?:ta|sa) queue (?:en|dans) (?:moi|ma chatte|mon cul)|tu (?:me pénètres|t'enfonces en moi|me prends))(?![\wÀ-ÿ])/i;
   const SHE_RIDES = /(?<![\wÀ-ÿ])(?:je te chevauche|tu me chevauches|à califourchon|je m'empale|tu t'empales|je monte sur toi|tu montes sur moi|sur toi,? je (?:bouge|ondule|remue))(?![\wÀ-ÿ])/i;
-  const HE_INSIDE_CONTRA = /(?<![\wÀ-ÿ])(?:je pousse(?! un | une | des | la porte| le )|(?:envie|besoin) de pousser|pousser (?:encore )?plus fort|je m'enfonce en toi|je te pénètre|je te prends|mes coups de reins|mes va-et-vient en toi|ça te plaît de sentir (?:chaque|ma|mon|comme)|tu sens chaque (?:centimètre|veine)|tu sens (?:ma chatte|mon cul) (?:se )?(?:serrer|autour))(?![\wÀ-ÿ])/i;
+  const HE_INSIDE_CONTRA = /(?<![\wÀ-ÿ])(?:(?:mes doigts|ma main|mes mains|mes lèvres|ma bouche|ma langue|mes cuisses)[^.!?*]{0,30}(?:autour de|sur|le long de) (?:ta queue|ta bite|ton sexe|ta verge)|je pousse(?! un | une | des | la porte| le | mon bassin| mes hanches| mes fesses| contre toi| mon cul| mes reins)|(?:envie|besoin) de pousser|pousser (?:encore )?plus fort|je m'enfonce en toi|je te pénètre|je te prends|mes coups de reins|mes va-et-vient en toi|ça te plaît de sentir (?:chaque|ma|mon|comme)|tu sens chaque (?:centimètre|veine)|tu sens (?:ma chatte|mon cul) (?:se )?(?:serrer|autour))(?![\wÀ-ÿ])/i;
   function heInsideNow(messages) {
     if (playerIsWoman()) return false;
     const arr = (Array.isArray(messages) ? messages : []).slice(-5).reverse();
@@ -5580,7 +5590,7 @@
     if (!p && !inside) return "";
     return "POSITION DU MOMENT (lue dans les derniers messages, à respecter tant qu'elle ne change pas dans un message) : " +
       (p ? p[2] + " " : "") +
-      (inside ? "Il est EN TOI : c'est LUI qui pousse, s'enfonce, va et vient ; toi tu le reçois — tu ondules, viens à sa rencontre, te cambres, serres ta chatte autour de lui, gémis. Tu ne « pousses » pas, tu ne t'enfonces pas, tu ne le pénètres pas. " +
+      (inside ? "Il est EN TOI : c'est LUI qui pousse, s'enfonce, va et vient ; toi tu le reçois — tu ondules, viens à sa rencontre, te cambres, serres ta chatte autour de lui, gémis. Tu ne « pousses » pas en lui, tu ne t'enfonces pas, tu ne le pénètres pas (pousser ton bassin contre lui ou reculer contre lui, oui). Sa queue est EN toi : ni tes doigts, ni ta bouche, ni tes cuisses ne sont autour d'elle (tes cuisses serrent ses hanches). " +
         "Ce qu'il te fait sentir (chaque centimètre, chaque veine), c'est TOI qui le sens : « je sens chaque centimètre de ta queue », jamais « ça te plaît de sentir… ». " : "") +
       "Décris uniquement des gestes possibles dans cette position ; si tu veux en changer, fais-le explicitement (« je me retourne », « je remonte vers toi »).";
   }
@@ -6413,7 +6423,7 @@
               faceFix: hasCoverPipe && body.faceFix !== false,
               facePrompt: buildHordeFacePrompt(char),
               pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
-              poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "",
+              poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
               cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
