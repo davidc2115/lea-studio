@@ -4177,6 +4177,7 @@ public class LeaBridge {
 
     // —— stable-diffusion.cpp (binaire CLI extrait des assets) ——
     private volatile boolean sdBusy = false;
+    private volatile boolean sdPackDownloadBusy = false;
     private volatile String sdJson = "{\"pending\":false}";
 
     @JavascriptInterface
