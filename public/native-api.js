@@ -727,7 +727,8 @@
   }
   /** Traduit une taille (ex. 95D) en consignes réalistes pour le modèle */
   function describeBustLock(bustRaw, appearanceText, engine) {
-    const forCloudflare = String(engine || "").toLowerCase().indexOf("horde") < 0;
+    const forMnn = String(engine || "").toLowerCase() === "mnn";
+    const forCloudflare = !forMnn && String(engine || "").toLowerCase().indexOf("horde") < 0;
     let bust = String(bustRaw || "").trim();
     if (!bust && appearanceText) {
       const m = String(appearanceText).match(/\b(\d{2,3})\s*([A-Ka-k])\b/) ||
@@ -2315,7 +2316,13 @@
     const sheetPrompt = forCloudflare ? rawSheetPrompt : sanitizeForHordePrompt(stripFixedOutfitFromPrompt(rawSheetPrompt));
 
     // Rotation tenue / pose / lieu (sans reconstruire le physique hors fiche)
-    const outfits = forCloudflare ? [
+    const outfits = forMnn ? [
+      "opaque burgundy short-sleeve midi dress, fully clothed, natural everyday fashion",
+      "opaque navy knee-length dress with short sleeves, fully clothed",
+      "opaque forest-green wrap dress with modest neckline, fully clothed",
+      "opaque cream blouse and dark tailored trousers, fully clothed",
+      "opaque casual sweater and knee-length skirt, fully clothed"
+    ] : forCloudflare ? [
       "black lace lingerie set with sheer robe, bare legs",
       "ivory silk nightie thin straps, thigh high slit",
       "red satin babydoll and matching panties",
@@ -6244,28 +6251,31 @@
       const char = body.character || LEA;
       const isHorde = path === "/api/image/horde";
       const isMnn = path === "/api/image/mnn";
-      const promptEngine = (isHorde || isMnn) ? "horde" : "cloudflare";
+      const promptEngine = isMnn ? "mnn" : (isHorde ? "horde" : "cloudflare");
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
       if (body.kind !== "portrait" && !body.retouchKey) {
-        // Image de la scène : poses compatibles avec n'importe quel lieu (pas de lit au milieu d'un bal),
-        // et jamais de tenue imposée (elle vient de la conversation)
         const isScene = body.kind === "scene";
-        const PROVOC = isScene ? ["bretelle", "penchee", "decollete", "mur", "cambree"]
-          : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
-        if (!body.pose && !(isScene && body.poseEn)) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
-        if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
-        const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
-        // Intensité de la scène → ton de la photo (toujours habillée, jamais explicite : le négatif bloque la nudité)
-        const SUGG = ["flirty confident look, attractive pose", "(seductive pose:1.2), playful teasing look, flirty body language",
-          "(sensual provocative pose:1.25), bedroom eyes, alluring body language, arched back", "(very suggestive provocative pose:1.3), smoldering gaze, sultry sensual body language, arched back, biting lip, sexy"];
-        // Scène dès le flirt : au moins « séduisante » ; moment intime ou sexuel : le ton le plus suggestif (toujours habillée)
-        const lvl = Number(body.intensity) || 0;
-        const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
-        // Toi en vue subjective : elle te regarde dans l'objectif
-        const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
-        const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ");
-        body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || "provocative sexy pose, seductive confident expression");
+        if (isMnn) {
+          // MNN n’a pas de guidance négative dans son pont JNI actuel : aucun choix suggestif automatique.
+          if (!body.pose && !body.poseEn) body.pose = "debout";
+          if (!body.outfit && !body.outfitText && !body.outfitEn) body.outfit = "";
+          body.extra = body.extra || "natural relaxed expression, realistic everyday fashion photograph";
+        } else {
+          // Comportement historique inchangé pour Horde et Cloudflare.
+          const PROVOC = isScene ? ["bretelle", "penchee", "decollete", "mur", "cambree"]
+            : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
+          if (!body.pose && !(isScene && body.poseEn)) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
+          if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
+          const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
+          const SUGG = ["flirty confident look, attractive pose", "(seductive pose:1.2), playful teasing look, flirty body language",
+            "(sensual provocative pose:1.25), bedroom eyes, alluring body language, arched back", "(very suggestive provocative pose:1.3), smoldering gaze, sultry sensual body language, arched back, biting lip, sexy"];
+          const lvl = Number(body.intensity) || 0;
+          const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
+          const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
+          const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ");
+          body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || "provocative sexy pose, seductive confident expression");
+        }
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);
@@ -6299,12 +6309,14 @@
           throw new Error("Le modèle Stable Diffusion 1.5 local n’est pas téléchargé. Ouvre Réglages › Moteur d’images et lance le téléchargement (environ 1,2 Go).");
         }
         const positivePrompt = String(prompt || "").split(" ### ")[0].trim();
+        // Le pont JNI MNN n’expose qu’un prompt positif : pas de tenue suggestive par défaut.
+        const mnnPrompt = (positivePrompt + ", fully clothed adult woman, opaque everyday clothing, clothing fully covers breasts and intimate areas, natural realistic fashion photograph, preserve the character’s described body shape, hairstyle and facial identity").replace(/\s+/g, " ").trim().slice(0, 1500);
         // La même référence faciale sélectionnée pour Horde est transmise au moteur local.
         // MNN SD 1.5 reste text-to-image : la fidélité est renforcée par une finition faciale locale,
         // sans envoyer la photo à un service distant.
         const reference = body.faceFix === false ? "" : await faceReferenceDataUrl(char);
         const started = JSON.parse(window.LeaAndroid.mnnGenerate(JSON.stringify({
-          prompt: positivePrompt,
+          prompt: mnnPrompt,
           charId: String(char && char.id || "lea"),
           reference: reference || "",
           faceFix: body.faceFix !== false,
@@ -6336,7 +6348,7 @@
           return {
             ok: true,
             image: String(result.url),
-            prompt: positivePrompt.slice(0, 400),
+            prompt: mnnPrompt.slice(0, 400),
             engine: result.engine || "mnn_local",
             mode: "profile",
             faceFixed: !!result.faceFixed,
