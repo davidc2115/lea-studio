@@ -536,9 +536,12 @@
       sablier: { label: "distinct hourglass figure, full bust, clearly defined narrow waist, wide rounded hips and full thighs", shoulder: 90, waist: 50, hips: 108, thighs: 78 },
       pulpeuse: { label: "voluptuous curvy figure, full bust, defined but soft waist, rounded wide hips and full thighs", shoulder: 94, waist: 66, hips: 116, thighs: 88 },
       poire: { label: "pear-shaped figure, narrower shoulders and waist, distinctly wider rounded hips and full thighs", shoulder: 84, waist: 56, hips: 122, thighs: 94 },
-      genereuse: { label: "full-figured generous curves, soft waist, broad rounded hips and substantial thighs", shoulder: 100, waist: 76, hips: 128, thighs: 100 },
+      // « soft waist » + taille large sur la toile donnaient un ventre rond ; généreuse = formes pleines mais taille marquée
+      genereuse: { label: "full-figured curvy plus-size woman, very full heavy bust, soft but clearly marked waist (no round belly), broad rounded hips, full round buttocks and substantial thighs", shoulder: 100, waist: 68, hips: 128, thighs: 100 },
       ronde: { label: "round plus-size figure, soft rounded midsection, broad waist, wide hips and full thighs", shoulder: 102, waist: 88, hips: 134, thighs: 108 },
-      tres_ronde: { label: "very round plus-size figure, visibly full torso and midsection, broad waist, very wide hips and thick thighs", shoulder: 110, waist: 100, hips: 148, thighs: 118 },
+      // « visibly full midsection, broad waist » donnait un gros ventre et une poitrine noyée ; très ronde = BBW dont la
+      // poitrine et les hanches restent les parties les plus larges (rendu jugé juste par l'utilisateur)
+      tres_ronde: { label: "very round plus-size figure, curvy BBW: enormous heavy bust, soft full arms, softly rounded tummy (bust and hips stay wider than the belly), very wide hips, big round buttocks and very thick thighs", shoulder: 110, waist: 90, hips: 148, thighs: 118 },
       compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
     };
     const shape = profiles[morph] || profiles.equilibree;
@@ -562,7 +565,18 @@
       details,
       "Preserve the character's exact natural body type and distribution of volume: shoulder width, waist width, hip width, abdomen, bust, buttocks and thigh thickness. Do not slim, flatten, enlarge or otherwise redesign her body. The profile's physical description takes priority over generic beauty defaults and over the reference image's camera angle."
     ].filter(Boolean).join(" ");
-    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", prompt };
+    // Cheveux de la fiche (couleur, longueur) : en fin de prompt ils étaient coupés et FLUX la faisait blonde et ondulée
+    const enLow = String(ph.prompt_en || char.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+    let hair = (enLow.match(/[^,]*\bhair\b[^,]*/i) || [""])[0].trim();
+    if (!hair && ph.cheveux) {
+      // Fiche créée dans l'app : cheveux seulement en français (« bruns », « blonds, longs et ondulés »)
+      const fr = String(ph.cheveux).toLowerCase();
+      const col = /blond/.test(fr) ? "blonde" : /roux|rousse/.test(fr) ? "red" : /noir/.test(fr) ? "black" : /châtain|chatain/.test(fr) ? "chestnut brown" : /brun|brune/.test(fr) ? "brown" : /gris|blanc/.test(fr) ? "grey" : "";
+      const len = /très longs|tres longs/.test(fr) ? "very long " : /longs?/.test(fr) ? "long " : /courts?|carré/.test(fr) ? "short " : /mi-longs?/.test(fr) ? "shoulder-length " : "";
+      const tex = /bouclé/.test(fr) ? ", curly" : /ondulé/.test(fr) ? ", wavy" : /lisse|raide/.test(fr) ? ", straight" : "";
+      if (col) hair = len + col + " hair" + tex;
+    }
+    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", hair, prompt };
   }
   window.leaRewardMorphologyProfile = rewardMorphologyProfile;
 
@@ -1256,7 +1270,7 @@
     const MORPH_TAGS = { tres_mince: "slim, slender", mince: "slim", elancee: "tall, slender", athletique: "toned, athletic", musclee: "muscular female, toned",
       equilibree: "", sablier: "curvy, hourglass figure, wide hips, narrow waist", pulpeuse: "curvy, voluptuous, wide hips, thick thighs",
       poire: "wide hips, thick thighs, pear-shaped", genereuse: "curvy, voluptuous, thick thighs", ronde: "plump, chubby, thick thighs, soft belly",
-      tres_ronde: "plump, fat, chubby, thick thighs, wide hips", compacte: "petite, curvy" };
+      tres_ronde: "plump, fat, chubby, bbw, plus-size woman, thick thighs, wide hips, soft belly, thick arms, big ass", compacte: "petite, curvy" };
     if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
     const cup = String(ph.bonnet || "").toUpperCase();
     // « gigantic breasts » (G à J) donnait des poitrines caricaturales plus grosses que le torse sur les modèles manga
@@ -1481,7 +1495,7 @@
     t = t.replace(/\b((?:small|medium|large|huge|gigantic) breasts)\b/, "($1:" + W + ")");
     // Morphologie et peau de la fiche renforcées : la scène (action, tenue) passe avant et le modèle revenait à son
     // corps par défaut (mince, peau claire)
-    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, "($1:1.2)")
+    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, "($1:1.2)")
       .replace(/(?<![(\w-])(brown skin, dark skin|dark skin, dark-skinned female|tan skin|pale skin)(?![\w:])/, "($1:1.3)");
     return t;
   }
@@ -1860,6 +1874,14 @@
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
     if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
     if (!isDuo) neg += ", (hyper breasts, gigantic breasts:1.15), flat colors, low contrast, dull colors, grayish skin";
+    // Personnage rond / très rond : les modèles manga redessinent une silhouette mince ; « fat man » du négatif tirait
+    // aussi vers un corps fin — on l'enlève et on exclut la minceur
+    {
+      const mph = String(((c && c.physique) || {}).morph || ((c && c.physique) || {}).morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/[\s-]+/g, "_");
+      if (!isDuo && /^(ronde|tres_ronde|genereuse)$/.test(mph)) {
+        neg = neg.replace(/,?\s*fat man\b/, "") + ", (slim, skinny, thin, slender, narrow waist, thin thighs, flat stomach, petite:1.3)";
+      }
+    }
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
@@ -3561,7 +3583,7 @@
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
               // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
-              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + ". ")(rewardMorphologyProfile(char)) +
+              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + "." + (m.hair ? " Her hair: " + m.hair + " (same colour and length as input_image_0)." : "") + " ")(rewardMorphologyProfile(char)) +
               "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
               "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
               rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
@@ -5585,6 +5607,15 @@
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
       // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
       /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux|mes seins[^.!?*]{0,30}(?:tes épaules|ta poitrine|contre toi|ton visage)|mes bras autour de (?:ton cou|tes épaules)|mes yeux (?:dans|accrochés? (?:aux|à)) (?:les tiens|tes yeux)|mes lèvres (?:sur|contre) (?:les tiennes|tes lèvres|ta bouche)|mes doigts[^.!?*]{0,25}autour de tes cuisses)(?![\wÀ-ÿ])/i],
+    ["missionnaire", /(?<![\wÀ-ÿ])(?:missionnaire|allongée sous (?:toi|lui)|sur le dos,? (?:les )?jambes écartées|(?:tu es|tu te mets|il est) (?:sur|au-dessus de) moi|allongé sur moi)(?![\wÀ-ÿ])/i,
+      "missionnaire : tu es allongée sur le dos, il est sur toi, face à face. Tu peux l'embrasser, l'enlacer, croiser les jambes dans son dos, griffer son dos ; tu n'es ni à quatre pattes, ni sur lui, ni dos à lui.",
+      /(?<![\wÀ-ÿ])(?:à quatre pattes|par-dessus mon épaule|je te tourne le dos|dos à toi|je te chevauche|sur toi,? je (?:bouge|ondule|remue|monte)|je m'assois sur toi|mes genoux de chaque côté|tu es sous moi)(?![\wÀ-ÿ])/i],
+    ["chevauchée", /(?<![\wÀ-ÿ])(?:je te chevauche|tu me chevauches|à califourchon sur (?:toi|moi)|je m'empale|tu t'empales|je monte sur toi|tu montes sur moi|assise sur (?:toi|moi)|sur (?:tes|mes) genoux)(?![\wÀ-ÿ])/i,
+      "chevauchée : tu es assise sur lui (sur ses genoux ou sur lui allongé), c'est TOI qui montes et descends, ondules ; il est sous toi ou assis. Tu n'es pas sous lui, pas à quatre pattes, pas plaquée sur le lit.",
+      /(?<![\wÀ-ÿ])(?:sous ton poids|tu es (?:sur|au-dessus de) moi|tu me plaques (?:sur|contre) le lit|allongée sous toi|à quatre pattes|tu me prends par derrière|tu me retournes|tu m'écrases)(?![\wÀ-ÿ])/i],
+    ["mur", /(?<![\wÀ-ÿ])(?:contre le mur|plaquée? contre (?:le mur|la porte|la paroi)|dos au mur)(?![\wÀ-ÿ])/i,
+      "debout contre le mur : vous êtes debout, toi plaquée contre le mur (ou la porte), il te tient ; pas de lit, pas de draps, personne n'est allongé.",
+      /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["fellation", POS_FELLATIO,
       "fellation : tu as sa queue dans la bouche, à genoux ou penchée sur lui. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne)(?![\wÀ-ÿ])/i],
@@ -6535,7 +6566,8 @@
         while (Date.now() - startedAt < 45 * 60 * 1000) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           let result = {};
-          try { result = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) {}
+          // Réponse illisible (ligne de journal mal formée) : on continue d'attendre au lieu de conclure « sans image »
+          try { result = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) { result = { pending: true }; }
           if (result.pending) {
             if (typeof window.leaOnImageProgress === "function") {
               // « | 5/17 - 11.2s/it » → étape, pourcentage réel et temps restant (avant : 45 % figé et la ligne brute du journal)
