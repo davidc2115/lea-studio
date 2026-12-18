@@ -1220,7 +1220,8 @@
       tres_ronde: "plump, fat, chubby, thick thighs, wide hips", compacte: "petite, curvy" };
     if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
     const cup = String(ph.bonnet || "").toUpperCase();
-    t.push(/^[G-J]$/.test(cup) ? "gigantic breasts" : /^F$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
+    // « gigantic breasts » (G à J) donnait des poitrines caricaturales plus grosses que le torse sur les modèles manga
+    t.push(/^[G-J]$/.test(cup) ? "huge breasts, heavy breasts" : /^F$/.test(cup) ? "large breasts, big breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
     t.unshift(age >= 45 ? "mature female, milf, adult woman, " + age + " years old" : age >= 33 ? "mature female, adult woman, " + age + " years old" : "adult woman, " + age + " years old, womanly body");
     return t.filter(Boolean).join(", ");
   }
@@ -1484,7 +1485,7 @@
     const duoT = duoAnimeTags(c);
     const stageTags = duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie);
     const rewardCustom = [o.outfitExtra, o.moodEn].filter(Boolean).map((x) => String(x).replace(/[()#]/g, "").trim()).filter(Boolean).join(", ").slice(0, 140);
-    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "soft natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
+    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "detailed shading, sharp focus, vibrant natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
       (duoT ? stageTags + (rewardCustom ? ", " + rewardCustom : "") : stageTags + (rewardCustom ? ", " + rewardCustom : "") + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, yellow tint, green tint, blue tint, orange tint, color cast, monochromatic palette:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
@@ -1797,7 +1798,7 @@
     // Scène d'abord : l'action (avec son poids), puis la tenue, puis le lieu
     const duoScenePart = isDuo ? [duoAct && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "adult woman viewer" : "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body")) + ", " : "";
-    const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "soft natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
+    const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "detailed shading, sharp focus, vibrant natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
     const pos = isDuo
@@ -1815,6 +1816,7 @@
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
     if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
+    if (!isDuo) neg += ", (hyper breasts, gigantic breasts:1.15), flat colors, low contrast, dull colors, grayish skin";
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
@@ -3500,12 +3502,24 @@
           let layout = null;
           try {
             const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
-            layout = await profileLayoutReferenceB64(char, outfitColorFromPrompt(base), { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
+            // Silhouette GRISE pour FLUX : coloriée avec la tenue de la fiche (bordeaux pour Apolline), elle était recopiée
+            // telle quelle (même couleur, même posture, quelle que soit la récompense)
+            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
           } catch (_) { layout = null; }
+          // La SCÈNE en tête : derrière le long verrou de morphologie et la description physique, elle était coupée à
+          // 2 048 caractères — FLUX recopiait alors la toile (debout, fond uni de studio, tenue par défaut).
+          const sceneTxt = [
+            o.poseEn ? "Pose: " + String(o.poseEn).slice(0, 220) : (o.pose && POSE_CHOICES[o.pose] ? "Pose: " + String(POSE_CHOICES[o.pose][0]).slice(0, 220) : ""),
+            o.outfitEn ? "Outfit: " + String(o.outfitEn).slice(0, 200) : (o.outfit ? "Outfit: " + String(o.outfit).slice(0, 120) : ""),
+            o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
+            o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
+          ].filter(Boolean).join(". ");
           if (layout) prepared = {
             referenceB64: layout,
-            prompt: "input_image_0 is a full-body identity AND body-proportion guide. Preserve the exact adult face and the character's canonical morphology: shoulder width, waist, hips, abdomen, bust volume, buttocks, thigh thickness and overall body mass distribution. The silhouette is a deliberate proportion guide, not a generic placeholder: do not slim, flatten, enlarge or reshape it. Replace only the soft placeholder clothing, background and pose with the requested photo. Keep the vertical full-body framing from head to knees and follow the requested outfit, pose and location. " +
-              rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || ""),
+            prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
+              "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
+              "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
+              rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
           };
         }
         let idx = 0;
@@ -4730,7 +4744,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|LIEU \(lu)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|LIEU \(lu)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5557,14 +5571,14 @@
    * (« l'envie de pousser plus fort… je pousse ») et renvoyait au joueur ses propres sensations (« ça te plaît de sentir
    * chaque centimètre ? »). Pas quand c'est elle qui le chevauche (elle bouge alors sur lui).
    */
-  const HE_INSIDE = /(?<![\wÀ-ÿ])(?:je (?:glisse|m'enfonce|entre|rentre|plonge|pousse|reviens)[^.!?*]{0,50}(?:en toi|dans ta chatte|dans ton cul|à l'intérieur de (?:toi|ta chatte|ton cul))|ma queue (?:en|dans) (?:toi|ta chatte|ton cul)|je te pénètre|je te prends|mes coups de reins|mes va-et-vient|tu me sens (?:en toi|au fond)|(?:ta|sa) queue (?:en|dans) (?:moi|ma chatte|mon cul)|tu (?:me pénètres|t'enfonces en moi|me prends))(?![\wÀ-ÿ])/i;
+  const HE_INSIDE = /(?<![\wÀ-ÿ])(?:je (?:me )?(?:glisse|m'enfonce|entre|rentre|plonge|pousse|reviens|coulisse|vais et viens)[^.!?*]{0,50}(?:en toi|dans ta chatte|dans ton cul|à l'intérieur de (?:toi|ta chatte|ton cul))|ma queue (?:en|dans) (?:toi|ta chatte|ton cul)|je te pénètre|je te prends|je te baise|je te pilonne|mes coups (?:de reins|de bassin|plus forts?|plus profonds?)|les coups plus forts?|je vais et viens en toi|mes va-et-vient|tu me sens (?:en toi|au fond)|(?:ta|sa) queue (?:en|dans) (?:moi|ma chatte|mon cul)|tu (?:me pénètres|t'enfonces en moi|me prends))(?![\wÀ-ÿ])/i;
   const SHE_RIDES = /(?<![\wÀ-ÿ])(?:je te chevauche|tu me chevauches|à califourchon|je m'empale|tu t'empales|je monte sur toi|tu montes sur moi|sur toi,? je (?:bouge|ondule|remue))(?![\wÀ-ÿ])/i;
-  const HE_INSIDE_CONTRA = /(?<![\wÀ-ÿ])(?:je pousse(?! un | une | des | la porte| le )|(?:envie|besoin) de pousser|pousser (?:encore )?plus fort|je m'enfonce en toi|je te pénètre|je te prends|mes coups de reins|mes va-et-vient en toi|ça te plaît de sentir (?:chaque|ma|mon|comme)|tu sens chaque (?:centimètre|veine)|tu sens (?:ma chatte|mon cul) (?:se )?(?:serrer|autour))(?![\wÀ-ÿ])/i;
+  const HE_INSIDE_CONTRA = /(?<![\wÀ-ÿ])(?:(?:mes doigts|ma main|mes mains|mes lèvres|ma bouche|ma langue|mes cuisses)[^.!?*]{0,30}(?:autour de|sur|le long de) (?:ta queue|ta bite|ton sexe|ta verge)|je pousse(?! un | une | des | la porte| le | mon bassin| mes hanches| mes fesses| contre toi| mon cul| mes reins)|(?:envie|besoin) de pousser|pousser (?:encore )?plus fort|je m'enfonce en toi|je te pénètre|je te prends|mes coups de reins|mes va-et-vient en toi|ça te plaît de sentir (?:chaque|ma|mon|comme)|tu sens chaque (?:centimètre|veine)|tu sens (?:ma chatte|mon cul) (?:se )?(?:serrer|autour))(?![\wÀ-ÿ])/i;
   function heInsideNow(messages) {
     if (playerIsWoman()) return false;
     const arr = (Array.isArray(messages) ? messages : []).slice(-5).reverse();
     for (const m of arr) {
-      const t = String(m && m.content || "");
+      const t = String(m && m.content || "").replace(/[’‘ʼ]/g, "'"); // apostrophe du clavier du téléphone
       const last = (re) => { const r = new RegExp(re.source, "gi"); let x, at = -1; while ((x = r.exec(t))) at = x.index; return at; };
       const ins = last(HE_INSIDE), stop = last(POS_STOP), ride = last(SHE_RIDES);
       if (ride >= 0 && ride >= ins) return false;
@@ -5573,6 +5587,46 @@
     }
     return false;
   }
+  /**
+   * Gestes du joueur dans son DERNIER message (« mes mains sur tes fesses, mes lèvres contre les tiennes ») : le modèle
+   * lui en inventait d'autres (« sous tes caresses, mes seins… »). On lit où sont ses mains et sa bouche, on le dit au
+   * modèle, et une réponse qui déplace ses mains ailleurs est refaite.
+   */
+  const BODY_PARTS = { fesses: "fesses", cul: "fesses", seins: "seins", poitrine: "seins", "tétons": "seins", hanches: "hanches", taille: "hanches",
+    cuisses: "cuisses", jambes: "cuisses", chatte: "chatte", sexe: "chatte", clito: "chatte", cou: "cou", nuque: "cou", ventre: "ventre", dos: "dos",
+    cheveux: "cheveux", visage: "visage", joues: "visage", "épaules": "épaules", bras: "bras", reins: "dos" };
+  const PART_RE = "(fesses|cul|seins|poitrine|tétons|hanches|taille|cuisses|jambes|chatte|sexe|clito|cou|nuque|ventre|dos|cheveux|visage|joues|épaules|bras|reins)";
+  function partsIn(re, t) { const out = []; let x; re.lastIndex = 0; while ((x = re.exec(t))) out.push(BODY_PARTS[x[x.length - 1].toLowerCase()]); return [...new Set(out.filter(Boolean))]; }
+  function playerGesturesNow(messages) {
+    if (playerIsWoman()) return null;
+    const last = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user").slice(-1)[0];
+    const t = String(last && last.content || "").replace(/[’‘ʼ]/g, "'");
+    if (!t) return null;
+    const hands = partsIn(new RegExp("(?:mes mains|ma main|mes doigts|mes paumes)[^.!?*]{0,40}?(?:sur|à|contre|entre|le long de|autour de|sous) (?:tes|ta|ton) " + PART_RE, "gi"), t)
+      .concat(partsIn(new RegExp("(?:j'agrippe|je caresse|je serre|je pétris|je tiens|j'empoigne|je masse|je palpe|je pince|je saisis)(?: \\S+){0,2}? (?:tes|ta|ton) " + PART_RE, "gi"), t))
+      .concat(partsIn(new RegExp("(?:tes|ta|ton) " + PART_RE + "[^.!?*]{0,25}?(?:entre|dans) (?:mes|les) mains", "gi"), t));
+    const lips = /(?:mes lèvres|ma bouche)[^.!?*]{0,25}(?:contre|sur|trouvent|rencontrent|capturent) (?:les tiennes|tes lèvres|ta bouche)|je t'embrasse/i.test(t);
+    const h = [...new Set(hands)];
+    if (!h.length && !lips) return null;
+    return { hands: h, lips };
+  }
+  function playerGesturesBlock(g) {
+    if (!g) return "";
+    const nameOf = (p) => ({ cou: "ton cou", dos: "ton dos", ventre: "ton ventre", visage: "ton visage", chatte: "ta chatte" })[p] || "tes " + p;
+    const parts = [];
+    if (g.hands.length) parts.push("ses mains sont sur " + g.hands.map(nameOf).join(" et "));
+    if (g.lips) parts.push("ses lèvres sont contre les tiennes (vous vous embrassez)");
+    return "GESTES DU JOUEUR (son dernier message, à suivre exactement) : " + parts.join(" ; ") +
+      ". Réagis à CES gestes-là ; ne déplace pas ses mains ailleurs et ne lui invente aucune autre caresse tant qu'il ne l'a pas écrit" +
+      (g.hands.length && g.hands.indexOf("seins") < 0 ? " (pas « tes caresses sur mes seins »)" : "") + ".";
+  }
+  function gestureContradiction(g, reply) {
+    if (!g || !g.hands.length) return false;
+    const t = String(reply || "");
+    const his = partsIn(new RegExp("(?:tes mains|ta main|tes doigts|tes paumes|tes caresses)[^.!?*]{0,40}?(?:sur|à|contre|entre|le long de|de|sous) (?:mes|ma|mon) " + PART_RE, "gi"), t)
+      .concat(partsIn(new RegExp("(?:mes|ma|mon) " + PART_RE + "[^.!?*]{0,30}?sous tes (?:caresses|mains|doigts)", "gi"), t));
+    return his.some((p) => g.hands.indexOf(p) < 0 && !(p === "hanches" && g.hands.indexOf("fesses") >= 0) && !(p === "fesses" && g.hands.indexOf("hanches") >= 0));
+  }
   function positionStateBlock(messages) {
     if (playerIsWoman()) return "";
     const p = positionNow(messages);
@@ -5580,7 +5634,7 @@
     if (!p && !inside) return "";
     return "POSITION DU MOMENT (lue dans les derniers messages, à respecter tant qu'elle ne change pas dans un message) : " +
       (p ? p[2] + " " : "") +
-      (inside ? "Il est EN TOI : c'est LUI qui pousse, s'enfonce, va et vient ; toi tu le reçois — tu ondules, viens à sa rencontre, te cambres, serres ta chatte autour de lui, gémis. Tu ne « pousses » pas, tu ne t'enfonces pas, tu ne le pénètres pas. " +
+      (inside ? "Il est EN TOI : c'est LUI qui pousse, s'enfonce, va et vient ; toi tu le reçois — tu ondules, viens à sa rencontre, te cambres, serres ta chatte autour de lui, gémis. Tu ne « pousses » pas en lui, tu ne t'enfonces pas, tu ne le pénètres pas (pousser ton bassin contre lui ou reculer contre lui, oui). Sa queue est EN toi : ni tes doigts, ni ta bouche, ni tes cuisses ne sont autour d'elle (tes cuisses serrent ses hanches). " +
         "Ce qu'il te fait sentir (chaque centimètre, chaque veine), c'est TOI qui le sens : « je sens chaque centimètre de ta queue », jamais « ça te plaît de sentir… ». " : "") +
       "Décris uniquement des gestes possibles dans cette position ; si tu veux en changer, fais-le explicitement (« je me retourne », « je remonte vers toi »).";
   }
@@ -5781,12 +5835,14 @@
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
     const posBlock = positionStateBlock(messages);
+    const gestNow = playerGesturesNow(messages);
+    const gestBlock = playerGesturesBlock(gestNow);
     const posNow = posBlock ? positionNow(messages) : null;
     const insideNow = posBlock ? heInsideNow(messages) : false;
     const homeBlock = homeStateBlock(messages);
     const homeWho = homeBlock ? homeOwnerNow(messages) : null;
     const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
-    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t))); };
+    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || "").replace(/[’‘ʼ]/g, "'"); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t)) || gestureContradiction(gestNow, t)); };
     // Rappel des souvenirs : mots des 3 derniers messages
     RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
@@ -5803,7 +5859,7 @@
     return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver.";
   }
   const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -5962,7 +6018,7 @@
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
-              position: "impossible ou inversée dans la position du moment : " + posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, "") + " Reprends exactement depuis cette position, dans ton rôle",
+              position: "incohérente avec la scène : " + [posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, ""), gestBlock.replace(/^GESTES DU JOUEUR[^:]*:\s*/, "")].filter(Boolean).join(" ") + " Reprends exactement depuis là, dans ton rôle",
               pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
               "point de vue": "tu as parlé du joueur à la troisième personne au lieu de t'adresser directement à lui : parle-lui en « tu » et garde « je » pour ton propre personnage",
               vouvoiement: "tu es passée brusquement au vouvoiement alors que vous vous tutoyez déjà : garde « tu / ton / ta »",
@@ -6413,7 +6469,7 @@
               faceFix: hasCoverPipe && body.faceFix !== false,
               facePrompt: buildHordeFacePrompt(char),
               pose: body.pose || "", place: body.place || "", outfit: body.outfit || "",
-              poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "",
+              poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
               cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
