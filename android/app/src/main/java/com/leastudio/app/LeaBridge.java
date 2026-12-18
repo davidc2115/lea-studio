@@ -1406,10 +1406,10 @@ public class LeaBridge {
             long sum = 0, edge = 0; int edgeN = 0;
             for (int y = 0; y < 36; y++) for (int x = 0; x < 24; x++) {
                 int p = sa.getPixel(x, y), q = sb.getPixel(x, y);
-                int d = Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
-                sum += d;
+                int dd = Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
+                sum += dd;
                 // Bords (fond de la toile) : une vraie photo y montre la pièce ; une copie garde le dégradé uni de la toile
-                if (x < 4 || x >= 20 || y < 3 || y >= 33) { edge += d; edgeN++; }
+                if (x < 4 || x >= 20 || y < 3 || y >= 33) { edge += dd; edgeN++; }
             }
             double mean = sum / (24.0 * 36 * 3);
             double edgeMean = edge / (edgeN * 3.0);
