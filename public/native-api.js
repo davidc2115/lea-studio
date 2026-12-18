@@ -3578,7 +3578,6 @@
 
 
   const CLOUDFLARE_IMAGE_MODELS = [
-    "@cf/black-forest-labs/flux-2-klein-9b",
     "@cf/black-forest-labs/flux-2-klein-4b",
     "@cf/black-forest-labs/flux-2-dev",
     "@cf/leonardo/lucid-origin",
@@ -3592,7 +3591,7 @@
 
   function sanitizeCloudflareModel(m) {
     const s = String(m || "").trim();
-    if (!s || isRetiredCloudflareModel(s)) return CLOUDFLARE_IMAGE_MODELS[0];
+    if (!s || isRetiredCloudflareModel(s) || /flux-2-klein-9b/i.test(s)) return CLOUDFLARE_IMAGE_MODELS[0];
     return s;
   }
 
