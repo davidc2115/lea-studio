@@ -541,7 +541,7 @@
       ronde: { label: "round plus-size figure, soft rounded midsection, broad waist, wide hips and full thighs", shoulder: 102, waist: 88, hips: 134, thighs: 108 },
       // « visibly full midsection, broad waist » donnait un gros ventre et une poitrine noyée ; très ronde = BBW dont la
       // poitrine et les hanches restent les parties les plus larges (rendu jugé juste par l'utilisateur)
-      tres_ronde: { label: "very curvy plus-size BBW figure: enormous heavy bust, soft full arms, softly rounded tummy (bust and hips stay wider than the belly), very wide hips, big round buttocks and very thick thighs", shoulder: 110, waist: 90, hips: 148, thighs: 118 },
+      tres_ronde: { label: "very round plus-size figure, curvy BBW: enormous heavy bust, soft full arms, softly rounded tummy (bust and hips stay wider than the belly), very wide hips, big round buttocks and very thick thighs", shoulder: 110, waist: 90, hips: 148, thighs: 118 },
       compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
     };
     const shape = profiles[morph] || profiles.equilibree;
