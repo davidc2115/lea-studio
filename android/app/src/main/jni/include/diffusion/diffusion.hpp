@@ -12,6 +12,9 @@
 #include <MNN/expr/MathOp.hpp>
 #include <MNN/expr/NeuralNetWorkOp.hpp>
 #include <MNN/expr/Module.hpp>
+using namespace MNN;
+using namespace MNN::Express;
+
 namespace MNN {
 namespace DIFFUSION {
 class Tokenizer;
