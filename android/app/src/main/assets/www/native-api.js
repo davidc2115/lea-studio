@@ -3578,7 +3578,6 @@
 
 
   const CLOUDFLARE_IMAGE_MODELS = [
-    "@cf/black-forest-labs/flux-2-klein-9b",
     "@cf/black-forest-labs/flux-2-klein-4b",
     "@cf/black-forest-labs/flux-2-dev",
     "@cf/leonardo/lucid-origin",
