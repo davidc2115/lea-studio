@@ -2069,6 +2069,50 @@ function openBondInfo() {
   requestAnimationFrame(() => { const arc = el.querySelector(".rel-ring-arc"); if (arc) arc.style.strokeDashoffset = arc.style.getPropertyValue("--off"); });
 }
 
+// ---------- Moteur local MNN ----------
+function readMnnStatus() {
+  try {
+    return window.LeaAndroid && window.LeaAndroid.mnnStatus
+      ? JSON.parse(window.LeaAndroid.mnnStatus() || "{}") : {};
+  } catch (_) { return {}; }
+}
+function updateMnnStatus() {
+  const s = readMnnStatus();
+  const el = document.getElementById("mnn-status");
+  if (el) {
+    el.textContent = s.note || (s.ready ? "Modèle local prêt." : "Moteur local non initialisé.");
+    if (s.downloading && Number(s.progress) > 0) el.textContent += " · " + s.progress + "%";
+    if (s.modelMb) el.textContent += " · " + s.modelMb + " Mo stockés";
+  }
+  const btn = document.getElementById("mnn-download");
+  if (btn) {
+    btn.disabled = !!s.downloading || !!s.ready;
+    btn.textContent = s.ready ? "✓ Modèle téléchargé" : s.downloading ? "⏳ Téléchargement…" : "⬇️ Télécharger le modèle (≈ 1,2 Go)";
+  }
+}
+function startMnnModelDownload() {
+  const bridge = window.LeaAndroid;
+  if (!bridge || typeof bridge.mnnDownloadModel !== "function") {
+    toast("Le moteur MNN nécessite la prochaine version Android de Léa Studio.");
+    return;
+  }
+  try {
+    const started = JSON.parse(bridge.mnnDownloadModel() || "{}");
+    toast(started.ready ? "✓ Modèle MNN déjà présent." : "Téléchargement du modèle local lancé.");
+  } catch (e) {
+    toast("Téléchargement MNN impossible : " + String(e.message || e).slice(0, 100));
+    return;
+  }
+  const poll = () => {
+    updateMnnStatus();
+    const s = readMnnStatus();
+    if (s.downloading) setTimeout(poll, 1200);
+    else if (s.ready) toast("✓ Stable Diffusion 1.5 est prêt hors ligne.");
+    else if (s.note && /^Téléchargement MNN :/.test(s.note)) toast(s.note);
+  };
+  setTimeout(poll, 500);
+}
+
 // ---------- Vitesse des images, état AI Horde, diagnostic texte ----------
 function imageSpeedHtml() {
   const mode = localStorage.getItem("lea.imgMode") || "equilibre";
@@ -2257,6 +2301,7 @@ document.addEventListener("click", (e) => {
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "lb-scene") { showSceneDetails(currentLbKey()); return; }
   if (x === "keys-test") { runKeyTest(); return; }
+  if (x === "mnn-download") { startMnnModelDownload(); return; }
   if (x === "cf-add") { addCloudflareAccount(); return; }
   if (x === "bond-reset") {
     const c = state.character;
