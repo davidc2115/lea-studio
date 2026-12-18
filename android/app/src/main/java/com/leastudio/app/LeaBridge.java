@@ -1379,8 +1379,45 @@ public class LeaBridge {
     }
 
     private String cloudflareBlockingOne(JSONObject cf, String charId, String account, String token) throws Exception {
+        String key = cloudflareBlockingRef(cf, charId, account, token, cf.optString("ref"));
+        // FLUX a parfois renvoyé la toile de référence telle quelle (ovale du visage + silhouette grise floue), enregistrée
+        // comme récompense : on la jette et on refait une fois sans toile (le texte décrit la scène et le corps).
+        String ref = cf.optString("ref");
+        if (ref.length() > 500 && looksLikeReference(key, ref)) {
+            try { deleteGalleryImage(key); } catch (Exception ignored) {}
+            key = cloudflareBlockingRef(cf, charId, account, token, "");
+        }
+        return key;
+    }
+
+    /** Image rendue presque identique à la référence envoyée (écart moyen faible sur une vignette 24×36). */
+    private boolean looksLikeReference(String key, String refB64) {
+        try {
+            String d = loadGalleryImage(key);
+            if (d == null || d.length() < 100) return false;
+            int c1 = d.indexOf(','); if (c1 > 0) d = d.substring(c1 + 1);
+            String r = refB64; int c2 = r.indexOf(','); if (c2 > 0) r = r.substring(c2 + 1);
+            byte[] a = android.util.Base64.decode(d, android.util.Base64.DEFAULT), b = android.util.Base64.decode(r, android.util.Base64.DEFAULT);
+            android.graphics.Bitmap ba = android.graphics.BitmapFactory.decodeByteArray(a, 0, a.length);
+            android.graphics.Bitmap bb = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length);
+            if (ba == null || bb == null) return false;
+            android.graphics.Bitmap sa = android.graphics.Bitmap.createScaledBitmap(ba, 24, 36, true);
+            android.graphics.Bitmap sb = android.graphics.Bitmap.createScaledBitmap(bb, 24, 36, true);
+            long sum = 0;
+            for (int y = 0; y < 36; y++) for (int x = 0; x < 24; x++) {
+                int p = sa.getPixel(x, y), q = sb.getPixel(x, y);
+                sum += Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
+            }
+            double mean = sum / (24.0 * 36 * 3);
+            return mean < 14;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private String cloudflareBlockingRef(JSONObject cf, String charId, String account, String token, String refB64) throws Exception {
         String jid = cloudflareImageStart(account, token, cf.optString("model"),
-            cf.optString("prompt"), charId, cf.optString("ref"));
+            cf.optString("prompt"), charId, refB64);
         if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
         long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
         while (System.currentTimeMillis() < deadline) {
