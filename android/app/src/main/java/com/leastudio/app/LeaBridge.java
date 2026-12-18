@@ -4225,6 +4225,7 @@ public class LeaBridge {
             o.put("downloading", sdPackDownloadBusy);
             o.put("downloadStatus", dlStatus);
             o.put("model", model != null ? model.getName() : "");
+            o.put("upgrade", model != null && isBaseSdModel(model));
             o.put("modelMb", model != null ? model.length() / (1024 * 1024) : 0);
             o.put("path", dir.getAbsolutePath());
             o.put("binPath", bin.getAbsolutePath());
@@ -4264,10 +4265,21 @@ public class LeaBridge {
             String n = f.getName().toLowerCase();
             if (!(n.endsWith(".gguf") || n.endsWith(".safetensors") || n.endsWith(".ckpt"))) continue;
             if (f.length() < 30_000_000L) continue;
-            if (best == null || f.length() > best.length()) best = f;
+            // Le modèle photoréaliste (Realistic Vision) passe devant le SD 1.5 de base, quelle que soit la taille
+            if (best == null || (isBaseSdModel(best) && !isBaseSdModel(f)) || (isBaseSdModel(best) == isBaseSdModel(f) && f.length() > best.length())) best = f;
         }
         return best;
     }
+
+    /** SD 1.5 « de base » (premier pack) : visages déformés, corps approximatifs, nudité fréquente. */
+    private static boolean isBaseSdModel(File f) {
+        String n = f == null ? "" : f.getName().toLowerCase();
+        return n.contains("v1-5") || n.contains("v1_5") || n.contains("stable-diffusion-v1");
+    }
+
+    /** Modèle photo du pack : Realistic Vision 6 (SD 1.5 affiné pour les photos de personnes), GGUF Q4_0, 1,6 Go. */
+    private static final String SD_REALISTIC_URL =
+        "https://huggingface.co/second-state/Realistic_Vision_V6.0_B1-GGUF/resolve/main/realisticVisionV60B1_v51HyperVAE-Q4_0.gguf";
 
     /** Extrait assets/native/sd-arm64 → filesDir/bin/sd */
     private File ensureSdBinary() throws Exception {
@@ -4387,12 +4399,14 @@ public class LeaBridge {
         File existingDir = new File(ctx.getFilesDir(), "models/sdcpp");
         File existingModel = findSdModel(existingDir);
         File existingBinary = new File(ctx.getFilesDir(), "bin/sd");
-        if (existingBinary.isFile() && existingBinary.length() > 100_000 && existingModel != null) {
+        if (existingBinary.isFile() && existingBinary.length() > 100_000 && existingModel != null && !isBaseSdModel(existingModel)) {
             dlStatus = "Pack SD.cpp déjà installé.";
             return dlStatus;
         }
         final String[] fallbacks = new String[] {
             (url != null && !url.isEmpty()) ? url : null,
+            SD_REALISTIC_URL,
+            "https://huggingface.co/second-state/Realistic_Vision_V6.0_B1-GGUF/resolve/main/realisticVisionV60B1_v51HyperVAE-Q4_1.gguf",
             "https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF/resolve/main/stable-diffusion-v1-5-pruned-emaonly-Q4_0.gguf",
             "https://huggingface.co/kostakoff/stable-diffusion-v1-5-GGUF/resolve/main/v1-5-pruned_Q4_0.gguf",
             "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors"
@@ -4415,7 +4429,7 @@ public class LeaBridge {
                 File dir = new File(ctx.getFilesDir(), "models/sdcpp");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("Impossible de créer le dossier du modèle.");
                 File current = findSdModel(dir);
-                if (current != null) {
+                if (current != null && !isBaseSdModel(current)) {
                     dlStatus = "Pack SD.cpp prêt : " + current.getName() + " (" + (current.length() / 1048576) + " Mo).";
                     return;
                 }
@@ -4476,6 +4490,11 @@ public class LeaBridge {
                         if (out.length() < 30_000_000L) {
                             out.delete();
                             throw new Exception("Modèle téléchargé incomplet (" + out.length() + " octets).");
+                        }
+                        // Mise à niveau : l'ancien SD 1.5 de base est supprimé une fois le modèle photo installé (place libérée)
+                        if (!isBaseSdModel(out)) {
+                            File[] olds = dir.listFiles();
+                            if (olds != null) for (File o : olds) if (o.isFile() && !o.equals(out) && isBaseSdModel(o)) o.delete();
                         }
                         dlStatus = "Pack SD.cpp prêt : " + out.getName() + " (" + (out.length() / 1048576) + " Mo).";
                         return;

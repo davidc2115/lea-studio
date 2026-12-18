@@ -6417,7 +6417,8 @@
         const splitAt = rawPrompt.indexOf(" ### ");
         const positivePrompt = (splitAt >= 0 ? rawPrompt.slice(0, splitAt) : rawPrompt).trim();
         const negativePrompt = (splitAt >= 0 ? rawPrompt.slice(splitAt + 5) : "different person, wrong face, altered hairstyle, wrong body proportions, wrong outfit, nude, naked, topless, exposed breasts, nipples, lingerie, bikini, transparent clothing, cropped head, close-up portrait, extra limbs, malformed hands, deformed anatomy, blurry, low quality").trim();
-        const mnnPrompt = (positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
+        // Realistic Vision : mots-clés photo en tête (le début du prompt pèse le plus pour CLIP)
+        const mnnPrompt = ("RAW photo, photorealistic, natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -6429,15 +6430,20 @@
           if (!layoutB64 || layoutB64.length < 500) throw new Error("La référence visage/silhouette n’a pas pu être préparée : génération annulée pour éviter une image sans identité.");
           sourceImage = "data:image/jpeg;base64," + layoutB64;
         }
+        // Moteur local : photos toujours habillées et protections anti-mineurs EN TÊTE du négatif, quel que soit le
+        // négatif du prompt (il remplaçait le négatif par défaut, nudité comprise, et le SD 1.5 sortait des nus)
+        const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
+          "nude, naked, topless, nipples, bare breasts, exposed breasts, exposed genitals, see-through clothing, " +
+          "deformed face, distorted face, asymmetric eyes, deformed iris, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
           prompt: mnnPrompt,
-          negative: negativePrompt.slice(0, 1400),
+          negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
           strength: sourceImage ? 0.62 : 1.0,
-          steps: 24,
+          steps: 26,
           width: 512,
           height: 768,
-          cfg: 7
+          cfg: 6 // Realistic Vision : 7 « brûle » les couleurs et durcit les visages
         };
         const started = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(request)) || "{}");
         if (!started.pending) throw new Error(started.error || "Impossible de démarrer la génération locale img2img.");

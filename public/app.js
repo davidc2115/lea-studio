@@ -76,14 +76,17 @@ function updateSdCppPackStatus() {
   }
   const { status, info } = readSdCppPackStatus();
   const detail = String(status.downloadStatus || info.dlStatus || "").trim();
-  box.textContent = status.ready
+  box.textContent = status.ready && status.upgrade && !status.downloading
+    ? "Pack SD.cpp installé avec le SD 1.5 de base (visages déformés). Mets-le à jour : modèle photo Realistic Vision, 1,6 Go, Wi-Fi conseillé."
+    : status.ready && !status.downloading
     ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
     : status.downloading
       ? (detail || "Installation du pack SD.cpp en cours…")
       : (status.note || "Pack SD.cpp non installé.") + (/échec|erreur|http [45]\\d\\d/i.test(detail) ? " · " + detail : "");
   if (button) {
-    button.disabled = !!status.ready || !!status.downloading || sdPackPollActive || typeof window.LeaAndroid.downloadSdCppModel !== "function";
-    button.textContent = status.ready ? "✓ Pack installé" : (status.downloading || sdPackPollActive) ? "⏳ Installation en cours…" : "⬇️ Installer le pack SD.cpp";
+    const upgrade = !!(status.ready && status.upgrade);
+    button.disabled = (!!status.ready && !upgrade) || !!status.downloading || sdPackPollActive || typeof window.LeaAndroid.downloadSdCppModel !== "function";
+    button.textContent = (status.downloading || sdPackPollActive) ? "⏳ Installation en cours…" : upgrade ? "⬆️ Mettre à jour le modèle (photo réaliste)" : status.ready ? "✓ Pack installé" : (status.downloading || sdPackPollActive) ? "⏳ Installation en cours…" : "⬇️ Installer le pack SD.cpp";
   }
 }
 function startSdCppPackDownload() {
@@ -92,10 +95,11 @@ function startSdCppPackDownload() {
     if (box) box.textContent = "Fonction de téléchargement absente. Installe le dernier APK.";
     return;
   }
-  if (readSdCppPackStatus().status.ready || sdPackPollActive) { updateSdCppPackStatus(); return; }
+  const cur = readSdCppPackStatus().status;
+  if ((cur.ready && !cur.upgrade) || sdPackPollActive) { updateSdCppPackStatus(); return; }
   sdPackPollActive = true;
   if (button) { button.disabled = true; button.textContent = "⏳ Préparation du pack…"; }
-  if (box) box.textContent = "Préparation du binaire puis téléchargement du modèle SD 1.5… Wi-Fi recommandé.";
+  if (box) box.textContent = "Préparation du binaire puis téléchargement du modèle photo Realistic Vision (1,6 Go)… Wi-Fi recommandé.";
   try { window.LeaAndroid.downloadSdCppModel(""); }
   catch (e) {
     sdPackPollActive = false;
