@@ -2939,7 +2939,7 @@ async function generateProfileImage() {
   state.genRunning = true;
   const startMsg = provider === "horde"
     ? (hordeKey ? "⏳ Horde… file en cours" : "⏳ Horde anonyme… file en cours")
-    : provider === "mnn" ? "📱 Génération locale MNN… (512×512)"
+    : provider === "mnn" ? "📱 Génération locale SD.cpp img2img…"
     : "⏳ Cloudflare…";
   setGenBanner(startMsg, "");
   const statusEl = $("gen-status");
