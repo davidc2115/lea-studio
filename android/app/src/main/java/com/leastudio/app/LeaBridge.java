@@ -3582,11 +3582,13 @@ public class LeaBridge {
         if (mnnBusy) return "{\"pending\":true,\"note\":\"Génération locale déjà en cours\"}";
         if (!mnnModelReady()) return "{\"done\":true,\"pending\":false,\"needModel\":true,\"error\":\"Télécharge d’abord le modèle local MNN (environ 1,2 Go).\"}";
         final String prompt;
+        final String charId;
         final int steps;
         final int seed;
         try {
             JSONObject request = new JSONObject(raw == null ? "{}" : raw);
             prompt = request.optString("prompt", "").trim();
+            charId = request.optString("charId", "lea").trim();
             steps = Math.max(10, Math.min(20, request.optInt("steps", 15)));
             seed = request.has("seed") ? request.optInt("seed") : (int) (System.currentTimeMillis() & 0x7fffffff);
         } catch (Exception e) {
@@ -3624,7 +3626,7 @@ public class LeaBridge {
                 }
                 String dataUrl = "data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
                 String key = null;
-                try { key = saveGalleryImage("lea", dataUrl); } catch (Exception ignored) {}
+                try { key = saveGalleryImage(charId.isEmpty() ? "lea" : charId, dataUrl); } catch (Exception ignored) {}
                 JSONObject result = new JSONObject();
                 result.put("done", true);
                 result.put("pending", false);
