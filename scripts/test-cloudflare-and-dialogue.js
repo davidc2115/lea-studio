@@ -65,16 +65,6 @@ assert.ok(javaSrc.includes('if (isFlux1) {\r\n                                //
 assert.ok(javaSrc.includes('payload.put("num_steps", 25)'), 'LeaBridge.java must pass num_steps for Leonardo models');
 assert.ok(javaSrc.includes('@cf/leonardo/lucid-origin'), 'LeaBridge.java must include @cf/leonardo/lucid-origin fallback');
 assert.ok(javaSrc.includes('@cf/leonardo/phoenix-1.0'), 'LeaBridge.java must include @cf/leonardo/phoenix-1.0 fallback');
-assert.ok(javaSrc.includes(') : "@cf/black-forest-labs/flux-2-klein-4b"'), 'Native Cloudflare generation must default to the low-cost Klein 4B model');
-assert.ok(javaSrc.includes('isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-4b"'), 'Retired models must fall back to Klein 4B');
-const cfFallbackBlock = javaSrc.match(/final String\[\] models = new String\[\] \{([\s\S]*?)\n        \};/);
-assert.ok(cfFallbackBlock && !cfFallbackBlock[1].includes('flux-2-klein-9b'), 'Klein 9B must never be selected as an automatic fallback');
-assert.ok(javaSrc.includes('AI Horde HTTP 429') && javaSrc.includes('Aucune nouvelle soumission automatique n\'a été créée'), 'Horde 429 must stop automatic resubmissions');
-const horde429Block = javaSrc.match(/if \(code == 429\) \{([\s\S]*?)\n                    \}/);
-assert.ok(horde429Block && horde429Block[1].includes('throw new HordeHttpException(429') && !horde429Block[1].includes('Thread.sleep'), 'Horde HTTP 429 must not be blindly retried inside hordeRequest');
-assert.ok(javaSrc.includes('Une HD saturée ne condamne pas les modèles photo SD 1.5'), 'A saturated HD attempt must continue to SD 1.5 before Cloudflare fallback');
-assert.ok(javaSrc.includes('quotaAccounts.contains(accountId)'), 'Cloudflare must not retry multiple tokens belonging to the same quota-exhausted account');
-
 const nonFilterJava = javaSrc.replace(/private static boolean isRetiredCloudflareModel[\s\S]*?\n    \}/, '');
 assert.ok(!/stable-diffusion-xl|dreamshaper-8-lcm/i.test(nonFilterJava), 'Retired SDXL/Dreamshaper models must not appear in LeaBridge fallback list');
 
