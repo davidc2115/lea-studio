@@ -547,7 +547,14 @@
     const bust = String(ph.poitrine || char.Poitrine || char.poitrine || ph.bonnet || "").trim();
     const details = String(ph.prompt_en || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
     const heightText = height ? "exact profile height " + height + " cm" : "";
-    const bustText = bust ? "exact profile bust measurement " + bust : "";
+    // « 105H » seul ne dit rien à FLUX (poitrine moyenne dessinée) : le bonnet est traduit en volume visible
+    const cupL = (String(ph.bonnet || "").toUpperCase().match(/^[A-K]$/) || String(bust).toUpperCase().match(/[A-K](?=\s*$)/) || [""])[0];
+    const CUP_WORDS = { A: "small breasts, A-cup", B: "small natural breasts, B-cup", C: "medium natural breasts, C-cup", D: "large natural breasts, D-cup",
+      E: "large heavy natural breasts, E-cup, full bust", F: "very large heavy natural breasts, F-cup, very full bust",
+      G: "very large heavy natural breasts, G-cup, very full prominent bust", H: "extremely large heavy natural breasts, H-cup, enormous full bust, much bigger than average, heavy and round",
+      I: "extremely large heavy natural breasts, I-cup, enormous full bust, much bigger than average, heavy and round", J: "extremely large heavy natural breasts, J-cup, enormous full bust, much bigger than average, heavy and round",
+      K: "extremely large heavy natural breasts, K-cup, enormous full bust, much bigger than average, heavy and round" };
+    const bustText = bust || cupL ? "BUST: " + (CUP_WORDS[cupL] || "") + (bust ? " (bra size " + bust + ")" : "") + "." : "";
     const prompt = [
       "CANONICAL CHARACTER BODY MORPHOLOGY — " + shape.label + ".",
       heightText,
@@ -555,7 +562,7 @@
       details,
       "Preserve the character's exact natural body type and distribution of volume: shoulder width, waist width, hip width, abdomen, bust, buttocks and thigh thickness. Do not slim, flatten, enlarge or otherwise redesign her body. The profile's physical description takes priority over generic beauty defaults and over the reference image's camera angle."
     ].filter(Boolean).join(" ");
-    return { ...shape, morph, height, bust, prompt };
+    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", prompt };
   }
   window.leaRewardMorphologyProfile = rewardMorphologyProfile;
 
@@ -3537,6 +3544,8 @@
           if (layout) prepared = {
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
+              // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
+              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + ". ")(rewardMorphologyProfile(char)) +
               "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
               "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
               rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
