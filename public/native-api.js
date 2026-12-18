@@ -1244,7 +1244,14 @@
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
     const en = String(ph.prompt_en || c.looks_en || "").toLowerCase().replace(/\(([^():]+):[0-9.]+\)/g, "$1");
-    const hairSeg = (en.match(/[^,]*hair[^,]*(,[^,]*(wavy|curly|straight|bun|ponytail|braid|bangs|fringe)[^,]*)?/) || [""])[0];
+    let hairSeg = (en.match(/[^,]*hair[^,]*(,[^,]*(wavy|curly|straight|bun|ponytail|braid|bangs|fringe)[^,]*)?/) || [""])[0];
+    // Fiche créée dans l'app : cheveux et yeux seulement en français (« bruns », « noisette ») → personnage dessiné au hasard
+    if (!hairSeg && ph.cheveux) {
+      const fr = String(ph.cheveux).toLowerCase();
+      const col = /blond/.test(fr) ? "blonde" : /roux|rousse/.test(fr) ? "red" : /noir/.test(fr) ? "black" : /châtain|chatain|brun/.test(fr) ? "brown" : /gris|blanc/.test(fr) ? "grey" : "";
+      if (col) hairSeg = (/très longs/.test(fr) ? "very long " : /mi-longs?/.test(fr) ? "shoulder " : /courts?|carré/.test(fr) ? "short " : "long ") + col + " hair" +
+        (/bouclé/.test(fr) ? ", curly" : /ondulé/.test(fr) ? ", wavy" : /lisse|raide/.test(fr) ? ", straight" : "");
+    }
     const t = [];
     const color = [[/platinum|white-blonde/, "platinum blonde hair"], [/strawberry/, "strawberry blonde hair"], [/blond/, "blonde hair"],
       [/copper|ginger|\bred\b|auburn|redhead/, /auburn/.test(hairSeg) ? "auburn hair" : "red hair"], [/chestnut/, "brown hair"], [/brown|brunette/, "brown hair"],
@@ -1256,7 +1263,8 @@
     else if (/pixie|short|bob/.test(hairSeg)) t.push(/bob/.test(hairSeg) ? "bob cut" : "short hair");
     [[/curly|curls/, "curly hair"], [/wavy|waves/, "wavy hair"], [/straight/, "straight hair"], [/bun/, "hair bun"], [/ponytail/, "ponytail"], [/braid/, "braid"], [/bangs|fringe/, "bangs"]]
       .forEach(([re, tag]) => { if (re.test(hairSeg)) t.push(tag); });
-    const eyes = (en.match(/(blue|green|hazel|grey|gray|amber|dark brown|light brown|brown|black)[- ](?:\w+ )?eyes/) || [])[1];
+    let eyes = (en.match(/(blue|green|hazel|grey|gray|amber|dark brown|light brown|brown|black)[- ](?:\w+ )?eyes/) || [])[1];
+    if (!eyes && ph.yeux) { const y = String(ph.yeux).toLowerCase(); eyes = /noisette/.test(y) ? "hazel" : /bleu/.test(y) ? "blue" : /vert/.test(y) ? "green" : /gris/.test(y) ? "grey" : /ambre/.test(y) ? "amber" : /noir/.test(y) ? "black" : /marron|brun/.test(y) ? "brown" : ""; }
     if (eyes) t.push((eyes === "gray" ? "grey" : eyes.replace(/^(dark|light) /, "")) + " eyes");
     if (/dark brown skin|deep brown skin|ebony|black woman|african/.test(en)) t.push("dark skin, dark-skinned female");
     // Peau brune / indienne : rien ne la reprenait, le modèle la dessinait pâle
@@ -1696,13 +1704,21 @@
       ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "The player is an ADULT WOMAN (not a man): never draw a man; if she is physically present, the view is her first-person POV (her feminine hands only). " : window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
       "NEVER describe the women's physical appearance (no hair colour or style, eyes, skin, breasts, body type, age): it is already known and added separately; describe only clothing, action, place, lighting and mood. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
-      "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her exact current outfit\", \"action\": \"for duo: LEFT woman ...; RIGHT woman ...; for solo: her pose and action\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}";
+      // Personnage seul : la consigne duo (« LEFT woman / RIGHT woman ») faisait répondre « LEFT woman … RIGHT man … »
+      (window.leaIsDuo(char)
+        ? "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"LEFT woman ...; RIGHT woman ...\", \"action\": \"LEFT woman ...; RIGHT woman ...\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}"
+        : "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"her exact current outfit in english (what she still wears right now)\", \"action\": \"her pose and action in english (one woman; the man only as the viewer)\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}");
     const act = sceneActTags(char, messages);
     const rest = act ? "" : sceneRestTags(char, messages);
     // Position lue (genoux, mur, table) : seulement avec un acte en cours ou sans pose de repos ; levrette/missionnaire décrivent déjà la position
     const pose = !rest && !/\b(?:doggystyle|missionary|all fours|cowgirl)\b/.test(act) ? scenePoseTags(messages) : "";
     const where = scenePlaceTags(messages);
-    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
+    // Tenue de la mémoire souvent périmée (« t-shirt blanc, short jean » alors que « je relève ta jupe ») : si les
+    // derniers messages nomment un vêtement ou la nudité, elle n'est plus donnée au modèle
+    const lastTxt = (Array.isArray(messages) ? messages : []).slice(-3).map((m) => String(m && m.content || "")).join(" ");
+    const wearNamed = /(?<![\wÀ-ÿ])(jupe|robe|culotte|string|soutien-gorge|nuisette|chemise|chemisier|t-shirt|tee-shirt|débardeur|pull|jean|short|pantalon|legging|bas|collants|lingerie|serviette|peignoir|maillot|bikini|nue?|nus|à poil|déshabill\w*|seins nus)(?![\wÀ-ÿ])/i.test(lastTxt);
+    const memWearTxt = wearNamed ? "(outdated — use the latest messages)" : String(mem && mem.wardrobe || "?") + " (may be outdated)";
+    const user = "Older memory — outfit: " + memWearTxt + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
       (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act +
         "\nOUTFIT during this act: the memory outfit is often outdated; keep only the garments the latest messages say she still wears, otherwise she is nude." : "") +
       (pose ? "\n\nCURRENT POSITION (read from the latest messages, keep it exactly; never write lying, resting or another position): " + pose : "") +
@@ -1732,8 +1748,11 @@
         // purple eyes ») remplaçait les vraies femmes du duo, on la retire.
         const LOOKS = SCENE_LOOKS_RE || /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
         const stripLooks = (t) => String(t || "").split(/\s*[,;]\s*/).filter((x) => x && !LOOKS.test(x.replace(/^(?:left|right) woman:?\s*/i, "").trim())).join(", ");
-        const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, n);
-        const outfit = clean(j.outfit, 180), extra = clean(j.tags, 220);
+        const soloChar = !window.leaIsDuo(char);
+        const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()
+          .replace(soloChar ? /\b(?:left|right) (?:woman|man)\s*:\s*/gi : /^\b$/, "").replace(soloChar ? /\bman\s*:\s*/gi : /^\b$/, "the man ")).slice(0, n);
+        // Personnage seul : la tenue de l'homme (« RIGHT man: t-shirt gris, jean ») n'a rien à faire dans l'image (vue subjective)
+        const outfit = clean(soloChar ? String(j.outfit || "").split(/\b(?:right |left )?man\s*:/i)[0] : j.outfit, 180), extra = clean(j.tags, 220);
         let place = clean(j.place, 120);
         if (where && !place.toLowerCase().includes(where.split(",")[0])) place = (where + (place ? ", " + place : "")).slice(0, 140);
         // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
