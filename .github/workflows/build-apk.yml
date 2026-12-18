@@ -117,6 +117,11 @@ jobs:
               "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$BIN" || true
               cp "$BIN" "$GITHUB_WORKSPACE/sd-arm64"
               chmod +x "$GITHUB_WORKSPACE/sd-arm64"
+              # Android 10+ interdit d'exécuter un fichier téléchargé dans les données de l'app (error 13) : le binaire
+              # est livré comme « bibliothèque native » (lib*.so), extraite dans nativeLibraryDir où l'exécution est permise.
+              mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jni/prebuilt/arm64-v8a"
+              cp "$BIN" "$GITHUB_WORKSPACE/android/app/src/main/jni/prebuilt/arm64-v8a/libsdcli.so"
+              ls -la "$GITHUB_WORKSPACE/android/app/src/main/jni/prebuilt/arm64-v8a/"
               echo "SD_BIN_OK=1" >> "$GITHUB_ENV"
               ls -la "$GITHUB_WORKSPACE/sd-arm64"
               file "$GITHUB_WORKSPACE/sd-arm64" || true

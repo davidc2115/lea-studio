@@ -4234,7 +4234,7 @@ public class LeaBridge {
     @JavascriptInterface
     public String sdCppStatus() {
         try {
-            File bin = new File(ctx.getFilesDir(), "bin/sd");
+            File bin = nativeSdBinary() != null ? nativeSdBinary() : new File(ctx.getFilesDir(), "bin/sd");
             File dir = new File(ctx.getFilesDir(), "models/sdcpp");
             File model = findSdModel(dir);
             boolean hasAsset = false;
@@ -4319,7 +4319,19 @@ public class LeaBridge {
         "https://huggingface.co/second-state/Realistic_Vision_V6.0_B1-GGUF/resolve/main/realisticVisionV60B1_v51HyperVAE-Q4_0.gguf";
 
     /** Extrait assets/native/sd-arm64 → filesDir/bin/sd */
+    /** Binaire livré dans l'APK comme bibliothèque native : seul emplacement exécutable sur Android 10+ (sinon error 13). */
+    private File nativeSdBinary() {
+        try {
+            File f = new File(ctx.getApplicationInfo().nativeLibraryDir, "libsdcli.so");
+            return f.isFile() && f.length() > 100_000 ? f : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private File ensureSdBinary() throws Exception {
+        File nat = nativeSdBinary();
+        if (nat != null) return nat;
         File dir = new File(ctx.getFilesDir(), "bin");
         if (!dir.exists()) dir.mkdirs();
         File out = new File(dir, "sd");
@@ -4435,7 +4447,7 @@ public class LeaBridge {
         if (sdPackDownloadBusy) return "Téléchargement du pack SD.cpp déjà en cours.";
         File existingDir = new File(ctx.getFilesDir(), "models/sdcpp");
         File existingModel = findSdModel(existingDir);
-        File existingBinary = new File(ctx.getFilesDir(), "bin/sd");
+        File existingBinary = nativeSdBinary() != null ? nativeSdBinary() : new File(ctx.getFilesDir(), "bin/sd");
         if (existingBinary.isFile() && existingBinary.length() > 100_000 && existingModel != null && !isBaseSdModel(existingModel)) {
             dlStatus = "Pack SD.cpp déjà installé.";
             return dlStatus;
@@ -4459,7 +4471,7 @@ public class LeaBridge {
                 } catch (Exception e) {
                     throw new Exception("Binaire SD.cpp indisponible : " + String.valueOf(e.getMessage()));
                 }
-                File bin = new File(ctx.getFilesDir(), "bin/sd");
+                File bin = nativeSdBinary() != null ? nativeSdBinary() : new File(ctx.getFilesDir(), "bin/sd");
                 if (!bin.isFile() || bin.length() < 100_000) {
                     throw new Exception("Binaire SD.cpp absent après installation.");
                 }
@@ -4610,8 +4622,9 @@ public class LeaBridge {
         new Thread(() -> {
             try {
                 File binSrc = ensureSdBinary();
-                File bin = materializeSdBinary(binSrc);
-                makeExecutable(bin);
+                File nat = nativeSdBinary();
+                File bin = nat != null ? nat : materializeSdBinary(binSrc);
+                if (nat == null) makeExecutable(bin);
                 File outDir = new File(ctx.getFilesDir(), "sd_out");
                 if (!outDir.exists()) outDir.mkdirs();
                 File outPng = new File(outDir, "out_" + System.currentTimeMillis() + ".png");
@@ -4801,6 +4814,10 @@ public class LeaBridge {
             // éviter OpenMP excessif sur téléphone
             env.put("OMP_NUM_THREADS", "4");
             env.put("GGML_NUM_THREADS", "4");
+            // libc++_shared.so du binaire livré en bibliothèque native
+            String libDir = ctx.getApplicationInfo().nativeLibraryDir;
+            String old = env.get("LD_LIBRARY_PATH");
+            env.put("LD_LIBRARY_PATH", libDir + (old != null && !old.isEmpty() ? ":" + old : ""));
         } catch (Exception ignored) {}
     }
 
