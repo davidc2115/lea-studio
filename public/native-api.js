@@ -6238,11 +6238,13 @@
       const r = await waitHordeJob(jobId);
       return { ok: true, image: r.galleryKey, engine: "horde", meta: r.meta, background: true };
     }
-    if ((path === "/api/image/cloudflare" || path === "/api/image/horde") && method === "POST") {
+    if ((path === "/api/image/cloudflare" || path === "/api/image/horde" || path === "/api/image/mnn") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});
       const char = body.character || LEA;
       const isHorde = path === "/api/image/horde";
+      const isMnn = path === "/api/image/mnn";
+      const promptEngine = (isHorde || isMnn) ? "horde" : "cloudflare";
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
       if (body.kind !== "portrait" && !body.retouchKey) {
@@ -6269,8 +6271,8 @@
       const duoChar = window.leaIsDuo(char);
       const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", lightEn: body.lightEn, outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
-        prompt = duoChar ? buildDuoImagePrompt(char, isHorde ? "horde" : "cloudflare", imgOpts)
-          : buildPhysicalImagePrompt(char, body.extra || "", isHorde ? "horde" : "cloudflare", imgOpts);
+        prompt = duoChar ? buildDuoImagePrompt(char, promptEngine, imgOpts)
+          : buildPhysicalImagePrompt(char, body.extra || "", promptEngine, imgOpts);
       }
       // Photo de scène nue (option activée, personnage éligible) : AI Horde en NSFW, sans les interdits de nudité,
       // mais protections anti-mineurs en tête du négatif et aucun acte sexuel ; jamais Cloudflare.
@@ -6284,6 +6286,44 @@
         // La tenue nue (effacée plus haut par le nettoyage anti-refus) est remise ici, telle que lue dans la scène
         const nudeWear = String(body.nudeOutfit || "").trim() || "completely nude";
         prompt = "[[nsfw:true]] " + pos + ", (" + nudeWear + ":1.3), (adult woman, mature adult body:1.2), tasteful nude photography, natural body" + " ### " + neg.replace(/,\s*,/g, ",");
+      }
+      if (isMnn) {
+        if (duoChar) throw new Error("Le moteur local MNN est d’abord limité aux personnages seuls.");
+        if (!window.LeaAndroid || typeof window.LeaAndroid.mnnStatus !== "function" ||
+            typeof window.LeaAndroid.mnnGenerate !== "function" || typeof window.LeaAndroid.mnnPoll !== "function") {
+          throw new Error("Pont natif MNN indisponible sur cette version de l’application.");
+        }
+        let localStatus = {};
+        try { localStatus = JSON.parse(window.LeaAndroid.mnnStatus() || "{}"); } catch (_) {}
+        if (!localStatus.ready) {
+          throw new Error("Le modèle Stable Diffusion 1.5 local n’est pas téléchargé. Ouvre Réglages › Moteur d’images et lance le téléchargement (environ 1,2 Go).");
+        }
+        const positivePrompt = String(prompt || "").split(" ### ")[0].trim();
+        const started = JSON.parse(window.LeaAndroid.mnnGenerate(JSON.stringify({
+          prompt: positivePrompt,
+          charId: String(char && char.id || "lea"),
+          steps: 15
+        })) || "{}");
+        if (!started.pending) throw new Error(started.error || "Impossible de démarrer MNN.");
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < 30 * 60 * 1000) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          let result = {};
+          try { result = JSON.parse(window.LeaAndroid.mnnPoll() || "{}"); } catch (_) {}
+          if (result.pending) continue;
+          if (result.error) throw new Error(String(result.error));
+          if (!result.url) throw new Error("MNN a terminé sans renvoyer d’image.");
+          return {
+            ok: true,
+            image: String(result.url),
+            prompt: positivePrompt.slice(0, 400),
+            engine: result.engine || "mnn_local",
+            mode: "profile",
+            width: result.width || 512,
+            height: result.height || 512
+          };
+        }
+        throw new Error("La génération MNN dépasse 30 minutes. Vérifie la mémoire et la température du téléphone.");
       }
       if (isHorde) {
         try {
