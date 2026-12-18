@@ -489,14 +489,13 @@ public class LeaBridge {
         final String cid = (charId == null || charId.isEmpty()) ? "lea" : charId;
         final String acc = accountId == null ? "" : accountId.trim().replaceAll("\\s+", "");
         final String tok = token == null ? "" : token.trim();
-        final String rawModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-2-klein-9b";
-        final String selectedModel = isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-9b" : rawModel;
+        final String rawModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-2-klein-4b";
+        final String selectedModel = isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-4b" : rawModel;
         final String refRaw = referenceImageB64 == null ? "" : referenceImageB64.replaceFirst("^data:image/[^;]+;base64,", "").trim();
         final boolean hasReference = refRaw.length() > 80 && refRaw.length() <= 900000;
         // Modèles Cloudflare Workers AI actifs par ordre de priorité (les modèles retirés SDXL/Dreamshaper ont été retirés)
         final String[] models = new String[] {
             selectedModel,
-            "@cf/black-forest-labs/flux-2-klein-9b",
             "@cf/black-forest-labs/flux-2-klein-4b",
             "@cf/black-forest-labs/flux-2-dev",
             "@cf/leonardo/lucid-origin",
@@ -803,15 +802,14 @@ public class LeaBridge {
                     }
                     String response = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
                     if (code == 429) {
-                        if (attempt >= 2) {
-                            throw new HordeHttpException(429, "AI Horde HTTP 429 après 3 tentatives: "
-                                + response.substring(0, Math.min(300, response.length())));
-                        }
-                        long delay = Math.max(hordeRetryDelayMillis(conn, attempt), 8000L * (attempt + 1));
-                        conn.disconnect();
-                        conn = null;
-                        Thread.sleep(delay);
-                        continue;
+                        // Ne jamais répéter automatiquement un POST de génération après 429 :
+                        // le serveur peut déjà avoir accepté la tâche malgré une réponse ambiguë.
+                        // Le Retry-After est conservé pour expliquer quand réessayer.
+                        String retryAfter = conn.getHeaderField("Retry-After");
+                        String detail = response.substring(0, Math.min(300, response.length()));
+                        throw new HordeHttpException(429, "AI Horde HTTP 429"
+                            + (retryAfter == null || retryAfter.trim().isEmpty() ? "" : " (Retry-After: " + retryAfter.trim() + "s)")
+                            + ": " + detail);
                     }
                     if (code < 200 || code >= 300) {
                         throw new HordeHttpException(code, "AI Horde HTTP " + code + ": " + response.substring(0, Math.min(400, response.length())));
@@ -1221,10 +1219,8 @@ public class LeaBridge {
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
-                                    // File saturée : pas d'autre attente AI Horde (SD 1.5) derrière, on passe à Cloudflare s'il est configuré
-                                    if (String.valueOf(xlErr.getMessage()).contains("saturée") || String.valueOf(xlErr.getMessage()).contains("saturé")) {
-                                        if (cfFallback != null && !cfFallback.optString("token").isEmpty()) throw xlErr;
-                                    }
+                                    // Une HD saturée ne condamne pas les modèles photo SD 1.5 :
+                                    // poursuivre le parcours Horde standard avant le fallback Cloudflare.
                                     key = null;
                                 }
                             }
@@ -1338,9 +1334,14 @@ public class LeaBridge {
         // Résultat de CHAQUE clé dans le message d'échec (avant : seule la dernière, illisible quand toutes sont refusées)
         StringBuilder sum = new StringBuilder();
         int refused = 0, tried = 0;
+        java.util.Set<String> quotaAccounts = new java.util.HashSet<>();
         for (int i = 0; i < creds.length(); i++) {
             JSONObject c = creds.optJSONObject(i);
             if (c == null) continue;
+            String accountId = c.optString("account", "").trim();
+            // Workers AI applique le quota au compte, pas à chaque token :
+            // ne pas retenter le même compte avec plusieurs clés après un quota épuisé.
+            if (!accountId.isEmpty() && quotaAccounts.contains(accountId)) continue;
             tried++;
             try {
                 if (i > 0) GenService.status(ctx, "Cloudflare : clé " + (i + 1) + "/" + creds.length() + "…");
@@ -1355,6 +1356,10 @@ public class LeaBridge {
                 else why = m.length() > 60 ? m.substring(0, 60) : m;
                 if (sum.length() > 0) sum.append(" · ");
                 sum.append("clé ").append(i + 1).append(" : ").append(why);
+                if (low.contains("429") || low.contains("4006") || low.contains("daily")
+                        || low.contains("quota") || low.contains("neurons") || low.contains("rate limit")) {
+                    if (!accountId.isEmpty()) quotaAccounts.add(accountId);
+                }
                 // Une autre clé ne corrige ni un prompt filtré, ni un timeout, ni une panne serveur.
                 // On ne tourne entre comptes que pour une vraie erreur d'authentification ou de quota.
                 if (!isCloudflareCredentialRetryable(m)) break;
@@ -2719,11 +2724,17 @@ public class LeaBridge {
                                 em.substring(0, Math.min(120, em.length()))
                             );
                         }
-                        boolean heavy = he.statusCode == 403 || he.statusCode == 429
-                            || msg.contains("heavy demand") || msg.contains("1024")
-                            || msg.contains("kudos") || msg.contains("too many");
-                        if (!heavy && he.statusCode != 429) throw he;
-                        continue;
+                        // Une limitation 429 / 403 « heavy demand » ne doit pas déclencher
+                        // jusqu'à quatre nouvelles soumissions du même prompt.
+                        // On arrête ici : l'utilisateur peut réessayer après la fenêtre indiquée.
+                        if (he.statusCode == 429 || he.statusCode == 403
+                                || msg.contains("heavy demand") || msg.contains("too many prompts")) {
+                            throw new java.io.IOException("AI Horde limite temporairement les générations. "
+                                + "Aucune nouvelle soumission automatique n'a été créée. "
+                                + String.valueOf(he.getMessage()).substring(0,
+                                    Math.min(220, String.valueOf(he.getMessage()).length())));
+                        }
+                        throw he;
                     } catch (java.io.IOException netSubmit) {
                         // Réseau indisponible au moment d'envoyer (écran verrouillé, Wi-Fi qui se reconnecte) : on patiente
                         String nm = String.valueOf(netSubmit.getMessage());
