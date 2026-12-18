@@ -3137,6 +3137,15 @@ function renderSettings() {
     `)}
 
     ${P("images", `
+      <div class="section" id="mnn-section">
+        <h2>📱 Stable Diffusion local (MNN)</h2>
+        <p class="hint">Télécharge le modèle Stable Diffusion 1.5 pour générer des images directement sur ce téléphone, sans envoyer le prompt à un service distant. Premier téléchargement : environ 1,2 Go. Prévois une connexion Wi-Fi et suffisamment d’espace libre.</p>
+        <div class="hint" id="mnn-status" role="status" aria-live="polite">Vérification du moteur local…</div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn btn-primary" id="mnn-download" data-x="mnn-download">⬇️ Télécharger le modèle (≈ 1,2 Go)</button>
+        </div>
+        <p class="hint">Le téléchargement peut continuer pendant que tu utilises l’application. Une fois prêt, choisis « Local MNN · Stable Diffusion 1.5 » dans les options de génération du portrait.</p>
+      </div>
       ${typeof imageSpeedHtml === "function" ? imageSpeedHtml() : ""}
       ${typeof hordeStatusHtml === "function" ? hordeStatusHtml() : ""}
       ${typeof storageHtml === "function" ? storageHtml() : ""}
@@ -3231,6 +3240,8 @@ function renderSettings() {
     <div class="hidden"><button type="button" id="save-settings"></button><div id="set-status"></div><div id="set-status-bottom"></div></div>
   `;
   refreshBatchUi();
+  // Affiche immédiatement l'état réel du modèle MNN (sans lancer de téléchargement).
+  if (typeof updateMnnStatus === "function") setTimeout(updateMnnStatus, 0);
 
   function doSaveSettings() {
     try {
