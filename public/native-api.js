@@ -1485,7 +1485,7 @@
     const duoT = duoAnimeTags(c);
     const stageTags = duoT ? (DUO_STAGES[stage] || DUO_STAGES.lingerie) : (STAGES[stage] || STAGES.lingerie);
     const rewardCustom = [o.outfitExtra, o.moodEn].filter(Boolean).map((x) => String(x).replace(/[()#]/g, "").trim()).filter(Boolean).join(", ").slice(0, 140);
-    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "soft natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
+    const pos = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (duoT ? "" : "detailed shading, sharp focus, vibrant natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult woman, " + ((stage === "topless" || stage === "nude") ? "hentai, nsfw, " : "") + (duoT ? duoT : "1woman, solo, " + soloAnimeBody(c)) + ", " +
       (duoT ? stageTags + (rewardCustom ? ", " + rewardCustom : "") : stageTags + (rewardCustom ? ", " + rewardCustom : "") + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, yellow tint, green tint, blue tint, orange tint, color cast, monochromatic palette:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
@@ -1798,7 +1798,7 @@
     // Scène d'abord : l'action (avec son poids), puis la tenue, puis le lieu
     const duoScenePart = isDuo ? [duoAct && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "adult woman viewer" : "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body")) + ", " : "";
-    const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "soft natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
+    const head = "masterpiece, best quality, amazing quality, very aesthetic, absurdres, anime style, anime coloring, " + (isDuo ? "" : "detailed shading, sharp focus, vibrant natural colors, natural skin tone, ") + "detailed background, soft lighting, beautiful detailed eyes, adult-only cast, clearly adult characters, " + (sc.nsfw ? "hentai, nsfw, " : "");
     // Duo : le nombre de personnes et les deux femmes d'abord (c'est ce qui marche pour les images de niveau),
     // puis la scène ; avec l'homme, une composition à trois explicite (lui au centre, une femme de chaque côté).
     const pos = isDuo
@@ -1816,7 +1816,7 @@
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
     if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
-    if (!isDuo) neg += ", (hyper breasts, gigantic breasts:1.15)";
+    if (!isDuo) neg += ", (hyper breasts, gigantic breasts:1.15), flat colors, low contrast, dull colors, grayish skin";
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)

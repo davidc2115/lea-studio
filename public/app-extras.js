@@ -829,9 +829,9 @@ async function leaFixMangaColors(key, charId) {
       scb += cb; scr += cr; n++;
     }
     const lum = sl / Math.max(1, nl);
-    let dcb = 0, dcr = 0;
+    let dcb = 0, dcr = 0, mcb = 128, mcr = 128;
     if (n >= 1000) {
-      const mcb = scb / n, mcr = scr / n;
+      mcb = scb / n; mcr = scr / n;
       const k = lum < 100 ? 0.5 : 0.8; // image sombre : décalage plus doux (sinon elle virait au brun-orangé)
       if (Math.hypot(mcb - 117, mcr - 144) >= 7) {
         dcb = Math.max(-40, Math.min(40, (mcb - 117) * k));
@@ -846,8 +846,18 @@ async function leaFixMangaColors(key, charId) {
     for (let i = 0; i < px.length; i += 4) {
       const r = px[i], g = px[i + 1], b = px[i + 2];
       const y = lut[Math.max(0, Math.min(255, Math.round(0.299 * r + 0.587 * g + 0.114 * b)))];
-      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb - 128;
-      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr - 128;
+      const y0 = 0.299 * r + 0.587 * g + 0.114 * b;
+      const cb0 = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr0 = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+      // Décalage dosé pixel par pixel : plein sur la peau, nul sur les blancs, gris et noirs (un t-shirt blanc virait
+      // au gris-cyan, les tétons au bleu) et sur les couleurs éloignées de la peau (jean, plantes, murs)
+      let w = 0;
+      if (dcb || dcr) {
+        const ch = Math.hypot(cb0 - 128, cr0 - 128), ds = Math.hypot(cb0 - mcb, cr0 - mcr);
+        w = Math.max(0, Math.min(1, (ch - 5) / 10)) * Math.max(0, Math.min(1, 1 - (ds - 10) / 22)) *
+          Math.max(0, Math.min(1, (240 - y0) / 25)) * Math.max(0, Math.min(1, (y0 - 30) / 30));
+      }
+      const cb = cb0 - dcb * w - 128;
+      const cr = cr0 - dcr * w - 128;
       px[i] = y + 1.402 * cr; px[i + 1] = y - 0.344136 * cb - 0.714136 * cr; px[i + 2] = y + 1.772 * cb;
     }
     cx.putImageData(id, 0, 0);

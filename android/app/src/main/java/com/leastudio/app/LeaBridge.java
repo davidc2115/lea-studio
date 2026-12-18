@@ -853,7 +853,8 @@ public class LeaBridge {
         // La disponibilité Horde évolue vite : ne pas conserver une liste de workers obsolète pendant 5 minutes.
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 90 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        String[] preferred = new String[] { "NTR MIX IL-Noob XL", "Hassaku XL", "Nova Anime XL", "HolyMix ILXL", "Rag Illustrious Mix", "WAI-NSFW-illustrious-SDXL" };
+        // Ordre de qualité (rendu, couleurs, mains) : WAI et Nova Anime d'abord, NTR MIX (rendu terne, couleurs plates) en dernier recours
+        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL" };
         java.util.List<Object[]> found = new java.util.ArrayList<>();
         for (int pi = 0; pi < preferred.length; pi++) {
             for (int i = 0; i < available.length(); i++) {
@@ -867,8 +868,11 @@ public class LeaBridge {
         // L'ETA est le meilleur indicateur de délai ; le nombre de workers départage les ETA identiques.
         java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
             @Override public int compare(Object[] a, Object[] b) {
-                int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
+                // ETA par tranches de 3 min : à délai comparable, le modèle de meilleure qualité passe devant
+                int eta = Integer.compare((Integer) a[1] / 180, (Integer) b[1] / 180);
                 if (eta != 0) return eta;
+                int pref = Integer.compare((Integer) a[3], (Integer) b[3]);
+                if (pref != 0) return pref;
                 int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
                 return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
             }
@@ -901,8 +905,11 @@ public class LeaBridge {
         }
         java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
             @Override public int compare(Object[] a, Object[] b) {
-                int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
+                // ETA par tranches de 3 min : à délai comparable, le modèle de meilleure qualité passe devant
+                int eta = Integer.compare((Integer) a[1] / 180, (Integer) b[1] / 180);
                 if (eta != 0) return eta;
+                int pref = Integer.compare((Integer) a[3], (Integer) b[3]);
+                if (pref != 0) return pref;
                 int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
                 return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
             }
