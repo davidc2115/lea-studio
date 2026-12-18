@@ -536,9 +536,12 @@
       sablier: { label: "distinct hourglass figure, full bust, clearly defined narrow waist, wide rounded hips and full thighs", shoulder: 90, waist: 50, hips: 108, thighs: 78 },
       pulpeuse: { label: "voluptuous curvy figure, full bust, defined but soft waist, rounded wide hips and full thighs", shoulder: 94, waist: 66, hips: 116, thighs: 88 },
       poire: { label: "pear-shaped figure, narrower shoulders and waist, distinctly wider rounded hips and full thighs", shoulder: 84, waist: 56, hips: 122, thighs: 94 },
-      genereuse: { label: "full-figured generous curves, soft waist, broad rounded hips and substantial thighs", shoulder: 100, waist: 76, hips: 128, thighs: 100 },
+      // « soft waist » + taille large sur la toile donnaient un ventre rond ; généreuse = formes pleines mais taille marquée
+      genereuse: { label: "full-figured curvy plus-size woman, very full heavy bust, soft but clearly marked waist (no round belly), broad rounded hips, full round buttocks and substantial thighs", shoulder: 100, waist: 68, hips: 128, thighs: 100 },
       ronde: { label: "round plus-size figure, soft rounded midsection, broad waist, wide hips and full thighs", shoulder: 102, waist: 88, hips: 134, thighs: 108 },
-      tres_ronde: { label: "very round plus-size figure, visibly full torso and midsection, broad waist, very wide hips and thick thighs", shoulder: 110, waist: 100, hips: 148, thighs: 118 },
+      // « visibly full midsection, broad waist » donnait un gros ventre et une poitrine noyée ; très ronde = BBW dont la
+      // poitrine et les hanches restent les parties les plus larges (rendu jugé juste par l'utilisateur)
+      tres_ronde: { label: "very curvy plus-size BBW figure: enormous heavy bust, soft full arms, softly rounded tummy (bust and hips stay wider than the belly), very wide hips, big round buttocks and very thick thighs", shoulder: 110, waist: 90, hips: 148, thighs: 118 },
       compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
     };
     const shape = profiles[morph] || profiles.equilibree;
@@ -562,7 +565,18 @@
       details,
       "Preserve the character's exact natural body type and distribution of volume: shoulder width, waist width, hip width, abdomen, bust, buttocks and thigh thickness. Do not slim, flatten, enlarge or otherwise redesign her body. The profile's physical description takes priority over generic beauty defaults and over the reference image's camera angle."
     ].filter(Boolean).join(" ");
-    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", prompt };
+    // Cheveux de la fiche (couleur, longueur) : en fin de prompt ils étaient coupés et FLUX la faisait blonde et ondulée
+    const enLow = String(ph.prompt_en || char.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+    let hair = (enLow.match(/[^,]*\bhair\b[^,]*/i) || [""])[0].trim();
+    if (!hair && ph.cheveux) {
+      // Fiche créée dans l'app : cheveux seulement en français (« bruns », « blonds, longs et ondulés »)
+      const fr = String(ph.cheveux).toLowerCase();
+      const col = /blond/.test(fr) ? "blonde" : /roux|rousse/.test(fr) ? "red" : /noir/.test(fr) ? "black" : /châtain|chatain/.test(fr) ? "chestnut brown" : /brun|brune/.test(fr) ? "brown" : /gris|blanc/.test(fr) ? "grey" : "";
+      const len = /très longs|tres longs/.test(fr) ? "very long " : /longs?/.test(fr) ? "long " : /courts?|carré/.test(fr) ? "short " : /mi-longs?/.test(fr) ? "shoulder-length " : "";
+      const tex = /bouclé/.test(fr) ? ", curly" : /ondulé/.test(fr) ? ", wavy" : /lisse|raide/.test(fr) ? ", straight" : "";
+      if (col) hair = len + col + " hair" + tex;
+    }
+    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", hair, prompt };
   }
   window.leaRewardMorphologyProfile = rewardMorphologyProfile;
 
@@ -3561,7 +3575,7 @@
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
               // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
-              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + ". ")(rewardMorphologyProfile(char)) +
+              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + "." + (m.hair ? " Her hair: " + m.hair + " (same colour and length as input_image_0)." : "") + " ")(rewardMorphologyProfile(char)) +
               "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
               "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
               rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
