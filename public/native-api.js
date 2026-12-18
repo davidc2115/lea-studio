@@ -5571,14 +5571,14 @@
    * (« l'envie de pousser plus fort… je pousse ») et renvoyait au joueur ses propres sensations (« ça te plaît de sentir
    * chaque centimètre ? »). Pas quand c'est elle qui le chevauche (elle bouge alors sur lui).
    */
-  const HE_INSIDE = /(?<![\wÀ-ÿ])(?:je (?:glisse|m'enfonce|entre|rentre|plonge|pousse|reviens)[^.!?*]{0,50}(?:en toi|dans ta chatte|dans ton cul|à l'intérieur de (?:toi|ta chatte|ton cul))|ma queue (?:en|dans) (?:toi|ta chatte|ton cul)|je te pénètre|je te prends|mes coups de reins|mes va-et-vient|tu me sens (?:en toi|au fond)|(?:ta|sa) queue (?:en|dans) (?:moi|ma chatte|mon cul)|tu (?:me pénètres|t'enfonces en moi|me prends))(?![\wÀ-ÿ])/i;
+  const HE_INSIDE = /(?<![\wÀ-ÿ])(?:je (?:me )?(?:glisse|m'enfonce|entre|rentre|plonge|pousse|reviens|coulisse|vais et viens)[^.!?*]{0,50}(?:en toi|dans ta chatte|dans ton cul|à l'intérieur de (?:toi|ta chatte|ton cul))|ma queue (?:en|dans) (?:toi|ta chatte|ton cul)|je te pénètre|je te prends|je te baise|je te pilonne|mes coups (?:de reins|de bassin|plus forts?|plus profonds?)|les coups plus forts?|je vais et viens en toi|mes va-et-vient|tu me sens (?:en toi|au fond)|(?:ta|sa) queue (?:en|dans) (?:moi|ma chatte|mon cul)|tu (?:me pénètres|t'enfonces en moi|me prends))(?![\wÀ-ÿ])/i;
   const SHE_RIDES = /(?<![\wÀ-ÿ])(?:je te chevauche|tu me chevauches|à califourchon|je m'empale|tu t'empales|je monte sur toi|tu montes sur moi|sur toi,? je (?:bouge|ondule|remue))(?![\wÀ-ÿ])/i;
   const HE_INSIDE_CONTRA = /(?<![\wÀ-ÿ])(?:(?:mes doigts|ma main|mes mains|mes lèvres|ma bouche|ma langue|mes cuisses)[^.!?*]{0,30}(?:autour de|sur|le long de) (?:ta queue|ta bite|ton sexe|ta verge)|je pousse(?! un | une | des | la porte| le | mon bassin| mes hanches| mes fesses| contre toi| mon cul| mes reins)|(?:envie|besoin) de pousser|pousser (?:encore )?plus fort|je m'enfonce en toi|je te pénètre|je te prends|mes coups de reins|mes va-et-vient en toi|ça te plaît de sentir (?:chaque|ma|mon|comme)|tu sens chaque (?:centimètre|veine)|tu sens (?:ma chatte|mon cul) (?:se )?(?:serrer|autour))(?![\wÀ-ÿ])/i;
   function heInsideNow(messages) {
     if (playerIsWoman()) return false;
     const arr = (Array.isArray(messages) ? messages : []).slice(-5).reverse();
     for (const m of arr) {
-      const t = String(m && m.content || "");
+      const t = String(m && m.content || "").replace(/[’‘ʼ]/g, "'"); // apostrophe du clavier du téléphone
       const last = (re) => { const r = new RegExp(re.source, "gi"); let x, at = -1; while ((x = r.exec(t))) at = x.index; return at; };
       const ins = last(HE_INSIDE), stop = last(POS_STOP), ride = last(SHE_RIDES);
       if (ride >= 0 && ride >= ins) return false;
@@ -5600,7 +5600,7 @@
   function playerGesturesNow(messages) {
     if (playerIsWoman()) return null;
     const last = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user").slice(-1)[0];
-    const t = String(last && last.content || "");
+    const t = String(last && last.content || "").replace(/[’‘ʼ]/g, "'");
     if (!t) return null;
     const hands = partsIn(new RegExp("(?:mes mains|ma main|mes doigts|mes paumes)[^.!?*]{0,40}?(?:sur|à|contre|entre|le long de|autour de|sous) (?:tes|ta|ton) " + PART_RE, "gi"), t)
       .concat(partsIn(new RegExp("(?:j'agrippe|je caresse|je serre|je pétris|je tiens|j'empoigne|je masse|je palpe|je pince|je saisis)(?: \\S+){0,2}? (?:tes|ta|ton) " + PART_RE, "gi"), t))
@@ -5842,7 +5842,7 @@
     const homeBlock = homeStateBlock(messages);
     const homeWho = homeBlock ? homeOwnerNow(messages) : null;
     const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
-    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t)) || gestureContradiction(gestNow, t)); };
+    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || "").replace(/[’‘ʼ]/g, "'"); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t)) || gestureContradiction(gestNow, t)); };
     // Rappel des souvenirs : mots des 3 derniers messages
     RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
