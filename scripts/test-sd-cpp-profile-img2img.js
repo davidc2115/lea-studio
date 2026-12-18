@@ -5,7 +5,7 @@ import fs from "node:fs";
 const api = fs.readFileSync(new URL("../public/native-api.js", import.meta.url), "utf8");
 const app = fs.readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 const bridge = fs.readFileSync(new URL("../android/app/src/main/java/com/leastudio/app/LeaBridge.java", import.meta.url), "utf8");
-const start = api.indexOf('if (isMnn) {\\n        if (duoChar)');
+const start = api.indexOf('if (isMnn) {\n        if (duoChar)');
 const end = api.indexOf("      if (isHorde) {", start);
 const block = api.slice(start, end);
 
