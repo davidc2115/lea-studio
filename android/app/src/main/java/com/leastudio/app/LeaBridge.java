@@ -2630,7 +2630,11 @@ public class LeaBridge {
             // Délais bornés : le manga utilise plusieurs passes pour les duos, donc une attente de 25 min par passe
             // pouvait dépasser une heure. 12 min par image gardent une marge aux workers lents sans bloquer indéfiniment.
             // Les photos HD et les autres modes conservent leurs délais dédiés.
-            final long overallDeadline = System.currentTimeMillis() + (animeMode ? 12 : faceMode ? 7 : controlMode ? 8 : xlMode ? 12 : 12) * 60 * 1000L;
+            // Délais : ramenés à 12 min partout (a8776e5e), les images tombaient presque toujours en « délai dépassé »
+            // dès que la file AI Horde s'allonge (WAI : 200+ images en attente). Valeurs qui fonctionnaient avant :
+            // manga 20 min, photo HD 15 (le pipeline repasse en SD 1.5 ensuite), photo SD 1.5 20, visage 9, pose 8.
+            final long overallDeadline = System.currentTimeMillis() + (animeMode ? 20 : faceMode ? 9 : controlMode ? 8 : xlMode ? 15 : 20) * 60 * 1000L;
+            int lastQueue = -1, lastWait = -1;
             String requestId = null;
             boolean done = false;
             // « Aucun worker ne peut faire cette image » : avant d'abandonner, on allège ce que peu de workers acceptent
@@ -2816,12 +2820,13 @@ public class LeaBridge {
                     int queue = check.optInt("queue_position", 0);
                     boolean processing = check.optInt("processing", 0) > 0;
                     if (progress != null) progress.update(queue, wait);
+                    lastQueue = queue; lastWait = wait;
                     long now = System.currentTimeMillis();
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
-                    // Modèle photo attitré sans progression : basculer plus tôt vers les autres modèles.
-                    // Une file estimée à plus de 5 min n'est pas utile à conserver si un autre modèle est disponible.
-                    boolean stuck = !processing && (now - lastProgress > (animeMode ? 5 : 2) * 60 * 1000L
-                        || (wait > (animeMode ? 900 : 300) && now - routeStart > (animeMode ? 2 : 1) * 60 * 1000L));
+                    // Modèle attitré bloqué : autre itinéraire. Changer d'itinéraire annule la demande et repart en fin de
+                    // file : pas avant 3 min sans progression (ou 2 min avec une attente annoncée de plus de 10 min).
+                    boolean stuck = !processing && (now - lastProgress > (animeMode ? 5 : 3) * 60 * 1000L
+                        || (wait > 600 && now - routeStart > 2 * 60 * 1000L));
                     if (stuck && !lastRoute) { reroute = true; break; }
                 }
                 if (reroute) {
@@ -2832,9 +2837,11 @@ public class LeaBridge {
             }
             if (!done) {
                 if (requestId != null) { try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {} }
+                // Où en était la demande : aide à distinguer une file saturée d'un worker bloqué
+                String where = lastQueue >= 0 ? " (dernière position " + lastQueue + (lastWait > 0 ? ", attente annoncée " + (lastWait / 60) + " min" : "") + ")" : " (jamais prise en charge)";
                 throw new java.io.IOException(registered
-                    ? "AI Horde est saturé en ce moment (délai dépassé). Réessaie un peu plus tard."
-                    : "File AI Horde anonyme saturée (délai dépassé). Une clé AI Horde gratuite (aihorde.net) rend la file bien plus rapide.");
+                    ? "AI Horde est saturé en ce moment (délai dépassé" + where + "). Réessaie un peu plus tard."
+                    : "File AI Horde anonyme saturée (délai dépassé" + where + "). Une clé AI Horde gratuite (aihorde.net) rend la file bien plus rapide.");
             }
             JSONObject status = new JSONObject(hordeRequest("GET", "/api/v2/generate/status/" + requestId, null, hordeKey));
             JSONArray generations = status.optJSONArray("generations");
