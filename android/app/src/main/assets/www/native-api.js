@@ -5885,7 +5885,24 @@
     if (/\?/.test(txt)) {
       return "SUIVI DU TOUR : le joueur pose une question directe — réponds-y franchement avant d'enchaîner.";
     }
-    return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver.";
+    return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
+      "Reste dans la scène en cours (même lieu, même position, même moment) : un sous-entendu du joueur (« goûter », « dégustation », « tes pâtisseries »…) se lit dans ce contexte ; n'invente ni nouvelle activité ni objets absents (couteau, farine, four…).";
+  }
+  /**
+   * Saut de scène : la réponse fait surgir un lieu ou des accessoires absents des derniers messages (« je pose le couteau,
+   * la farine sur mes doigts » juste après un moment intime, parce que le joueur parlait de « dégustation de pâtisseries »),
+   * sans aucun déplacement.
+   */
+  const SCENE_PROPS = /(?<![\wÀ-ÿ])(couteau|farine|pâte à|tablier|four|casserole|poêle|fouet|saladier|rouleau à pâtisserie|plan de travail|cuisine|douche|baignoire|jardin|voiture|plage|bureau|ordinateur|téléphone|caddie|supermarché|restaurant|cinéma|ascenseur)(?![\wÀ-ÿ])/gi;
+  const SCENE_MOVE = /(?<![\wÀ-ÿ])(je (?:me lève|vais|file|cours|t'emmène|t'entraîne|retourne|reviens|passe dans|rejoins|me dirige)|on (?:va|file|passe|retourne|se lève)|allons|viens avec moi|suis-moi|plus tard|demain|ce soir|la prochaine fois|un autre jour|tout à l'heure|direction)(?![\wÀ-ÿ])/i;
+  function sceneJump(messages, reply) {
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    const props = [...new Set((t.match(SCENE_PROPS) || []).map((x) => x.toLowerCase()))];
+    if (!props.length || SCENE_MOVE.test(t)) return "";
+    const ctx = (Array.isArray(messages) ? messages : []).slice(-8).map((m) => String(m && m.content || "")).join(" ").replace(/[’‘]/g, "'").toLowerCase();
+    if (SCENE_MOVE.test(ctx.slice(-600))) return "";
+    const fresh = props.filter((p) => !ctx.includes(p));
+    return fresh.length ? fresh.join(", ") : "";
   }
   const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
     const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
@@ -6041,12 +6058,13 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
+              saut: "un saut de scène : tu as fait apparaître « " + sceneJump(messages, result.reply) + " », absent(s) de la scène en cours, sans aucun déplacement. Reste exactement là où vous êtes, dans la même position et le même moment ; un sous-entendu du joueur se comprend dans ce contexte",
               position: "incohérente avec la scène : " + [posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, ""), gestBlock.replace(/^GESTES DU JOUEUR[^:]*:\s*/, "")].filter(Boolean).join(" ") + " Reprends exactement depuis là, dans ton rôle",
               pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
               "point de vue": "tu as parlé du joueur à la troisième personne au lieu de t'adresser directement à lui : parle-lui en « tu » et garde « je » pour ton propre personnage",
@@ -6066,9 +6084,9 @@
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
-                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) ? 3 : 0))) result = retry;
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result)) break;
+              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply)) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
