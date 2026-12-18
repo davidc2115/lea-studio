@@ -2172,7 +2172,7 @@ function llmTraceHtml() {
   const t = (window.leaLlmTrace ? window.leaLlmTrace() : []).slice(-3).reverse();
   if (!t.length) return "";
   const line = (x) => `${new Date(x.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })} · ${escapeHtml(x.engine)} ${escapeHtml(String(x.model || "").split("/").pop())} · <strong>${(x.ms / 1000).toFixed(1)} s</strong>${x.chars ? " · ~" + (x.chars / 3500).toFixed(1) + " k jetons envoyés" : ""}${x.tries && x.tries.length > 1 ? " · essais : " + escapeHtml(x.tries.join(", ")) : ""}${x.error ? " · ✗ " + escapeHtml(String(x.error).slice(0, 80)) : ""}`;
-  return `<div class="section"><h2>⏱️ Dernières réponses</h2><p class="hint">${t.map(line).join("<br>")}</p></div>`;
+  return `<div class="section"><h2>⏱️ Dernières réponses</h2><p class="hint">${t.map(line).join("<br>")}</p><p class="hint">Dans « essais », <strong>refus</strong> signifie que le fournisseur/modèle a bloqué la génération. Une réponse du personnage comme « je ne suis pas prête » est une réaction de roleplay et n’est pas un refus technique.</p></div>`;
 }
 
 // ---------- Confidentialité : verrouillage, notifications discrètes, applis récentes ----------
