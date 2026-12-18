@@ -1588,8 +1588,8 @@ function renderProfile() {
       <p class="hint">Image réaliste en pied, tenue différente à chaque fois (sexy, jamais explicite). Le visage est repris de la photo de profil et le corps suit la fiche physique. AI Horde peut attendre en file.</p>
       <label class="hint" for="gen-provider">Moteur</label>
       <select class="edit-input" id="gen-provider" style="margin:4px 0 10px">
-        <option value="cloudflare" ${resolveHordeApiKey() ? "" : "selected"}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
-        <option value="horde" ${resolveHordeApiKey() ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
+        <option value="cloudflare" ${!resolveHordeApiKey() && localStorage.getItem("lea.imgEngine") !== "mnn" ? "selected" : ""}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
+        <option value="horde" ${resolveHordeApiKey() && localStorage.getItem("lea.imgEngine") !== "mnn" ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
          <option value="mnn" ${localStorage.getItem("lea.imgEngine") === "mnn" ? "selected" : ""}>📱 Local MNN · Stable Diffusion 1.5 (512×512)</option>
       </select>
       <div class="dsc-label">Tenue</div>
