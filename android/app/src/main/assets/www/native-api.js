@@ -1220,7 +1220,8 @@
       tres_ronde: "plump, fat, chubby, thick thighs, wide hips", compacte: "petite, curvy" };
     if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
     const cup = String(ph.bonnet || "").toUpperCase();
-    t.push(/^[G-J]$/.test(cup) ? "gigantic breasts" : /^F$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
+    // « gigantic breasts » (G à J) donnait des poitrines caricaturales plus grosses que le torse sur les modèles manga
+    t.push(/^[G-J]$/.test(cup) ? "huge breasts, heavy breasts" : /^F$/.test(cup) ? "large breasts, big breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
     t.unshift(age >= 45 ? "mature female, milf, adult woman, " + age + " years old" : age >= 33 ? "mature female, adult woman, " + age + " years old" : "adult woman, " + age + " years old, womanly body");
     return t.filter(Boolean).join(", ");
   }
@@ -1815,6 +1816,7 @@
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
     if (fromBehind) neg += ", (cowgirl position, straddling, woman on top, facing viewer, squatting:1.3)";
+    if (!isDuo) neg += ", (hyper breasts, gigantic breasts:1.15)";
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
