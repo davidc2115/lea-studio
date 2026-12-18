@@ -3591,7 +3591,7 @@
 
   function sanitizeCloudflareModel(m) {
     const s = String(m || "").trim();
-    if (!s || isRetiredCloudflareModel(s)) return CLOUDFLARE_IMAGE_MODELS[0];
+    if (!s || isRetiredCloudflareModel(s) || /flux-2-klein-9b/i.test(s)) return CLOUDFLARE_IMAGE_MODELS[0];
     return s;
   }
 
