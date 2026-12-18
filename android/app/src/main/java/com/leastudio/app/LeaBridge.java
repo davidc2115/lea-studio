@@ -3630,6 +3630,8 @@ public class LeaBridge {
                 if (handle == 0) throw new Exception("MNN n’a pas réussi à charger le modèle (GPU et CPU).");
                 String nativeResult = nativeMnnGenerate(handle, prompt, out.getAbsolutePath(), steps, seed);
                 if (!"OK".equals(nativeResult)) throw new Exception(nativeResult);
+                mnnProgress = Math.max(mnnProgress, 92);
+                mnnNote = "Finition du rendu local…";
                 if (!out.isFile() || out.length() < 1000) throw new Exception("MNN n’a pas produit d’image valide.");
                 byte[] bytes;
                 try (FileInputStream in = new FileInputStream(out); ByteArrayOutputStream buffer = new ByteArrayOutputStream()) {
@@ -3654,6 +3656,7 @@ public class LeaBridge {
                         faceFixed = true;
                     }
                 }
+                mnnProgress = Math.max(mnnProgress, 98);
                 mnnNote = "Enregistrement de l’image dans la galerie…";
                 String key = null;
                 try { key = saveGalleryImage(charId.isEmpty() ? "lea" : charId, dataUrl); } catch (Exception ignored) {}
@@ -3695,7 +3698,8 @@ public class LeaBridge {
     }
 
     public void onMnnProgress(int progress) {
-        mnnProgress = Math.max(0, Math.min(100, progress));
+        // Réserve les 10 derniers points à la finition faciale et à l'enregistrement.
+        mnnProgress = Math.max(0, Math.min(90, Math.round(Math.max(0, Math.min(100, progress)) * 0.9f)));
         mnnNote = "Génération locale MNN · " + mnnProgress + "%";
     }
 
