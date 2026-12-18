@@ -4740,7 +4740,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|LIEU \(lu)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|LIEU \(lu)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5583,6 +5583,46 @@
     }
     return false;
   }
+  /**
+   * Gestes du joueur dans son DERNIER message (« mes mains sur tes fesses, mes lèvres contre les tiennes ») : le modèle
+   * lui en inventait d'autres (« sous tes caresses, mes seins… »). On lit où sont ses mains et sa bouche, on le dit au
+   * modèle, et une réponse qui déplace ses mains ailleurs est refaite.
+   */
+  const BODY_PARTS = { fesses: "fesses", cul: "fesses", seins: "seins", poitrine: "seins", "tétons": "seins", hanches: "hanches", taille: "hanches",
+    cuisses: "cuisses", jambes: "cuisses", chatte: "chatte", sexe: "chatte", clito: "chatte", cou: "cou", nuque: "cou", ventre: "ventre", dos: "dos",
+    cheveux: "cheveux", visage: "visage", joues: "visage", "épaules": "épaules", bras: "bras", reins: "dos" };
+  const PART_RE = "(fesses|cul|seins|poitrine|tétons|hanches|taille|cuisses|jambes|chatte|sexe|clito|cou|nuque|ventre|dos|cheveux|visage|joues|épaules|bras|reins)";
+  function partsIn(re, t) { const out = []; let x; re.lastIndex = 0; while ((x = re.exec(t))) out.push(BODY_PARTS[x[x.length - 1].toLowerCase()]); return [...new Set(out.filter(Boolean))]; }
+  function playerGesturesNow(messages) {
+    if (playerIsWoman()) return null;
+    const last = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user").slice(-1)[0];
+    const t = String(last && last.content || "");
+    if (!t) return null;
+    const hands = partsIn(new RegExp("(?:mes mains|ma main|mes doigts|mes paumes)[^.!?*]{0,40}?(?:sur|à|contre|entre|le long de|autour de|sous) (?:tes|ta|ton) " + PART_RE, "gi"), t)
+      .concat(partsIn(new RegExp("(?:j'agrippe|je caresse|je serre|je pétris|je tiens|j'empoigne|je masse|je palpe|je pince|je saisis)(?: \\S+){0,2}? (?:tes|ta|ton) " + PART_RE, "gi"), t))
+      .concat(partsIn(new RegExp("(?:tes|ta|ton) " + PART_RE + "[^.!?*]{0,25}?(?:entre|dans) (?:mes|les) mains", "gi"), t));
+    const lips = /(?:mes lèvres|ma bouche)[^.!?*]{0,25}(?:contre|sur|trouvent|rencontrent|capturent) (?:les tiennes|tes lèvres|ta bouche)|je t'embrasse/i.test(t);
+    const h = [...new Set(hands)];
+    if (!h.length && !lips) return null;
+    return { hands: h, lips };
+  }
+  function playerGesturesBlock(g) {
+    if (!g) return "";
+    const nameOf = (p) => ({ cou: "ton cou", dos: "ton dos", ventre: "ton ventre", visage: "ton visage", chatte: "ta chatte" })[p] || "tes " + p;
+    const parts = [];
+    if (g.hands.length) parts.push("ses mains sont sur " + g.hands.map(nameOf).join(" et "));
+    if (g.lips) parts.push("ses lèvres sont contre les tiennes (vous vous embrassez)");
+    return "GESTES DU JOUEUR (son dernier message, à suivre exactement) : " + parts.join(" ; ") +
+      ". Réagis à CES gestes-là ; ne déplace pas ses mains ailleurs et ne lui invente aucune autre caresse tant qu'il ne l'a pas écrit" +
+      (g.hands.length && g.hands.indexOf("seins") < 0 ? " (pas « tes caresses sur mes seins »)" : "") + ".";
+  }
+  function gestureContradiction(g, reply) {
+    if (!g || !g.hands.length) return false;
+    const t = String(reply || "");
+    const his = partsIn(new RegExp("(?:tes mains|ta main|tes doigts|tes paumes|tes caresses)[^.!?*]{0,40}?(?:sur|à|contre|entre|le long de|de|sous) (?:mes|ma|mon) " + PART_RE, "gi"), t)
+      .concat(partsIn(new RegExp("(?:mes|ma|mon) " + PART_RE + "[^.!?*]{0,30}?sous tes (?:caresses|mains|doigts)", "gi"), t));
+    return his.some((p) => g.hands.indexOf(p) < 0 && !(p === "hanches" && g.hands.indexOf("fesses") >= 0) && !(p === "fesses" && g.hands.indexOf("hanches") >= 0));
+  }
   function positionStateBlock(messages) {
     if (playerIsWoman()) return "";
     const p = positionNow(messages);
@@ -5791,12 +5831,14 @@
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
     const posBlock = positionStateBlock(messages);
+    const gestNow = playerGesturesNow(messages);
+    const gestBlock = playerGesturesBlock(gestNow);
     const posNow = posBlock ? positionNow(messages) : null;
     const insideNow = posBlock ? heInsideNow(messages) : false;
     const homeBlock = homeStateBlock(messages);
     const homeWho = homeBlock ? homeOwnerNow(messages) : null;
     const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
-    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t))); };
+    const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t)) || gestureContradiction(gestNow, t)); };
     // Rappel des souvenirs : mots des 3 derniers messages
     RECALL_QUERY = (messages || []).slice(-3).map((m) => String(m && m.content || "")).join(" ").slice(0, 3000);
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
@@ -5813,7 +5855,7 @@
     return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver.";
   }
   const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -5972,7 +6014,7 @@
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
-              position: "impossible ou inversée dans la position du moment : " + posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, "") + " Reprends exactement depuis cette position, dans ton rôle",
+              position: "incohérente avec la scène : " + [posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, ""), gestBlock.replace(/^GESTES DU JOUEUR[^:]*:\s*/, "")].filter(Boolean).join(" ") + " Reprends exactement depuis là, dans ton rôle",
               pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
               "point de vue": "tu as parlé du joueur à la troisième personne au lieu de t'adresser directement à lui : parle-lui en « tu » et garde « je » pour ton propre personnage",
               vouvoiement: "tu es passée brusquement au vouvoiement alors que vous vous tutoyez déjà : garde « tu / ton / ta »",
