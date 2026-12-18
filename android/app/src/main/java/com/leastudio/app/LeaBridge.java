@@ -3624,7 +3624,12 @@ public class LeaBridge {
                     while ((n = in.read(chunk)) > 0) buffer.write(chunk, 0, n);
                     bytes = buffer.toByteArray();
                 }
-                String dataUrl = "data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+                android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (decoded == null) throw new Exception("Image PNG MNN illisible.");
+                ByteArrayOutputStream jpegBytes = new ByteArrayOutputStream();
+                try { decoded.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, jpegBytes); }
+                finally { decoded.recycle(); }
+                String dataUrl = "data:image/jpeg;base64," + android.util.Base64.encodeToString(jpegBytes.toByteArray(), android.util.Base64.NO_WRAP);
                 String key = null;
                 try { key = saveGalleryImage(charId.isEmpty() ? "lea" : charId, dataUrl); } catch (Exception ignored) {}
                 JSONObject result = new JSONObject();
