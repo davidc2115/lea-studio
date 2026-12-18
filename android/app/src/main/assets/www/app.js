@@ -58,6 +58,66 @@ function setGenBanner(msg, kind) {
   }
 }
 
+/** Statut et installation explicites du pack SD.cpp requis par le profil img2img local. */
+let sdPackPollActive = false;
+function readSdCppPackStatus() {
+  let status = {}, info = {};
+  try { status = JSON.parse(window.LeaAndroid && window.LeaAndroid.sdCppStatus ? window.LeaAndroid.sdCppStatus() : "{}"); } catch (_) {}
+  try { info = JSON.parse(window.LeaAndroid && window.LeaAndroid.bridgeInfo ? window.LeaAndroid.bridgeInfo() : "{}"); } catch (_) {}
+  return { status, info };
+}
+function updateSdCppPackStatus() {
+  const box = $("sdcpp-status"), button = $("sdcpp-download");
+  if (!box) return;
+  if (!window.LeaAndroid || typeof window.LeaAndroid.sdCppStatus !== "function") {
+    box.textContent = "Pont Android SD.cpp indisponible. Mets à jour l’application avec le dernier APK.";
+    if (button) button.disabled = true;
+    return;
+  }
+  const { status, info } = readSdCppPackStatus();
+  box.textContent = status.ready
+    ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
+    : (String(info.dlStatus || "").trim() || status.note || "Pack SD.cpp non installé.");
+  if (button) {
+    button.disabled = !!status.ready || !!status.downloading || sdPackPollActive || typeof window.LeaAndroid.downloadSdCppModel !== "function";
+    button.textContent = status.ready ? "✓ Pack installé" : (status.downloading || sdPackPollActive) ? "⏳ Installation en cours…" : "⬇️ Installer le pack SD.cpp";
+  }
+}
+function startSdCppPackDownload() {
+  const box = $("sdcpp-status"), button = $("sdcpp-download");
+  if (!window.LeaAndroid || typeof window.LeaAndroid.downloadSdCppModel !== "function") {
+    if (box) box.textContent = "Fonction de téléchargement absente. Installe le dernier APK.";
+    return;
+  }
+  if (readSdCppPackStatus().status.ready || sdPackPollActive) { updateSdCppPackStatus(); return; }
+  sdPackPollActive = true;
+  if (button) { button.disabled = true; button.textContent = "⏳ Préparation du pack…"; }
+  if (box) box.textContent = "Préparation du binaire puis téléchargement du modèle SD 1.5… Wi-Fi recommandé.";
+  try { window.LeaAndroid.downloadSdCppModel(""); }
+  catch (e) {
+    sdPackPollActive = false;
+    if (box) box.textContent = "Échec du lancement : " + String(e && e.message || e);
+    updateSdCppPackStatus();
+    return;
+  }
+  const poll = () => {
+    const { status, info } = readSdCppPackStatus();
+    const detail = String(info.dlStatus || "").trim();
+    if (box) box.textContent = status.ready
+      ? "✓ Pack SD.cpp prêt · " + String(status.model || "modèle") + " · " + String(status.modelMb || 0) + " Mo"
+      : (detail || status.note || "Téléchargement du pack SD.cpp en cours…");
+    if (status.ready) { sdPackPollActive = false; updateSdCppPackStatus(); return; }
+    if (status.downloading === false) {
+      sdPackPollActive = false;
+      if (box) box.textContent = status.note || detail || "Installation terminée sans pack complet. Consulte le statut et réessaie.";
+      if (button) { button.disabled = false; button.textContent = "↻ Réessayer l’installation"; }
+      return;
+    }
+    setTimeout(poll, 1600);
+  };
+  setTimeout(poll, 900);
+}
+
 /** Progression réelle du moteur MNN, alimentée par les callbacks natifs des étapes de diffusion. */
 window.leaOnImageProgress = function (payload) {
   if (!state.genRunning) return;
@@ -3155,14 +3215,19 @@ function renderSettings() {
     `)}
 
     ${P("images", `
-      <div class="section" id="mnn-section">
-        <h2>📱 Stable Diffusion local (MNN)</h2>
-        <p class="hint">Télécharge le modèle Stable Diffusion 1.5 pour générer des images directement sur ce téléphone, sans envoyer le prompt à un service distant. Premier téléchargement : environ 1,2 Go. Prévois une connexion Wi-Fi et suffisamment d’espace libre.</p>
-        <div class="hint" id="mnn-status" role="status" aria-live="polite">Vérification du moteur local…</div>
+      <div class="section" id="sdcpp-section">
+        <h2>📱 Moteur local SD.cpp · img2img</h2>
+        <p class="hint">Nécessaire pour générer des portraits guidés par la photo du personnage. Le pack installe le binaire Android arm64 et le modèle Stable Diffusion 1.5 GGUF. Téléchargement volumineux : Wi-Fi et espace libre recommandés.</p>
+        <div class="hint" id="sdcpp-status" role="status" aria-live="polite">Vérification du pack SD.cpp…</div>
         <div class="btn-row" style="margin-top:8px">
-          <button type="button" class="btn btn-primary" id="mnn-download" data-x="mnn-download">⬇️ Télécharger le modèle (≈ 1,2 Go)</button>
+          <button type="button" class="btn btn-primary" id="sdcpp-download">⬇️ Installer le pack SD.cpp</button>
         </div>
-        <p class="hint">Le téléchargement peut continuer pendant que tu utilises l’application. Une fois prêt, choisis « Local MNN · Stable Diffusion 1.5 » dans les options de génération du portrait.</p>
+        <p class="hint">Quand le statut « Pack SD.cpp prêt » apparaît, sélectionne « Local SD.cpp · img2img » dans la génération de portraits. Les personnages, conversations et données existantes ne sont pas modifiés.</p>
+      </div>
+      <div class="section" id="mnn-section">
+        <h2>📦 Ancien modèle MNN (séparé)</h2>
+        <p class="hint">Le modèle MNN téléchargé précédemment ne contient pas le binaire ni le modèle GGUF nécessaires au nouveau parcours img2img. Tu peux le conserver ; il n’est pas utilisé par cette génération de portraits.</p>
+        <div class="hint" id="mnn-status" role="status" aria-live="polite">Modèle MNN conservé.</div>
       </div>
       ${typeof imageSpeedHtml === "function" ? imageSpeedHtml() : ""}
       ${typeof hordeStatusHtml === "function" ? hordeStatusHtml() : ""}
@@ -3258,6 +3323,9 @@ function renderSettings() {
     <div class="hidden"><button type="button" id="save-settings"></button><div id="set-status"></div><div id="set-status-bottom"></div></div>
   `;
   refreshBatchUi();
+  const sdPackButton = $("sdcpp-download");
+  if (sdPackButton) sdPackButton.onclick = startSdCppPackDownload;
+  updateSdCppPackStatus();
   // Affiche immédiatement l'état réel du modèle MNN (sans lancer de téléchargement).
   if (typeof updateMnnStatus === "function") setTimeout(updateMnnStatus, 0);
 
