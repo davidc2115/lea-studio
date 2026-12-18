@@ -3750,51 +3750,52 @@
     if (window.LeaAndroid && typeof window.LeaAndroid.cloudflareImageStart === "function"
         && typeof window.LeaAndroid.httpPostJsonPoll === "function") {
       let lastErr = "délai d'attente dépassé";
-      const i = start % creds.length;
-      const cred = creds[i];
-      try {
-        const jobId = String(window.LeaAndroid.cloudflareImageStart(
-          cred.account, cred.token, model, String(prompt).slice(0, 2048), String(character && character.id || "lea"), referenceB64 || ""
-        ) || "");
-        if (!jobId) {
-          lastErr = "démarrage Cloudflare impossible";
-        } else {
-          const t0 = Date.now();
-          while (Date.now() - t0 < 180000) {
-            await new Promise((r) => setTimeout(r, 500));
-            let stt = "";
-            try { stt = String(window.LeaAndroid.httpPostJsonPoll(jobId) || ""); } catch (e) {
-              lastErr = "poll: " + e.message;
-              break;
-            }
-            if (stt === "pending") continue;
-            if (stt === "missing") { lastErr = "job missing"; break; }
-            let raw = stt;
-            if (stt.indexOf("done:") === 0) raw = stt.slice(5);
-            else if (stt.indexOf("error:") === 0) {
-              raw = stt.slice(6);
-              let ej = null;
-              try { ej = JSON.parse(raw); } catch (_) {}
-              lastErr = readableCloudflareImageError(raw);
-              if (/abort|429|401|402/i.test(lastErr)) {
-                try { localStorage.setItem("lea.cfKeyIndex", String((start + i + 1) % creds.length)); } catch (_) {}
+      let attempted = 0;
+      for (let offset = 0; offset < creds.length; offset++) {
+        const i = (start + offset) % creds.length, cred = creds[i];
+        attempted++;
+        let credentialFailure = false;
+        try {
+          const jobId = String(window.LeaAndroid.cloudflareImageStart(
+            cred.account, cred.token, model, String(prompt).slice(0, 2048), String(character && character.id || "lea"), referenceB64 || ""
+          ) || "");
+          if (!jobId) lastErr = "démarrage Cloudflare impossible";
+          else {
+            const t0 = Date.now();
+            while (Date.now() - t0 < 180000) {
+              await new Promise((r) => setTimeout(r, 500));
+              let stt = "";
+              try { stt = String(window.LeaAndroid.httpPostJsonPoll(jobId) || ""); }
+              catch (e) { lastErr = "poll: " + e.message; break; }
+              if (stt === "pending") continue;
+              if (stt === "missing") { lastErr = "job missing"; break; }
+              let raw = stt;
+              if (stt.indexOf("done:") === 0) raw = stt.slice(5);
+              else if (stt.indexOf("error:") === 0) {
+                raw = stt.slice(6);
+                lastErr = readableCloudflareImageError(raw);
+                credentialFailure = /401|403|429|quota|limit|unauthori[sz]ed|forbidden|rate.?limit/i.test(lastErr + " " + raw);
+                break;
               }
+              let data = null;
+              try { data = JSON.parse(raw); } catch (_) {}
+              if (data && data.galleryKey) {
+                try { localStorage.setItem("lea.cfKeyIndex", String(i)); } catch (_) {}
+                return String(data.galleryKey);
+              }
+              lastErr = "réponse sans galleryKey";
               break;
             }
-            let data = null;
-            try { data = JSON.parse(raw); } catch (_) {}
-            if (data && data.galleryKey) {
-              try { localStorage.setItem("lea.cfKeyIndex", String((start + i) % creds.length)); } catch (_) {}
-              return String(data.galleryKey);
-            }
-            lastErr = "réponse sans galleryKey";
-            break;
           }
+        } catch (e) {
+          lastErr = String(e.message || e);
+          credentialFailure = /401|403|429|quota|limit|unauthori[sz]ed|forbidden|rate.?limit/i.test(lastErr);
         }
-      } catch (e) {
-        lastErr = String(e.message || e);
+        // Uniquement les erreurs d'authentification/quota déclenchent un essai sur une autre clé.
+        if (!credentialFailure) break;
+        try { localStorage.setItem("lea.cfKeyIndex", String((i + 1) % creds.length)); } catch (_) {}
       }
-      throw new Error(lastErr || "Cloudflare natif indisponible");
+      throw new Error((lastErr || "Cloudflare natif indisponible") + (attempted > 1 ? " (comptes testés : " + attempted + ")" : ""));
     }
 
     throw new Error("La génération avec photo de référence requiert le pont natif Android.");
@@ -5665,11 +5666,33 @@
     if (!playerIsWoman() && /\b(?:ma (?:queue|bite|verge)|mes couilles|mon (?:pénis|gland|érection)|(?:cache|tend|gonfl\w*|durci\w*|dressée?)[^.!?*]{0,12}\bmon désir|mon désir (?:dressé|tendu|durci|gonflé))\b/i.test(s)) return true;
     return false;
   }
+  function replyEchoIssue(reply, messages) {
+    const normalize = (value) => String(value || "").toLocaleLowerCase("fr")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+    const answer = normalize(reply);
+    if (!answer || answer.split(" ").length < 4) return false;
+    const lastUser = [...(Array.isArray(messages) ? messages : [])].reverse()
+      .find((m) => m && m.role === "user" && String(m.content || "").trim());
+    if (!lastUser) return false;
+    const source = normalize(lastUser.content);
+    if (!source) return false;
+    if (answer === source || source.includes(answer)) return true;
+    const a = answer.split(" "), s = source.split(" ");
+    let longest = 0;
+    for (let i = 0; i < a.length; i++) for (let j = 0; j < s.length; j++) {
+      let n = 0;
+      while (i + n < a.length && j + n < s.length && a[i + n] === s[j + n]) n++;
+      if (n > longest) longest = n;
+    }
+    return longest >= 5 && longest / a.length >= 0.72 && longest / s.length >= 0.35;
+  }
   function replyQualityIssue(t, char, previousReplies = [], options = {}) {
     const text = String(t || "").trim();
     if (replyGenderIssue(text)) return "genre";
     if (replyPossessiveIssue(text)) return "possessifs";
     if (replyIsCut(text)) return "coupee";
+    if (options.messages && replyEchoIssue(text, options.messages)) return "miroir";
     if (options.shortFormat) return "";
     if (text.length < 220 || replyWordCount(text) < 34) return "courte";
     if (!replyHasThought(text)) return "pensée";
@@ -5705,7 +5728,7 @@
     if ((s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length) s += ")";
     return s;
   }
-  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue };
+  window.__leaReplyQuality = { replyQualityIssue, replyScore, trimToLastSentence, replyWordCount, replyHasThought, replyMotifIssue, replyTutoiementIssue, replyPlayerThirdPersonIssue, replyEchoIssue };
 
   /**
    * Gemini suit moins bien la forme que les modèles de Groq : tout en italique, peu de paroles, pas de pensées,
@@ -5796,6 +5819,7 @@
     const turnStyle = smsOnly
       ? "\nFORMAT SMS : écris uniquement 1 à 3 phrases courtes de message, sans action, sans narration et sans pensée entre parenthèses. Reste fidèle à la conversation."
       : GEMINI_STYLE;
+    system += "\nATTRIBUTION DES ACTIONS : identifie qui parle, qui est interpellé et qui doit accomplir chaque action. « tu » désigne ton personnage quand le joueur s'adresse à toi ; « je » désigne ton personnage. Ne transfère jamais au joueur une action demandée à ton personnage, ni l'inverse. Ne réponds pas en recopiant le message du joueur. Réagis à son intention avec une action ou une parole originale.\n";
     if (prevReplies.length) {
       system += "\nTES DERNIÈRES RÉPLIQUES (à NE PAS réutiliser, ni les phrases, ni les gestes, ni les images) :\n" +
         prevReplies.map((t) => "« " + t.slice(0, 220) + " »").join("\n") +
@@ -5896,10 +5920,10 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
           if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || spare(issue === "courte" ? 25000 : 15000))) {
-            const why = { coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
+            const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               position: "impossible ou inversée dans la position du moment : " + posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, "") + " Reprends exactement depuis cette position, dans ton rôle",
@@ -5923,7 +5947,7 @@
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
                 if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result)) break;
+              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result)) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
