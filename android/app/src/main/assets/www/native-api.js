@@ -1130,7 +1130,9 @@
    */
   const PHOTO_CAPTION = /^\s*\*[^*]{0,60}\bt[’'‘]envoie (?:une|un|des) (?:photo|illustration|selfie|image|vidéo)s?\b[^*]{0,40}\*/i;
   function sceneOnlyMessages(list) {
-    return (Array.isArray(list) ? list : []).filter((m) => m && !m.image && String(m.content || "").trim() && !PHOTO_CAPTION.test(String(m.content || "")));
+    return (Array.isArray(list) ? list : []).filter((m) => m && !m.image && String(m.content || "").trim() && !PHOTO_CAPTION.test(String(m.content || "")))
+      // apostrophe typographique du clavier (’) : les mots-clés des actes et des positions sont écrits avec '
+      .map((m) => Object.assign({}, m, { content: String(m.content).replace(/[’‘ʼ]/g, "'") }));
   }
   window.leaSceneMessages = sceneOnlyMessages;
   async function sceneDescribe(mem, messages, stIn) {
@@ -1220,11 +1222,14 @@
     const eyes = (en.match(/(blue|green|hazel|grey|gray|amber|dark brown|light brown|brown|black)[- ](?:\w+ )?eyes/) || [])[1];
     if (eyes) t.push((eyes === "gray" ? "grey" : eyes.replace(/^(dark|light) /, "")) + " eyes");
     if (/dark brown skin|deep brown skin|ebony|black woman|african/.test(en)) t.push("dark skin, dark-skinned female");
+    // Peau brune / indienne : rien ne la reprenait, le modèle la dessinait pâle
+    else if (/\bindian\b|south asian|desi|(?:medium|warm|golden|light|deep) brown skin|\bbrown skin|dusky/.test(en)) t.push("brown skin, dark skin");
     else if (/caramel|tan|olive|bronze|mixed-race|latina|mediterranean/.test(en)) t.push("tan skin");
     else if (/pale|fair|porcelain|milky/.test(en)) t.push("pale skin");
     if (/freckle/.test(en)) t.push("freckles");
     if (/glasses/.test(en)) t.push("glasses");
-    const morph = String(ph.morph || "");
+    // Personnages créés dans l'app : parfois seulement « morphologie » en toutes lettres (« généreuse », « très ronde »)
+    const morph = String(ph.morph || ph.morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/[\s-]+/g, "_");
     const MORPH_TAGS = { tres_mince: "slim, slender", mince: "slim", elancee: "tall, slender", athletique: "toned, athletic", musclee: "muscular female, toned",
       equilibree: "", sablier: "curvy, hourglass figure, wide hips, narrow waist", pulpeuse: "curvy, voluptuous, wide hips, thick thighs",
       poire: "wide hips, thick thighs, pear-shaped", genereuse: "curvy, voluptuous, thick thighs", ronde: "plump, chubby, thick thighs, soft belly",
@@ -1451,6 +1456,10 @@
     // Couleur des cheveux de la fiche renforcée (« brown hair » sortait roux / orangé)
     t = t.replace(/\b((?:platinum blonde|strawberry blonde|blonde|auburn|red|brown|black|grey) hair)\b/, "($1:1.35)");
     t = t.replace(/\b((?:small|medium|large|huge|gigantic) breasts)\b/, "($1:" + W + ")");
+    // Morphologie et peau de la fiche renforcées : la scène (action, tenue) passe avant et le modèle revenait à son
+    // corps par défaut (mince, peau claire)
+    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, "($1:1.2)")
+      .replace(/(?<![(\w-])(brown skin, dark skin|dark skin, dark-skinned female|tan skin|pale skin)(?![\w:])/, "($1:1.3)");
     return t;
   }
   /** Couleurs de cheveux d'une autre famille que celle de la fiche, exclues (personnage seul). */
@@ -1529,7 +1538,7 @@
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
     [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:mes|tes|ses) doigts (?:à l'intérieur|en moi)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
     [/(sodomi\w*|\ban(?:al|ale|ales|aux)\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
-    [/((?:je|tu) (?:la|te) pénètre|\b(?:me|la|te) p[ée]n[èée]tr(?:e|es|ant|ait|ais|ée?)\b|p[ée]n[ée]tration|en (?:elle|toi|moi) jusqu|(?:mon|ton|son) sexe (?:en|dans) (?:elle|toi|moi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton|son) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur)|(?:ta|ma|sa) (?:queue|bite|verge)[^.!?]{0,50}(?:en moi|en elle|en toi|mon corps|son corps|me remplit|la remplit|à l'intérieur)|s'enfonce (?:en|dans) (?:moi|elle|toi)|(?:je|tu) (?:m'empale|s'empale|t'empales?))/i, "sex, vaginal penetration"],
+    [/((?:je|tu) (?:la|te) pénètre|\b(?:me|la|te) p[ée]n[èée]tr(?:e|es|ant|ait|ais|ée?)\b|p[ée]n[ée]tration|en (?:elle|toi|moi) jusqu|(?:mon|ton|son) sexe (?:en|dans) (?:elle|toi|moi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton|son) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur)|(?:ta|ma|sa) (?:queue|bite|verge)[^.!?]{0,50}(?:en moi|en elle|en toi|mon corps|son corps|me remplit|la remplit|à l'intérieur)|s'enfonce (?:en|dans) (?:moi|elle|toi)|(?:je|tu) (?:m'empale|s'empale|t'empales?)|(?:queue|bite|sexe|verge|glisse|enfonce|coups?|pousse|plonge|va-et-vient|reins|longueur)[^.!?*]{0,40}(?:dans|en) (?:ta|ma|sa) chatte|(?:je te|tu me|il me) baise|(?:mes|tes|ses) coups de reins|(?:mes|tes|ses) va-et-vient)/i, "sex, vaginal penetration"],
   ];
   /**
    * Après l'acte (ou entre deux moments) : la pose de repos décrite dans le DERNIER message. Avant, l'acte d'un message
