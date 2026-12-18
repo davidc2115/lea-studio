@@ -3622,7 +3622,7 @@ public class LeaBridge {
                     while ((n = in.read(chunk)) > 0) buffer.write(chunk, 0, n);
                     bytes = buffer.toByteArray();
                 }
-                String dataUrl = "data:image/jpeg;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+                String dataUrl = "data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
                 String key = null;
                 try { key = saveGalleryImage("lea", dataUrl); } catch (Exception ignored) {}
                 JSONObject result = new JSONObject();
