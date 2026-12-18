@@ -5,28 +5,15 @@ import vm from "node:vm";
 
 const source = fs.readFileSync(new URL("../public/native-api.js", import.meta.url), "utf8");
 
-function extractFunction(name) {
-  const start = source.indexOf("function " + name + "(");
-  assert.ok(start >= 0, name + " exists");
-  const open = source.indexOf("{", start);
-  let depth = 0, quote = "", escaped = false;
-  for (let i = open; i < source.length; i++) {
-    const ch = source[i];
-    if (quote) {
-      if (escaped) escaped = false;
-      else if (ch === "\\") escaped = true;
-      else if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; continue; }
-    if (ch === "{") depth++;
-    if (ch === "}" && --depth === 0) return source.slice(start, i + 1);
-  }
-  throw new Error("Unclosed function " + name);
+function extractRefusalFunction() {
+  const start = source.indexOf("function isRefusalReply(text) {");
+  const marker = source.indexOf("\n  }\n\n  /**", start);
+  assert.ok(start >= 0 && marker > start, "isRefusalReply function exists");
+  return source.slice(start, marker + 4);
 }
 
 test("only provider-style refusal is classified as a model refusal", () => {
-  const fn = vm.runInNewContext("(" + extractFunction("isRefusalReply") + ")");
+  const fn = vm.runInNewContext("(" + extractRefusalFunction() + ")");
   assert.equal(fn("Désolée, mais je ne peux pas écrire une scène sexuelle explicite."), true);
   assert.equal(fn("I’m sorry, but I can’t help with that request."), true);
   assert.equal(fn("Je ne suis pas prête à aller plus loin. Je recule légèrement."), false);
