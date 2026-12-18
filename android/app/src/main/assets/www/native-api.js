@@ -6310,7 +6310,7 @@
         }
         const positivePrompt = String(prompt || "").split(" ### ")[0].trim();
         // Le pont JNI MNN n’expose qu’un prompt positif : pas de tenue suggestive par défaut.
-        const mnnPrompt = (positivePrompt + ", fully clothed adult woman, opaque everyday clothing, clothing fully covers breasts and intimate areas, natural realistic fashion photograph, preserve the character’s described body shape, hairstyle and facial identity").replace(/\\s+/g, " ").trim().slice(0, 1500);
+        const mnnPrompt = (positivePrompt + ", fully clothed adult woman, opaque everyday clothing, clothing fully covers breasts and intimate areas, natural realistic fashion photograph, preserve the character’s described body shape, hairstyle and facial identity").replace(/\s+/g, " ").trim().slice(0, 1500);
         // La même référence faciale sélectionnée pour Horde est transmise au moteur local.
         // MNN SD 1.5 reste text-to-image : la fidélité est renforcée par une finition faciale locale,
         // sans envoyer la photo à un service distant.
