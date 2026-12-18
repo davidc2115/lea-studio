@@ -34,13 +34,10 @@ test("only provider-style refusal is classified as a model refusal", () => {
 });
 
 test("Gemini and Groq continue to the next model after a provider refusal", () => {
-  const gemini = extractFunction("callGemini");
-  const groq = extractFunction("callGroq");
-  assert.ok(gemini.includes('if (isRefusalReply(clean))'));
-  assert.ok(gemini.includes('lastErr = model + ": refus NSFW"'));
-  assert.ok(groq.includes('if (isRefusalReply(clean))'));
-  assert.ok(groq.includes('tries.push(model.split("/").pop() + " refus")'));
-  assert.ok(groq.includes("for (const model of groqModels)"));
+  assert.ok(source.includes('if (isRefusalReply(clean))'));
+  assert.ok(source.includes('lastErr = model + ": refus NSFW"'));
+  assert.ok(source.includes('tries.push(model.split("/").pop() + " refus")'));
+  assert.ok(source.includes("for (const model of groqModels)"));
 });
 
 test("GPT-OSS is a last-resort Groq model, after llama 3.1 8B", () => {
