@@ -238,7 +238,7 @@ function renderTagChip(tag) {
 function resolveCfModel(st) {
   const raw = String((st && st.cfModel) || "").trim();
   if (!raw || /stable-diffusion-xl|dreamshaper-8-lcm|stable-diffusion-v1-5/i.test(raw)) {
-    return "@cf/black-forest-labs/flux-2-klein-9b";
+    return "@cf/black-forest-labs/flux-2-klein-4b";
   }
   return raw;
 }
@@ -246,8 +246,8 @@ function shortCfModelLabel(m) {
   return String(m || "").replace(/^@cf\/[^/]+\//, "") || "FLUX.2 Klein";
 }
 const DEFAULT_CF_IMAGE_MODELS = [
-  "@cf/black-forest-labs/flux-2-klein-9b",
   "@cf/black-forest-labs/flux-2-klein-4b",
+  "@cf/black-forest-labs/flux-2-klein-9b",
   "@cf/black-forest-labs/flux-2-dev",
   "@cf/leonardo/lucid-origin",
   "@cf/leonardo/phoenix-1.0",
