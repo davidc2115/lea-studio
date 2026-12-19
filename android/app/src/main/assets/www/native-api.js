@@ -106,7 +106,7 @@
         .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision/i.test(id));
       if (ids.length) {
         const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
-          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek/i.test(m)))
+          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek|glm|minimax|nemotron|hermes/i.test(m)))
           .slice(0, 6);
         // llama-3.1-8b-instant : dernier modèle généraliste de secours, avant les modèles gpt-oss.
         if (ids.indexOf("llama-3.1-8b-instant") >= 0 && list.indexOf("llama-3.1-8b-instant") < 0) list.push("llama-3.1-8b-instant");
@@ -4361,7 +4361,7 @@
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
     if (!s) return true;
     if (s.length < 220 && /^(?:I(?:'m| am) sorry|Sorry,? (?:but )?I|I can(?:'t|not) (?:help|assist|do|provide|comply)|I won't|I'm not able to|Désolée?,? (?:mais )?je ne (?:peux|vais) pas|Je ne peux pas (?:t'aider|vous aider|continuer|répondre|faire))/i.test(s)) return true;
-    return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse|recentr\w* (?:la|notre) conversation|ramener la conversation|changer de sujet pour rester/i.test(s);
+    return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse|(?:je suis )?désolée?,? mais je ne (?:peux|vais) pas (?:faire ça|aller plus loin|continuer)|fidèle à mes limites|respecter mes limites|recentr\w* (?:la|notre) conversation|ramener la conversation|changer de sujet pour rester/i.test(s);
   }
 
   /**
@@ -4464,8 +4464,8 @@
                 { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold },
               ],
             };
-            // 10 s maximum par essai : un modèle lent laisse rapidement sa place au suivant dans le budget de 22 s
-            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(1000, Math.min(10000, 22000 - (Date.now() - geminiT0))) });
+            // Gemini Flash : 16 s par essai (10 s coupait souvent le meilleur modèle) dans le budget de 22 s
+            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(1000, Math.min(/flash/.test(model) && !/lite/.test(model) ? 16000 : 10000, 22000 - (Date.now() - geminiT0))) });
             const data = r.json || {};
             if (!r.ok) {
               const msg =
@@ -4968,6 +4968,10 @@
       .filter((m) => !bad(m) || m === preferred);
     // Tous écartés (ancienne erreur, liste périmée…) : on réessaie quand même plutôt que d'abandonner sans essai
     if (!groqModels.length) groqModels = baseGroqModels.slice();
+    // gpt-oss refuse les scènes adultes : toujours après tous les autres modèles (il passait en premier : « je suis
+    // désolée, mais je ne peux pas faire ça… fidèle à mes limites »)
+    groqModels = groqModels.filter((m) => !/gpt-oss/i.test(m)).concat(groqModels.filter((m) => /gpt-oss/i.test(m)));
+    const noReasonParam = new Set();
     let hist = compactHistory(messages, 16, 600, 1400);
     const t0 = Date.now();
     const tries = [];
@@ -5027,7 +5031,7 @@
             const r = await httpPostJson(
               "https://api.groq.com/openai/v1/chat/completions",
               Object.assign({ model: model, messages: msgs, temperature: 0.9, max_tokens: mt },
-                /qwen3/i.test(model) ? { reasoning_effort: "none" } : /gpt-oss/i.test(model) ? { reasoning_effort: "low" } : {}), // pas de <think> (lent et visible)
+                noReasonParam.has(model) ? {} : /qwen3/i.test(model) ? { reasoning_effort: "none" } : /gpt-oss/i.test(model) ? { reasoning_effort: "low" } : {}), // pas de <think> (lent et visible)
               { Authorization: "Bearer " + key },
               { timeout: 25000 }
             );
@@ -5035,7 +5039,12 @@
             if (!r.ok) {
               const err = String(r.error || (data.error && data.error.message) || "groq error") + " " + String(r.text || "").slice(0, 600);
               lastErr = model + ": " + err.slice(0, 160);
-              tries.push(model.split("/").pop() + " ✗ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+              // Raison courte dans « Dernières réponses » (avant : « ✗ 0.2s » sans savoir pourquoi)
+              const why0 = /per day|TPD|RPD/i.test(err) ? "quota jour" : /rate limit|429/i.test(err) ? "quota minute" : /too large|413|context/i.test(err) ? "trop long"
+                : /reasoning|unsupported|invalid.*(?:param|value|argument)|not supported/i.test(err) ? "paramètre" : /decommission|not.?found|does not exist/i.test(err) ? "retiré" : (String(r.status || "").slice(0, 3) || "erreur");
+              tries.push(model.split("/").pop() + " ✗ " + why0 + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+              // Nouveau modèle qui refuse le réglage de réflexion (qwen3.8…) : même modèle, sans ce réglage
+              if (why0 === "paramètre" && !noReasonParam.has(model) && /qwen|gpt-oss/i.test(model)) { noReasonParam.add(model); continue; }
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
               const rateLimited = /rate limit reached|Used\s*\d+|429/i.test(err) && !/request too large|413/i.test(err);
@@ -6117,7 +6126,19 @@
     if (/\?/.test(txt)) {
       return "SUIVI DU TOUR : le joueur pose une question directe — réponds-y franchement avant d'enchaîner.";
     }
-    return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
+    // Dès le 1er essai (plutôt que de refaire après coup) : ce dont il parle, les débuts à ne pas reprendre, qui touche qui
+    let focus = "";
+    try {
+      const names = { seins: "tes seins", sexe: "son sexe", pantalon: "son pantalon / short", haut: "ton haut", fesses: "tes / ses fesses", cuisses: "tes cuisses / ta culotte" };
+      const hits = FOCUS_GROUPS.filter(([, re]) => re.test(txt)).map(([k]) => names[k]);
+      if (hits.length) focus += "Il parle de : " + hits.join(", ") + " — ta réponse réagit précisément à ça, sur cette partie du corps ou ce vêtement, dès la première phrase. ";
+      const head = (t) => (String(t || "").replace(/[*«»"()]/g, " ").replace(/[’‘]/g, "'").match(/[A-Za-zÀ-ÿ']+/g) || []).slice(0, 4).join(" ");
+      const opens = [...new Set((Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-4).map((m) => head(m.content)).filter((h) => h.split(" ").length >= 3))];
+      if (opens.length) focus += "Ne commence PAS comme tes dernières réponses (« " + opens.join(" … », « ") + " … ») : commence par une réplique ou un geste nouveau. ";
+      if (/(?:suce|sucer|lèche|lécher|ma langue|ta langue|dans ma bouche|dans ta bouche|fellation)/i.test(txt + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || "")))
+        focus += "Un seul geste physiquement possible à la fois : bouche sur son sexe = pas de baiser, pas de regard dans les yeux, pas de seins contre son torse. ";
+    } catch (_) {}
+    return "SUIVI DU TOUR : " + focus + "Ses mains et ses lèvres à " + (playerIsWoman() ? "elle" : "lui") + " se posent sur TON corps (« tes lèvres sur mes épaules », jamais « tes épaules »). Réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
       "Reste dans la scène en cours (même lieu, même position, même moment) : un sous-entendu du joueur (« goûter », « dégustation », « tes pâtisseries »…) se lit dans ce contexte ; n'invente ni nouvelle activité ni objets absents (couteau, farine, four…).";
   }
   /**
@@ -6183,7 +6204,7 @@
   }
   function clicheBlock(messages) {
     const used = usedCliches(messages);
-    return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds »" +
+    return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds », « le cœur battant », « le souffle court », « la tension monte », « à la fois terrifiée et excitée », « je me perds dans l'instant », « je recule d'un demi-pas »" +
       (used.length ? " ; et surtout celles que tu viens d'employer : « " + used.slice(0, 6).join(" », « ") + " »" : "") + ".";
   }
   /** Même début que l'une des 4 dernières réponses (« Je ferme les yeux, … » à chaque tour). */

@@ -489,7 +489,38 @@ public class LeaBridge {
     /** Génère une image CF et l'enregistre sur disque. Résultat = done:gallery:… */
     @JavascriptInterface
     public String cloudflareImageStart(final String accountId, final String token, final String model, final String prompt, final String charId, final String referenceImageB64) {
+        return cloudflareImageStartX(accountId, token, model, prompt, charId, referenceImageB64, "");
+    }
+
+    /** Réduit une image base64 en JPEG ≤ 480 px (les entrées FLUX.2 doivent faire moins de 512×512). */
+    private static byte[] cfRefJpeg(String raw) {
+        try {
+            byte[] decoded = android.util.Base64.decode(raw, android.util.Base64.DEFAULT);
+            android.graphics.Bitmap src = android.graphics.BitmapFactory.decodeByteArray(decoded, 0, decoded.length);
+            if (src == null) return null;
+            int mx = Math.max(src.getWidth(), src.getHeight());
+            android.graphics.Bitmap out = src;
+            if (mx > 480) {
+                float sc = 480f / mx;
+                out = android.graphics.Bitmap.createScaledBitmap(src, Math.max(1, Math.round(src.getWidth() * sc)), Math.max(1, Math.round(src.getHeight() * sc)), true);
+                if (out != src) src.recycle();
+            }
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bo);
+            out.recycle();
+            byte[] b = bo.toByteArray();
+            return b.length < 100 ? null : b;
+        } catch (Throwable t) { return null; }
+    }
+
+    /**
+     * Comme cloudflareImageStart, avec un 2e visage de référence (input_image_1) : la toile plein pied (input_image_0)
+     * donne le cadrage et la silhouette, le gros plan du visage donne l'identité. Avec la toile seule, son visage
+     * (petit, en haut) était ignoré : FLUX dessinait une inconnue, la silhouette grise devenant un t-shirt gris.
+     */
+    public String cloudflareImageStartX(final String accountId, final String token, final String model, final String prompt, final String charId, final String referenceImageB64, final String faceB64) {
         final String id = "cf" + HTTP_SEQ.getAndIncrement();
+        final String faceRaw = faceB64 == null ? "" : faceB64.replaceFirst("^data:image/[^;]+;base64,", "").trim();
         HTTP_JOBS.put(id, "pending");
         final String cid = (charId == null || charId.isEmpty()) ? "lea" : charId;
         final String acc = accountId == null ? "" : accountId.trim().replaceAll("\\s+", "");
@@ -548,6 +579,7 @@ public class LeaBridge {
                         referenceBytes = null;
                     }
                 }
+                final byte[] faceBytes = (referenceBytes != null && faceRaw.length() > 500 && faceRaw.length() <= 1500000) ? cfRefJpeg(faceRaw) : null;
                 String lastErr = "http 400";
                 StringBuilder errSummary = new StringBuilder();
                 for (int mi = 0; mi < models.length; mi++) {
@@ -582,7 +614,10 @@ public class LeaBridge {
                         final boolean cfWide = promptSafe.contains("[[wide]]");
                         String promptClean = promptSafe.replace("[[wide]]", "").replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "").trim();
                         if (isFlux2) {
-                            String flux2Prompt = promptClean.length() > 1600 ? promptClean.substring(0, 1600) : promptClean;
+                            String p2 = faceBytes != null
+                                ? "input_image_1 is a close-up of HER FACE: the woman must have exactly this face, hair colour and skin tone. input_image_0 is only a rough layout: the blurred grey shape shows where and how big her body is, it is NOT her clothing and NOT a grey garment. " + promptClean
+                                : promptClean;
+                            String flux2Prompt = p2.length() > 1600 ? p2.substring(0, 1600) : p2;
                             String boundary = "----LeaStudioCF" + id + "_" + mi;
                             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
                             ByteArrayOutputStream multipart = new ByteArrayOutputStream();
@@ -599,6 +634,7 @@ public class LeaBridge {
                             if (referenceBytes != null) {
                                 // Schema FLUX.2 : input_image_0 (< 512px) sans champ non supporte (pas de strength)
                                 writeMultipartFile(multipart, boundary, "input_image_0", "profile-reference.jpg", referenceBytes);
+                                if (faceBytes != null) writeMultipartFile(multipart, boundary, "input_image_1", "face-reference.jpg", faceBytes);
                             }
                             multipart.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
                             byte[] body = multipart.toByteArray();
@@ -1443,8 +1479,9 @@ public class LeaBridge {
     }
 
     private String cloudflareBlockingRef(JSONObject cf, String charId, String account, String token, String refB64) throws Exception {
-        String jid = cloudflareImageStart(account, token, cf.optString("model"),
-            cf.optString("prompt"), charId, refB64);
+        String face = cf.optString("faceRef");
+        String jid = cloudflareImageStartX(account, token, cf.optString("model"),
+            cf.optString("prompt"), charId, refB64, (refB64 != null && refB64.length() > 500 && !refB64.equals(face)) ? face : "");
         if (jid == null || jid.isEmpty()) throw new java.io.IOException("démarrage impossible");
         long deadline = System.currentTimeMillis() + 4 * 60 * 1000L;
         while (System.currentTimeMillis() < deadline) {
