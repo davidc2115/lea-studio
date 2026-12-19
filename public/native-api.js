@@ -6549,7 +6549,11 @@
         const positivePrompt = (splitAt >= 0 ? rawPrompt.slice(0, splitAt) : rawPrompt).trim();
         const negativePrompt = (splitAt >= 0 ? rawPrompt.slice(splitAt + 5) : "different person, wrong face, altered hairstyle, wrong body proportions, wrong outfit, nude, naked, topless, exposed breasts, nipples, lingerie, bikini, transparent clothing, cropped head, close-up portrait, extra limbs, malformed hands, deformed anatomy, blurry, low quality").trim();
         // Realistic Vision : mots-clés photo en tête (le début du prompt pèse le plus pour CLIP)
-        const mnnPrompt = ("RAW photo, photorealistic, natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
+        // Identité courte et pondérée EN TÊTE (morphologie, poitrine, cheveux, yeux de la fiche) : le long prompt descriptif
+        // passait après 77 jetons CLIP et SD 1.5 dessinait une femme générique (mince, blonde, tailleur)
+        let idTags = "";
+        try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
+        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.3), " : "") + "natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -6570,7 +6574,7 @@
           prompt: mnnPrompt,
           negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
-          strength: sourceImage ? 0.62 : 1.0,
+          strength: sourceImage ? 0.56 : 1.0, // un peu moins de 0,62 : le visage de la toile est mieux gardé
           steps: 26,
           width: 512,
           height: 768,
