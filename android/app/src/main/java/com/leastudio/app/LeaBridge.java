@@ -1415,7 +1415,19 @@ public class LeaBridge {
             }
             double mean = sum / (24.0 * 36 * 3);
             double edgeMean = edge / (edgeN * 3.0);
-            return mean < 14 || edgeMean < 9;
+            if (mean < 14 || edgeMean < 9) return true;
+            // Fond de studio gris uni (toile recopiée avec un autre gris, femme debout au lieu de la scène) : bords
+            // presque uniformes et sans couleur — une vraie pièce (cuisine, chambre) y montre des objets et des teintes
+            double lSum = 0, lSq = 0, satSum = 0; int n = 0;
+            for (int y = 0; y < 36; y++) for (int x = 0; x < 24; x++) {
+                if (!(x < 3 || x >= 21 || y < 2 || y >= 34)) continue;
+                int p = sa.getPixel(x, y);
+                int r0 = (p >> 16) & 255, g0 = (p >> 8) & 255, b0 = p & 255;
+                double l = 0.3 * r0 + 0.59 * g0 + 0.11 * b0;
+                lSum += l; lSq += l * l; satSum += Math.max(r0, Math.max(g0, b0)) - Math.min(r0, Math.min(g0, b0)); n++;
+            }
+            double lm = lSum / n, std = Math.sqrt(Math.max(0, lSq / n - lm * lm)), sat = satSum / n;
+            return std < 8 && sat < 18;
         } catch (Throwable t) {
             return false;
         }
