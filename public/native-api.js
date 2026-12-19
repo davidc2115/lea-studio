@@ -1961,7 +1961,7 @@
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.held && !isDuo) neg += ", (man holding the " + sc.held + ", pov hand holding the " + sc.held + ", male hand holding " + sc.held + ":1.3)";
     // Scène non explicite : aucun liquide blanc sur elle (la crème de la cuillère coulait sur son ventre)
-    if (!sc.nsfw) neg += ", (white liquid on body, dripping white liquid, liquid on clothes, cum:1.25)";
+    if (!sc.nsfw && !isDuo) neg += ", (white liquid on body, dripping white liquid, liquid on clothes, cum:1.25)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
