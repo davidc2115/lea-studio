@@ -6532,6 +6532,17 @@
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, promptEngine, imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", promptEngine, imgOpts);
+        // Silhouette, poitrine et cheveux de la fiche EN TÊTE (photos réalistes : « très ronde, 105H » rendait une femme
+        // moyenne, petite poitrine) — les mêmes mots que pour les récompenses, qui sortent justes
+        if (!duoChar && body.kind !== "portrait" && !body.retouchKey) {
+          try {
+            const m = rewardMorphologyProfile(char);
+            const lockTxt = [m.label, m.bustWords, m.hair].filter(Boolean).join(", ");
+            // après les marqueurs de tête ([[cf_strength:…]], [[nsfw…]]) que la file Android lit au début du prompt
+            const lockStr = /horde|mnn/i.test(String(promptEngine)) ? "(" + lockTxt + ":1.2), " : "Her body: " + lockTxt + ". ";
+            if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
+          } catch (_) {}
+        }
       }
       // Photo de scène nue (option activée, personnage éligible) : AI Horde en NSFW, sans les interdits de nudité,
       // mais protections anti-mineurs en tête du négatif et aucun acte sexuel ; jamais Cloudflare.
@@ -6673,7 +6684,7 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
+              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : ((m, p) => m ? String(p).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + "Her body: " + m + ". ") : p)((() => { try { const r = rewardMorphologyProfile(char); return [r.label, r.bustWords, r.hair].filter(Boolean).join(", "); } catch (_) { return ""; } })(), buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts))),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
