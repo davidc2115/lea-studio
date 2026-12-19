@@ -6582,6 +6582,7 @@
           window.leaOnImageProgress({ progress: 2, note: sourceImage ? "Référence visage et silhouette préparées · img2img…" : "Génération locale sans photo de référence…" });
         }
         const startedAt = Date.now();
+        let sdSampled = false; // une étape de calcul a été vue : une grosse barre ensuite est le décodage final
         while (Date.now() - startedAt < 45 * 60 * 1000) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           let result = {};
@@ -6593,9 +6594,18 @@
               const raw = String(result.note || "");
               const st = raw.match(/(\d+)\s*\/\s*(\d+)/), spd = raw.match(/([\d.]+)\s*s\/it/), ips = raw.match(/([\d.]+)\s*it\/s/);
               let note = sourceImage ? "SD.cpp · transformation guidée par la référence…" : "SD.cpp · génération locale…", pct = 8;
-              if (st && +st[2] > 0 && +st[1] <= +st[2]) {
+              // Seule une barre avec une vitesse (s/it, it/s) est une étape de calcul : « 108/108 » sans vitesse est le
+              // chargement du modèle (ou le décodage), qui s'affichait « étape 108/108 · 97 % » avant même de commencer
+              // (même barre sans libellé pour le chargement : son total est le nombre de tenseurs, bien au-delà des ≤ 50 étapes)
+              const isSampling = st && (spd || ips) && +st[2] <= 60 && !/load|tensor|decod|vae|encod/i.test(raw);
+              if (st && !isSampling) {
+                const decoding = sdSampled || /decod|vae/i.test(raw);
+                note = decoding ? "SD.cpp · décodage et enregistrement de l'image…" : "SD.cpp · chargement du modèle (" + st[1] + "/" + st[2] + ")…";
+                pct = decoding ? 96 : Math.max(3, Math.min(9, Math.round(9 * (+st[1]) / Math.max(1, +st[2]))));
+              } else if (st && +st[2] > 0 && +st[1] <= +st[2]) {
+                sdSampled = true;
                 const done = +st[1], total = +st[2];
-                pct = Math.max(10, Math.min(97, Math.round(10 + 87 * done / total)));
+                pct = Math.max(10, Math.min(94, Math.round(10 + 84 * done / total)));
                 const per = spd ? +spd[1] : ips && +ips[1] > 0 ? 1 / +ips[1] : 0;
                 const left = per ? Math.round(per * (total - done)) : 0;
                 note = "SD.cpp · étape " + done + "/" + total + (left ? " · encore ~" + (left >= 90 ? Math.round(left / 60) + " min" : left + " s") : "");
