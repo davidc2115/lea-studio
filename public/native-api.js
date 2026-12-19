@@ -3647,6 +3647,9 @@
       const creds = parseCloudflareCreds(merged);
       if (creds.length && o.cfPrompt) {
         let prepared = duo ? { prompt: o.cfPrompt, referenceB64: "" } : await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
+        // Visage seul gardé pour la relance Android (toile recopiée → refaite avec le visage seul plutôt que sans
+        // rien : sans aucune référence, FLUX dessinait une inconnue mince, blonde, en t-shirt)
+        const faceOnlyB64 = String(prepared.referenceB64 || "");
         // Récompense / scène : avec le visage seul en référence, FLUX (modèle de retouche) rendait presque la photo de
         // profil, en gros plan, quelle que soit la tenue demandée (« toujours la même image »). On lui donne la toile
         // plein pied (son visage en petit en haut, silhouette à remplacer) : le cadrage suit la scène, le visage reste le sien.
@@ -3688,6 +3691,7 @@
         spec.cf = {
           account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
           prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "",
+          faceRef: faceOnlyB64 && faceOnlyB64 !== String(prepared.referenceB64 || "") && faceOnlyB64.length < 1500000 ? faceOnlyB64 : "",
           creds: ordered.map((x) => ({ account: x.account, token: x.token })),
         };
         // Moteur d'images choisi : Cloudflare (FLUX) d'abord quand des clés existent, sauf choix « AI Horde »
