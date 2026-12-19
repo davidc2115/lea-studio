@@ -4846,7 +4846,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|LIEU \(lu)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -6010,6 +6010,8 @@
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
     const calmNow = calmTurnNow(messages);
+    let memSnap = null;
+    try { memSnap = loadLongTermMemory(charId); } catch (_) { memSnap = null; }
     const posBlock = calmNow ? "" : positionStateBlock(messages);
     const gestNow = calmNow ? null : playerGesturesNow(messages);
     const gestBlock = playerGesturesBlock(gestNow);
@@ -6044,6 +6046,64 @@
    */
   const SCENE_PROPS = /(?<![\wÀ-ÿ])(couteau|farine|pâte à|tablier|four|casserole|poêle|fouet|saladier|rouleau à pâtisserie|plan de travail|cuisine|douche|baignoire|jardin|voiture|plage|bureau|ordinateur|téléphone|caddie|supermarché|restaurant|cinéma|ascenseur)(?![\wÀ-ÿ])/gi;
   const SCENE_MOVE = /(?<![\wÀ-ÿ])(je (?:me lève|vais|file|cours|t'emmène|t'entraîne|retourne|reviens|passe dans|rejoins|me dirige)|on (?:va|file|passe|retourne|se lève)|allons|viens avec moi|suis-moi|plus tard|demain|ce soir|la prochaine fois|un autre jour|tout à l'heure|direction)(?![\wÀ-ÿ])/i;
+  /**
+   * Personne ou lien inventé : la réponse parle de « son nouveau mari », de « chef »… alors que ni la fiche (scénario,
+   * caractère, message d'accueil) ni la conversation n'en parlent (Aurélie, belle-sœur, au mariage d'UNE AMIE, disait
+   * « ma sœur… son nouveau mari » et appelait le joueur « chef »).
+   */
+  const ROLE_RE = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|sa|ma|ta|notre|votre|leur) (?:nouveau |nouvelle |futur |future |ex-?|propre )?(mari|femme|épouse|époux|fiancée?|copain|copine|petit ami|petite amie|compagnon|compagne|patron|patronne|chef|boss|collègue|voisine?|sœur|frère|mère|père|maman|papa|fille|fils|cousine?|tante|oncle|belle-mère|beau-père|belle-sœur|beau-frère|meilleure amie|meilleur ami|mec|nana|amant|maîtresse)|(chef|patron|boss))(?![\wÀ-ÿ])/gi;
+  function inventedRole(char, messages, reply, mem) {
+    const c = char || {};
+    const sheet = [c.scenario, c.personality, c.greeting, c.system_extra, c.background, c.title, Array.isArray(c.tags) ? c.tags.join(" ") : "",
+      c.histoire, c.story, c.relation, c.role].map((x) => String(x || "")).join(" ");
+    let memTxt = "";
+    try { memTxt = mem ? JSON.stringify(mem) : ""; } catch (_) { memTxt = ""; }
+    const ctx = (sheet + " " + memTxt + " " + (Array.isArray(messages) ? messages : []).slice(-30).map((m) => String(m && m.content || "")).join(" ")).toLowerCase();
+    const out = [];
+    const t = String(reply || "");
+    let x; ROLE_RE.lastIndex = 0;
+    while ((x = ROLE_RE.exec(t))) {
+      const noun = String(x[1] || x[2] || "").toLowerCase();
+      const root = noun.replace(/e$/, "").replace(/^(fiancé)e?$/, "fiancé");
+      // mot entier (« mari » ne doit pas être trouvé dans « mariage »)
+      const esc = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (noun && !new RegExp("(?<![\\wÀ-ÿ])" + esc + "(?:e|s|es)?(?![\\wÀ-ÿ])", "i").test(ctx)) out.push(x[0]);
+    }
+    return [...new Set(out)].join(", ");
+  }
+  /** Lien avec le joueur et situation de départ, tirés du scénario (rappel envoyé avec une réponse « fait inventé »). */
+  function scenarioLinkLine(char) {
+    const sc = String((char && char.scenario) || "");
+    const pick = (re) => { const m = sc.match(re); return m ? m[1].replace(/\s+/g, " ").trim() : ""; };
+    const link = pick(/Lien avec toi\s*\n?([\s\S]{0,320}?)(?:\n\s*\n|🏠|$)/);
+    const start = pick(/Scénario de départ\s*\n?([\s\S]{0,260}?)(?:\n\s*\n|$)/);
+    const role = pick(/Rôle\s*:\s*([^\n]{0,120})/);
+    return [role && "Rôle : " + role, link && "Lien : " + link, start && "Départ : " + start].filter(Boolean).join(" | ").slice(0, 700) || sc.replace(/\s+/g, " ").slice(0, 400);
+  }
+  /**
+   * Formules toutes faites reprises à presque chaque scène intime, chez tous les personnages (« tu me fais vibrer »…).
+   * Interdites d'office ; une formule déjà dite dans ses 8 dernières répliques fait refaire la réponse.
+   */
+  const CLICHES = [
+    "tu me fais vibrer", "me fait vibrer", "me fais vibrer", "chaque fibre de mon (?:corps|être)", "un frisson (?:me )?parcourt", "frisson(?:s)? (?:le long de|dans) (?:ma colonne|mon échine|mon dos)",
+    "le souffle coupé", "mon cœur s'emballe", "mon cœur bat la chamade", "une chaleur (?:envahit|se répand|monte)", "je fonds", "tu me rends folle",
+    "un gémissement m'échappe", "je me mords la lèvre", "mes joues s'empourprent", "électrise", "à l'aube d'un nouveau",
+  ];
+  const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
+  function clichesIn(t) { const out = []; let x; CLICHE_RE.lastIndex = 0; const s0 = String(t || "").replace(/[’‘]/g, "'"); while ((x = CLICHE_RE.exec(s0))) out.push(x[0].toLowerCase()); return out; }
+  function usedCliches(messages) {
+    return [...new Set((Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-8).flatMap((m) => clichesIn(m.content)))];
+  }
+  function clicheBlock(messages) {
+    const used = usedCliches(messages);
+    return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds »" +
+      (used.length ? " ; et surtout celles que tu viens d'employer : « " + used.slice(0, 6).join(" », « ") + " »" : "") + ".";
+  }
+  function repeatedCliche(messages, reply) {
+    const used = usedCliches(messages);
+    const now = clichesIn(reply);
+    return now.find((c) => used.includes(c) || /vibrer/.test(c)) || "";
+  }
   function sceneJump(messages, reply) {
     const t = String(reply || "").replace(/[’‘]/g, "'");
     const props = [...new Set((t.match(SCENE_PROPS) || []).map((x) => x.toLowerCase()))];
@@ -6054,7 +6114,7 @@
     return fresh.length ? fresh.join(", ") : "";
   }
   const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -6218,15 +6278,17 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
               mots: "incomplète : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point). Écris des phrases entières et correctes",
+              cliche: "répétitive : « " + repeatedCliche(messages, result.reply) + " » est une formule toute faite que tu emploies sans cesse. Décris ce que tu ressens avec des mots concrets et nouveaux (une sensation précise de ton corps, un geste, une réplique)",
+              fait: "fausse : tu as inventé « " + inventedRole(char, messages, result.reply, memSnap) + " », qui n'existe ni dans ton histoire ni dans la conversation. Reste fidèle à ton scénario (lieu, événement, liens entre les personnes) : " + scenarioLinkLine(char),
               saut: "un saut de scène : tu as fait apparaître « " + sceneJump(messages, result.reply) + " », absent(s) de la scène en cours, sans aucun déplacement. Reste exactement là où vous êtes, dans la même position et le même moment ; un sous-entendu du joueur se comprend dans ce contexte",
               position: "incohérente avec la scène : " + [posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, ""), gestBlock.replace(/^GESTES DU JOUEUR[^:]*:\s*/, "")].filter(Boolean).join(" ") + " Reprends exactement depuis là, dans ton rôle",
               pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
@@ -6247,9 +6309,9 @@
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
-                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) || inventedGesture(messages, retry.reply) || brokenWords(retry.reply) || (calmNow && EXPLICIT_REPLY.test(String(retry.reply || ""))) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) || inventedGesture(messages, result.reply) || brokenWords(result.reply) || (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? 3 : 0))) result = retry;
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) || inventedRole(char, messages, retry.reply, memSnap) || inventedGesture(messages, retry.reply) || brokenWords(retry.reply) || (calmNow && EXPLICIT_REPLY.test(String(retry.reply || ""))) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) || inventedRole(char, messages, result.reply, memSnap) || inventedGesture(messages, result.reply) || brokenWords(result.reply) || (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply) && !inventedGesture(messages, result.reply) && !brokenWords(result.reply) && !(calmNow && EXPLICIT_REPLY.test(String(result.reply || "")))) break;
+              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply) && !inventedRole(char, messages, result.reply, memSnap) && !inventedGesture(messages, result.reply) && !brokenWords(result.reply) && !(calmNow && EXPLICIT_REPLY.test(String(result.reply || "")))) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
