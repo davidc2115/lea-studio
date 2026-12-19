@@ -6117,7 +6117,19 @@
     if (/\?/.test(txt)) {
       return "SUIVI DU TOUR : le joueur pose une question directe — réponds-y franchement avant d'enchaîner.";
     }
-    return "SUIVI DU TOUR : réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
+    // Dès le 1er essai (plutôt que de refaire après coup) : ce dont il parle, les débuts à ne pas reprendre, qui touche qui
+    let focus = "";
+    try {
+      const names = { seins: "tes seins", sexe: "son sexe", pantalon: "son pantalon / short", haut: "ton haut", fesses: "tes / ses fesses", cuisses: "tes cuisses / ta culotte" };
+      const hits = FOCUS_GROUPS.filter(([, re]) => re.test(txt)).map(([k]) => names[k]);
+      if (hits.length) focus += "Il parle de : " + hits.join(", ") + " — ta réponse réagit précisément à ça, sur cette partie du corps ou ce vêtement, dès la première phrase. ";
+      const head = (t) => (String(t || "").replace(/[*«»"()]/g, " ").replace(/[’‘]/g, "'").match(/[A-Za-zÀ-ÿ']+/g) || []).slice(0, 4).join(" ");
+      const opens = [...new Set((Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-4).map((m) => head(m.content)).filter((h) => h.split(" ").length >= 3))];
+      if (opens.length) focus += "Ne commence PAS comme tes dernières réponses (« " + opens.join(" … », « ") + " … ») : commence par une réplique ou un geste nouveau. ";
+      if (/(?:suce|sucer|lèche|lécher|ma langue|ta langue|dans ma bouche|dans ta bouche|fellation)/i.test(txt + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || "")))
+        focus += "Un seul geste physiquement possible à la fois : bouche sur son sexe = pas de baiser, pas de regard dans les yeux, pas de seins contre son torse. ";
+    } catch (_) {}
+    return "SUIVI DU TOUR : " + focus + "Ses mains et ses lèvres à " + (playerIsWoman() ? "elle" : "lui") + " se posent sur TON corps (« tes lèvres sur mes épaules », jamais « tes épaules »). Réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
       "Reste dans la scène en cours (même lieu, même position, même moment) : un sous-entendu du joueur (« goûter », « dégustation », « tes pâtisseries »…) se lit dans ce contexte ; n'invente ni nouvelle activité ni objets absents (couteau, farine, four…).";
   }
   /**
@@ -6183,7 +6195,7 @@
   }
   function clicheBlock(messages) {
     const used = usedCliches(messages);
-    return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds »" +
+    return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds », « le cœur battant », « le souffle court », « la tension monte », « à la fois terrifiée et excitée », « je me perds dans l'instant », « je recule d'un demi-pas »" +
       (used.length ? " ; et surtout celles que tu viens d'employer : « " + used.slice(0, 6).join(" », « ") + " »" : "") + ".";
   }
   /** Même début que l'une des 4 dernières réponses (« Je ferme les yeux, … » à chaque tour). */
