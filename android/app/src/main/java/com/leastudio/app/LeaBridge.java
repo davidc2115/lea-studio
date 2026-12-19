@@ -2690,6 +2690,7 @@ public class LeaBridge {
             // « Aucun worker ne peut faire cette image » : avant d'abandonner, on allège ce que peu de workers acceptent
             // (1 : retouche visage / agrandissement ; 2 : taille plus petite). Le prompt et le NSFW ne changent jamais.
             int relaxStep = 0;
+            int stuckResubmits = 0; // worker bloqué sur le dernier itinéraire : demande renvoyée (2 fois max)
             for (int route = 0; route < routes.size() && !done; route++) {
                 final boolean lastRoute = route == routes.size() - 1;
                 payload.put("models", routes.get(route));
@@ -2829,6 +2830,7 @@ public class LeaBridge {
                 long lastProgress = routeStart;
                 int bestQueue = Integer.MAX_VALUE;
                 int netFailures = 0;
+                long processingSince = 0;
                 boolean reroute = false;
                 while (System.currentTimeMillis() < overallDeadline) {
                     Thread.sleep(8000);
@@ -2872,12 +2874,22 @@ public class LeaBridge {
                     if (progress != null) progress.update(queue, wait);
                     lastQueue = queue; lastWait = wait;
                     long now = System.currentTimeMillis();
+                    if (processing) { if (processingSince == 0) processingSince = now; } else processingSince = 0;
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
                     // Modèle attitré bloqué : autre itinéraire. Changer d'itinéraire annule la demande et repart en fin de
                     // file : pas avant 3 min sans progression (ou 2 min avec une attente annoncée de plus de 10 min).
                     boolean stuck = !processing && (now - lastProgress > (animeMode ? 5 : 3) * 60 * 1000L
                         || (wait > 600 && now - routeStart > 2 * 60 * 1000L));
-                    if (stuck && !lastRoute) { reroute = true; break; }
+                    // Worker qui « travaille » sans jamais finir (position 0, attente 0 jusqu'au délai de 20 min) : une
+                    // image prend 1 à 2 min, au-delà de 4 min (5 en photo) il est bloqué
+                    boolean stuckProcessing = processing && now - processingSince > (animeMode ? 4 : 5) * 60 * 1000L;
+                    if ((stuck || stuckProcessing) && !lastRoute) { reroute = true; break; }
+                    if (stuckProcessing && lastRoute && stuckResubmits < 2) {
+                        // Dernier itinéraire : même demande renvoyée, un autre worker la prendra
+                        stuckResubmits++;
+                        route--;
+                        reroute = true; break;
+                    }
                 }
                 if (reroute) {
                     try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
