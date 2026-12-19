@@ -4414,7 +4414,7 @@
     let gPartial = null;
     let dayHits = 0;
     for (let i = 0; i < maxKeys; i++) {
-      if (Date.now() - geminiT0 > 22000) break;
+      if (Date.now() - geminiT0 > 30000) break;
       const idx = (start + i) % validKeys.length;
       const k = validKeys[idx];
       if (modelsToTry.every((m) => gDayOff(k, m))) continue; // tous ses modèles au quota du jour
@@ -4427,7 +4427,7 @@
         // Modèle surchargé (503 / délai) il y a moins de 5 min : sauté — chaque message refaisait 2 essais de 10 s sur
         // Gemma en panne avant d'arriver au modèle qui répond (22 s d'attente)
         try { if (Number(localStorage.getItem("lea.gDown." + model) || 0) > Date.now() && modelsToTry.some((m2) => m2 !== model && !(Number(localStorage.getItem("lea.gDown." + m2) || 0) > Date.now()))) continue; } catch (_) {}
-        if (Date.now() - geminiT0 > 22000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
+        if (Date.now() - geminiT0 > 30000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
           try {
@@ -4464,8 +4464,8 @@
                 { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold },
               ],
             };
-            // 10 s maximum par essai : un modèle lent laisse rapidement sa place au suivant dans le budget de 22 s
-            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(1000, Math.min(10000, 22000 - (Date.now() - geminiT0))) });
+            // Gemini Flash : 16 s par essai (10 s coupait souvent le meilleur modèle, d'où des réponses de modèles plus faibles) ; budget 30 s
+            const r = await httpPostJson(url, body, { "x-goog-api-key": k }, { timeout: Math.max(1000, Math.min(/flash/.test(model) && !/lite/.test(model) ? 16000 : 10000, 30000 - (Date.now() - geminiT0))) });
             const data = r.json || {};
             if (!r.ok) {
               const msg =
