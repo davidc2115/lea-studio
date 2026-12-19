@@ -6171,6 +6171,10 @@
     "un gémissement m'échappe", "je me mords la lèvre", "mes joues s'empourprent", "électrise", "à l'aube d'un nouveau",
     // tics de fiche repris à chaque réponse (« recule d'un demi-pas, puis revient »)
     "(?:je )?recule d'un demi-pas", "mes joues (?:en feu|brûlantes)",
+    // relevées dans une même scène, presque à chaque réponse
+    "le cœur battant", "le souffle court", "je me perds dans l'instant", "la tension monte",
+    "à la fois (?:terrifiée|effrayée|excitée|timide|vulnérable|nerveuse) et (?:excitée|terrifiée|effrayée|avide|attirée|timide)",
+    "incapable de soutenir ton regard", "chaque battement de ton cœur", "les mains tremblant(?: légèrement)?",
   ];
   const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
   function clichesIn(t) { const out = []; let x; CLICHE_RE.lastIndex = 0; const s0 = String(t || "").replace(/[’‘]/g, "'"); while ((x = CLICHE_RE.exec(s0))) out.push(x[0].toLowerCase()); return out; }
@@ -6181,6 +6185,43 @@
     const used = usedCliches(messages);
     return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds »" +
       (used.length ? " ; et surtout celles que tu viens d'employer : « " + used.slice(0, 6).join(" », « ") + " »" : "") + ".";
+  }
+  /** Même début que l'une des 4 dernières réponses (« Je ferme les yeux, … » à chaque tour). */
+  function sameOpening(messages, reply) {
+    const head = (t) => String(t || "").replace(/[*«»"()]/g, " ").replace(/[’‘]/g, "'").toLowerCase().match(/[a-zà-ÿ']+/g) || [];
+    const h = head(reply).slice(0, 4);
+    if (h.length < 4) return "";
+    const prev = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-4);
+    return prev.some((m) => head(m.content).slice(0, 4).join(" ") === h.join(" ")) ? h.join(" ") : "";
+  }
+  /**
+   * Geste du joueur ignoré : il parle de ses seins, de son pantalon, de sa bite… et la réponse n'en dit rien
+   * (« je glisse ton haut, j'embrasse tes seins » → elle répond sur des baisers dans la nuque).
+   */
+  const FOCUS_GROUPS = [
+    ["seins", /(?<![\wÀ-ÿ])(?:seins?|poitrine|tétons?|mamelons?)(?![\wÀ-ÿ])/i],
+    ["sexe", /(?<![\wÀ-ÿ])(?:bite|queue|membre|sexe|verge|gland|tige)(?![\wÀ-ÿ])/i],
+    ["pantalon", /(?<![\wÀ-ÿ])(?:pantalon|short|braguette|ceinture|jean|caleçon|boxer)(?![\wÀ-ÿ])/i],
+    ["haut", /(?<![\wÀ-ÿ])(?:ton haut|t-shirt|tee-shirt|chemisier|débardeur|soutien-gorge|bretelles?|ta robe|ta nuisette)(?![\wÀ-ÿ])/i],
+    ["fesses", /(?<![\wÀ-ÿ])(?:fesses|cul|derrière)(?![\wÀ-ÿ])/i],
+    ["cuisses", /(?<![\wÀ-ÿ])(?:cuisses?|entrejambe|culotte|string)(?![\wÀ-ÿ])/i],
+  ];
+  function playerIgnored(messages, reply) {
+    const lastU = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m && m.role === "user" && String(m.content || "").trim());
+    if (!lastU) return "";
+    const u = String(lastU.content || ""), r = String(reply || "");
+    if (u.length < 12) return "";
+    const hit = FOCUS_GROUPS.find(([, re]) => re.test(u) && !re.test(r));
+    // un seul groupe manquant ne compte que si la réponse ne reprend AUCUN des sujets du joueur
+    if (!hit) return "";
+    const anyShared = FOCUS_GROUPS.some(([, re]) => re.test(u) && re.test(r));
+    return anyShared ? "" : (u.match(hit[1]) || [""])[0];
+  }
+  /** Qui touche qui : « tes baisers … sur tes épaules » (ses baisers à lui, sur SON corps à elle = mes épaules). */
+  function possessiveSwap(reply) {
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    const m = t.match(/(?:tes baisers|tes lèvres|ta bouche|tes mains|tes doigts|ta langue)[^.!?«»]{0,40}?(?:de|sur|vers|contre|le long de) tes (?:épaules|seins|tétons|hanches|cuisses|fesses|nuque|reins)/i);
+    return m ? m[0] : "";
   }
   function repeatedCliche(messages, reply) {
     const used = usedCliches(messages);
@@ -6200,8 +6241,14 @@
     const t = String(reply || "").replace(/[’‘]/g, "'").replace(/\([^)]*\)/g, "");
     const oral = /(?:ma langue|ma bouche|mes lèvres)[^.!?]{0,50}(?:testicules?|bourses|ta bite|ta queue|ton gland|ton membre|ton sexe)|(?:ta bite|ta queue|ton gland|ton membre|ton sexe)[^.!?]{0,30}(?:dans|entre) (?:ma bouche|mes lèvres)/i.test(t);
     if (!oral) return "";
-    const face = t.match(/(?:l'odeur (?:sucrée )?de tes cheveux|dans tes cheveux|ton cou|ta nuque|tes lèvres|nos lèvres|ta bouche|je t'embrasse|ton oreille|tes yeux|ton regard)/i);
+    const face = t.match(/(?:l'odeur (?:sucrée )?de tes cheveux|dans tes cheveux|ton cou|ta nuque|tes lèvres|nos lèvres|ta bouche|je t'embrasse|ton oreille|tes yeux|ton regard|mes seins contre ton torse|pressant mes seins contre|mes hanches [^.!?]{0,30}contre les tiennes|contre ton torse)/i);
     return face ? face[0] : "";
+  }
+  /** Dos tourné et yeux dans les yeux dans la même phrase. */
+  function backFaceClash(reply) {
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    const m = t.match(/je (?:te )?tourne (?:légèrement )?le dos[^.!?]{0,80}(?:tes yeux|ton regard|ton visage)|(?:dos tourné|de dos)[^.!?]{0,60}(?:tes yeux|ton regard)/i);
+    return m ? m[0] : "";
   }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
@@ -6391,12 +6438,16 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
+              dos: "physiquement impossible : « " + backFaceClash(result.reply) + " » — de dos, tu ne vois pas ses yeux. Une seule orientation à la fois",
+              qui: "fausse sur qui touche qui : « " + possessiveSwap(result.reply) + " » — ses baisers et ses mains à lui se posent sur TON corps (« tes lèvres sur mes épaules »)",
+              ignore: "à côté : le joueur parle de « " + playerIgnored(messages, result.reply) + " » et ta réponse n'en dit rien. Réagis d'abord exactement à son geste ou à ses mots, sur cette partie du corps ou ce vêtement",
+              ouverture: "répétitive : elle commence comme tes réponses précédentes (« " + sameOpening(messages, result.reply) + "… »). Commence autrement : par une réplique, un geste nouveau ou une réaction précise à ce qu'il vient de faire",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
