@@ -5654,8 +5654,9 @@
       "debout contre le mur : vous êtes debout, toi plaquée contre le mur (ou la porte), il te tient ; pas de lit, pas de draps, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["fellation", POS_FELLATIO,
-      "fellation : tu as sa queue dans la bouche, à genoux ou penchée sur lui. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
-      /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne)(?![\wÀ-ÿ])/i],
+      "fellation : tu as sa queue dans la bouche, à genoux (ou penchée) DEVANT lui, ton visage à hauteur de son bas-ventre. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses ; ses mains à lui sont dans tes cheveux, sur ta tête ou tes épaules. Rien de lui n'est contre ton dos, il n'est pas en toi. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
+      // À genoux devant lui, bouche sur sa queue : rien de lui n'est contre son dos, elle n'est ni sur lui ni sous lui
+      /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne|contre mon dos|dans mon dos|derrière moi|tes fesses[^.!?*]{0,30}(?:contre|sur) (?:moi|mon)|ton torse contre|tu es en moi|je te chevauche|je m'empale|par derrière|allongée sous toi|tes coups de reins|chaque poussée en moi|mes seins contre ton torse|face à face|nos corps (?:collés|enlacés))(?![\wÀ-ÿ])/i],
     ["cunnilingus", POS_CUNNI,
       "cunnilingus : sa tête est entre tes cuisses, sa bouche sur ta chatte. Tu peux tenir sa tête ou ses cheveux, écarter les cuisses, te cambrer ; tu ne peux pas l'embrasser ni toucher son torse.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ton torse)(?![\wÀ-ÿ])/i],
@@ -5988,7 +5989,9 @@
     const gestNow = calmNow ? null : playerGesturesNow(messages);
     const gestBlock = playerGesturesBlock(gestNow);
     const posNow = posBlock ? positionNow(messages) : null;
-    const insideNow = posBlock ? heInsideNow(messages) : false;
+    // Fellation / cunnilingus / 69 en cours : il n'est pas « en elle » (« je te prends dans ma bouche » était lu comme une
+    // pénétration, et toute réponse où elle le suce était alors jugée fausse)
+    const insideNow = posBlock && !(posNow && /^(?:fellation|cunnilingus|69)$/.test(String(posNow[0]))) ? heInsideNow(messages) : false;
     const homeBlock = homeStateBlock(messages);
     const homeWho = homeBlock ? homeOwnerNow(messages) : null;
     const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
