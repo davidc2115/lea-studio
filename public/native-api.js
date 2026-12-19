@@ -3623,7 +3623,9 @@
         // Moteur d'images choisi : Cloudflare (FLUX) d'abord quand des clés existent, sauf choix « AI Horde »
         // Les photos de récompense privilégient FLUX : meilleure fidélité du visage à partir de la référence.
         // AI Horde reste le repli automatique si toutes les clés Cloudflare sont en quota ou indisponibles.
-        spec.cfFirst = o.kind === "reward" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
+        // Photo de scène (habillée) : Cloudflare d'abord aussi — quelques secondes au lieu de plusieurs minutes de file
+        // AI Horde (HD + 2e passe visage) ; AI Horde reste le repli. Les scènes nues n'ont pas de cfPrompt : jamais ici.
+        spec.cfFirst = o.kind === "reward" || o.kind === "scene" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
       }
     } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
@@ -6579,9 +6581,10 @@
           negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
           strength: sourceImage ? 0.56 : 1.0, // un peu moins de 0,62 : le visage de la toile est mieux gardé
-          steps: 26,
-          width: 512,
-          height: 768,
+          // 448×640 et 22 étapes : environ deux fois moins de calcul que 512×768 / 26 (génération trop longue sur téléphone)
+          steps: 22,
+          width: 448,
+          height: 640,
           cfg: 6 // Realistic Vision : 7 « brûle » les couleurs et durcit les visages
         };
         const started = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(request)) || "{}");

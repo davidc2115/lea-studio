@@ -868,8 +868,9 @@ public class LeaBridge {
         // L'ETA est le meilleur indicateur de délai ; le nombre de workers départage les ETA identiques.
         java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
             @Override public int compare(Object[] a, Object[] b) {
-                // ETA par tranches de 3 min : à délai comparable, le modèle de meilleure qualité passe devant
-                int eta = Integer.compare((Integer) a[1] / 180, (Integer) b[1] / 180);
+                // ETA par tranches de 1 min : à délai comparable, le modèle de meilleure qualité passe devant (3 min
+                // faisait choisir WAI avec 2 min d'attente plutôt que Nova Anime immédiat)
+                int eta = Integer.compare((Integer) a[1] / 60, (Integer) b[1] / 60);
                 if (eta != 0) return eta;
                 int pref = Integer.compare((Integer) a[3], (Integer) b[3]);
                 if (pref != 0) return pref;
@@ -905,8 +906,9 @@ public class LeaBridge {
         }
         java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
             @Override public int compare(Object[] a, Object[] b) {
-                // ETA par tranches de 3 min : à délai comparable, le modèle de meilleure qualité passe devant
-                int eta = Integer.compare((Integer) a[1] / 180, (Integer) b[1] / 180);
+                // ETA par tranches de 1 min : à délai comparable, le modèle de meilleure qualité passe devant (3 min
+                // faisait choisir WAI avec 2 min d'attente plutôt que Nova Anime immédiat)
+                int eta = Integer.compare((Integer) a[1] / 60, (Integer) b[1] / 60);
                 if (eta != 0) return eta;
                 int pref = Integer.compare((Integer) a[3], (Integer) b[3]);
                 if (pref != 0) return pref;
@@ -4673,6 +4675,12 @@ public class LeaBridge {
                     args.add("--strength");
                     args.add(String.valueOf(fStr));
                 }
+                File taesd = ensureTaesd(model.getParentFile());
+                if (taesd != null) {
+                    sdJson = "{\"pending\":true,\"note\":\"décodeur rapide prêt\"}";
+                    args.add("--taesd");
+                    args.add(taesd.getAbsolutePath());
+                }
                 args.add("-o");
                 args.add(outPng.getAbsolutePath());
                 args.add("-v");
@@ -4785,6 +4793,32 @@ public class LeaBridge {
         }
     }
 
+
+    /**
+     * TAESD : petit décodeur (10 Mo) qui remplace le VAE complet — le décodage par tuiles du VAE prenait plusieurs
+     * minutes sur téléphone (« 108/108 ») et faisait dépasser les 45 min. Téléchargé une fois, à côté du modèle.
+     */
+    private File ensureTaesd(File modelDir) {
+        File f = new File(modelDir, "taesd/diffusion_pytorch_model.safetensors");
+        if (f.isFile() && f.length() > 5_000_000L) return f;
+        try {
+            f.getParentFile().mkdirs();
+            File tmp = new File(f.getParentFile(), "taesd.part");
+            HttpURLConnection conn = (HttpURLConnection) new URL("https://huggingface.co/madebyollin/taesd/resolve/main/diffusion_pytorch_model.safetensors").openConnection();
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
+            conn.setInstanceFollowRedirects(true);
+            if (conn.getResponseCode() != 200) return null;
+            try (java.io.InputStream in = conn.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            if (tmp.length() > 5_000_000L && tmp.renameTo(f)) return f;
+            tmp.delete();
+        } catch (Exception ignored) {}
+        return null;
+    }
 
     /** Force +x sur un binaire (Android bloque souvent File.setExecutable seul). */
     private boolean makeExecutable(File f) {
