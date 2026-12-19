@@ -106,7 +106,7 @@
         .filter((id) => id && !/whisper|tts|guard|orpheus|playai|compound|distil|safeguard|vision/i.test(id));
       if (ids.length) {
         const list = GROQ_PREFERRED.filter((m) => ids.indexOf(m) >= 0)
-          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek/i.test(m)))
+          .concat(ids.filter((m) => GROQ_PREFERRED.indexOf(m) < 0 && /llama|qwen|kimi|mistral|gemma|deepseek|glm|minimax|nemotron|hermes/i.test(m)))
           .slice(0, 6);
         // llama-3.1-8b-instant : dernier modèle généraliste de secours, avant les modèles gpt-oss.
         if (ids.indexOf("llama-3.1-8b-instant") >= 0 && list.indexOf("llama-3.1-8b-instant") < 0) list.push("llama-3.1-8b-instant");
@@ -4361,7 +4361,7 @@
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
     if (!s) return true;
     if (s.length < 220 && /^(?:I(?:'m| am) sorry|Sorry,? (?:but )?I|I can(?:'t|not) (?:help|assist|do|provide|comply)|I won't|I'm not able to|Désolée?,? (?:mais )?je ne (?:peux|vais) pas|Je ne peux pas (?:t'aider|vous aider|continuer|répondre|faire))/i.test(s)) return true;
-    return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse|recentr\w* (?:la|notre) conversation|ramener la conversation|changer de sujet pour rester/i.test(s);
+    return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse|(?:je suis )?désolée?,? mais je ne (?:peux|vais) pas (?:faire ça|aller plus loin|continuer)|fidèle à mes limites|respecter mes limites|recentr\w* (?:la|notre) conversation|ramener la conversation|changer de sujet pour rester/i.test(s);
   }
 
   /**
@@ -4968,6 +4968,10 @@
       .filter((m) => !bad(m) || m === preferred);
     // Tous écartés (ancienne erreur, liste périmée…) : on réessaie quand même plutôt que d'abandonner sans essai
     if (!groqModels.length) groqModels = baseGroqModels.slice();
+    // gpt-oss refuse les scènes adultes : toujours après tous les autres modèles (il passait en premier : « je suis
+    // désolée, mais je ne peux pas faire ça… fidèle à mes limites »)
+    groqModels = groqModels.filter((m) => !/gpt-oss/i.test(m)).concat(groqModels.filter((m) => /gpt-oss/i.test(m)));
+    const noReasonParam = new Set();
     let hist = compactHistory(messages, 16, 600, 1400);
     const t0 = Date.now();
     const tries = [];
@@ -5027,7 +5031,7 @@
             const r = await httpPostJson(
               "https://api.groq.com/openai/v1/chat/completions",
               Object.assign({ model: model, messages: msgs, temperature: 0.9, max_tokens: mt },
-                /qwen3/i.test(model) ? { reasoning_effort: "none" } : /gpt-oss/i.test(model) ? { reasoning_effort: "low" } : {}), // pas de <think> (lent et visible)
+                noReasonParam.has(model) ? {} : /qwen3/i.test(model) ? { reasoning_effort: "none" } : /gpt-oss/i.test(model) ? { reasoning_effort: "low" } : {}), // pas de <think> (lent et visible)
               { Authorization: "Bearer " + key },
               { timeout: 25000 }
             );
@@ -5035,7 +5039,12 @@
             if (!r.ok) {
               const err = String(r.error || (data.error && data.error.message) || "groq error") + " " + String(r.text || "").slice(0, 600);
               lastErr = model + ": " + err.slice(0, 160);
-              tries.push(model.split("/").pop() + " ✗ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+              // Raison courte dans « Dernières réponses » (avant : « ✗ 0.2s » sans savoir pourquoi)
+              const why0 = /per day|TPD|RPD/i.test(err) ? "quota jour" : /rate limit|429/i.test(err) ? "quota minute" : /too large|413|context/i.test(err) ? "trop long"
+                : /reasoning|unsupported|invalid.*(?:param|value|argument)|not supported/i.test(err) ? "paramètre" : /decommission|not.?found|does not exist/i.test(err) ? "retiré" : (String(r.status || "").slice(0, 3) || "erreur");
+              tries.push(model.split("/").pop() + " ✗ " + why0 + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+              // Nouveau modèle qui refuse le réglage de réflexion (qwen3.8…) : même modèle, sans ce réglage
+              if (why0 === "paramètre" && !noReasonParam.has(model) && /qwen|gpt-oss/i.test(model)) { noReasonParam.add(model); continue; }
               // Limite de débit courte : on attend ce que Groq demande (≤ 8 s) puis on réessaie le même modèle
               const wait = err.match(/try again in ([\d.]+)\s*s/i);
               const rateLimited = /rate limit reached|Used\s*\d+|429/i.test(err) && !/request too large|413/i.test(err);
