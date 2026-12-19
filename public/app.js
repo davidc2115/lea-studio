@@ -2407,7 +2407,14 @@ function paintMessages() {
   const box = $("chat-msgs");
   if (!box) return;
   const msgs = (state.chat && state.chat.messages) || [];
-  box.innerHTML = msgs
+  // Longues conversations (200+ messages) : tout re-dessiner à chaque message figeait l'appli. On affiche les 50
+  // derniers ; « messages précédents » en ajoute 50 de plus. La conversation entière reste enregistrée.
+  const chatKey = String((state.character && state.character.id) || "") + "|" + String((state.chat && state.chat.id) || "");
+  if (state.paintFor !== chatKey) { state.paintFor = chatKey; state.paintLimit = 50; }
+  const limit = Math.max(50, Number(state.paintLimit) || 50);
+  const hidden = Math.max(0, msgs.length - limit);
+  const shown = hidden ? msgs.slice(hidden) : msgs;
+  box.innerHTML = (hidden ? `<div class="chat-regen-row"><button type="button" class="chat-regen" id="chat-more">⬆ ${hidden} message${hidden > 1 ? "s" : ""} précédent${hidden > 1 ? "s" : ""}</button></div>` : "") + shown
     .map((m) => {
       const who = m.role === "user" ? "me" : "them";
       const img = m.image ? `<div class="bubble-image" data-key="${escapeHtml(String(m.image))}"><img src="${escapeHtml(resolveImgSrc(m.image))}" alt="scène" loading="lazy" /></div>` : "";
@@ -2449,7 +2456,16 @@ function paintMessages() {
       }
     } catch (_) {}
   }
-  box.scrollTop = box.scrollHeight;
+  const more = $("chat-more");
+  if (more) more.onclick = () => {
+    const h0 = box.scrollHeight;
+    state.paintLimit = limit + 50;
+    state.keepScroll = true;
+    paintMessages();
+    box.scrollTop = box.scrollHeight - h0; // reste sur le même message
+  };
+  if (!state.keepScroll) box.scrollTop = box.scrollHeight;
+  state.keepScroll = false;
   renderSuggestions();
   // Affichage progressif de la nouvelle réponse (mise en forme conservée)
   if (state.revealTs && last && Number(last.ts) === state.revealTs) {

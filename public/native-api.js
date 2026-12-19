@@ -5729,6 +5729,10 @@
    */
   function inventedGesture(messages, reply) {
     if (playerIsWoman()) return false;
+    // Seulement hors scène intime : pendant un acte, ses mains sur elle sont naturelles et chaque réponse était refaite
+    // (réponses beaucoup plus longues à venir)
+    const lastU = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m && m.role === "user");
+    if (lastU && SEXY_TURN.test(String(lastU.content || ""))) return false;
     const us = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "user").slice(-2).map((m) => String(m.content || "")).join(" ").replace(/[’‘]/g, "'");
     if (!us || /(?:mes mains|ma main|mes doigts|mes paumes|je (?:te )?(?:caresse|touche|pétris|palpe|masse|serre|agrippe|empoigne|pince|saisis)|mes caresses)/i.test(us)) return false;
     const t = String(reply || "").replace(/[’‘]/g, "'");

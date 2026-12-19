@@ -4676,7 +4676,14 @@ public class LeaBridge {
                 args.add("-o");
                 args.add(outPng.getAbsolutePath());
                 args.add("-v");
-                ProcessBuilder pb = new ProcessBuilder(args);
+                // Threads limités (sd.cpp prend sinon tous les cœurs : téléphone et appli très lents pendant la génération)
+                int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+                args.add("-t");
+                args.add(String.valueOf(Math.max(2, Math.min(4, cores / 2))));
+                // Priorité basse (nice 10) : l'interface reste réactive pendant le calcul
+                java.util.ArrayList<String> runArgs = new java.util.ArrayList<>(args);
+                if (new File("/system/bin/nice").exists()) { runArgs.add(0, "10"); runArgs.add(0, "-n"); runArgs.add(0, "/system/bin/nice"); }
+                ProcessBuilder pb = new ProcessBuilder(runArgs);
                 // Exécuter depuis le dossier du binaire (codeCache) pour éviter error=13
                 File workDir = bin.getParentFile() != null ? bin.getParentFile() : ctx.getCodeCacheDir();
                 pb.directory(workDir);
@@ -4825,8 +4832,10 @@ public class LeaBridge {
         try {
             java.util.Map<String, String> env = pb.environment();
             // éviter OpenMP excessif sur téléphone
-            env.put("OMP_NUM_THREADS", "4");
-            env.put("GGML_NUM_THREADS", "4");
+            int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+            String th = String.valueOf(Math.max(2, Math.min(4, cores / 2)));
+            env.put("OMP_NUM_THREADS", th);
+            env.put("GGML_NUM_THREADS", th);
             // libc++_shared.so du binaire livré en bibliothèque native
             String libDir = ctx.getApplicationInfo().nativeLibraryDir;
             String old = env.get("LD_LIBRARY_PATH");
