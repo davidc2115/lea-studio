@@ -6622,8 +6622,9 @@
         // Identité courte et pondérée EN TÊTE (morphologie, poitrine, cheveux, yeux de la fiche) : le long prompt descriptif
         // passait après 77 jetons CLIP et SD 1.5 dessinait une femme générique (mince, blonde, tailleur)
         let idTags = "";
-        try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
-        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.3), " : "") + "natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
+        // « fat », « soft belly », « thick arms » à 1,3 donnaient des bourrelets caricaturaux : retirés, poids 1,15
+        try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old|fat|soft belly|thick arms|big ass)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
+        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -6639,16 +6640,18 @@
         // négatif du prompt (il remplaçait le négatif par défaut, nudité comprise, et le SD 1.5 sortait des nus)
         const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
           "nude, naked, topless, nipples, bare breasts, exposed breasts, exposed genitals, see-through clothing, " +
-          "deformed face, distorted face, asymmetric eyes, deformed iris, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
+          "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, " +
+          "morbidly obese, belly rolls, sagging belly, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
           prompt: mnnPrompt,
           negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
-          strength: sourceImage ? 0.56 : 1.0, // un peu moins de 0,62 : le visage de la toile est mieux gardé
+          strength: sourceImage ? 0.6 : 1.0, // 0,56 laissait un visage « collé » (raccords, teint différent) ; 0,62 le perdait
           // 448×640 et 22 étapes : environ deux fois moins de calcul que 512×768 / 26 (génération trop longue sur téléphone)
+          // Le décodeur rapide (TAESD) fait l'essentiel du gain : on revient à 512×768, plus net pour le visage
           steps: 22,
-          width: 448,
-          height: 640,
+          width: 512,
+          height: 768,
           cfg: 6 // Realistic Vision : 7 « brûle » les couleurs et durcit les visages
         };
         const started = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(request)) || "{}");
