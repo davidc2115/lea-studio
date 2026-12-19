@@ -1582,6 +1582,10 @@
     [/(missionnaire|allongée sous (?:moi|lui|toi)|sur le dos,? (?:les )?jambes écartées)/i, "missionary, lying on back, sex"],
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
     [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:mes|tes|ses) doigts (?:à l'intérieur|en moi)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
+    // Main du joueur sous la robe / entre ses cuisses (« je relève ta robe pour glisser ma main entre tes cuisses ») :
+    // l'image restait un baiser habillé
+    [/((?:ma|ta|sa) main|(?:mes|tes|ses) doigts)[^.!?*]{0,25}(?:entre (?:tes|mes|ses) cuisses|sous (?:ta|ma|sa) (?:robe|jupe|culotte)|dans (?:ta|ma|sa) culotte|sur (?:ta|ma|sa) culotte)/i, "hand between her thighs, hand under her skirt, groping her crotch through panties"],
+    [/((?:je|tu) (?:relève|relèves|remonte|remontes|soulève|soulèves|retrousse|retrousses) (?:légèrement |doucement )?(?:ta|ma|sa) (?:robe|jupe))/i, "skirt lift, lifting her dress, panties visible"],
     [/(sodomi\w*|\ban(?:al|ale|ales|aux)\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
     [/((?:je|tu) (?:la|te) pénètre|\b(?:me|la|te) p[ée]n[èée]tr(?:e|es|ant|ait|ais|ée?)\b|p[ée]n[ée]tration|en (?:elle|toi|moi) jusqu|(?:mon|ton|son) sexe (?:en|dans) (?:elle|toi|moi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton|son) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur)|(?:ta|ma|sa) (?:queue|bite|verge)[^.!?]{0,50}(?:en moi|en elle|en toi|mon corps|son corps|me remplit|la remplit|à l'intérieur)|s'enfonce (?:en|dans) (?:moi|elle|toi)|(?:je|tu) (?:m'empale|s'empale|t'empales?)|(?:queue|bite|sexe|verge|glisse|enfonce|coups?|pousse|plonge|va-et-vient|reins|longueur)[^.!?*]{0,40}(?:dans|en) (?:ta|ma|sa) chatte|(?:je te|tu me|il me) baise|(?:mes|tes|ses) coups de reins|(?:mes|tes|ses) va-et-vient)/i, "sex, vaginal penetration"],
   ];
@@ -1699,6 +1703,7 @@
       "Position words are literal: kneeling, on all fours, lying, straddling, standing, sitting on his lap… keep them, and say where the viewer (the man) is relative to them. " +
       "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, mood. " +
+      "OUTFIT: never invent a costume from the place or the event — at a wedding she is a GUEST (elegant guest dress) unless the messages say she is the bride; no wedding dress, veil or tiara otherwise; same for hospital, office, school… Use only garments named in the latest messages, the memory or her usual outfit. " +
       "LIGHTING: write a light only if the messages name a light source (lamp, candles, sunlight, fireplace…); otherwise write \"soft natural light\". Never invent coloured, neon, TV, moonlit or dark lighting. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "The player is an ADULT WOMAN (not a man): never draw a man; if she is physically present, the view is her first-person POV (her feminine hands only). " : window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
@@ -1749,6 +1754,14 @@
         const LOOKS = SCENE_LOOKS_RE || /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
         const stripLooks = (t) => String(t || "").split(/\s*[,;]\s*/).filter((x) => x && !LOOKS.test(x.replace(/^(?:left|right) woman:?\s*/i, "").trim())).join(", ");
         const soloChar = !window.leaIsDuo(char);
+        // Robe de mariée inventée (personnage invitée au mariage) : remplacée si personne ne dit qu'elle est la mariée
+        try {
+          const ctxB = String((char && char.scenario) || "") + " " + (Array.isArray(messages) ? messages : []).slice(-12).map((m) => String(m && m.content || "")).join(" ");
+          if (j && /wedding dress|bridal|veil|tiara/i.test(String(j.outfit || "") + " " + String(j.tags || "")) && !/(?<![\wÀ-ÿ])(?:la mariée|je me marie|ma robe de mariée|robe de mariée|notre mariage|mon mariage)(?![\wÀ-ÿ])/i.test(ctxB)) {
+            j.outfit = String(j.outfit || "").replace(/(?:white )?wedding dress|bridal gown|bridal dress/gi, "elegant fitted guest cocktail dress").replace(/,?\s*(?:bridal )?veil|,?\s*tiara/gi, "");
+            j.tags = String(j.tags || "").replace(/,?\s*(?:wedding dress|bridal[^,]*|veil|tiara)/gi, "");
+          }
+        } catch (_) {}
         const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()
           .replace(soloChar ? /\b(?:left|right) (?:woman|man)\s*:\s*/gi : /^\b$/, "").replace(soloChar ? /\bman\s*:\s*/gi : /^\b$/, "the man ")).slice(0, n);
         // Personnage seul : la tenue de l'homme (« RIGHT man: t-shirt gris, jean ») n'a rien à faire dans l'image (vue subjective)

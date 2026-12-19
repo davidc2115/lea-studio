@@ -4699,7 +4699,9 @@ public class LeaBridge {
                 // Threads limités (sd.cpp prend sinon tous les cœurs : téléphone et appli très lents pendant la génération)
                 int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
                 args.add("-t");
-                args.add(String.valueOf(Math.max(2, Math.min(4, cores / 2))));
+                // cœurs - 2 (2 à 6) : la moitié rendait l'image deux fois plus lente (≈ 15 min) ; la priorité basse (nice)
+                // garde l'appli réactive
+                args.add(String.valueOf(Math.max(2, Math.min(6, cores - 2))));
                 // Priorité basse (nice 10) : l'interface reste réactive pendant le calcul
                 java.util.ArrayList<String> runArgs = new java.util.ArrayList<>(args);
                 if (new File("/system/bin/nice").exists()) { runArgs.add(0, "10"); runArgs.add(0, "-n"); runArgs.add(0, "/system/bin/nice"); }
@@ -4879,7 +4881,7 @@ public class LeaBridge {
             java.util.Map<String, String> env = pb.environment();
             // éviter OpenMP excessif sur téléphone
             int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
-            String th = String.valueOf(Math.max(2, Math.min(4, cores / 2)));
+            String th = String.valueOf(Math.max(2, Math.min(6, cores - 2)));
             env.put("OMP_NUM_THREADS", th);
             env.put("GGML_NUM_THREADS", th);
             // libc++_shared.so du binaire livré en bibliothèque native
