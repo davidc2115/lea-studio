@@ -6174,6 +6174,27 @@
     const now = clichesIn(reply);
     return now.find((c) => used.includes(c) || /vibrer/.test(c)) || "";
   }
+  const CLICHE_SWAP = [
+    [/(?:tu )?me fai[st] vibrer/gi, ["c'est tellement bon", "j'adore ce que tu me fais", "continue, s'il te plaît", "ne t'arrête pas"]],
+    [/un frisson (?:me )?parcourt/gi, ["la chair de poule gagne", "un picotement court sur"]],
+    [/mon cœur s'emballe/gi, ["mon cœur cogne", "mon pouls s'accélère"]],
+    [/mon cœur bat la chamade/gi, ["mon cœur cogne fort"]],
+    [/une chaleur (?:m')?(?:envahit|se répand dans|monte dans)/gi, ["une douce brûlure gagne"]],
+  ];
+  function scrubReply(messages, reply) {
+    let t = String(reply || "");
+    // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
+    t = t.replace(/(?<![\wÀ-ÿ])(?:les|mes|tes|ses) mains de (mes|tes|ses) doigts/gi, "$1 doigts");
+    if (!repeatedCliche(messages, t)) return t;
+    const recent = (Array.isArray(messages) ? messages : []).slice(-8).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
+    for (const [re, alts] of CLICHE_SWAP) {
+      t = t.replace(re, (m0) => {
+        const pick = alts.find((a) => !recent.includes(a)) || alts[0];
+        return /^[A-ZÀ-Ý]/.test(m0) ? pick.charAt(0).toUpperCase() + pick.slice(1) : pick;
+      });
+    }
+    return t;
+  }
   function sceneJump(messages, reply) {
     const t = String(reply || "").replace(/[’‘]/g, "'");
     const props = [...new Set((t.match(SCENE_PROPS) || []).map((x) => x.toLowerCase()))];
@@ -6375,7 +6396,9 @@
             // Même moteur d'abord ; s'il est au quota (fréquent sur Groq à la minute) ou si c'est encore raté, l'autre moteur
             const retryEngines = [eng].concat(order.filter((e) => e !== eng && hasKeys(e))).slice(0, 2);
             for (const re of retryEngines) {
-              if (re !== eng && !spare(20000)) break; // l'autre moteur (souvent plus lent) seulement s'il reste du temps
+              // l'autre moteur seulement s'il reste du temps (Groq répond en quelques secondes : moins de marge exigée ;
+              // avant, une 1re réponse Gemini lente laissait la relance « cliché » sans moteur et la formule restait)
+              if (re !== eng && !spare(re === "groq" ? 8000 : 20000)) break;
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
@@ -6391,6 +6414,8 @@
             errors.push(eng + ": réponse coupée");
             continue;
           }
+          // Dernier recours (aucune relance n'a pu la corriger) : formules usées remplacées, mots mal assemblés réparés
+          { const fixed = scrubReply(messages, result.reply); if (fixed !== String(result.reply || "")) result = Object.assign({}, result, { reply: fixed }); }
           const trimmed = trimToLastSentence(result.reply);
           if (trimmed !== String(result.reply || "")) result = Object.assign({}, result, { reply: trimmed });
         }
