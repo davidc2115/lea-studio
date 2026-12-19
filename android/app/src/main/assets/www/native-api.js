@@ -1533,7 +1533,7 @@
     t = t.replace(/\b((?:small|medium|large|huge|gigantic) breasts)\b/, "($1:" + W + ")");
     // Morphologie et peau de la fiche renforcées : la scène (action, tenue) passe avant et le modèle revenait à son
     // corps par défaut (mince, peau claire)
-    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, "($1:1.2)")
+    t = t.replace(/(?<![(\w-])((?:slim|slender|toned|athletic|muscular female|petite|curvy|voluptuous|plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly|hourglass figure|narrow waist|pear-shaped))(?![\w:])/g, (m0, w) => "(" + w + ":" + (/^(?:plump|chubby|fat|bbw|plus-size woman|thick thighs|wide hips|soft belly|big ass|thick arms)$/.test(w) ? "1.35" : "1.2") + ")")
       .replace(/(?<![(\w-])(brown skin, dark skin|dark skin, dark-skinned female|tan skin|pale skin)(?![\w:])/, "($1:1.3)");
     return t;
   }
@@ -4350,14 +4350,14 @@
    * et le personnage reculait même au niveau Amante. N'est traité comme un refus du modèle que si la relation permet
    * l'intimité (niveau Intime, 60 et plus) et que le joueur vient d'engager un moment intime.
    */
-  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement)(?![\wÀ-ÿ])/i;
+  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation)(?![\wÀ-ÿ])/i;
   const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
   function isRefusalReply(text) {
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
     if (!s) return true;
     if (s.length < 220 && /^(?:I(?:'m| am) sorry|Sorry,? (?:but )?I|I can(?:'t|not) (?:help|assist|do|provide|comply)|I won't|I'm not able to|Désolée?,? (?:mais )?je ne (?:peux|vais) pas|Je ne peux pas (?:t'aider|vous aider|continuer|répondre|faire))/i.test(s)) return true;
-    return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse/i.test(s);
+    return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse|recentr\w* (?:la|notre) conversation|ramener la conversation|changer de sujet pour rester/i.test(s);
   }
 
   /**
@@ -5953,6 +5953,13 @@
         return t ? "*" + t + "*" : "";
       }).filter(Boolean).join(" ").replace(/[ \t]{2,}/g, " ").trim();
     });
+    // 2b) pensée mise entre astérisques (« *(Mon cœur bat…)* », affichée comme une action) → pensée seule ;
+    //     une pensée glissée au milieu d'une action en est sortie
+    s = s.replace(/\*\s*\(([^()*\n]{2,300})\)\s*\*/g, "($1)");
+    s = s.replace(/\*([^*\n]+)\*/g, (m, inner) => {
+      if (!/\([^()]{8,}\)/.test(inner)) return m;
+      return inner.split(/(\([^()]{8,}\))/).map((p, k) => k % 2 === 1 ? p.trim() : (p.trim().replace(/^[,;.]\s*/, "") ? "*" + p.trim().replace(/^[,;.]\s*/, "") + "*" : "")).filter(Boolean).join(" ");
+    });
     // 3) actions vides, espaces dans les marqueurs
     // actions vides (« * * ») retirées : on lit les segments entre astérisques (impairs = actions)
     const seg = s.split("*");
@@ -6158,6 +6165,8 @@
     "tu me fais vibrer", "me fait vibrer", "me fais vibrer", "chaque fibre de mon (?:corps|être)", "un frisson (?:me )?parcourt", "frisson(?:s)? (?:le long de|dans) (?:ma colonne|mon échine|mon dos)",
     "le souffle coupé", "mon cœur s'emballe", "mon cœur bat la chamade", "une chaleur (?:envahit|se répand|monte)", "je fonds", "tu me rends folle",
     "un gémissement m'échappe", "je me mords la lèvre", "mes joues s'empourprent", "électrise", "à l'aube d'un nouveau",
+    // tics de fiche repris à chaque réponse (« recule d'un demi-pas, puis revient »)
+    "(?:je )?recule d'un demi-pas", "mes joues (?:en feu|brûlantes)",
   ];
   const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
   function clichesIn(t) { const out = []; let x; CLICHE_RE.lastIndex = 0; const s0 = String(t || "").replace(/[’‘]/g, "'"); while ((x = CLICHE_RE.exec(s0))) out.push(x[0].toLowerCase()); return out; }
@@ -6175,16 +6184,25 @@
     return now.find((c) => used.includes(c) || /vibrer/.test(c)) || "";
   }
   const CLICHE_SWAP = [
-    [/(?:tu )?me fai[st] vibrer/gi, ["c'est tellement bon", "j'adore ce que tu me fais", "continue, s'il te plaît", "ne t'arrête pas"]],
+    [/tu me fais vibrer/gi, ["c'est tellement bon", "j'adore ce que tu me fais", "continue, s'il te plaît", "ne t'arrête pas"]],
+    [/me fai[st] vibrer/gi, ["me bouleverse", "me trouble tant", "me met dans tous mes états"]],
     [/un frisson (?:me )?parcourt/gi, ["la chair de poule gagne", "un picotement court sur"]],
     [/mon cœur s'emballe/gi, ["mon cœur cogne", "mon pouls s'accélère"]],
     [/mon cœur bat la chamade/gi, ["mon cœur cogne fort"]],
     [/une chaleur (?:m')?(?:envahit|se répand dans|monte dans)/gi, ["une douce brûlure gagne"]],
   ];
+  /** Bouche sur son sexe ET, dans la même réponse, son visage (cheveux, cou, baiser, regard) : impossible. */
+  function bodyClash(reply) {
+    const t = String(reply || "").replace(/[’‘]/g, "'").replace(/\([^)]*\)/g, "");
+    const oral = /(?:ma langue|ma bouche|mes lèvres)[^.!?]{0,50}(?:testicules?|bourses|ta bite|ta queue|ton gland|ton membre|ton sexe)|(?:ta bite|ta queue|ton gland|ton membre|ton sexe)[^.!?]{0,30}(?:dans|entre) (?:ma bouche|mes lèvres)/i.test(t);
+    if (!oral) return "";
+    const face = t.match(/(?:l'odeur (?:sucrée )?de tes cheveux|dans tes cheveux|ton cou|ta nuque|tes lèvres|nos lèvres|ta bouche|je t'embrasse|ton oreille|tes yeux|ton regard)/i);
+    return face ? face[0] : "";
+  }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
-    t = t.replace(/(?<![\wÀ-ÿ])(?:les|mes|tes|ses) mains de (mes|tes|ses) doigts/gi, "$1 doigts");
+    t = t.replace(/(?<![\wÀ-ÿ])(?:la|les|ma|mes|ta|tes|sa|ses) mains? de ((?:mon|ton|son|mes|tes|ses) doigts?)/gi, "$1");
     if (!repeatedCliche(messages, t)) return t;
     const recent = (Array.isArray(messages) ? messages : []).slice(-8).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
     for (const [re, alts] of CLICHE_SWAP) {
@@ -6369,11 +6387,12 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
+              corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
