@@ -4349,6 +4349,9 @@
 
       for (const model of modelsToTry) {
         if (gDayOff(k, model)) continue;
+        // Modèle surchargé (503 / délai) il y a moins de 5 min : sauté — chaque message refaisait 2 essais de 10 s sur
+        // Gemma en panne avant d'arriver au modèle qui répond (22 s d'attente)
+        try { if (Number(localStorage.getItem("lea.gDown." + model) || 0) > Date.now() && modelsToTry.some((m2) => m2 !== model && !(Number(localStorage.getItem("lea.gDown." + m2) || 0) > Date.now()))) continue; } catch (_) {}
         if (Date.now() - geminiT0 > 22000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
@@ -4415,6 +4418,10 @@
               }
               const gCode = r.status || (String(r.error || "").match(/\bhttp\s*(\d{3})\b/i) || String(full).match(/\b(4\d\d|5\d\d)\b/) || [])[1] || "";
               gTries.push(model.replace(/^gemini-/, "") + " ✗" + (gCode ? " " + gCode : /timeout/i.test(full) ? " délai" : ""));
+              if (/^(?:500|502|503|504)$/.test(String(gCode)) || /timeout|UNAVAILABLE|overloaded|high demand/i.test(full)) {
+                try { localStorage.setItem("lea.gDown." + model, String(Date.now() + 5 * 60000)); } catch (_) {}
+                break; // même modèle inutile à réessayer avec l'autre seuil : suivant
+              }
               // Sur Android, l'erreur arrive emballée (« http 429 » + corps JSON dans body / text) : on cherche partout
               const everything = full + " " + String(r.error || "") + " " + String(r.text || "") + " " + JSON.stringify(data || {});
               if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(everything)) {
