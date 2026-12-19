@@ -5684,7 +5684,8 @@
   }
   function replyPlayerThirdPersonIssue(t, char) {
     if (window.leaIsDuo(char)) return false;
-    return /\b(?:son corps|ses mains|son torse|sa nuque|ses epaules|ses levres|sa peau|son cou|ses hanches)\b/i.test(normalizeReplyForChecks(t));
+    // « je tourne la tête vers lui », « les yeux fixés sur les siens » : le joueur est « tu », jamais « lui »
+    return /\b(?:son corps|ses mains|son torse|sa nuque|ses epaules|ses levres|sa peau|son cou|ses hanches|vers lui|contre lui|sur les siens|ses yeux|son regard|son visage)\b/i.test(normalizeReplyForChecks(t));
   }
   /** Corps du joueur au mauvais genre (« tes seins », « tes tétons » à un homme) : réponse à refaire. */
   /**
@@ -6138,6 +6139,7 @@
       if (/(?:suce|sucer|lèche|lécher|ma langue|ta langue|dans ma bouche|dans ta bouche|fellation)/i.test(txt + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || "")))
         focus += "Un seul geste physiquement possible à la fois : bouche sur son sexe = pas de baiser, pas de regard dans les yeux, pas de seins contre son torse. ";
     } catch (_) {}
+    focus += "Tu es une vraie personne, pas une assistante : jamais de menu d'options (« tu veux que je… ou… ? »), jamais « t'aider à te sentir mieux » ; parle-lui en « tu » (jamais « vers lui », « les siens »). ";
     return "SUIVI DU TOUR : " + focus + "Ses mains et ses lèvres à " + (playerIsWoman() ? "elle" : "lui") + " se posent sur TON corps (« tes lèvres sur mes épaules », jamais « tes épaules »). Réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
       "Reste dans la scène en cours (même lieu, même position, même moment) : un sous-entendu du joueur (« goûter », « dégustation », « tes pâtisseries »…) se lit dans ce contexte ; n'invente ni nouvelle activité ni objets absents (couteau, farine, four…).";
   }
@@ -6194,7 +6196,7 @@
     "(?:je )?recule d'un demi-pas", "mes joues (?:en feu|brûlantes)",
     // relevées dans une même scène, presque à chaque réponse
     "le cœur battant", "le souffle court", "je me perds dans l'instant", "la tension monte",
-    "à la fois (?:terrifiée|effrayée|excitée|timide|vulnérable|nerveuse) et (?:excitée|terrifiée|effrayée|avide|attirée|timide)",
+    "(?:je suis )?à la fois", "mon cœur bat", "mon cœur manque un battement", "chaque fibre",
     "incapable de soutenir ton regard", "chaque battement de ton cœur", "les mains tremblant(?: légèrement)?",
   ];
   const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
@@ -6266,14 +6268,30 @@
     return face ? face[0] : "";
   }
   /** Dos tourné et yeux dans les yeux dans la même phrase. */
-  function backFaceClash(reply) {
+  function backFaceClash(reply, messages) {
     const t = String(reply || "").replace(/[’‘]/g, "'");
+    // Dos contre son torse (« sur mes genoux, dos contre mon torse », par derrière, levrette, cuillère) : pas de baiser
+    // sur la bouche, pas de mains sur ses épaules à lui, pas de regard dans les yeux
+    const lastU = String(([...(Array.isArray(messages) ? messages : [])].reverse().find((m0) => m0 && m0.role === "user") || {}).content || "").replace(/[’‘]/g, "'");
+    const backNow = /dos (?:contre|collé à) (?:mon|ton) torse|(?:dos|de dos) contre (?:moi|toi)|par derrière|en levrette|à quatre pattes|en cuillère|dos tourné/i.test(lastU + " " + t)
+      && !/(?:je|elle) (?:me )?(?:retourne|tourne vers toi|fais face)|face à (?:toi|moi)/i.test(t);
+    if (backNow) {
+      const f = t.match(/(?:mes lèvres [^.!?]{0,25}contre les tiennes|nos lèvres|sur tes lèvres|tes yeux|ton regard|ton visage|à tes épaules|sur tes épaules|autour de ton cou)/i);
+      if (f) return f[0] + " (alors qu'elle te tourne le dos)";
+    }
     const m = t.match(/je (?:te )?tourne (?:légèrement )?le dos[^.!?]{0,80}(?:tes yeux|ton regard|ton visage)|(?:dos tourné|de dos)[^.!?]{0,60}(?:tes yeux|ton regard)/i);
+    return m ? m[0] : "";
+  }
+  /** Ton d'assistante serviable (« que je t'aide à te sentir mieux », « parle-moi de ta journée », menu d'options). */
+  function assistantTone(reply) {
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    const m = t.match(/(?:que je |je peux |pour )t'aider(?: à te sentir| à te détendre| à te remettre)?|t'aider à te sentir (?:mieux|plus à l'aise)|parle-moi de ta journée|ce que tu aimerais que je fasse|(?:ou|ou bien)(?:…|\.\.\.)? (?:si )?tu veux que je fasse autre chose|qu'on discute… ou|tu as besoin de… autre chose/i);
     return m ? m[0] : "";
   }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
+    t = t.replace(/(?<![\wÀ-ÿ'])([Jj])e (?=[aàâeéèêiîoôuû])/g, "$1'");
     t = t.replace(/(?<![\wÀ-ÿ])(?:la|les|ma|mes|ta|tes|sa|ses) mains? de ((?:mon|ton|son|mes|tes|ses) doigts?)/gi, "$1");
     if (!repeatedCliche(messages, t)) return t;
     const recent = (Array.isArray(messages) ? messages : []).slice(-8).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
@@ -6459,15 +6477,16 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
-              dos: "physiquement impossible : « " + backFaceClash(result.reply) + " » — de dos, tu ne vois pas ses yeux. Une seule orientation à la fois",
+              dos: "physiquement impossible : « " + backFaceClash(result.reply, messages) + " » — tu lui tournes le dos (dos contre son torse) : pas de baiser sur la bouche, pas de mains sur ses épaules, pas de regard dans les yeux, sauf si tu te retournes vraiment. Décris ce qui est possible dans cette position (sa bouche dans ton cou, ses mains sur tes seins ou tes hanches, tes mains sur ses cuisses)",
               qui: "fausse sur qui touche qui : « " + possessiveSwap(result.reply) + " » — ses baisers et ses mains à lui se posent sur TON corps (« tes lèvres sur mes épaules »)",
               ignore: "à côté : le joueur parle de « " + playerIgnored(messages, result.reply) + " » et ta réponse n'en dit rien. Réagis d'abord exactement à son geste ou à ses mots, sur cette partie du corps ou ce vêtement",
+              assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
               ouverture: "répétitive : elle commence comme tes réponses précédentes (« " + sameOpening(messages, result.reply) + "… »). Commence autrement : par une réplique, un geste nouveau ou une réaction précise à ce qu'il vient de faire",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
