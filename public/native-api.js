@@ -1582,6 +1582,10 @@
     [/(missionnaire|allongée sous (?:moi|lui|toi)|sur le dos,? (?:les )?jambes écartées)/i, "missionary, lying on back, sex"],
     [/((?:me|le|te) branle|masturbe (?:mon|ton|son) (?:sexe|membre)|sa main (?:autour de|sur) (?:mon|ton) (?:sexe|membre|queue|bite)|caresse (?:mon|ton) (?:sexe|membre))/i, "handjob, hand on penis"],
     [/((?:mes|tes|ses) doigts (?:en|dans) (?:elle|toi|sa|ta)|(?:mes|tes|ses) doigts (?:à l'intérieur|en moi)|(?:je|tu) (?:la|te) doigte)/i, "fingering"],
+    // Main du joueur sous la robe / entre ses cuisses (« je relève ta robe pour glisser ma main entre tes cuisses ») :
+    // l'image restait un baiser habillé
+    [/((?:ma|ta|sa) main|(?:mes|tes|ses) doigts)[^.!?*]{0,25}(?:entre (?:tes|mes|ses) cuisses|sous (?:ta|ma|sa) (?:robe|jupe|culotte)|dans (?:ta|ma|sa) culotte|sur (?:ta|ma|sa) culotte)/i, "hand between her thighs, hand under her skirt, groping her crotch through panties"],
+    [/((?:je|tu) (?:relève|relèves|remonte|remontes|soulève|soulèves|retrousse|retrousses) (?:légèrement |doucement )?(?:ta|ma|sa) (?:robe|jupe))/i, "skirt lift, lifting her dress, panties visible"],
     [/(sodomi\w*|\ban(?:al|ale|ales|aux)\b|sphincter|dans (?:mon|ton|son) (?:cul|anus)|(?:mon|ton|son) anus)/i, "anal sex, sex from behind"],
     [/((?:je|tu) (?:la|te) pénètre|\b(?:me|la|te) p[ée]n[èée]tr(?:e|es|ant|ait|ais|ée?)\b|p[ée]n[ée]tration|en (?:elle|toi|moi) jusqu|(?:mon|ton|son) sexe (?:en|dans) (?:elle|toi|moi|sa|ta)|faire l'amour|on fait l'amour|(?:mon|ton|son) sexe[^.!?]{0,40}(?:en moi|en elle|à l'intérieur)|(?:ta|ma|sa) (?:queue|bite|verge)[^.!?]{0,50}(?:en moi|en elle|en toi|mon corps|son corps|me remplit|la remplit|à l'intérieur)|s'enfonce (?:en|dans) (?:moi|elle|toi)|(?:je|tu) (?:m'empale|s'empale|t'empales?)|(?:queue|bite|sexe|verge|glisse|enfonce|coups?|pousse|plonge|va-et-vient|reins|longueur)[^.!?*]{0,40}(?:dans|en) (?:ta|ma|sa) chatte|(?:je te|tu me|il me) baise|(?:mes|tes|ses) coups de reins|(?:mes|tes|ses) va-et-vient)/i, "sex, vaginal penetration"],
   ];
@@ -1699,6 +1703,7 @@
       "Position words are literal: kneeling, on all fours, lying, straddling, standing, sitting on his lap… keep them, and say where the viewer (the man) is relative to them. " +
       "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, mood. " +
+      "OUTFIT: never invent a costume from the place or the event — at a wedding she is a GUEST (elegant guest dress) unless the messages say she is the bride; no wedding dress, veil or tiara otherwise; same for hospital, office, school… Use only garments named in the latest messages, the memory or her usual outfit. " +
       "LIGHTING: write a light only if the messages name a light source (lamp, candles, sunlight, fireplace…); otherwise write \"soft natural light\". Never invent coloured, neon, TV, moonlit or dark lighting. " +
       (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
       ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "The player is an ADULT WOMAN (not a man): never draw a man; if she is physically present, the view is her first-person POV (her feminine hands only). " : window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
@@ -1749,6 +1754,14 @@
         const LOOKS = SCENE_LOOKS_RE || /^(?:(?:very |extra )?(?:long|short|medium|shoulder-length|wavy|curly|straight|messy)?\s*(?:[a-z-]+ )?(?:hair|eyes|bangs|ponytail|twintails|braid|bun|bob cut|hime cut|skin|tan|tanned|freckles|eyelashes)|(?:small|medium|large|huge|gigantic|big|flat|perky|saggy) (?:breasts|chest|bust)|(?:petite|slim|slender|curvy|voluptuous|chubby|plump|athletic|toned|muscular|thick thighs|wide hips|hourglass figure|mature female|milf|older woman|young woman|\d+ years old)|(?:1girl|1woman|solo(?: focus)?))$/i;
         const stripLooks = (t) => String(t || "").split(/\s*[,;]\s*/).filter((x) => x && !LOOKS.test(x.replace(/^(?:left|right) woman:?\s*/i, "").trim())).join(", ");
         const soloChar = !window.leaIsDuo(char);
+        // Robe de mariée inventée (personnage invitée au mariage) : remplacée si personne ne dit qu'elle est la mariée
+        try {
+          const ctxB = String((char && char.scenario) || "") + " " + (Array.isArray(messages) ? messages : []).slice(-12).map((m) => String(m && m.content || "")).join(" ");
+          if (j && /wedding dress|bridal|veil|tiara/i.test(String(j.outfit || "") + " " + String(j.tags || "")) && !/(?<![\wÀ-ÿ])(?:la mariée|je me marie|ma robe de mariée|robe de mariée|notre mariage|mon mariage)(?![\wÀ-ÿ])/i.test(ctxB)) {
+            j.outfit = String(j.outfit || "").replace(/(?:white )?wedding dress|bridal gown|bridal dress/gi, "elegant fitted guest cocktail dress").replace(/,?\s*(?:bridal )?veil|,?\s*tiara/gi, "");
+            j.tags = String(j.tags || "").replace(/,?\s*(?:wedding dress|bridal[^,]*|veil|tiara)/gi, "");
+          }
+        } catch (_) {}
         const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()
           .replace(soloChar ? /\b(?:left|right) (?:woman|man)\s*:\s*/gi : /^\b$/, "").replace(soloChar ? /\bman\s*:\s*/gi : /^\b$/, "the man ")).slice(0, n);
         // Personnage seul : la tenue de l'homme (« RIGHT man: t-shirt gris, jean ») n'a rien à faire dans l'image (vue subjective)
@@ -4846,7 +4859,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|LIEU \(lu)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5640,6 +5653,22 @@
     ["69", /(?<![\wÀ-ÿ])(?:69|soixante-neuf|tête-bêche)(?![\wÀ-ÿ])/i,
       "69 (tête-bêche) : ta bouche est sur sa queue, la sienne sur ta chatte. Tes mains ne peuvent atteindre que ses cuisses, ses hanches, ses fesses, sa queue et ses couilles ; ton visage est entre ses jambes. Impossible : ses épaules, son torse, son visage, son cou, l'embrasser, le regarder dans les yeux.",
       /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
+    // Positions ajoutées : placées AVANT la levrette (« par derrière » est lu au même endroit, la première de la liste gagne)
+    ["debout par derrière", /(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))(?![\wÀ-ÿ])/i,
+      "debout par derrière : vous êtes debout ; tu es penchée en avant (appuyée sur un meuble, contre le mur, sous la douche…), dos à lui, il est debout derrière toi et te tient par les hanches. Tu ne vois pas son visage ; tu peux tourner la tête par-dessus ton épaule, te cambrer, t'agripper au meuble. Pas de lit, personne n'est allongé.",
+      /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|face à face|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|je te regarde dans les yeux|mes seins contre ton torse|je te chevauche|allongée sous toi)(?![\wÀ-ÿ])/i],
+    ["sur le ventre", /(?<![\wÀ-ÿ])(?:allongée sur le ventre|à plat ventre|sur le ventre,? (?:tu|il|je)|étendue sur le ventre)(?![\wÀ-ÿ])/i,
+      "allongée sur le ventre : tu es à plat ventre, il est allongé sur ton dos et te prend par derrière, son torse contre ton dos, son souffle dans ton cou. Ton visage est dans l'oreiller ou tourné sur le côté, tes mains agrippent les draps ; tu ne peux ni l'embrasser vraiment ni toucher son torse.",
+      /(?<![\wÀ-ÿ])(?:mes mains sur ton torse|je caresse ton torse|je te regarde dans les yeux|tes yeux dans les miens|face à face|je t'embrasse à pleine bouche|nos lèvres|à quatre pattes|je te chevauche|mes jambes autour de ta taille|allongée sous toi,? face)(?![\wÀ-ÿ])/i],
+    ["cuillère", /(?<![\wÀ-ÿ])(?:(?<=(?:cuillère|sur le côté)[^.!?]{0,60})(?:par derrière|derrière (?:moi|toi))|en cuillère|cuillère|allongés? sur le côté|(?:lovée|blottie|collée) dos contre toi|ton torse contre mon dos|mon torse contre ton dos)(?![\wÀ-ÿ])/i,
+      "en cuillère : vous êtes allongés sur le côté, toi devant, dos à lui, lui derrière toi, son torse contre ton dos. Sa main peut caresser tes seins, ton ventre ou ton clito ; tu peux tourner la tête par-dessus ton épaule pour l'embrasser, reculer tes fesses contre lui. Tu n'es ni face à lui, ni sur lui, ni à quatre pattes.",
+      /(?<![\wÀ-ÿ])(?:face à face|je te chevauche|à quatre pattes|mes seins contre ton torse|je te regarde dans les yeux|tes yeux dans les miens|allongée sous toi|tu es au-dessus de moi|sous ton poids)(?![\wÀ-ÿ])/i],
+    ["table", /(?<![\wÀ-ÿ])(?:(?:sur|au bord de) (?:la table|le bureau|le plan de travail|le comptoir|la commode)|assise sur (?:la table|le bureau|le plan de travail|le comptoir))(?![\wÀ-ÿ])/i,
+      "au bord d'un meuble (table, bureau, plan de travail) : tu es assise ou allongée sur le meuble, jambes écartées autour de lui, il est debout entre tes jambes, face à toi. Tu peux l'embrasser, l'enlacer, croiser les jambes autour de sa taille, t'appuyer sur tes mains. Pas de lit, pas de draps.",
+      /(?<![\wÀ-ÿ])(?:à quatre pattes|sur le lit|les draps|l'oreiller|je te chevauche|allongée sous toi sur le lit|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
+    ["assise sur son visage", /(?<![\wÀ-ÿ])(?:assise sur ton visage|assise sur mon visage|je m'assois sur ton visage|tu t'assois sur mon visage|sur ton visage,? je|à califourchon sur ton visage)(?![\wÀ-ÿ])/i,
+      "assise sur son visage : tu es à califourchon sur son visage, sa langue sur ta chatte ; c'est toi qui bouges des hanches. Tes mains sont sur sa tête, ses cheveux, son torse ou la tête de lit. Tu ne peux ni l'embrasser ni le sucer (ce serait un 69), et il n'est pas en toi.",
+      /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|je te suce|ta queue dans ma bouche|tu es en moi|chaque poussée|tes coups de reins|à quatre pattes|allongée sous toi)(?![\wÀ-ÿ])/i],
     ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)(?![\wÀ-ÿ])/i,
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
       // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
@@ -5660,6 +5689,15 @@
     ["cunnilingus", POS_CUNNI,
       "cunnilingus : sa tête est entre tes cuisses, sa bouche sur ta chatte. Tu peux tenir sa tête ou ses cheveux, écarter les cuisses, te cambrer ; tu ne peux pas l'embrasser ni toucher son torse.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ton torse)(?![\wÀ-ÿ])/i],
+    ["branlette espagnole", /(?<![\wÀ-ÿ])(?:branlette espagnole|(?:ma|ta) queue entre (?:tes|mes) seins|entre mes seins,? (?:ta|je))(?![\wÀ-ÿ])/i,
+      "branlette espagnole : sa queue est entre tes seins, tu les presses autour d'elle et tu bouges de haut en bas ; tu es à genoux ou penchée devant lui. Il n'est pas en toi ; tu peux lécher son gland quand il remonte, lever les yeux vers lui.",
+      /(?<![\wÀ-ÿ])(?:tu es en moi|chaque poussée en moi|tes coups de reins|tu me pénètres|je te chevauche|nos lèvres|je t'embrasse|par derrière|à quatre pattes)(?![\wÀ-ÿ])/i],
+    ["branlette", /(?<![\wÀ-ÿ])(?:je te branle|tu me branles|branlette|je te masturbe|tu me masturbes|(?:ma|ta) main (?:autour de|sur) (?:ta|ma) queue,? (?:je|tu) (?:fais|monte|descend)|(?:je|tu) (?:caresse|fais aller et venir) (?:ma|ta) main sur (?:ta|ma) queue)(?![\wÀ-ÿ])/i,
+      "masturbation : ta main est autour de sa queue et fait des va-et-vient ; il n'est pas en toi. Tu peux l'embrasser, le regarder, caresser ses couilles de l'autre main.",
+      /(?<![\wÀ-ÿ])(?:tu es en moi|chaque poussée en moi|tes coups de reins|tu me pénètres|je te chevauche|ma chatte autour de ta queue|ta queue (?:en moi|dans ma chatte))(?![\wÀ-ÿ])/i],
+    ["doigtage", /(?<![\wÀ-ÿ])(?:je te doigte|tu me doigtes|mes doigts (?:en toi|dans ta chatte|dans ton cul)|tes doigts (?:en moi|dans ma chatte|dans mon cul)|je glisse (?:un|deux|mes) doigts? (?:en toi|dans ta chatte)|tu glisses (?:un|deux|tes) doigts? (?:en moi|dans ma chatte))(?![\wÀ-ÿ])/i,
+      "doigtage : ses doigts sont en toi (pas sa queue) ; tu sens ses doigts aller et venir, son pouce sur ton clito. Tu peux l'embrasser, t'agripper à lui, bouger le bassin contre sa main.",
+      /(?<![\wÀ-ÿ])(?:ta queue (?:en moi|dans ma chatte|me remplit|me pénètre)|tes coups de reins|chaque coup de reins|tu me pénètres avec ta queue|je te chevauche)(?![\wÀ-ÿ])/i],
   ];
   const POS_STOP = /(?<![\wÀ-ÿ])(?:on se rhabille|je me rhabille|(?:on|nous) reprenons notre souffle|on reprend notre souffle|blottie? contre (?:toi|moi)|allongés? côte à côte|je jouis|tu jouis|on jouit|tu te retires|je me redresse|je me relève|tu te relèves|je remonte (?:vers|jusqu'à) (?:toi|ton visage)|tu remontes vers moi)(?![\wÀ-ÿ])/i;
   function positionNow(messages) {
@@ -5793,7 +5831,7 @@
    * mélangeait (« dans mon lit » alors qu'on est chez le joueur). Lu dans les 8 derniers messages, le plus récent gagne ;
    * un lieu neutre (hôtel, voiture, bureau…) annule.
    */
-  const NB = "(?<![\\wÀ-ÿ])", NE = "(?![\\wÀ-ÿ])";
+  const NB = "(?<![\wÀ-ÿ])", NE = "(?![\wÀ-ÿ])";
   const HOME_WORDS = "(?:lit|appart\\w*|canapé|salon|studio|chambre|douche|maison|cuisine|salle de bain|baignoire|draps|logement)";
   const MINE_RE = new RegExp(NB + "(?:chez moi|(?:mon|ma|mes) " + HOME_WORDS + ")" + NE, "gi");
   const YOURS_RE = new RegExp(NB + "(?:chez toi|(?:ton|ta|tes) " + HOME_WORDS + ")" + NE, "gi");
@@ -5985,13 +6023,15 @@
     const clothBlock = clothingStateBlock(messages);
     const nudeNow = !!clothBlock;
     const calmNow = calmTurnNow(messages);
+    let memSnap = null;
+    try { memSnap = loadLongTermMemory(charId); } catch (_) { memSnap = null; }
     const posBlock = calmNow ? "" : positionStateBlock(messages);
     const gestNow = calmNow ? null : playerGesturesNow(messages);
     const gestBlock = playerGesturesBlock(gestNow);
     const posNow = posBlock ? positionNow(messages) : null;
     // Fellation / cunnilingus / 69 en cours : il n'est pas « en elle » (« je te prends dans ma bouche » était lu comme une
     // pénétration, et toute réponse où elle le suce était alors jugée fausse)
-    const insideNow = posBlock && !(posNow && /^(?:fellation|cunnilingus|69)$/.test(String(posNow[0]))) ? heInsideNow(messages) : false;
+    const insideNow = posBlock && !(posNow && /^(?:fellation|cunnilingus|69|branlette|branlette espagnole|doigtage|assise sur son visage)$/.test(String(posNow[0]))) ? heInsideNow(messages) : false;
     const homeBlock = homeStateBlock(messages);
     const homeWho = homeBlock ? homeOwnerNow(messages) : null;
     const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
@@ -6019,6 +6059,64 @@
    */
   const SCENE_PROPS = /(?<![\wÀ-ÿ])(couteau|farine|pâte à|tablier|four|casserole|poêle|fouet|saladier|rouleau à pâtisserie|plan de travail|cuisine|douche|baignoire|jardin|voiture|plage|bureau|ordinateur|téléphone|caddie|supermarché|restaurant|cinéma|ascenseur)(?![\wÀ-ÿ])/gi;
   const SCENE_MOVE = /(?<![\wÀ-ÿ])(je (?:me lève|vais|file|cours|t'emmène|t'entraîne|retourne|reviens|passe dans|rejoins|me dirige)|on (?:va|file|passe|retourne|se lève)|allons|viens avec moi|suis-moi|plus tard|demain|ce soir|la prochaine fois|un autre jour|tout à l'heure|direction)(?![\wÀ-ÿ])/i;
+  /**
+   * Personne ou lien inventé : la réponse parle de « son nouveau mari », de « chef »… alors que ni la fiche (scénario,
+   * caractère, message d'accueil) ni la conversation n'en parlent (Aurélie, belle-sœur, au mariage d'UNE AMIE, disait
+   * « ma sœur… son nouveau mari » et appelait le joueur « chef »).
+   */
+  const ROLE_RE = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|sa|ma|ta|notre|votre|leur) (?:nouveau |nouvelle |futur |future |ex-?|propre )?(mari|femme|épouse|époux|fiancée?|copain|copine|petit ami|petite amie|compagnon|compagne|patron|patronne|chef|boss|collègue|voisine?|sœur|frère|mère|père|maman|papa|fille|fils|cousine?|tante|oncle|belle-mère|beau-père|belle-sœur|beau-frère|meilleure amie|meilleur ami|mec|nana|amant|maîtresse)|(chef|patron|boss))(?![\wÀ-ÿ])/gi;
+  function inventedRole(char, messages, reply, mem) {
+    const c = char || {};
+    const sheet = [c.scenario, c.personality, c.greeting, c.system_extra, c.background, c.title, Array.isArray(c.tags) ? c.tags.join(" ") : "",
+      c.histoire, c.story, c.relation, c.role].map((x) => String(x || "")).join(" ");
+    let memTxt = "";
+    try { memTxt = mem ? JSON.stringify(mem) : ""; } catch (_) { memTxt = ""; }
+    const ctx = (sheet + " " + memTxt + " " + (Array.isArray(messages) ? messages : []).slice(-30).map((m) => String(m && m.content || "")).join(" ")).toLowerCase();
+    const out = [];
+    const t = String(reply || "");
+    let x; ROLE_RE.lastIndex = 0;
+    while ((x = ROLE_RE.exec(t))) {
+      const noun = String(x[1] || x[2] || "").toLowerCase();
+      const root = noun.replace(/e$/, "").replace(/^(fiancé)e?$/, "fiancé");
+      // mot entier (« mari » ne doit pas être trouvé dans « mariage »)
+      const esc = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (noun && !new RegExp("(?<![\\wÀ-ÿ])" + esc + "(?:e|s|es)?(?![\\wÀ-ÿ])", "i").test(ctx)) out.push(x[0]);
+    }
+    return [...new Set(out)].join(", ");
+  }
+  /** Lien avec le joueur et situation de départ, tirés du scénario (rappel envoyé avec une réponse « fait inventé »). */
+  function scenarioLinkLine(char) {
+    const sc = String((char && char.scenario) || "");
+    const pick = (re) => { const m = sc.match(re); return m ? m[1].replace(/\s+/g, " ").trim() : ""; };
+    const link = pick(/Lien avec toi\s*\n?([\s\S]{0,320}?)(?:\n\s*\n|🏠|$)/);
+    const start = pick(/Scénario de départ\s*\n?([\s\S]{0,260}?)(?:\n\s*\n|$)/);
+    const role = pick(/Rôle\s*:\s*([^\n]{0,120})/);
+    return [role && "Rôle : " + role, link && "Lien : " + link, start && "Départ : " + start].filter(Boolean).join(" | ").slice(0, 700) || sc.replace(/\s+/g, " ").slice(0, 400);
+  }
+  /**
+   * Formules toutes faites reprises à presque chaque scène intime, chez tous les personnages (« tu me fais vibrer »…).
+   * Interdites d'office ; une formule déjà dite dans ses 8 dernières répliques fait refaire la réponse.
+   */
+  const CLICHES = [
+    "tu me fais vibrer", "me fait vibrer", "me fais vibrer", "chaque fibre de mon (?:corps|être)", "un frisson (?:me )?parcourt", "frisson(?:s)? (?:le long de|dans) (?:ma colonne|mon échine|mon dos)",
+    "le souffle coupé", "mon cœur s'emballe", "mon cœur bat la chamade", "une chaleur (?:envahit|se répand|monte)", "je fonds", "tu me rends folle",
+    "un gémissement m'échappe", "je me mords la lèvre", "mes joues s'empourprent", "électrise", "à l'aube d'un nouveau",
+  ];
+  const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
+  function clichesIn(t) { const out = []; let x; CLICHE_RE.lastIndex = 0; const s0 = String(t || "").replace(/[’‘]/g, "'"); while ((x = CLICHE_RE.exec(s0))) out.push(x[0].toLowerCase()); return out; }
+  function usedCliches(messages) {
+    return [...new Set((Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-8).flatMap((m) => clichesIn(m.content)))];
+  }
+  function clicheBlock(messages) {
+    const used = usedCliches(messages);
+    return "EXPRESSIONS USÉES (interdites, trouve tes propres mots, concrets et propres à toi) : « tu me fais vibrer », « chaque fibre de mon corps », « un frisson me parcourt », « mon cœur s'emballe », « une chaleur m'envahit », « je fonds »" +
+      (used.length ? " ; et surtout celles que tu viens d'employer : « " + used.slice(0, 6).join(" », « ") + " »" : "") + ".";
+  }
+  function repeatedCliche(messages, reply) {
+    const used = usedCliches(messages);
+    const now = clichesIn(reply);
+    return now.find((c) => used.includes(c) || /vibrer/.test(c)) || "";
+  }
   function sceneJump(messages, reply) {
     const t = String(reply || "").replace(/[’‘]/g, "'");
     const props = [...new Set((t.match(SCENE_PROPS) || []).map((x) => x.toLowerCase()))];
@@ -6029,7 +6127,7 @@
     return fresh.length ? fresh.join(", ") : "";
   }
   const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -6193,15 +6291,17 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
               mots: "incomplète : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point). Écris des phrases entières et correctes",
+              cliche: "répétitive : « " + repeatedCliche(messages, result.reply) + " » est une formule toute faite que tu emploies sans cesse. Décris ce que tu ressens avec des mots concrets et nouveaux (une sensation précise de ton corps, un geste, une réplique)",
+              fait: "fausse : tu as inventé « " + inventedRole(char, messages, result.reply, memSnap) + " », qui n'existe ni dans ton histoire ni dans la conversation. Reste fidèle à ton scénario (lieu, événement, liens entre les personnes) : " + scenarioLinkLine(char),
               saut: "un saut de scène : tu as fait apparaître « " + sceneJump(messages, result.reply) + " », absent(s) de la scène en cours, sans aucun déplacement. Reste exactement là où vous êtes, dans la même position et le même moment ; un sous-entendu du joueur se comprend dans ce contexte",
               position: "incohérente avec la scène : " + [posBlock.replace(/^POSITION DU MOMENT[^:]*:\s*/, ""), gestBlock.replace(/^GESTES DU JOUEUR[^:]*:\s*/, "")].filter(Boolean).join(" ") + " Reprends exactement depuis là, dans ton rôle",
               pensée: "il manque une pensée intérieure brève, personnelle et spécifique à ce tour",
@@ -6222,9 +6322,9 @@
               try {
                 const retry = await callOne(re, fixSys);
                 const contra = (r) => nudeNow && CLOTHES_CONTRADICTION.test(String(r && r.reply || ""));
-                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) || inventedGesture(messages, retry.reply) || brokenWords(retry.reply) || (calmNow && EXPLICIT_REPLY.test(String(retry.reply || ""))) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) || inventedGesture(messages, result.reply) || brokenWords(result.reply) || (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? 3 : 0))) result = retry;
+                if (retry && !isRefusalReply(retry.reply) && (replyScore(retry.reply, char) - (contra(retry) || posContra(retry) || homeContra(retry) || sceneJump(messages, retry.reply) || inventedRole(char, messages, retry.reply, memSnap) || inventedGesture(messages, retry.reply) || brokenWords(retry.reply) || (calmNow && EXPLICIT_REPLY.test(String(retry.reply || ""))) ? 3 : 0)) > (replyScore(result.reply, char) - (contra(result) || posContra(result) || homeContra(result) || sceneJump(messages, result.reply) || inventedRole(char, messages, result.reply, memSnap) || inventedGesture(messages, result.reply) || brokenWords(result.reply) || (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? 3 : 0))) result = retry;
               } catch (_) {}
-              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply) && !inventedGesture(messages, result.reply) && !brokenWords(result.reply) && !(calmNow && EXPLICIT_REPLY.test(String(result.reply || "")))) break;
+              if (!replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages }) && !(nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) && !posContra(result) && !homeContra(result) && !sceneJump(messages, result.reply) && !inventedRole(char, messages, result.reply, memSnap) && !inventedGesture(messages, result.reply) && !brokenWords(result.reply) && !(calmNow && EXPLICIT_REPLY.test(String(result.reply || "")))) break;
             }
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
@@ -6597,8 +6697,9 @@
         // Identité courte et pondérée EN TÊTE (morphologie, poitrine, cheveux, yeux de la fiche) : le long prompt descriptif
         // passait après 77 jetons CLIP et SD 1.5 dessinait une femme générique (mince, blonde, tailleur)
         let idTags = "";
-        try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
-        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.3), " : "") + "natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
+        // « fat », « soft belly », « thick arms » à 1,3 donnaient des bourrelets caricaturaux : retirés, poids 1,15
+        try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old|fat|soft belly|thick arms|big ass)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
+        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -6614,16 +6715,18 @@
         // négatif du prompt (il remplaçait le négatif par défaut, nudité comprise, et le SD 1.5 sortait des nus)
         const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
           "nude, naked, topless, nipples, bare breasts, exposed breasts, exposed genitals, see-through clothing, " +
-          "deformed face, distorted face, asymmetric eyes, deformed iris, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
+          "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, " +
+          "morbidly obese, belly rolls, sagging belly, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
           prompt: mnnPrompt,
           negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
-          strength: sourceImage ? 0.56 : 1.0, // un peu moins de 0,62 : le visage de la toile est mieux gardé
+          strength: sourceImage ? 0.6 : 1.0, // 0,56 laissait un visage « collé » (raccords, teint différent) ; 0,62 le perdait
           // 448×640 et 22 étapes : environ deux fois moins de calcul que 512×768 / 26 (génération trop longue sur téléphone)
+          // Le décodeur rapide (TAESD) fait l'essentiel du gain : on revient à 512×768, plus net pour le visage
           steps: 22,
-          width: 448,
-          height: 640,
+          width: 512,
+          height: 768,
           cfg: 6 // Realistic Vision : 7 « brûle » les couleurs et durcit les visages
         };
         const started = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(request)) || "{}");
