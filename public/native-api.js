@@ -576,7 +576,16 @@
       const tex = /bouclé/.test(fr) ? ", curly" : /ondulé/.test(fr) ? ", wavy" : /lisse|raide/.test(fr) ? ", straight" : "";
       if (col) hair = len + col + " hair" + tex;
     }
-    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", hair, prompt };
+    // Teint de la fiche : absent du verrou, la photo sortait mate ou bronzée pour une peau « claire porcelaine »
+    let skin = (enLow.match(/[^,]*\bskin\b[^,]*/i) || [""])[0].replace(/^\s*\(?/, "").trim();
+    if (!skin && ph.peau) {
+      const pf = String(ph.peau).toLowerCase();
+      skin = /porcelaine/.test(pf) ? "fair porcelain skin" : /claire|pâle|pale/.test(pf) ? "fair skin" : /ébène|ebene|noire/.test(pf) ? "dark brown skin" : /caramel|dor[ée]e/.test(pf) ? "golden caramel skin"
+        : /mate|olive/.test(pf) ? "olive skin" : /brune|métisse|metisse/.test(pf) ? "brown skin" : "";
+    }
+    // SD (AI Horde, local) exagère les gros bonnets (poitrine caricaturale) : mots plus sobres que pour FLUX
+    const bustSd = /^[H-K]$/.test(cupL) ? "very large heavy natural breasts, " + cupL + "-cup, realistic proportions" : (CUP_WORDS[cupL] || "");
+    return { ...shape, morph, height, bust, bustWords: CUP_WORDS[cupL] || "", bustSd, hair, skin, prompt };
   }
   window.leaRewardMorphologyProfile = rewardMorphologyProfile;
 
@@ -841,13 +850,26 @@
     // Horde CorruptPrompt: retirer mots souvent refusés + mineurs.
     return String(text || "")
       .replace(/\b(child|children|kid|kids|underage|loli|shota|minor|schoolgirl)\b/gi, "")
-      .replace(/\b(lingerie|nude|naked|nsfw|explicit|seductive|teasing|cleavage|fishnet|garter|bralette|bodysuit)\b/gi, "")
+      // « lingerie » retiré laissait une tenue sans vêtement (« light, translucent in soft pastel, minimal straps ») :
+      // FLUX inventait une salopette. Remplacé par un vêtement de nuit couvrant.
+      .replace(/\blingerie\b/gi, "silk nightwear").replace(/\bbralette\b/gi, "silk camisole").replace(/\bbodysuit\b/gi, "fitted top")
+      .replace(/\b(nude|naked|nsfw|explicit|seductive|teasing|cleavage|fishnet|garter)\b/gi, "")
       .replace(/\b(deep\s*v|plunging|micro\s*skirt|unbuttoned\s*low)\b/gi, "")
       .replace(/\b(gros seins|décolleté profond|soutien-gorge)\b/gi, "silhouette")
       .replace(/\b(real person|celebrity name|named politician)\b/gi, "")
       .replace(/\s{2,}/g, " ")
       .trim();
   }
+
+  /** Valeurs vides du modèle de texte (« unknown », « unclear from context defaulting to usual outfit… ») : retirées. */
+  const FILLER_RE = /\b(?:unknown|unclear|unspecified|not (?:specified|mentioned|stated|described|given|clear|visible)|no specific\w*|n\/a|none|default\w*|as before|same as (?:before|memory)|context)\b/i;
+  function dropFiller(v) {
+    return String(v || "").split(/\s*[,;]\s*/).filter((x) => x && !FILLER_RE.test(x)).join(", ").trim();
+  }
+  window.leaDropFiller = dropFiller;
+  /** Un « lieu » qui n'est qu'une lumière (« soft natural light ») ne dit pas où elle est. */
+  const LIGHT_ONLY = /^(?:(?:soft|warm|bright|natural|diffuse|dim|gentle|golden|morning|afternoon|indoor|white|well-lit|cozy|ambient)\s*)*(?:light(?:ing)?|daylight|sunlight|glow)?$/i;
+  function placeIsOnlyLight(p) { return !String(p || "").split(/\s*,\s*/).some((x) => x && !LIGHT_ONLY.test(x.trim())); }
 
   function sanitizeAppearanceForImage(text) {
     // Ne pas écraser chubby / ronde / volume — seulement le bruit hyper non réaliste
@@ -1127,7 +1149,10 @@
 
   /** Tenue issue de la mémoire (FR) → anglais, en restant non explicite. */
   function safeSceneOutfit(fr) {
-    let t = String(fr || "").toLowerCase();
+    // « Apolline porte un sous-vêtement léger, David t-shirt et short » : la tenue de l'homme partait dans la photo
+    let src = String(fr || "").split(/\s*[;,]\s*(?=(?:et\s+)?(?:toi|lui|il|[A-ZÉÈ][a-zéèëïç-]+)\s+(?:porte|est en|en |:|t-shirt|tee-shirt|jean|short|chemise|pantalon|polo|pull|torse|boxer|caleçon))/)[0];
+    src = src.replace(/^\s*[A-ZÉÈ][\wéèëïç-]+\s+(?=porte\b)/, "").replace(/\b(?:porte|portant|elle)\b/gi, " ");
+    let t = src.toLowerCase();
     if (!t.trim()) return "";
     // Nudité / seins nus → tenue suggestive mais couverte
     // « dos nu », « épaules nues », « pieds nus »… ne sont pas de la nudité (une robe de bal dos nu
@@ -1143,6 +1168,7 @@
       [/dor[ée]e?s?/g, "gold"], [/argent[ée]e?s?/g, "silver"], [/vertes?/g, "green"], [/violette?s?/g, "purple"], [/bordeaux/g, "burgundy"],
       [/manteau/g, "coat"], [/veste/g, "jacket"], [/blouse/g, "blouse"], [/uniforme/g, "uniform"], [/tablier/g, "apron"], [/bottes?/g, "boots"],
       [/longue/g, "long"], [/courte/g, "short"], [/moulante?/g, "tight"], [/[ée]l[ée]gante?/g, "elegant"],
+      [/sous[- ]v[êe]tements?\s+l[ée]g[eè]re?s?/g, "light silk camisole set"], [/sous[- ]v[êe]tements?/g, "silk camisole set"], [/l[ée]g[eè]re?s?/g, "light"], [/\b(?:un|une|le|la|les|sa|son|ses)\b/g, " "],
       [/nuisette/g, "satin nightie"], [/lingerie/g, "lace lingerie set"], [/soutien[- ]?gorge/g, "bra"], [/culotte|string/g, "matching panties"],
       [/peignoir/g, "bathrobe"], [/serviette/g, "bath towel wrapped around her body"], [/robe de soirée/g, "evening dress"], [/\brobe\b/g, "dress"], [/\b(en|de|du|des|avec|et)\b/g, " "],
       [/jupe/g, "skirt"], [/jean/g, "jeans"], [/short/g, "shorts"], [/débardeur|debardeur/g, "tank top"], [/chemise/g, "shirt"],
@@ -1193,6 +1219,7 @@
       "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
       "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
       "Set pov to true if the man is physically with her in the moment. " +
+      "Never write unknown, unclear or unspecified: if the messages do not name her clothes, use the memory outfit (only HER garments, never the man's). place is a real location (kitchen, bedroom, living room…), never only a light. The memory place note may contain an old body position: take positions only from the >>> lines. " +
       "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 30 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
@@ -1206,8 +1233,11 @@
         const m = raw.match(/\{[\s\S]*\}/);
         if (!m) continue;
         const j = JSON.parse(m[0]);
-        let outfit = sanitizeForHordePrompt(String(j.outfit || "")).slice(0, 180);
-        const place = sanitizeForHordePrompt(String(j.place || "")).slice(0, 120);
+        let outfit = sanitizeForHordePrompt(dropFiller(j.outfit)).slice(0, 180);
+        if (!outfit) outfit = safeSceneOutfit(mem && mem.wardrobe);
+        let place = sanitizeForHordePrompt(dropFiller(j.place)).slice(0, 120);
+        if (placeIsOnlyLight(place)) { const fp = safeScenePlace(mem && mem.scene); if (fp) place = fp + (place ? ", " + place : ""); }
+        ["pose", "expression", "light"].forEach((k) => { j[k] = dropFiller(j[k]); });
         // Détection sur le texte BRUT : sanitizeForHordePrompt retire « nude », « naked »… (la nudité n'était jamais vue)
         const rawOutfit = String(j.outfit || "");
         const nude = !!st.allowNude && /\b(nude|naked|topless|bare (breasts|chest)|nipples?|undressed)\b/i.test(rawOutfit);
@@ -1762,12 +1792,17 @@
             j.tags = String(j.tags || "").replace(/,?\s*(?:wedding dress|bridal[^,]*|veil|tiara)/gi, "");
           }
         } catch (_) {}
-        const clean = (v, n) => stripLooks(String(v || "").replace(/[\n#()]+/g, " ").replace(/\s+/g, " ").trim()
+        const clean = (v, n) => stripLooks(dropFiller(String(v || "").replace(/[\n#()]+/g, " ")).replace(/\s+/g, " ").trim()
           .replace(soloChar ? /\b(?:left|right) (?:woman|man)\s*:\s*/gi : /^\b$/, "").replace(soloChar ? /\bman\s*:\s*/gi : /^\b$/, "the man ")).slice(0, n);
         // Personnage seul : la tenue de l'homme (« RIGHT man: t-shirt gris, jean ») n'a rien à faire dans l'image (vue subjective)
         const outfit = clean(soloChar ? String(j.outfit || "").split(/\b(?:right |left )?man\s*:/i)[0] : j.outfit, 180), extra = clean(j.tags, 220);
         let place = clean(j.place, 120);
         if (where && !place.toLowerCase().includes(where.split(",")[0])) place = (where + (place ? ", " + place : "")).slice(0, 140);
+        // « soft natural light » comme lieu (cuisine de la scène perdue) : lieu de la mémoire
+        if (placeIsOnlyLight(place)) { const fp = safeScenePlace(mem && mem.scene) || safeScenePlace(char && char.scenario); if (fp) place = (fp + (place ? ", " + place : "")).slice(0, 140); }
+        // Tenue vide (« unclear… defaulting to usual outfit ») : celle de la mémoire, sinon sa tenue habituelle
+        let outfitF = outfit;
+        if (!outfitF && !act) outfitF = safeSceneOutfit(String(mem && mem.wardrobe || "")) || ((char && Array.isArray(char.outfits) ? char.outfits : []).find((o) => o && !/scenario/i.test(String(o))) || "");
         // L'acte lu dans les messages passe en tête de l'action (il ne peut plus être remplacé par un geste voisin)
         let action = clean(j.action, 180);
         // Acte ou position lus dans le texte : les postures contraires inventées par le modèle (« lying back », « resting ») partent
@@ -1778,12 +1813,21 @@
         if (/\banal sex\b/.test(act)) action = action.replace(/,?\s*(?:engaged in )?(?:sex, )?vaginal (?:penetration|sex)\b/gi, "");
         if (act && !action.toLowerCase().includes(act.split(",")[0])) action = act + (action ? ", " + action : "");
         if (rest && !action.toLowerCase().includes(rest.split(",")[0])) action = rest + (action ? ", " + action : "");
-        action = action.slice(0, 240);
-        const rawTags = [action, outfit, place, extra].filter(Boolean).join(", ");
+        // Objet qu'ELLE tend (« holds a spoon … toward the viewer ») : dessiné dans la main de l'homme, la crème
+        // coulant sur son ventre. L'objet reste dans sa main à elle ; pas de mains de l'homme ajoutées.
+        let held = "";
+        if (soloChar && !act && !j.nsfw) {
+          const hm = action.match(/\b(?:holds?|holding|offers?|offering|hands?|handing|extends?|extending|presents?|presenting)\b(?:\s+(?:out|up|over))?\s+(?:a|an|the|her|some)?\s*([a-z]+)/i);
+          if (hm && !/^(?:toward|towards|to|it|out|up|hand|hands|arm|arms|him|viewer|the|his)$/i.test(hm[1])) held = hm[1].toLowerCase();
+          if (held) action = (action + ", holding " + held + " in her own hand, offering " + held + " to viewer, her arm extended toward viewer").slice(0, 300);
+        }
+        const extraF = held ? extra.replace(/(?:^|,\s*)cream(?=,|$)/i, ", dessert cream inside the " + held).replace(/^,\s*/, "") : extra;
+        action = action.slice(0, 300);
+        const rawTags = [action, outfitF, place, extraF].filter(Boolean).join(", ");
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const tags = normalizeAnimeAdultTags(rawTags);
         if (tags.trim()) return { src: t.src + (act ? " · acte lu : " + act : "") + (pose ? " · position lue : " + pose.split(",")[0] : "") + (rest ? " · pose lue : " + rest : ""), nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
-          outfit: normalizeAnimeAdultTags(outfit), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extra) };
+          outfit: normalizeAnimeAdultTags(outfitF), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extraF), held };
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
@@ -1864,7 +1908,7 @@
       sc = Object.assign({}, sc, { action: String(sc.action || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss, kissing the viewer, face close to the camera, lips parted"), extra: String(sc.extra || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss") });
     }
     // Tes mains (vue subjective) : presque toujours sur ses hanches, sa poitrine ou son ventre — le modèle les posait sur son cou
-    if (!isDuo && sc.withMan && !/\b(?:fellatio|handjob|paizuri|cunnilingus|fingering)\b/i.test(String(sc.action || ""))) {
+    if (!isDuo && sc.withMan && !sc.held && !/\b(?:fellatio|handjob|paizuri|cunnilingus|fingering)\b/i.test(String(sc.action || ""))) {
       const a0 = String(sc.action || "");
       const exposed = /\b(?:nude|naked|topless)\b/i.test(String(sc.outfit || "") + " " + a0);
       const pick = /\b(?:doggystyle|from behind|all fours|anal)\b/i.test(a0) ? "pov hands on her hips, gripping her waist"
@@ -1898,7 +1942,7 @@
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
       ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
-      : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, pov hands, hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
+      : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, " + (sc.held ? "" : "pov hands, ") + "hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, muddy colors, (sepia, yellow tint, green tint, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
@@ -1911,10 +1955,13 @@
     {
       const mph = String(((c && c.physique) || {}).morph || ((c && c.physique) || {}).morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/[\s-]+/g, "_");
       if (!isDuo && /^(ronde|tres_ronde|genereuse)$/.test(mph)) {
-        neg = neg.replace(/,?\s*fat man\b/, "") + ", (slim, skinny, thin, slender, narrow waist, thin thighs, flat stomach, petite:1.3)";
+        neg = neg.replace(/,?\s*fat man\b/, "") + ", (slim, skinny, thin, slender, narrow waist, thin thighs, flat stomach, petite:1.3), (pregnant, pregnant belly:1.3)";
       }
     }
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
+    if (sc.held && !isDuo) neg += ", (man holding the " + sc.held + ", pov hand holding the " + sc.held + ", male hand holding " + sc.held + ":1.3)";
+    // Scène non explicite : aucun liquide blanc sur elle (la crème de la cuillère coulait sur son ventre)
+    if (!sc.nsfw) neg += ", (white liquid on body, dripping white liquid, liquid on clothes, cum:1.25)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     if (!isDuo) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)"; // tailles au-dessus de la fiche exclues (personnage seul)
     let posOut = pos;
@@ -2258,11 +2305,19 @@
   function poseFromText(fr) {
     const t = String(fr || "").toLowerCase();
     const map = [[/allong|couch|sur le lit|sur le dos/, "lit"], [/de dos|me retourne|cambr|à quatre pattes/, "cambree"], [/pench/, "penchee"],
-      [/assise|assis sur|sur tes genoux|à califourchon/, "assise"], [/contre le mur|plaqu/, "mur"], [/miroir|selfie/, "miroir"], [/bretelle/, "bretelle"]];
+      [/assise|assis sur|sur tes genoux|à califourchon/, "assise"], [/contre (?:le|un) mur|contre la porte|plaqu\w* contre (?:le|la|un|une) (?:mur|porte|frigo|réfrigérateur|placard)/, "mur"], [/miroir|selfie/, "miroir"], [/bretelle/, "bretelle"]];
     for (const [re, k] of map) if (re.test(t)) return k;
     return "";
   }
   window.leaPoseFromText = poseFromText;
+  /** Repli sans modèle de texte : baiser ou étreinte des derniers messages en pose anglaise (avant : rien, photo seule contre un mur). */
+  function poseEnFromText(fr) {
+    const t = String(fr || "").toLowerCase();
+    if (/embrass|baiser|bisou|ses lèvres|mes lèvres|tes lèvres/.test(t)) return "pov close-up, she leans in to kiss the viewer, face close to the camera, lips slightly parted, eyes half closed, one hand resting on his chest";
+    if (/enlac|dans (?:tes|mes|ses) bras|câlin|serr\w* contre|plaqu\w* contre (?:moi|toi|lui)|blottie/.test(t)) return "pov close-up, held close in the viewer's arms, her hands on his chest, face close to the camera, looking up at him";
+    return "";
+  }
+  window.leaPoseEnFromText = poseEnFromText;
   function safeScenePlace(fr) {
     const t = String(fr || "").toLowerCase();
     const map = [[/bal masqu|mascarade|carnaval/, "opulent masquerade ball, candlelit ballroom, masked guests"], [/salle de bal|\bbal\b|gala|r[ée]ception/, "elegant ballroom gala"],
@@ -3615,7 +3670,9 @@
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
               // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
-              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + "." + (m.hair ? " Her hair: " + m.hair + " (same colour and length as input_image_0)." : "") + " ")(rewardMorphologyProfile(char)) +
+              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + "." + (m.skin ? " Her skin: " + m.skin + "." : "") + (m.hair ? " Her hair: " + m.hair + " (same colour and length as input_image_0)." : "") +
+                // Dans ses bras / un baiser : FLUX l'amincissait (couple « standard »)
+                (/^(?:ronde|tres_ronde|genereuse|pulpeuse)$/.test(m.morph) ? " Even in an embrace or close to the man she keeps exactly this full plus-size body, never slimmer; the man has an average build." : "") + " ")(rewardMorphologyProfile(char)) +
               "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
               "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
               rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
@@ -6658,10 +6715,13 @@
         if (!duoChar && body.kind !== "portrait" && !body.retouchKey) {
           try {
             const m = rewardMorphologyProfile(char);
-            const lockTxt = [m.label, m.bustWords, m.hair].filter(Boolean).join(", ");
+            const sd = /horde|mnn/i.test(String(promptEngine));
+            const lockTxt = [m.label, sd ? m.bustSd : m.bustWords, m.skin, m.hair].filter(Boolean).join(", ");
             // après les marqueurs de tête ([[cf_strength:…]], [[nsfw…]]) que la file Android lit au début du prompt
-            const lockStr = /horde|mnn/i.test(String(promptEngine)) ? "(" + lockTxt + ":1.2), " : "Her body: " + lockTxt + ". ";
+            const lockStr = sd ? "(" + lockTxt + ":1.15), " : "Her body: " + lockTxt + ". ";
             if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
+            // Poitrine caricaturale (récompense niveau 20 : bonnet H dessiné plus gros que la tête) : exclue en SD
+            if (sd && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### (hyper breasts, gigantic breasts, oversized breasts, cartoonish proportions:1.25), ");
           } catch (_) {}
         }
       }
@@ -6808,7 +6868,7 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : ((m, p) => m ? String(p).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + "Her body: " + m + ". ") : p)((() => { try { const r = rewardMorphologyProfile(char); return [r.label, r.bustWords, r.hair].filter(Boolean).join(", "); } catch (_) { return ""; } })(), buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts))),
+              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : ((m, p) => m ? String(p).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + "Her body: " + m + ". ") : p)((() => { try { const r = rewardMorphologyProfile(char); return [r.label, r.bustWords, r.skin, r.hair].filter(Boolean).join(", "); } catch (_) { return ""; } })(), buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts))),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
