@@ -6165,6 +6165,8 @@
     "tu me fais vibrer", "me fait vibrer", "me fais vibrer", "chaque fibre de mon (?:corps|être)", "un frisson (?:me )?parcourt", "frisson(?:s)? (?:le long de|dans) (?:ma colonne|mon échine|mon dos)",
     "le souffle coupé", "mon cœur s'emballe", "mon cœur bat la chamade", "une chaleur (?:envahit|se répand|monte)", "je fonds", "tu me rends folle",
     "un gémissement m'échappe", "je me mords la lèvre", "mes joues s'empourprent", "électrise", "à l'aube d'un nouveau",
+    // tics de fiche repris à chaque réponse (« recule d'un demi-pas, puis revient »)
+    "(?:je )?recule d'un demi-pas", "mes joues (?:en feu|brûlantes)",
   ];
   const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
   function clichesIn(t) { const out = []; let x; CLICHE_RE.lastIndex = 0; const s0 = String(t || "").replace(/[’‘]/g, "'"); while ((x = CLICHE_RE.exec(s0))) out.push(x[0].toLowerCase()); return out; }
@@ -6189,6 +6191,14 @@
     [/mon cœur bat la chamade/gi, ["mon cœur cogne fort"]],
     [/une chaleur (?:m')?(?:envahit|se répand dans|monte dans)/gi, ["une douce brûlure gagne"]],
   ];
+  /** Bouche sur son sexe ET, dans la même réponse, son visage (cheveux, cou, baiser, regard) : impossible. */
+  function bodyClash(reply) {
+    const t = String(reply || "").replace(/[’‘]/g, "'").replace(/\([^)]*\)/g, "");
+    const oral = /(?:ma langue|ma bouche|mes lèvres)[^.!?]{0,50}(?:testicules?|bourses|ta bite|ta queue|ton gland|ton membre|ton sexe)|(?:ta bite|ta queue|ton gland|ton membre|ton sexe)[^.!?]{0,30}(?:dans|entre) (?:ma bouche|mes lèvres)/i.test(t);
+    if (!oral) return "";
+    const face = t.match(/(?:l'odeur (?:sucrée )?de tes cheveux|dans tes cheveux|ton cou|ta nuque|tes lèvres|nos lèvres|ta bouche|je t'embrasse|ton oreille|tes yeux|ton regard)/i);
+    return face ? face[0] : "";
+  }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
@@ -6377,11 +6387,12 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || (issue === "cliche" && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
+              corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
