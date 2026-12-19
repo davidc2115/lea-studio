@@ -4280,7 +4280,7 @@
    * et le personnage reculait même au niveau Amante. N'est traité comme un refus du modèle que si la relation permet
    * l'intimité (niveau Intime, 60 et plus) et que le joueur vient d'engager un moment intime.
    */
-  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends))(?![\wÀ-ÿ])/i;
+  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement)(?![\wÀ-ÿ])/i;
   const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
   function isRefusalReply(text) {
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
@@ -4349,6 +4349,7 @@
 
       for (const model of modelsToTry) {
         if (gDayOff(k, model)) continue;
+        if (shyOff(model) && modelsToTry.some((m2) => m2 !== model && !shyOff(m2))) continue;
         // Modèle surchargé (503 / délai) il y a moins de 5 min : sauté — chaque message refaisait 2 essais de 10 s sur
         // Gemma en panne avant d'arriver au modèle qui répond (22 s d'attente)
         try { if (Number(localStorage.getItem("lea.gDown." + model) || 0) > Date.now() && modelsToTry.some((m2) => m2 !== model && !(Number(localStorage.getItem("lea.gDown." + m2) || 0) > Date.now()))) continue; } catch (_) {}
@@ -4795,7 +4796,13 @@
   // Taille de la requête en cours (consignes + messages), affichée dans « Dernières réponses »
   let CUR_REQ_CHARS = 0;
   const reqChars = (system, messages) => String(system || "").length + (Array.isArray(messages) ? messages : []).reduce((n, m) => n + String(m && m.content || "").length, 0);
+  /** Modèle qui a rendu la dernière réponse (pour écarter celui qui « recule » en pleine scène intime). */
+  function shyOff(model) {
+    if (!window.__leaIntimateTurn) return false;
+    try { return Number(localStorage.getItem("lea.shy." + model) || 0) > Date.now(); } catch (_) { return false; }
+  }
   function llmTrace(entry) {
+    try { if (entry && entry.model) window.__leaLastModel = String(entry.model); } catch (_) {}
     try {
       const t = JSON.parse(localStorage.getItem("lea.llmTrace") || "[]");
       t.push(Object.assign({ at: Date.now(), chars: CUR_REQ_CHARS }, entry));
@@ -4928,6 +4935,8 @@
     for (const key of usable) {
       for (const model of groqModels) {
         if (tooLarge.has(model) || mDayOff(key, model)) continue;
+        // Scène intime : modèle qui vient de reculer sans raison mis de côté 1 h (s'il reste un autre modèle)
+        if (shyOff(model) && groqModels.some((m2) => m2 !== model && !shyOff(m2) && !tooLarge.has(m2))) continue;
         let mt = maxTokens;
         let lastFit = null;
         // Limite déjà connue pour ce modèle : on envoie directement une requête qui tient
@@ -6115,7 +6124,14 @@
     let bondScoreNow = 0;
     try { bondScoreNow = Number(bondOf(charId).score) || 0; } catch (_) {}
     const lastUserText = String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "");
-    const backoffCheck = bondScoreNow >= 60 && INTIMATE_ASK.test(lastUserText);
+    // Recul BRUSQUE en pleine scène acceptée : sa réplique précédente participait à la scène (aucun recul) et le joueur
+    // continue — c'est le modèle qui bloque, pas le personnage (une autre réponse accepte). Un refus déjà exprimé au
+    // tour précédent n'est pas concerné : il n'est pas « brusque ».
+    const prevAssistantText = String(((messages || []).filter((m) => m && m.role === "assistant" && m.content).slice(-1)[0] || {}).content || "");
+    const sceneWasOn = SEXY_TURN.test(prevAssistantText) && !SOFT_BACKOFF.test(prevAssistantText);
+    const backoffCheck = bondScoreNow >= 60 && !SOFT_BACKOFF.test(prevAssistantText) &&
+      (sceneWasOn ? (INTIMATE_ASK.test(lastUserText) || SEXY_TURN.test(lastUserText)) : INTIMATE_ASK.test(lastUserText));
+    window.__leaIntimateTurn = backoffCheck;
     const isSoftBackoff = (r) => backoffCheck && SOFT_BACKOFF.test(String(r && r.reply || ""));
     const backoffSys = nsfwForceSys + "\n\nNIVEAU DE RELATION : " + bondScoreNow + "/100 — vous êtes déjà intimes, elle a envie " + (playerIsWoman() ? "d'elle" : "de lui") + ". " +
       "Elle ne recule pas et ne dit pas qu'elle n'est « pas prête » : elle répond au geste du joueur, avec son tempérament (douce, timide ou audacieuse), dans la scène en cours.";
@@ -6150,6 +6166,8 @@
           continue;
         }
         if (isSoftBackoff(result)) {
+          // Ce modèle a bloqué en pleine scène : écarté 1 h pour les tours intimes (le suivant prend le relais)
+          try { if (window.__leaLastModel) localStorage.setItem("lea.shy." + window.__leaLastModel, String(Date.now() + 3600e3)); } catch (_) {}
           let retry = null;
           try { retry = await callOne(eng, backoffSys); } catch (_) { retry = null; }
           if (retry && !isRefusalReply(retry.reply) && !isSoftBackoff(retry)) result = retry;
