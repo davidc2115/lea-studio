@@ -1387,7 +1387,16 @@ public class LeaBridge {
         String ref = cf.optString("ref");
         if (ref.length() > 500 && looksLikeReference(key, ref)) {
             try { deleteGalleryImage(key); } catch (Exception ignored) {}
-            key = cloudflareBlockingRef(cf, charId, account, token, "");
+            // Relance avec son visage seul (sans référence du tout : une inconnue mince en t-shirt) ; le texte précise
+            // que cette image ne donne que le visage, pas le cadrage ni la tenue
+            String face = cf.optString("faceRef");
+            JSONObject cf2 = cf;
+            if (face.length() > 500) {
+                cf2 = new JSONObject(cf.toString());
+                String p = "input_image_0 only shows her FACE: keep exactly this face, hair colour and skin tone, but do NOT copy its framing, clothes, pose or background. Full new scene: " + cf.optString("prompt");
+                cf2.put("prompt", p.length() > 2048 ? p.substring(0, 2048) : p);
+            }
+            key = cloudflareBlockingRef(cf2, charId, account, token, face.length() > 500 ? face : "");
         }
         return key;
     }
