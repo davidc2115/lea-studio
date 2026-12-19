@@ -2624,6 +2624,9 @@ async function runSceneImageJob(c) {
     let desc = null;
     const allowNude = !!(window.leaRealNudityOk && window.leaRealNudityOk(c));
     try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude })) : null; } catch (_) { desc = null; }
+    // Repli sans modèle de texte : baiser / étreinte des derniers messages (avant : photo seule, bras levés contre un mur)
+    const lastTxt2 = chatMsgs.slice(-2).map((m) => m.content || "").join(" ");
+    const fbPose = !desc && window.leaPoseEnFromText ? window.leaPoseEnFromText(lastTxt2) : "";
     const res = await api("/api/image/horde", {
       method: "POST",
       body: JSON.stringify({
@@ -2631,9 +2634,9 @@ async function runSceneImageJob(c) {
         settings: st, extra: "", outfit: "", place: "",
         outfitEn: (desc && desc.outfitEn) || "", placeEn: (desc && desc.placeEn) || "",
         // Ce qu'elle fait, son expression et la lumière de la scène (lus dans la conversation) ; sinon pose par mots-clés
-        poseEn: (desc && desc.poseEn) || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
+        poseEn: (desc && desc.poseEn) || fbPose || "", moodEn: (desc && desc.moodEn) || "", lightEn: (desc && desc.lightEn) || "",
         intensity: (desc && desc.intensity) || 0, pov: !desc || desc.pov !== false, nude: !!(allowNude && desc && desc.nude), nudeOutfit: (allowNude && desc && desc.nudeOutfit) || "",
-        pose: (desc && desc.poseEn) ? "" : (window.leaPoseFromText && window.leaPoseFromText(chatMsgs.slice(-2).map((m) => m.content || "").join(" "))) || "",
+        pose: ((desc && desc.poseEn) || fbPose) ? "" : (window.leaPoseFromText && window.leaPoseFromText(lastTxt2)) || "",
         outfitText: mem.wardrobe || "", placeText: mem.scene || "", faceFix: true, kind: "scene",
       }),
     });
@@ -2644,7 +2647,7 @@ async function runSceneImageJob(c) {
       if (window.leaSaveImgMeta) window.leaSaveImgMeta(stored, {
         scene: desc ? { src: "IA (photo réaliste)" + (desc.nude ? " · nudité" : ""), action: desc.poseEn || "", outfit: desc.nude ? (desc.nudeOutfit || "nude") : (desc.outfitEn || ""), place: desc.placeEn || "",
           extra: [desc.moodEn, desc.lightEn].filter(Boolean).join(", "), nsfw: !!desc.nude, withMan: desc.pov !== false }
-          : { src: "repli (IA indisponible) — mots-clés", action: "", outfit: mem.wardrobe || "", place: mem.scene || "", extra: "", nsfw: false, withMan: true },
+          : { src: "repli (IA indisponible) — mots-clés", action: fbPose, outfit: mem.wardrobe || "", place: mem.scene || "", extra: "", nsfw: false, withMan: true },
         msgs: chatMsgs.slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").slice(0, 300)),
         model: (res.meta && res.meta.model) || "",
       });
