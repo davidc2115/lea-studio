@@ -3623,7 +3623,9 @@
         // Moteur d'images choisi : Cloudflare (FLUX) d'abord quand des clés existent, sauf choix « AI Horde »
         // Les photos de récompense privilégient FLUX : meilleure fidélité du visage à partir de la référence.
         // AI Horde reste le repli automatique si toutes les clés Cloudflare sont en quota ou indisponibles.
-        spec.cfFirst = o.kind === "reward" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
+        // Photo de scène (habillée) : Cloudflare d'abord aussi — quelques secondes au lieu de plusieurs minutes de file
+        // AI Horde (HD + 2e passe visage) ; AI Horde reste le repli. Les scènes nues n'ont pas de cfPrompt : jamais ici.
+        spec.cfFirst = o.kind === "reward" || o.kind === "scene" || (localStorage.getItem("lea.imgEngine") || "cloudflare") === "cloudflare";
       }
     } catch (_) { /* pas de repli */ }
     const jobId = String(window.LeaAndroid.hordePipelineStart(JSON.stringify(spec)) || "");
@@ -4347,6 +4349,9 @@
 
       for (const model of modelsToTry) {
         if (gDayOff(k, model)) continue;
+        // Modèle surchargé (503 / délai) il y a moins de 5 min : sauté — chaque message refaisait 2 essais de 10 s sur
+        // Gemma en panne avant d'arriver au modèle qui répond (22 s d'attente)
+        try { if (Number(localStorage.getItem("lea.gDown." + model) || 0) > Date.now() && modelsToTry.some((m2) => m2 !== model && !(Number(localStorage.getItem("lea.gDown." + m2) || 0) > Date.now()))) continue; } catch (_) {}
         if (Date.now() - geminiT0 > 22000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
@@ -4413,6 +4418,10 @@
               }
               const gCode = r.status || (String(r.error || "").match(/\bhttp\s*(\d{3})\b/i) || String(full).match(/\b(4\d\d|5\d\d)\b/) || [])[1] || "";
               gTries.push(model.replace(/^gemini-/, "") + " ✗" + (gCode ? " " + gCode : /timeout/i.test(full) ? " délai" : ""));
+              if (/^(?:500|502|503|504)$/.test(String(gCode)) || /timeout|UNAVAILABLE|overloaded|high demand/i.test(full)) {
+                try { localStorage.setItem("lea.gDown." + model, String(Date.now() + 5 * 60000)); } catch (_) {}
+                break; // même modèle inutile à réessayer avec l'autre seuil : suivant
+              }
               // Sur Android, l'erreur arrive emballée (« http 429 » + corps JSON dans body / text) : on cherche partout
               const everything = full + " " + String(r.error || "") + " " + String(r.text || "") + " " + JSON.stringify(data || {});
               if (/429|RESOURCE_EXHAUSTED|quota|rate.?limit|exhausted/i.test(everything)) {
@@ -6523,6 +6532,17 @@
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, promptEngine, imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", promptEngine, imgOpts);
+        // Silhouette, poitrine et cheveux de la fiche EN TÊTE (photos réalistes : « très ronde, 105H » rendait une femme
+        // moyenne, petite poitrine) — les mêmes mots que pour les récompenses, qui sortent justes
+        if (!duoChar && body.kind !== "portrait" && !body.retouchKey) {
+          try {
+            const m = rewardMorphologyProfile(char);
+            const lockTxt = [m.label, m.bustWords, m.hair].filter(Boolean).join(", ");
+            // après les marqueurs de tête ([[cf_strength:…]], [[nsfw…]]) que la file Android lit au début du prompt
+            const lockStr = /horde|mnn/i.test(String(promptEngine)) ? "(" + lockTxt + ":1.2), " : "Her body: " + lockTxt + ". ";
+            if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
+          } catch (_) {}
+        }
       }
       // Photo de scène nue (option activée, personnage éligible) : AI Horde en NSFW, sans les interdits de nudité,
       // mais protections anti-mineurs en tête du négatif et aucun acte sexuel ; jamais Cloudflare.
@@ -6579,9 +6599,10 @@
           negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
           strength: sourceImage ? 0.56 : 1.0, // un peu moins de 0,62 : le visage de la toile est mieux gardé
-          steps: 26,
-          width: 512,
-          height: 768,
+          // 448×640 et 22 étapes : environ deux fois moins de calcul que 512×768 / 26 (génération trop longue sur téléphone)
+          steps: 22,
+          width: 448,
+          height: 640,
           cfg: 6 // Realistic Vision : 7 « brûle » les couleurs et durcit les visages
         };
         const started = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(request)) || "{}");
@@ -6663,7 +6684,7 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
+              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : ((m, p) => m ? String(p).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + "Her body: " + m + ". ") : p)((() => { try { const r = rewardMorphologyProfile(char); return [r.label, r.bustWords, r.hair].filter(Boolean).join(", "); } catch (_) { return ""; } })(), buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts))),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);

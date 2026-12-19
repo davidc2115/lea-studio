@@ -2165,7 +2165,14 @@ function renderChatHistory() {
     </div>`;
   }).join("");
   root.querySelectorAll("[data-chat-id]").forEach((button) => {
-    button.onclick = () => {
+    button.onclick = () => { try { openHistoryChat(button); } catch (e) {
+      // Une conversation qui ne s'ouvrait pas restait muette : on affiche l'erreur et on ouvre quand même le chat
+      try { toast("⚠️ Ouverture : " + String((e && e.message) || e).slice(0, 140), 6000); } catch (_) {}
+      try { state.chatListMode = false; showView("chat"); } catch (_) {}
+    } };
+  });
+  function openHistoryChat(button) {
+    {
       const id = button.dataset.chatId;
       const storyId = button.dataset.storyId || "s1";
       const selected = resolveCharacterForChat(id) || findCharacterById(id);
@@ -2190,8 +2197,8 @@ function renderChatHistory() {
         return;
       }
       showView("chat");
-    };
-  });
+    }
+  }
   root.querySelectorAll("[data-delete-chat]").forEach((button) => {
     button.onclick = (e) => {
       e.preventDefault();
@@ -2418,11 +2425,17 @@ function paintMessages() {
     .map((m) => {
       const who = m.role === "user" ? "me" : "them";
       const img = m.image ? `<div class="bubble-image" data-key="${escapeHtml(String(m.image))}"><img src="${escapeHtml(resolveImgSrc(m.image))}" alt="scène" loading="lazy" /></div>` : "";
-      const text = !m.content
-        ? ""
-        : who === "them"
-          ? formatMessageHtml(m.content, { bubbleTurns: true })
-          : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
+      let text = "";
+      try {
+        text = !m.content
+          ? ""
+          : who === "them"
+            ? formatMessageHtml(m.content, { bubbleTurns: true })
+            : `<div class="bubble ${who}">${formatMessageHtml(m.content)}</div>`;
+      } catch (_) {
+        // Un message mal formé ne doit pas empêcher l'ouverture de toute la conversation
+        text = `<div class="bubble ${who}">${escapeHtml(String(m.content || ""))}</div>`;
+      }
       const ts = Number(m.ts) || 0;
       const alts = who === "them" && Array.isArray(m.alts) && m.alts.length > 1
         ? `<button type="button" class="msg-speak" data-x="alt-prev" data-ts="${ts}" aria-label="Version précédente">‹</button><span class="msg-alt-n">${(Number(m.altIndex) || 0) + 1}/${m.alts.length}</span><button type="button" class="msg-speak" data-x="alt-next" data-ts="${ts}" aria-label="Version suivante">›</button>` : "";
