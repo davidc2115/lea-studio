@@ -6469,6 +6469,9 @@
     "le cœur battant", "le souffle court", "je me perds dans l'instant", "la tension monte",
     "(?:je suis )?à la fois", "mon cœur bat", "mon cœur manque un battement", "chaque fibre",
     "incapable de soutenir ton regard", "chaque battement de ton cœur", "les mains tremblant(?: légèrement)?",
+    // surplace d'Hélène, à presque chaque réponse
+    "je reste (?:immobile|figée|statique|plantée là)", "je ne recule pas", "je retiens mon souffle", "(?:la|ma) tête (?:légèrement )?penchée sur le côté",
+    "je penche la tête sur le côté", "un sourire en coin", "une décharge électrique", "défiant (?:ton|le) regard", "refusant de fuir",
   ];
   const CLICHE_RE = new RegExp("(?<![\\wÀ-ÿ])(?:" + CLICHES.join("|") + ")(?![\\wÀ-ÿ])", "gi");
   function clichesIn(t) { const out = []; let x; CLICHE_RE.lastIndex = 0; const s0 = String(t || "").replace(/[’‘]/g, "'"); while ((x = CLICHE_RE.exec(s0))) out.push(x[0].toLowerCase()); return out; }
@@ -6566,12 +6569,70 @@
     const m = th.match(/elle est si (?:près|proche|belle|sexy|douce|présente)|(?:je sens|je respire|j'inspire) son parfum|sa mère qui|par sa mère|pas par la fille|seule? ici avec lui|(?:avec|pour|contre) lui,|il me (?:fait|rend|regarde)|qu'il (?:comprendra|me|va)/i);
     return m ? m[0] : "";
   }
+  /** Fin de réponse (dernière phrase, hors italique de fin) : finit-elle par une question ? */
+  function endsWithQuestion(t) {
+    const x = String(t || "").replace(/\s*\*[^*]{0,160}\*\s*$/, "").replace(/[\s»"”)*.…]+$/, "");
+    return /\?$/.test(x);
+  }
+  /** Encore une question en fin de réponse alors que la précédente en finissait déjà une, ou plusieurs questions d'un coup. */
+  function questionLoop(messages, reply) {
+    const r = String(reply || "").replace(/\([^)]*\)/g, "");
+    const n = (r.match(/\?/g) || []).length;
+    if (n >= 3) return n + " questions";
+    if (!endsWithQuestion(r)) return "";
+    const prev = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-2);
+    const lastQ = prev.length && endsWithQuestion(String(prev[prev.length - 1].content || "").replace(/\([^)]*\)/g, ""));
+    return lastQ || n >= 2 ? "question finale" : "";
+  }
+  /** Phrase recopiée d'une réponse précédente (6 mots ou plus à la suite : « Je reste immobile, mes mains crispées sur le tissu de ma blouse blanche »). */
+  function copiedLine(messages, reply) {
+    const words = (t) => String(t || "").replace(/[’‘]/g, "'").toLowerCase().match(/[a-zà-ÿ0-9']+/g) || [];
+    const prev = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-8).map((m) => " " + words(m.content).join(" ") + " ");
+    if (!prev.length) return "";
+    const w = words(reply);
+    for (let i = 0; i + 6 <= w.length; i++) {
+      const g = w.slice(i, i + 6);
+      if (g.filter((x) => x.length > 3).length < 3) continue;
+      if (prev.some((p) => p.includes(" " + g.join(" ") + " "))) {
+        let j = i + 6;
+        while (j < w.length && prev.some((p) => p.includes(" " + w.slice(i, j + 1).join(" ") + " "))) j++;
+        return w.slice(i, j).join(" ");
+      }
+    }
+    return "";
+  }
+  /** Surplace : elle reste figée, le défie et le questionne (« tu veux vraiment… ? », « montre-moi ») tour après tour, alors qu'il agit. */
+  const STALL_RE = /je reste (?:immobile|figée|statique|plantée|là)|je ne (?:bouge|recule|me décale|me penche) pas|tu veux vraiment|tu es sûr|es-tu (?:prêt|sûr)|tu crois (?:vraiment|avoir)|montre[- ]moi|attends\.|pas encore|tu as peur|défi(?:ant|e|s)|je ne te laisserai pas|tu vas (?:rester|agir)|ou tu (?:vas|restes|as)|ou est-ce que|tu te crois|dangereu(?:x|se)|risqué/gi;
+  const ACT_RE = /(?<![\wÀ-ÿ])(?:glisse|caresse|embrasse|remonte|touche|descend|capture|déboutonne|retire|enlève|lèche|mordille|te tire|me penche|me rapproche|me colle|à genoux|sous ta jupe|ta culotte)/i;
+  function stallLoop(messages, reply) {
+    const msgs = Array.isArray(messages) ? messages : [];
+    const lastU = [...msgs].reverse().find((m) => m && m.role === "user");
+    if (!lastU || !ACT_RE.test(String(lastU.content || "").replace(/[’‘]/g, "'"))) return "";
+    const cnt = (t) => (String(t || "").replace(/[’‘]/g, "'").match(STALL_RE) || []).length;
+    const now = cnt(reply);
+    if (now < 2) return "";
+    const prev = msgs.filter((m) => m && m.role === "assistant").slice(-3);
+    return prev.filter((m) => cnt(m.content) >= 2).length >= 2 ? (String(reply).replace(/[’‘]/g, "'").match(STALL_RE) || []).slice(0, 2).join(" / ") : "";
+  }
+  /** Fil de la scène pour le prochain tour : ni question en boucle, ni surplace. */
+  function progressBlock(messages) {
+    const prev = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-3);
+    const q = prev.filter((m) => endsWithQuestion(String(m.content || "").replace(/\([^)]*\)/g, ""))).length;
+    let s = "PROGRESSION : chaque réponse fait AVANCER la scène d'un pas — un geste nouveau à toi, une décision, une confidence, une envie dite clairement. Pas de surplace (rester figée, « je ne recule pas », le défier, lui renvoyer « tu veux vraiment… ? »).";
+    if (q >= 1) s += " Tes dernières réponses finissaient par une question : cette fois, AUCUNE question, termine par une action ou une affirmation.";
+    return s;
+  }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
     t = t.replace(/(?<![\wÀ-ÿ'])([Jj])e (?=[aàâeéèêiîoôuû])/g, "$1'");
     t = t.replace(/\s*[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]+[^\s,.;!?»)]*/g, "");
     t = t.replace(/(?<![\wÀ-ÿ])(?:la|les|ma|mes|ta|tes|sa|ses) mains? de ((?:mon|ton|son|mes|tes|ses) doigts?)/gi, "$1");
+    // questions en boucle malgré les essais : la dernière phrase-question saute si le reste tient seul
+    if (questionLoop(messages, t)) {
+      const cut = t.replace(/\s*«?\s*[^.!?…«»\n]*\?\s*»?\s*$/, "").trim();
+      if (cut.length >= 220 && cut.length < t.length) t = /«[^»]*$/.test(cut) ? cut + " »" : cut;
+    }
     if (!repeatedCliche(messages, t)) return t;
     const recent = (Array.isArray(messages) ? messages : []).slice(-8).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
     for (const [re, alts] of CLICHE_SWAP) {
@@ -6603,7 +6664,7 @@
     const sceneStateBlock = sceneStateBlockOf(sceneState, String((char && char.name) || "Elle").split(" ")[0]);
     let loreTxt = "";
     try { loreTxt = loreBlock(char, charId, messages); } catch (_) { loreTxt = ""; }
-    const memTail = [sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -6778,7 +6839,7 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : copiedLine(messages, result.reply) ? "copie" : (!calmNow && stallLoop(messages, result.reply)) ? "surplace" : questionLoop(messages, result.reply) ? "question" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Relecteur (modèle rapide) : si les règles n'ont rien trouvé, il vérifie rôles, lieu, gestes possibles et suivi
           let reviewPb = "";
           if (!issue && aux.relecteur && spare(14000)) {
@@ -6788,7 +6849,7 @@
             if (reviewPb) issue = "relecteur";
           }
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "pensee" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "pensee" || issue === "copie" || issue === "surplace" || (issue === "question" && spare(6000)) || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
@@ -6796,6 +6857,9 @@
               qui: "fausse sur qui touche qui : « " + possessiveSwap(result.reply) + " » — ses baisers et ses mains à lui se posent sur TON corps (« tes lèvres sur mes épaules »)",
               ignore: "à côté : le joueur parle de « " + playerIgnored(messages, result.reply) + " » et ta réponse n'en dit rien. Réagis d'abord exactement à son geste ou à ses mots, sur cette partie du corps ou ce vêtement",
               pensee: "fausse sur le point de vue : ta pensée entre parenthèses « " + mirroredThought(result.reply) + " » est écrite comme si c'était LUI qui pensait, ou parle de toi à la 3e personne. Tes pensées sont les tiennes : « je » pour toi, « tu » pour lui ; et ne réagis jamais à ses pensées entre crochets, tu ne les entends pas",
+              copie: "recopiée : « " + copiedLine(messages, result.reply) + " » reprend mot pour mot une de tes réponses précédentes. Écris des phrases entièrement neuves, avec d'autres gestes et d'autres mots",
+              surplace: "elle fait du surplace : comme dans tes dernières réponses, tu restes figée, tu le défies et tu le questionnes (« " + stallLoop(messages, result.reply) + " ») au lieu d'avancer. Il agit et tu as envie de lui : cette fois PRENDS UNE INITIATIVE concrète qui fait avancer la scène (un geste à toi sur lui, une décision, ce que tu veux dit clairement), sans défi ni question à la fin",
+              question: "encore une question à la fin (ou trop de questions), alors que ta réponse précédente en finissait déjà une. Ne pose AUCUNE question cette fois : réponds, agis et termine par un geste, une décision ou une phrase affirmative qui fait avancer la scène",
               relecteur: "incohérente : " + reviewPb + ". Corrige ce point en restant dans la scène réelle",
               renvoi: "à côté : il t'a demandé de raconter / d'expliquer et tu lui renvoies la question (« " + tellDeflect(messages, result.reply) + " »). Raconte vraiment ce que tu sais, ce que tu as vu ou ce qu'on t'a dit, avec des détails concrets, puis réagis",
               assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
