@@ -2942,6 +2942,24 @@ public class LeaBridge {
                     // image prend 1 à 2 min, au-delà de 4 min (5 en photo) il est bloqué
                     boolean stuckProcessing = processing && now - processingSince > (animeMode ? 4 : 5) * 60 * 1000L;
                     if ((stuck || stuckProcessing) && !lastRoute) { reroute = true; break; }
+                    // File bloquée sur le DERNIER itinéraire (position 48 qui ne bouge plus jusqu'au délai de 20 min) :
+                    // demande allégée (sans retouche visage, puis plus petite) que davantage de workers acceptent, et on
+                    // repart du premier itinéraire (modèles à l'attente la plus courte) au lieu d'attendre la fin
+                    if (stuck && lastRoute && relaxStep < 2 && !upscaleMode
+                            && overallDeadline - now > 4 * 60 * 1000L) {
+                        relaxStep++;
+                        if (relaxStep == 1) {
+                            params.remove("post_processing"); params.remove("facefixer_strength");
+                            params.put("steps", Math.min(params.optInt("steps", 25), animeMode ? 24 : 22));
+                        } else {
+                            if (xlMode) { params.put("width", animeMode ? 640 : 704); params.put("height", animeMode ? 1088 : 1024); }
+                            else { params.put("width", 448); params.put("height", 640); }
+                        }
+                        payload.put("params", params);
+                        if (progress != null) progress.update(0, 0);
+                        route = -1; // la boucle repart au premier itinéraire
+                        reroute = true; break;
+                    }
                     if (stuckProcessing && lastRoute && stuckResubmits < 2) {
                         // Dernier itinéraire : même demande renvoyée, un autre worker la prendra
                         stuckResubmits++;
