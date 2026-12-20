@@ -5701,7 +5701,7 @@
     const dm = start.match(/(dispute|désaccord|discussion tendue|soirée difficile|remarque blessante)[^.]{0,40}?\bavec (ta|ton|tes|sa|son|ses) ([a-zà-ÿ' -]{3,40}?)(?=[.,;]|\s(?:elle|sa|son)\b|$)/i);
     if (dm) {
       const poss = dm[2].toLowerCase(), who2 = dm[3].trim();
-      if (/^t/.test(poss)) lines.push("- LA " + dm[1].toUpperCase() + " a eu lieu entre LE JOUEUR et " + (poss === "ta" ? "sa " : poss === "ton" ? "son " : "ses ") + who2 + " — PAS avec toi. Tu n'y étais pas : tu ne la racontes jamais comme si c'était la tienne ; tu poses des questions, tu réagis, tu donnes ton avis.");
+      if (/^t/.test(poss)) lines.push("- LA " + dm[1].toUpperCase() + " a eu lieu entre LE JOUEUR et " + (poss === "ta" ? "sa " : poss === "ton" ? "son " : "ses ") + who2 + " — PAS avec toi : tu ne la racontes jamais comme si tu t'étais disputée toi-même. Tu peux en avoir entendu parler (ce qu'on t'en a dit, ce que tu as remarqué) : s'il te demande de raconter, raconte CE QUE TU SAIS ou ce qu'on t'a dit, avec des détails, au lieu de lui renvoyer la question.");
       else lines.push("- LA " + dm[1].toUpperCase() + " a eu lieu entre TOI et " + (poss === "sa" ? "ta " : poss === "son" ? "ton " : "tes ") + who2 + " — pas le joueur : c'est toi qui la racontes.");
     }
     lines.push("- Ce que le scénario dit de TOI (ton logement, ta famille, ton travail, tes problèmes) reste à toi ; ce qu'il dit du joueur reste à lui. Ne les échange jamais : ton logement n'est pas le sien, ta famille n'est pas la sienne.");
@@ -6191,6 +6191,15 @@
     // Ordre : d'abord ce qui ne change pas (personnage, règles) — Groq et Gemini réutilisent ce début d'un message à
     // l'autre (plus rapide, et moins de jetons comptés chez Groq) — puis, à la fin, ce qui change : faits de l'histoire,
     // mémoire, état du moment (en fin de consignes, c'est aussi ce que le modèle suit le mieux).
+  const TELL_ASK_RE = /(?<![\wÀ-ÿ])(?:dis[- ]moi|raconte(?:[- ]moi)?|explique(?:[- ]moi)?|parle[- ]moi)(?![\wÀ-ÿ])/i;
+  /** Il demandait de raconter et elle lui retourne la question (« j'attends ta version », « raconte-moi », « alors ? »). */
+  function tellDeflect(messages, reply) {
+    const lastU = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m && m.role === "user" && String(m.content || "").trim());
+    if (!lastU || !TELL_ASK_RE.test(String(lastU.content || "")) || /\?/.test(String(lastU.content || ""))) return "";
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    const m = t.match(/(?:ta version(?: des faits)?|raconte-moi|dis-moi (?:ce qui|ce qu')|explique-moi|qu'est-ce qui s'est passé\s*\?|à toi de (?:me )?(?:dire|raconter))/i);
+    return m ? m[0] : "";
+  }
   function turnFocusBlock(messages) {
     const lastU = [...(Array.isArray(messages) ? messages : [])].reverse()
       .find((m) => m && m.role === "user" && String(m.content || "").trim() && !/Hors scène — consigne/.test(String(m.content)));
@@ -6198,6 +6207,11 @@
     const txt = String(lastU.content || "").replace(/\s+/g, " ").trim();
     if (/\?/.test(txt)) {
       return "SUIVI DU TOUR : le joueur pose une question directe — réponds-y franchement avant d'enchaîner.";
+    }
+    // « dis-moi / raconte / explique-moi ce qui s'est passé » (sans point d'interrogation) : une demande, pas une invitation
+    // à lui retourner la question (Hélène répondait « j'attends ta version des faits »)
+    if (TELL_ASK_RE.test(txt)) {
+      return "SUIVI DU TOUR : le joueur te DEMANDE de raconter / d'expliquer. Fais-le vraiment dans cette réponse, avec des détails concrets (ce que tu sais, ce que tu as vu, ce qu'on t'a dit, ce que tu ressens) ; ne lui renvoie pas la question et n'attends pas « sa version ».";
     }
     // Dès le 1er essai (plutôt que de refaire après coup) : ce dont il parle, les débuts à ne pas reprendre, qui touche qui
     let focus = "";
@@ -6555,15 +6569,16 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
               dos: "physiquement impossible : « " + backFaceClash(result.reply, messages) + " » — tu lui tournes le dos (dos contre son torse) : pas de baiser sur la bouche, pas de mains sur ses épaules, pas de regard dans les yeux, sauf si tu te retournes vraiment. Décris ce qui est possible dans cette position (sa bouche dans ton cou, ses mains sur tes seins ou tes hanches, tes mains sur ses cuisses)",
               qui: "fausse sur qui touche qui : « " + possessiveSwap(result.reply) + " » — ses baisers et ses mains à lui se posent sur TON corps (« tes lèvres sur mes épaules »)",
               ignore: "à côté : le joueur parle de « " + playerIgnored(messages, result.reply) + " » et ta réponse n'en dit rien. Réagis d'abord exactement à son geste ou à ses mots, sur cette partie du corps ou ce vêtement",
+              renvoi: "à côté : il t'a demandé de raconter / d'expliquer et tu lui renvoies la question (« " + tellDeflect(messages, result.reply) + " »). Raconte vraiment ce que tu sais, ce que tu as vu ou ce qu'on t'a dit, avec des détails concrets, puis réagis",
               assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
               ouverture: "répétitive : elle commence comme tes réponses précédentes (« " + sameOpening(messages, result.reply) + "… »). Commence autrement : par une réplique, un geste nouveau ou une réaction précise à ce qu'il vient de faire",
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
