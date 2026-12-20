@@ -6898,7 +6898,16 @@
         let idTags = "";
         // « fat », « soft belly », « thick arms » à 1,3 donnaient des bourrelets caricaturaux : retirés, poids 1,15
         try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old|fat|soft belly|thick arms|big ass)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
-        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\\s+/g, " ").trim().slice(0, 1700);
+        // Cheveux et teint de la fiche, à part et plus forts : le modèle local sortait une blonde pour des « bruns mi-longs
+        // ondulés » (contre-jour, réglages du modèle) ; la couleur opposée passe dans le négatif
+        let hairLock = "", hairNeg = "";
+        try {
+          const mp = rewardMorphologyProfile(char);
+          const hz = String(mp.hair || "").toLowerCase();
+          if (hz) hairLock = "(" + hz + (mp.skin ? ", " + mp.skin : "") + ":1.35), ";
+          hairNeg = /brown|brunette|black|dark|auburn|chestnut/.test(hz) ? "blonde hair, platinum hair, golden hair, bleached hair, " : /blond/.test(hz) ? "brown hair, black hair, dark hair, " : /red|ginger|copper/.test(hz) ? "blonde hair, black hair, " : "";
+        } catch (_) {}
+        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + hairLock + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -6914,7 +6923,7 @@
         // négatif du prompt (il remplaçait le négatif par défaut, nudité comprise, et le SD 1.5 sortait des nus)
         const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
           "nude, naked, topless, nipples, bare breasts, exposed breasts, exposed genitals, see-through clothing, " +
-          "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, " +
+          "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, cross-eyed, lazy eye, deformed mouth, " + hairNeg +
           "morbidly obese, belly rolls, sagging belly, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
           prompt: mnnPrompt,
