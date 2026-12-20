@@ -2172,6 +2172,27 @@
       } : {})),
       apiKey: resolveHordeKeyFromSt(st), anime: true, nsfw: animeStageNeedsNsfwFlag(stage, extra), faceFix: false,
     };
+    // Horde saturée : une illustration HABILLÉE (pas de scène NSFW, pas de duo) peut repartir sur Cloudflare FLUX en style
+    // manga, après 8 min d'attente au lieu de 20. Les scènes NSFW, censurées ou refusées n'ont jamais de repli.
+    try {
+      if (!spec.nsfw && !window.leaIsDuo(char)) {
+        const merged = Object.assign({}, st);
+        try { await resolveCloudflareAccounts(merged); } catch (_) {}
+        const creds = parseCloudflareCreds(merged);
+        if (creds.length) {
+          const pos = String(spec.prompt).split(" ### ")[0].replace(/\[\[[^\]]*\]\]\s*/g, "")
+            .replace(/\(([^():]+):[\d.]+\)/g, "$1").replace(/[()]/g, "").replace(/\b(?:masterpiece|best quality|amazing quality|very aesthetic|absurdres|newest|score_\d\w*)\b,?\s*/gi, "")
+            .replace(/\s*,\s*(?:,\s*)+/g, ", ").trim();
+          const age = Math.max(23, Number(char && char.age) || 25);
+          spec.cf = {
+            account: creds[0].account, token: creds[0].token, model: sanitizeCloudflareModel(merged.cfModel), ref: "", faceRef: "",
+            prompt: ("Anime manga illustration, clean lineart, cel shading, soft vibrant colours, detailed background, one adult woman, " + age +
+              " years old, mature adult proportions, fully clothed, no nudity. " + pos).slice(0, 2040),
+            creds: creds.map((x) => ({ account: x.account, token: x.token })),
+          };
+        }
+      }
+    } catch (_) {}
     // Duo sans lien familial : chaque femme est d'abord dessinée seule (taille, poitrine, âge, cheveux respectés),
     // puis la seconde est ajoutée à côté de la première et une passe réunit les deux dans la même scène.
     try {

@@ -890,7 +890,9 @@ public class LeaBridge {
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 90 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         // Ordre de qualité (rendu, couleurs, mains) : WAI et Nova Anime d'abord, NTR MIX (rendu terne, couleurs plates) en dernier recours
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL" };
+        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL",
+            // Horde très chargée (déc. 2026 : 11 workers image au total) : modèles anime SDXL servis par d'autres workers, en dernier
+            "KaynegIllustriousXL", "noobEvo", "Animagine XL", "WAI-ANI-NSFW-PONYXL", "AMPonyXL" };
         java.util.List<Object[]> found = new java.util.ArrayList<>();
         for (int pi = 0; pi < preferred.length; pi++) {
             for (int i = 0; i < available.length(); i++) {
@@ -1230,7 +1232,8 @@ public class LeaBridge {
                         }
                         if (key == null || !key.startsWith("gallery:")) {
                             GenService.status(ctx, "Illustration manga (AI Horde)…");
-                            key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                            final boolean cfBehind = !animeNsfw && cfFallback != null && !cfFallback.optString("token").isEmpty();
+                            key = hordeAnimeBlocking((cfBehind ? "[[quick]] " : "") + "[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         }
                     }
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
@@ -1295,10 +1298,12 @@ public class LeaBridge {
                         if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
                         // Refus du filtre de sécurité : pas d'envoi de la même demande ailleurs
                         if (String.valueOf(hordeErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(hordeErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw hordeErr;
-                        GenService.status(ctx, "AI Horde indisponible → Cloudflare…");
+                        // Manga : repli seulement pour une scène habillée, et jamais après une censure ou un retrait
+                        if (anime && (animeNsfw || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("csam") || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("censur") || String.valueOf(hordeErr.getMessage()).startsWith("Retirée"))) throw hordeErr;
+                        GenService.status(ctx, anime ? "AI Horde saturé → manga via Cloudflare…" : "AI Horde indisponible → Cloudflare…");
                         try {
                             key = cloudflareBlocking(cfFallback, charId);
-                            provider = "Cloudflare";
+                            provider = anime ? "Cloudflare · manga" : "Cloudflare";
                         } catch (Exception cfErr) {
                             throw new java.io.IOException(String.valueOf(hordeErr.getMessage()) + " | Cloudflare : " + cfErr.getMessage());
                         }
@@ -2704,6 +2709,8 @@ public class LeaBridge {
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
             final boolean noWaiMode = promptWork.contains("[[nowai]]");
             promptWork = promptWork.replace("[[nowai]]", "").trim();
+            final boolean quickMode = promptWork.contains("[[quick]]");
+            promptWork = promptWork.replace("[[quick]]", "").trim();
             JSONArray pmAll = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
             if (noWaiMode && pmAll.length() > 1) {
                 // Nouvel essai après des couleurs faussées : sans WAI, s'il reste un autre modèle
@@ -2741,7 +2748,7 @@ public class LeaBridge {
             // Délais : ramenés à 12 min partout (a8776e5e), les images tombaient presque toujours en « délai dépassé »
             // dès que la file AI Horde s'allonge (WAI : 200+ images en attente). Valeurs qui fonctionnaient avant :
             // manga 20 min, photo HD 15 (le pipeline repasse en SD 1.5 ensuite), photo SD 1.5 20, visage 9, pose 8.
-            final long overallDeadline = System.currentTimeMillis() + (animeMode ? 20 : faceMode ? 9 : controlMode ? 8 : xlMode ? 15 : 20) * 60 * 1000L;
+            final long overallDeadline = System.currentTimeMillis() + (animeMode ? (quickMode ? 8 : 20) : faceMode ? 9 : controlMode ? 8 : xlMode ? 15 : 20) * 60 * 1000L;
             int lastQueue = -1, lastWait = -1;
             String requestId = null;
             boolean done = false;
