@@ -5095,7 +5095,7 @@
     const sys = "Tu es un relecteur de cohérence pour un jeu de rôle de fiction entre adultes (le contenu adulte consenti est normal, ne le juge pas). " +
       "Tu vérifies UNIQUEMENT les erreurs de cohérence de la réponse de " + first + " : rôles inversés (qui est qui, qui a fait quoi), lieu ou « chez qui » inversé, " +
       "position ou geste physiquement impossible, réponse qui ignore ce que le joueur vient de faire ou de demander, personne ou fait inventé contraire au scénario, " +
-      "le joueur désigné par « il / lui » au lieu de « tu », propos rapportés attribués à la mauvaise personne (ce qu'une tierce personne a reproché AU JOUEUR raconté comme reproché à " + first + "), question du joueur mal comprise, mots d'une autre langue, réaction à une pensée privée du joueur (ce qu'il écrit entre parenthèses, qu'elle ne peut pas entendre), pensée de " + first + " écrite du point de vue du joueur (« elle est si près », « son parfum »). Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
+      "le joueur désigné par « il / lui » au lieu de « tu », propos rapportés attribués à la mauvaise personne (ce qu'une tierce personne a reproché AU JOUEUR raconté comme reproché à " + first + "), question du joueur mal comprise, mots d'une autre langue, mot déformé qui n'existe pas, phrase incompréhensible ou absurde (image qui ne veut rien dire), fait affirmé que personne n'a dit (« tu avais raison de vouloir qu'on en parle » alors que c'est elle qui est venue d'elle-même), réaction à une pensée privée du joueur (ce qu'il écrit entre parenthèses, qu'elle ne peut pas entendre), pensée de " + first + " écrite du point de vue du joueur (« elle est si près », « son parfum »). Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
       "Réponds UNIQUEMENT en JSON : {\"ok\":true} ou {\"ok\":false,\"probleme\":\"une phrase précise en français\"}.";
     const user = (factsBlock ? String(factsBlock).slice(0, 900) + "\n\n" : "") + (sceneState ? sceneStateBlockOf(sceneState, first) + "\n\n" : "") +
       (prevA ? "RÉPLIQUE PRÉCÉDENTE DE " + first.toUpperCase() + " :\n" + prevA + "\n\n" : "") +
@@ -5892,7 +5892,7 @@
     if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père. MOTS À EMPLOYER : « mon mari » ou « ton fils » pour son fils ; « mon beau-père » pour lui.";
     else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère. MOTS À EMPLOYER : « ma mère » ou « ta femme » pour elle ; jamais « mon père » pour lui (il est ton beau-père).";
     else if (/amie de ta fille/.test(t)) who = "Tu es la meilleure amie de SA FILLE. Sa fille est ton amie ; lui est le père de ton amie. « Ta fille » = ton amie, jamais toi. MOTS À EMPLOYER : « ta fille » ou « mon amie » pour elle ; jamais « mon père » pour lui.";
-    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille. MOTS À EMPLOYER : « ma fille » ou « ta compagne » pour elle.";
+    else if (/mere de (ta|ma) compagne/.test(t)) who = "Tu es la mère de sa compagne : sa compagne est TA FILLE ; lui est le compagnon de ta fille. MOTS À EMPLOYER : « ma fille » ou « ta compagne » pour elle — JAMAIS « ta fille » (c'est TA fille, pas la sienne).";
     else if (/femme de ton pere|epouse de ton pere/.test(t)) who = "Tu es la femme de SON PÈRE (sa belle-mère) : son père est ton mari ; lui est le fils de ton mari, pas ton fils. MOTS À EMPLOYER : « mon mari » ou « ton père » pour son père — JAMAIS « mon père » (ce n'est pas ton père).";
     else if (/belle.?s(oe|œ)ur/.test(t)) who = /femme de ton frere|epouse de ton frere/.test(t) ? "Tu es sa belle-sœur : la femme de SON FRÈRE. Son frère est ton mari. MOTS À EMPLOYER : « mon mari » ou « ton frère » pour lui." : /s(oe|œ)ur de ta (femme|compagne)/.test(t) ? "Tu es sa belle-sœur : la sœur de SA FEMME (ou compagne). Sa femme est ta sœur. MOTS À EMPLOYER : « ma sœur » ou « ta femme » pour elle." : "Tu es sa belle-sœur (lien par alliance, tel que le dit ton scénario).";
     else if (/tante/.test(t)) who = "Tu es sa tante (" + (/alliance/.test(t) ? "par alliance" : "sœur de l'un de ses parents, ou selon ton scénario") + ") ; lui est ton neveu.";
@@ -5925,6 +5925,22 @@
   }
 
   window.leaStoryFacts = storyFacts;
+  /**
+   * Lien de parenté retourné : la mère de sa compagne dit « ta fille a mal vécu l'attente » (c'est SA fille à elle),
+   * la mère d'un ami dit « ton fils », la femme de son père dit « mon père ». Seulement si le scénario ne lui donne pas
+   * un tel enfant à lui.
+   */
+  function kinSwap(c, reply) {
+    const sc = String(c && c.scenario || "");
+    const t = ((sc.match(/R[oô]le\s*:\s*([^\n]+)/) || [])[1] || String(c && c.title || "") + " " + (Array.isArray(c && c.tags) ? c.tags.join(" ") : ""))
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-_]+/g, " ").toLowerCase();
+    const r = String(reply || "").replace(/[’‘]/g, "'");
+    const pick = (re, own) => { if (own.test(sc)) return ""; const m = r.match(re); return m ? m[0] : ""; };
+    if (/mere de (ta|ma) (compagne|femme)/.test(t)) return pick(/(?<![\wÀ-ÿ])ta fille(?![\wÀ-ÿ])/i, /(?<![\wÀ-ÿ])ta fille(?![\wÀ-ÿ])/i);
+    if (/mere d.?un ami/.test(t)) return pick(/(?<![\wÀ-ÿ])ton fils(?![\wÀ-ÿ])/i, /(?<![\wÀ-ÿ])ton fils(?![\wÀ-ÿ])/i);
+    if (/femme de ton pere|epouse de ton pere/.test(t)) return pick(/(?<![\wÀ-ÿ])mon père(?![\wÀ-ÿ])/i, /^$/);
+    return "";
+  }
   // ——— Qualité des réponses de roleplay (tous moteurs) ———
   function replySpoken(t) { return String(t || "").replace(/\[[^\]\n]{1,30}\]\s*:/g, "").replace(/\*[^*]*\*?/g, "").replace(/\([^)]*\)?/g, "").replace(/\s+/g, " ").trim(); }
   function replyIsCut(t) {
@@ -6143,6 +6159,50 @@
   /** Mots manquants : un déterminant suivi d'une ponctuation (« s'accrocher à tes, un léger… »). */
   // Mots d'une autre écriture glissés dans le français (« lâchant наконец la poignée ») : modèle qui dérape
   const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
+  // Lexique français (lexique-fr.js, 1,1 Mo) : chargé à la demande, décompressé une fois en Set
+  let LEX = null, lexState = "";
+  function leaLexicon() {
+    if (LEX || lexState) return LEX;
+    lexState = "loading";
+    (async () => {
+      try {
+        if (!window.__leaLexGz) await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "lexique-fr.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+        if (!window.__leaLexGz || typeof DecompressionStream !== "function") { lexState = "off"; return; }
+        const bin = Uint8Array.from(atob(window.__leaLexGz), (c) => c.charCodeAt(0));
+        const txt = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+        LEX = new Set(txt.split("\n")); window.__leaLexGz = ""; lexState = "";
+      } catch (_) { lexState = "off"; }
+    })();
+    return null;
+  }
+  try { setTimeout(leaLexicon, 4000); } catch (_) {}
+  const LEX_SUFFIX = [["s", ""], ["x", ""], ["e", "er"], ["es", "er"], ["ent", "er"], ["é", "er"], ["ée", "er"], ["és", "er"], ["ées", "er"], ["ant", "er"], ["ais", "er"], ["ait", "er"], ["ons", "er"], ["ez", "er"],
+    ["issant", "ir"], ["issent", "ir"], ["issait", "ir"], ["issais", "ir"], ["issons", "ir"], ["issez", "ir"], ["it", "ir"], ["is", "ir"], ["ie", "ir"], ["ies", "ir"]];
+  function knownWord(lex, w) {
+    if (lex.has(w)) return true;
+    // accent oublié ou orthographe rectifiée (« plait », « connait ») : une voyelle accentuée près
+    const ACC = { e: "éèê", a: "àâ", i: "îï", o: "ô", u: "ùû", c: "ç" };
+    for (let i = 0; i < w.length; i++) for (const v of ACC[w[i]] || "") if (lex.has(w.slice(0, i) + v + w.slice(i + 1))) return true;
+    return LEX_SUFFIX.some(([suf, r]) => w.endsWith(suf) && lex.has(w.slice(0, w.length - suf.length) + r));
+  }
+  /**
+   * Mot déformé à la place d'un verbe (« J'effle la porte », « mes joues s'empurent », « y goter ») : seul le mot qui suit
+   * un pronom est vérifié (place d'un verbe, peu d'anglicismes), et tout mot déjà présent dans la conversation est accepté.
+   */
+  function unknownWord(messages, reply) {
+    const lex = leaLexicon();
+    if (!lex) return "";
+    const ctx = (Array.isArray(messages) ? messages : []).map((m) => String(m && m.content || "")).join(" ").toLowerCase().replace(/œ/g, "oe");
+    const re = /(?<![\wÀ-ÿ])(?:je |j'|tu |il |elle |on |nous |vous |ils |elles |me |m'|te |t'|se |s'|ne |n'|y |en )([a-zà-ÿœ]{4,})(?![\wÀ-ÿ'-])/gi;
+    const t = String(reply || "").replace(/[’‘]/g, "'");
+    let m;
+    while ((m = re.exec(t))) {
+      const w = m[1].toLowerCase().replace(/œ/g, "oe");
+      if (/(.)\1\1/.test(w) || knownWord(lex, w) || ctx.includes(w)) continue;
+      return m[1];
+    }
+    return "";
+  }
   function brokenWords(reply) {
     if (FOREIGN_SCRIPT.test(String(reply || ""))) return true;
     return /(?<![\wÀ-ÿ'])(?:tes|mes|ses|ton|ta|mon|ma|son|sa|nos|vos|leurs|un|une|des|du|aux|au)\s*(?:[,;»]|\.(?!\.))/i.test(String(reply || "").replace(/\([^)]*\)/g, ""));
@@ -6880,7 +6940,7 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : copiedLine(messages, result.reply) ? "copie" : (!calmNow && stallLoop(messages, result.reply)) ? "surplace" : questionLoop(messages, result.reply) ? "question" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : kinSwap(char, result.reply) ? "famille" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : copiedLine(messages, result.reply) ? "copie" : (!calmNow && stallLoop(messages, result.reply)) ? "surplace" : questionLoop(messages, result.reply) ? "question" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : (brokenWords(result.reply) || unknownWord(messages, result.reply)) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Relecteur (modèle rapide) : si les règles n'ont rien trouvé, il vérifie rôles, lieu, gestes possibles et suivi
           let reviewPb = "";
           if (!issue && aux.relecteur && spare(14000)) {
@@ -6890,7 +6950,7 @@
             if (reviewPb) issue = "relecteur";
           }
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "pensee" || issue === "copie" || issue === "surplace" || (issue === "question" && spare(6000)) || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "famille" || issue === "pensee" || issue === "copie" || issue === "surplace" || (issue === "question" && spare(6000)) || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
@@ -6901,6 +6961,7 @@
               copie: "recopiée : « " + copiedLine(messages, result.reply) + " » reprend mot pour mot une de tes réponses précédentes. Écris des phrases entièrement neuves, avec d'autres gestes et d'autres mots",
               surplace: "elle fait du surplace : comme dans tes dernières réponses, tu restes figée, tu le défies et tu le questionnes (« " + stallLoop(messages, result.reply) + " ») au lieu d'avancer. Il agit et tu as envie de lui : cette fois PRENDS UNE INITIATIVE concrète qui fait avancer la scène (un geste à toi sur lui, une décision, ce que tu veux dit clairement), sans défi ni question à la fin",
               question: "encore une question à la fin (ou trop de questions), alors que ta réponse précédente en finissait déjà une. Ne pose AUCUNE question cette fois : réponds, agis et termine par un geste, une décision ou une phrase affirmative qui fait avancer la scène",
+              famille: "fausse sur les liens de famille : tu as écrit « " + kinSwap(char, result.reply) + " », mais c'est TA famille à toi, pas la sienne (" + (/ta fille/i.test(kinSwap(char, result.reply)) ? "sa compagne est TA fille : dis « ma fille »" : /ton fils/i.test(kinSwap(char, result.reply)) ? "son ami est TON fils : dis « mon fils »" : "son père est ton mari : dis « mon mari » ou « ton père »") + ")",
               relecteur: "incohérente : " + reviewPb + ". Corrige ce point en restant dans la scène réelle",
               renvoi: "à côté : il t'a demandé de raconter / d'expliquer et tu lui renvoies la question (« " + tellDeflect(messages, result.reply) + " »). Raconte vraiment ce que tu sais, ce que tu as vu ou ce qu'on t'a dit, avec des détails concrets, puis réagis",
               assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
@@ -6908,7 +6969,7 @@
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
-              mots: "incomplète ou mélangée : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point) ou un mot est dans une autre langue / un autre alphabet. Écris des phrases entières et correctes, entièrement en français",
+              mots: (unknownWord(messages, result.reply) ? "« " + unknownWord(messages, result.reply) + " » n'est pas un mot français (mot déformé ou inventé) : écris le vrai mot. " : "") + "incomplète ou mélangée : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point) ou un mot est dans une autre langue / un autre alphabet. Écris des phrases entières et correctes, entièrement en français",
               cliche: "répétitive : « " + repeatedCliche(messages, result.reply) + " » est une formule toute faite que tu emploies sans cesse. Décris ce que tu ressens avec des mots concrets et nouveaux (une sensation précise de ton corps, un geste, une réplique)",
               fait: "fausse : tu as inventé « " + inventedRole(char, messages, result.reply, memSnap) + " », qui n'existe ni dans ton histoire ni dans la conversation. Reste fidèle à ton scénario (lieu, événement, liens entre les personnes) : " + scenarioLinkLine(char),
               saut: "un saut de scène : tu as fait apparaître « " + sceneJump(messages, result.reply) + " », absent(s) de la scène en cours, sans aucun déplacement. Reste exactement là où vous êtes, dans la même position et le même moment ; un sous-entendu du joueur se comprend dans ce contexte",
