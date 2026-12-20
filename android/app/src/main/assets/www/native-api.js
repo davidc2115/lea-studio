@@ -6164,7 +6164,7 @@
    * caractère, message d'accueil) ni la conversation n'en parlent (Aurélie, belle-sœur, au mariage d'UNE AMIE, disait
    * « ma sœur… son nouveau mari » et appelait le joueur « chef »).
    */
-  const ROLE_RE = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|sa|ma|ta|notre|votre|leur) (?:nouveau |nouvelle |futur |future |ex-?|propre )?(mari|femme|épouse|époux|fiancée?|copain|copine|petit ami|petite amie|compagnon|compagne|patron|patronne|chef|boss|collègue|voisine?|sœur|frère|mère|père|maman|papa|fille|fils|cousine?|tante|oncle|belle-mère|beau-père|belle-sœur|beau-frère|meilleure amie|meilleur ami|mec|nana|amant|maîtresse)|(chef|patron|boss))(?![\wÀ-ÿ])/gi;
+  const ROLE_RE = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|sa|ma|ta|notre|votre|leur) (?:nouveau |nouvelle |futur |future |ex-?|propre )?(mari|femme|épouse|époux|fiancée?|copain|copine|petit ami|petite amie|compagnon|compagne|patron|patronne|chef|boss|collègue|voisine?|sœur|frère|mère|père|maman|papa|fille|fils|cousine?|tante|oncle|belle-mère|beau-père|belle-sœur|beau-frère|meilleure amie|meilleur ami|mec|nana|amant|maîtresse|petite-fille|petit-fils|nièce|neveu|grand-mère|grand-père|bébé)|(chef|patron|boss))(?![\wÀ-ÿ])/gi;
   function inventedRole(char, messages, reply, mem) {
     const c = char || {};
     const sheet = [c.scenario, c.personality, c.greeting, c.system_extra, c.background, c.title, Array.isArray(c.tags) ? c.tags.join(" ") : "",
@@ -6181,6 +6181,12 @@
       // mot entier (« mari » ne doit pas être trouvé dans « mariage »)
       const esc = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       if (noun && !new RegExp("(?<![\\wÀ-ÿ])" + esc + "(?:e|s|es)?(?![\\wÀ-ÿ])", "i").test(ctx)) out.push(x[0]);
+    }
+    // C'est ELLE qui est venue (« vient te voir », « passe », « frappe »…) : « tu m'as convoquée / fait venir » inverse le scénario
+    const startTxt = String((c.scenario || "").match(/Scénario de départ\s*\n?([\s\S]{0,300}?)(?:\n\s*\n|$)/) ? RegExp.$1 : "") + " " + String(c.greeting || "");
+    if (/\b(?:vient te voir|vient te parler|passe (?:te|chez|prendre|déposer|récupérer)|frappe à ta porte|te rejoint|je viens te|je passe|je frappe|je te rejoins|arrive)\b/i.test(startTxt)) {
+      const inv = t.replace(/[’‘]/g, "'").match(/tu m'as (?:convoquée?|fait venir|demandé de venir|appelée? pour (?:que je )?venir)|pourquoi tu m'as (?:fait venir|convoquée?)/i);
+      if (inv) out.push(inv[0] + " (c'est toi qui es venue la voir)");
     }
     return [...new Set(out)].join(", ");
   }
