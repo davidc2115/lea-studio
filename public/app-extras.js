@@ -663,6 +663,12 @@ function openStoriesSheet(c) {
     <label class="xs-switch"><input type="checkbox" id="xs-voice-actions"${vp.actions ? " checked" : ""} /> Lire aussi les actions et les pensées</label>
     <p class="hint">Chaque personnage a sa voix (hauteur et débit selon son âge et sa fiche). Touche 🔊 sous un message pour l’écouter, 🎤 pour dicter.</p>
     <button type="button" class="btn btn-secondary" data-x="handsfree">${handsFree ? "🎧 Arrêter le mode mains libres" : "🎧 Mode mains libres (tu parles, elle répond à voix haute)"}</button>
+    <h2 style="margin-top:18px">🧠 Compréhension</h2>
+    <label class="xs-switch"><input type="checkbox" id="xs-ai-analyse"${aiAssist().analyse ? " checked" : ""} /> Analyse de scène avant chaque réponse (lieu, rôles, position, tenues)</label>
+    <label class="xs-switch"><input type="checkbox" id="xs-ai-relecteur"${aiAssist().relecteur ? " checked" : ""} /> Relecteur : refaire une réponse incohérente</label>
+    <p class="hint">Un modèle rapide (Cloudflare, sinon Gemini) s’en charge : 1 à 3 s de plus par réponse.</p>
+    <label class="hint" for="xs-lore"><strong>Souvenirs de ${escapeHtml(String(c.name || "").split(/\s+/)[0])}</strong> — une ligne par souvenir : <em>mots-clés : le fait</em>. Rappelé seulement quand un mot-clé apparaît dans la conversation.</label>
+    <textarea id="xs-lore" rows="5" style="width:100%" placeholder="Claire, ta compagne, ma fille : Claire est la fille d’Hélène et la compagne du joueur.&#10;restaurant, Chez Paul : leur premier dîner a eu lieu chez Paul.">${escapeHtml((() => { try { return localStorage.getItem("lea.lore." + id) || ""; } catch (_) { return ""; } })())}</textarea>
     <h2 style="margin-top:18px">💞 Complicité</h2>
     <p class="hint">${(() => { const b = window.leaBond ? window.leaBond(id) : { score: 0, label: "" }; return "Niveau actuel : <strong>" + escapeHtml(b.label) + "</strong> (" + b.score + "/100). Elle s’ouvre peu à peu selon vos échanges : gentillesse, humour et écoute rapprochent, la grossièreté éloigne. Chaque histoire a sa propre complicité."; })()}</p>
     <button type="button" class="btn btn-secondary" data-x="chat-delete">🗑️ Supprimer cette conversation</button>
@@ -673,7 +679,16 @@ function openStoriesSheet(c) {
   });
   document.getElementById("xs-voice-auto").onchange = save;
   document.getElementById("xs-voice-actions").onchange = save;
+  const saveAi = () => xSave("lea.aiAssist", {
+    analyse: document.getElementById("xs-ai-analyse").checked,
+    relecteur: document.getElementById("xs-ai-relecteur").checked,
+  });
+  document.getElementById("xs-ai-analyse").onchange = saveAi;
+  document.getElementById("xs-ai-relecteur").onchange = saveAi;
+  const lore = document.getElementById("xs-lore");
+  lore.onchange = lore.onblur = () => { try { localStorage.setItem("lea.lore." + id, String(lore.value || "").slice(0, 6000)); } catch (_) {} };
 }
+function aiAssist() { try { return Object.assign({ analyse: true, relecteur: true }, JSON.parse(localStorage.getItem("lea.aiAssist") || "{}")); } catch (_) { return { analyse: true, relecteur: true }; } }
 
 // ===================== Outils de scène (🎬) =====================
 /** Bifurcation : copie de l'histoire en cours (conversation, mémoire, complicité) pour tester une autre suite. */
