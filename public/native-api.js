@@ -334,6 +334,56 @@
     return dataUrl.slice(comma + 1);
   }
 
+  async function localFacePass(imgUrl, baseReq, prompt, hairLock) {
+    if (!/^data:image\//.test(imgUrl) || !window.LeaAndroid || typeof window.LeaAndroid.sdCppGenerate !== "function") return "";
+    const img = await loadImageEl(imgUrl);
+    const box = await detectFaceBox(img);
+    if (!box || box.width < 12 || box.width > img.naturalWidth * 0.45) return "";
+    const side = Math.min(img.naturalWidth, img.naturalHeight, Math.round(box.width * 2.3));
+    const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const sx = Math.max(0, Math.min(img.naturalWidth - side, Math.round(cx - side / 2)));
+    const sy = Math.max(0, Math.min(img.naturalHeight - side, Math.round(cy - side / 2)));
+    const crop = document.createElement("canvas"); crop.width = crop.height = 512;
+    crop.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, 512, 512);
+    const req = Object.assign({}, baseReq, {
+      prompt: ("RAW photo, photorealistic close-up portrait of a woman's face, " + (hairLock || "") + "(detailed symmetrical face, natural aligned eyes, natural lips, sharp focus:1.25), natural skin texture, soft lighting, " +
+        String(prompt || "").replace(/full-body[^,]*,?/gi, "")).slice(0, 1500),
+      source_image: crop.toDataURL("image/jpeg", 0.92), strength: 0.38, width: 512, height: 512
+    });
+    if (typeof window.leaOnImageProgress === "function") window.leaOnImageProgress({ progress: 96, note: "SD.cpp · retouche du visage…" });
+    const st = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(req)) || "{}");
+    if (st && st.error) return "";
+    const t0 = Date.now();
+    let out = "";
+    while (Date.now() - t0 < 15 * 60 * 1000) {
+      await new Promise((r) => setTimeout(r, 900));
+      let r = {}; try { r = JSON.parse(window.LeaAndroid.sdCppPoll() || "{}"); } catch (_) { r = { pending: true }; }
+      if (r.pending) {
+        const m = String(r.note || "").match(/(\d+)\s*\/\s*(\d+)/);
+        if (m && /s\/it|it\/s/.test(String(r.note || "")) && typeof window.leaOnImageProgress === "function")
+          window.leaOnImageProgress({ progress: 96, note: "SD.cpp · retouche du visage (étape " + m[1] + "/" + m[2] + ")…" });
+        continue;
+      }
+      if (r.error || !r.url) return "";
+      out = String(r.url); break;
+    }
+    if (!out) return "";
+    const face = await loadImageEl(out);
+    // Recollage avec un masque radial (bords fondus) pour éviter le visage « collé »
+    const fc = document.createElement("canvas"); fc.width = fc.height = side;
+    const fx = fc.getContext("2d");
+    fx.drawImage(face, 0, 0, side, side);
+    fx.globalCompositeOperation = "destination-in";
+    const g = fx.createRadialGradient(side / 2, side / 2, side * 0.28, side / 2, side / 2, side * 0.5);
+    g.addColorStop(0, "rgba(0,0,0,1)"); g.addColorStop(1, "rgba(0,0,0,0)");
+    fx.fillStyle = g; fx.fillRect(0, 0, side, side);
+    const outC = document.createElement("canvas"); outC.width = img.naturalWidth; outC.height = img.naturalHeight;
+    const oc = outC.getContext("2d");
+    oc.drawImage(img, 0, 0);
+    oc.drawImage(fc, sx, sy);
+    return outC.toDataURL("image/png");
+  }
+
   function loadImageEl(src) {
     return new Promise((resolve, reject) => {
       const el = new Image();
@@ -6928,11 +6978,14 @@
         try { idTags = animeTraitTags(char).replace(/\b(?:womanly body|\d+ years old|fat|soft belly|thick arms|big ass)\b,?\s*/g, "").replace(/,\s*,/g, ",").trim().replace(/^,|,$/g, ""); } catch (_) { idTags = ""; }
         // Cheveux et teint de la fiche, à part et plus forts : le modèle local sortait une blonde pour des « bruns mi-longs
         // ondulés » (contre-jour, réglages du modèle) ; la couleur opposée passe dans le négatif
-        let hairLock = "", hairNeg = "";
+        let hairLock = "", hairNeg = "", bustNeg = "";
         try {
           const mp = rewardMorphologyProfile(char);
           const hz = String(mp.hair || "").toLowerCase();
           if (hz) hairLock = "(" + hz + (mp.skin ? ", " + mp.skin : "") + ":1.35), ";
+          // Bonnet A–C : le modèle local dessinait une poitrine énorme pour une silhouette « sablier » 85B
+          const cupL = String(mp.bust || "").replace(/[^A-K]/gi, "").slice(-1).toUpperCase();
+          if (/^[A-C]$/.test(cupL)) bustNeg = "large breasts, huge breasts, big breasts, busty, ";
           hairNeg = /brown|brunette|black|dark|auburn|chestnut/.test(hz) ? "blonde hair, platinum hair, golden hair, bleached hair, " : /blond/.test(hz) ? "brown hair, black hair, dark hair, " : /red|ginger|copper/.test(hz) ? "blonde hair, black hair, " : "";
         } catch (_) {}
         const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + hairLock + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
@@ -6950,7 +7003,7 @@
         // Moteur local : photos toujours habillées et protections anti-mineurs EN TÊTE du négatif, quel que soit le
         // négatif du prompt (il remplaçait le négatif par défaut, nudité comprise, et le SD 1.5 sortait des nus)
         const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
-          "nude, naked, topless, nipples, bare breasts, exposed breasts, exposed genitals, see-through clothing, " +
+          "nude, naked, topless, nipples, covered nipples, nipple outline, pokies, bare breasts, exposed breasts, exposed genitals, see-through clothing, " + bustNeg +
           "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, cross-eyed, lazy eye, deformed mouth, " + hairNeg +
           "morbidly obese, belly rolls, sagging belly, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
@@ -7009,6 +7062,12 @@
           }
           if (result.error) throw new Error(String(result.error));
           if (!result.url) throw new Error("SD.cpp a terminé sans renvoyer d’image.");
+          // Seconde passe visage : en pied, le visage ne fait que quelques dizaines de pixels et sort déformé (yeux
+          // décalés). On le recadre, on le redessine à 512 px en img2img léger, puis on le recolle avec des bords fondus.
+          try {
+            const fixed = await localFacePass(String(result.url), request, mnnPrompt, hairLock);
+            if (fixed) result.url = fixed;
+          } catch (_) {}
           if (typeof window.leaOnImageProgress === "function") {
             window.leaOnImageProgress({ progress: 100, note: sourceImage ? "Image img2img terminée · référence utilisée" : "Image locale terminée · sans référence disponible" });
           }
