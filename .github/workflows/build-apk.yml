@@ -17,9 +17,9 @@ on:
 permissions:
   contents: write
 
-# Une seule build à la fois ; les pushes rapides annulent les runs en cours
+# Une seule build à la fois PAR BRANCHE : un build de test d'une branche n'annule plus le build de main (la release)
 concurrency:
-  group: build-apk-main
+  group: build-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
