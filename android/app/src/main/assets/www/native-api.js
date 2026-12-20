@@ -7204,13 +7204,16 @@
         try {
           const mp = rewardMorphologyProfile(char);
           const hz = String(mp.hair || "").toLowerCase();
-          if (hz) hairLock = "(" + hz + (mp.skin ? ", " + mp.skin : "") + ":1.35), ";
+          // Modèle Hyper à CFG bas : le négatif pèse peu, seul un positif fort et placé en tête tient la couleur
+          const ageN = Number(char && (char.age || (char.physique && char.physique.age))) || 0;
+          if (hz) hairLock = "(" + hz + ", natural " + hz.replace(/,.*$/, "") + ", not blonde:1.5), " + (mp.skin ? "(" + mp.skin + ":1.2), " : "") +
+            (ageN >= 30 ? "(" + ageN + " year old mature woman:1.25), " : "");
           // Bonnet A–C : le modèle local dessinait une poitrine énorme pour une silhouette « sablier » 85B
           const cupL = String(mp.bust || "").replace(/[^A-K]/gi, "").slice(-1).toUpperCase();
           if (/^[A-C]$/.test(cupL)) bustNeg = "large breasts, huge breasts, big breasts, busty, ";
-          hairNeg = /brown|brunette|black|dark|auburn|chestnut/.test(hz) ? "blonde hair, platinum hair, golden hair, bleached hair, " : /blond/.test(hz) ? "brown hair, black hair, dark hair, " : /red|ginger|copper/.test(hz) ? "blonde hair, black hair, " : "";
+          hairNeg = /brown|brunette|black|dark|auburn|chestnut/.test(hz) ? "blonde hair, platinum hair, golden hair, bleached hair, ombre hair, hair towel, headscarf, " : /blond/.test(hz) ? "brown hair, black hair, dark hair, " : /red|ginger|copper/.test(hz) ? "blonde hair, black hair, " : "";
         } catch (_) {}
-        const mnnPrompt = ("RAW photo, photorealistic, (adult woman:1.1), " + hairLock + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
+        const mnnPrompt = (hairLock + "RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
