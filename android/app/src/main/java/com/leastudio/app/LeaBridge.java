@@ -4684,6 +4684,13 @@ public class LeaBridge {
                 if (j.has("cfg")) cfg = (float) j.optDouble("cfg", 7);
             }
         } catch (Exception ignored) {}
+        if (sdBusy) return "{\"pending\":true,\"note\":\"déjà en cours\"}";
+        File modelDir = new File(ctx.getFilesDir(), "models/sdcpp");
+        final File model = findSdModel(modelDir);
+        // Realistic Vision « Hyper » (fichier …HyperVAE…) est fait pour 4 à 8 étapes avec un CFG ≈ 2 : à 22 étapes et
+        // CFG 6, l'image « brûlait » (peau sale, contrastes durs, cheveux en pointes) et le calcul durait 3 à 4 fois plus
+        final boolean hyper = model != null && model.getName().toLowerCase().contains("hyper");
+        if (hyper) { steps = sourceB64 != null && sourceB64.length() > 500 ? 10 : 7; cfg = 2.0f; }
         final String fp = p;
         final String fNeg = negative;
         final String fSrc = sourceB64;
@@ -4692,10 +4699,7 @@ public class LeaBridge {
         final int fW = width;
         final int fH = height;
         final float fCfg = cfg;
-
-        if (sdBusy) return "{\"pending\":true,\"note\":\"déjà en cours\"}";
-        File modelDir = new File(ctx.getFilesDir(), "models/sdcpp");
-        final File model = findSdModel(modelDir);
+        final String fSampler = hyper ? "dpm++2m" : "euler_a";
         if (model == null) {
             try {
                 JSONObject o = new JSONObject();
@@ -4756,7 +4760,8 @@ public class LeaBridge {
                 args.add("--cfg-scale");
                 args.add(String.valueOf(fCfg));
                 args.add("--sampling-method");
-                args.add("euler_a");
+                args.add(fSampler);
+                if (hyper) { args.add("--scheduler"); args.add("karras"); }
                 if (initImg != null && initImg.isFile()) {
                     args.add("--init-img");
                     args.add(initImg.getAbsolutePath());
