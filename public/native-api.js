@@ -5916,10 +5916,22 @@
   const MINE_RE = new RegExp(NB + "(?:chez moi|(?:mon|ma|mes) " + HOME_WORDS + ")" + NE, "gi");
   const YOURS_RE = new RegExp(NB + "(?:chez toi|(?:ton|ta|tes) " + HOME_WORDS + ")" + NE, "gi");
   const NEUTRAL_RE = new RegExp(NB + "(?:à l'hôtel|dans (?:la|ta|ma) voiture|au bureau|à la plage|dans le parc|au restaurant|en boîte|au bar|dans les toilettes du)" + NE, "gi");
-  function homeOwnerNow(messages) {
+  // « fais comme chez toi », « presque comme chez toi » : celui qui le dit est CHEZ LUI (il reçoit) — le « chez toi »
+  // de l'expression était lu comme « on est chez elle » et Hélène, venue chez le joueur, se croyait l'hôtesse
+  const HOST_IDIOM_RE = /(?:fais|faites|mets[- ]toi|sens[- ]toi|installe[- ]toi|tu es|tu peux faire|considère[- ]toi)[^.!?«»]{0,40}?comme (?:chez toi|à la maison)|(?:presque |un peu )?comme chez toi|fais comme chez toi/i;
+  // Situation de départ : c'est elle qui vient (chez le joueur) ou lui qui vient chez elle
+  function homeFromScenario(char) {
+    const c = char || {};
+    const st = String((String(c.scenario || "").match(/Scénario de départ\s*\n?([\s\S]{0,320}?)(?:\n\s*\n|$)/) || [])[1] || "") + " " + String(c.greeting || "");
+    if (/\b(?:tu (?:viens|passes|arrives|es invité|dînes) chez (?:elle|moi)|chez (?:elle|moi)\b|elle t'invite|je t'invite chez moi|bienvenue chez moi|dans mon appartement|dans ma maison)/i.test(st)) return "elle";
+    if (/\b(?:vient te (?:voir|parler|trouver|remercier)|passe (?:te voir|chez toi|prendre|déposer|récupérer|rendre)|frappe à ta porte|sonne chez toi|chez toi|devant chez toi|je viens te|je passe|je frappe|je sonne|je reviens chercher|je repasse|ta porte|chambre d'amis)\b/i.test(st)) return "lui";
+    return null;
+  }
+  function homeOwnerNow(messages, char) {
     const arr = (Array.isArray(messages) ? messages : []).slice(-8).reverse();
     for (const m of arr) {
       const t = String(m && m.content || "");
+      if (HOST_IDIOM_RE.test(t.replace(/[’‘]/g, "'"))) return m.role === "user" ? "lui" : "elle";
       const last = (re) => { re.lastIndex = 0; let x, at = -1; while ((x = re.exec(t))) at = x.index; return at; };
       const mine = last(MINE_RE), yours = last(YOURS_RE), neutral = last(NEUTRAL_RE);
       if (mine < 0 && yours < 0 && neutral < 0) continue;
@@ -5929,17 +5941,18 @@
       const firstPerson = mine > yours;
       return (firstPerson === speakerIsPlayer) ? "lui" : "elle";
     }
-    return null;
+    return homeFromScenario(char);
   }
-  function homeStateBlock(messages) {
-    const who = homeOwnerNow(messages);
+  function homeStateBlock(messages, char) {
+    const who = homeOwnerNow(messages, char);
     const L = playerIsWoman() ? "ELLE" : "LUI", l = playerIsWoman() ? "elle" : "lui";
     if (who === "lui") return "LIEU (lu dans les derniers messages) : vous êtes chez " + L + " (le joueur). Son lit, sa chambre, son canapé, sa douche : « ton lit », « ta chambre », « chez toi ». Jamais « mon lit » ni « ma chambre » pour ce logement ; « chez moi » = TON logement à toi, ailleurs.";
     if (who === "elle") return "LIEU (lu dans les derniers messages) : vous êtes chez TOI. Ton lit, ta chambre, ton canapé, ta douche : « mon lit », « ma chambre », « chez moi ». Jamais « ton lit » ni « ta chambre » pour ce logement : " + l + " est ton invité" + (playerIsWoman() ? "e" : "") + ".";
     return "";
   }
-  const HOME_CONTRA_HIS = new RegExp(NB + "(?:mon lit|ma chambre|mes draps|mon canapé|ma douche|ma salle de bain|mon appart\\w*)" + NE, "i");
-  const HOME_CONTRA_HERS = new RegExp(NB + "(?:ton lit|ta chambre|tes draps|ton canapé|ta douche|ta salle de bain|ton appart\\w*)" + NE, "i");
+  // Chez lui : elle n'est pas l'hôtesse (« tu es encore l'invité ici », « bienvenue chez moi », « ma table basse »)
+  const HOME_CONTRA_HIS = new RegExp(NB + "(?:mon lit|ma chambre|mes draps|mon canapé|ma douche|ma salle de bain|mon appart\\w*|chez moi ici|bienvenue chez moi|fais comme chez toi|tu es (?:encore |juste |ici )?(?:l'|mon )invité|tu es chez moi)" + NE, "i");
+  const HOME_CONTRA_HERS = new RegExp(NB + "(?:ton lit|ta chambre|tes draps|ton canapé|ta douche|ta salle de bain|ton appart\\w*|je suis (?:ton |ici )?(?:l')?invitée|je suis chez toi)" + NE, "i");
 
   /**
    * Format gestes / paroles / pensées remis d'aplomb (certains modèles mélangent tout) : une action sur plusieurs lignes
@@ -6119,8 +6132,8 @@
     // Fellation / cunnilingus / 69 en cours : il n'est pas « en elle » (« je te prends dans ma bouche » était lu comme une
     // pénétration, et toute réponse où elle le suce était alors jugée fausse)
     const insideNow = posBlock && !(posNow && /^(?:fellation|cunnilingus|69|branlette|branlette espagnole|doigtage|assise sur son visage)$/.test(String(posNow[0]))) ? heInsideNow(messages) : false;
-    const homeBlock = homeStateBlock(messages);
-    const homeWho = homeBlock ? homeOwnerNow(messages) : null;
+    const homeBlock = homeStateBlock(messages, char);
+    const homeWho = homeBlock ? homeOwnerNow(messages, char) : null;
     const homeContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || ""); return homeWho === "lui" ? HOME_CONTRA_HIS.test(t) : homeWho === "elle" ? HOME_CONTRA_HERS.test(t) : false; };
     const posContra = (r) => { const t = String(r && r.reply != null ? r.reply : r || "").replace(/[’‘ʼ]/g, "'"); return !!((posNow && posNow[3].test(t)) || (insideNow && HE_INSIDE_CONTRA.test(t)) || gestureContradiction(gestNow, t)); };
     // Rappel des souvenirs : mots des 3 derniers messages
@@ -6164,7 +6177,7 @@
    * caractère, message d'accueil) ni la conversation n'en parlent (Aurélie, belle-sœur, au mariage d'UNE AMIE, disait
    * « ma sœur… son nouveau mari » et appelait le joueur « chef »).
    */
-  const ROLE_RE = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|sa|ma|ta|notre|votre|leur) (?:nouveau |nouvelle |futur |future |ex-?|propre )?(mari|femme|épouse|époux|fiancée?|copain|copine|petit ami|petite amie|compagnon|compagne|patron|patronne|chef|boss|collègue|voisine?|sœur|frère|mère|père|maman|papa|fille|fils|cousine?|tante|oncle|belle-mère|beau-père|belle-sœur|beau-frère|meilleure amie|meilleur ami|mec|nana|amant|maîtresse)|(chef|patron|boss))(?![\wÀ-ÿ])/gi;
+  const ROLE_RE = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|sa|ma|ta|notre|votre|leur) (?:nouveau |nouvelle |futur |future |ex-?|propre )?(mari|femme|épouse|époux|fiancée?|copain|copine|petit ami|petite amie|compagnon|compagne|patron|patronne|chef|boss|collègue|voisine?|sœur|frère|mère|père|maman|papa|fille|fils|cousine?|tante|oncle|belle-mère|beau-père|belle-sœur|beau-frère|meilleure amie|meilleur ami|mec|nana|amant|maîtresse|petite-fille|petit-fils|nièce|neveu|grand-mère|grand-père|bébé)|(chef|patron|boss))(?![\wÀ-ÿ])/gi;
   function inventedRole(char, messages, reply, mem) {
     const c = char || {};
     const sheet = [c.scenario, c.personality, c.greeting, c.system_extra, c.background, c.title, Array.isArray(c.tags) ? c.tags.join(" ") : "",
@@ -6181,6 +6194,12 @@
       // mot entier (« mari » ne doit pas être trouvé dans « mariage »)
       const esc = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       if (noun && !new RegExp("(?<![\\wÀ-ÿ])" + esc + "(?:e|s|es)?(?![\\wÀ-ÿ])", "i").test(ctx)) out.push(x[0]);
+    }
+    // C'est ELLE qui est venue (« vient te voir », « passe », « frappe »…) : « tu m'as convoquée / fait venir » inverse le scénario
+    const startTxt = String((c.scenario || "").match(/Scénario de départ\s*\n?([\s\S]{0,300}?)(?:\n\s*\n|$)/) ? RegExp.$1 : "") + " " + String(c.greeting || "");
+    if (/\b(?:vient te voir|vient te parler|passe (?:te|chez|prendre|déposer|récupérer)|frappe à ta porte|te rejoint|je viens te|je passe|je frappe|je te rejoins|arrive)\b/i.test(startTxt)) {
+      const inv = t.replace(/[’‘]/g, "'").match(/tu m'as (?:convoquée?|fait venir|demandé de venir|appelée? pour (?:que je )?venir)|pourquoi tu m'as (?:fait venir|convoquée?)/i);
+      if (inv) out.push(inv[0] + " (c'est toi qui es venue la voir)");
     }
     return [...new Set(out)].join(", ");
   }
