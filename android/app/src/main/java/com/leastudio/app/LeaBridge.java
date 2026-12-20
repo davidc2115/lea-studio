@@ -4690,7 +4690,7 @@ public class LeaBridge {
         // Realistic Vision « Hyper » (fichier …HyperVAE…) est fait pour 4 à 8 étapes avec un CFG ≈ 2 : à 22 étapes et
         // CFG 6, l'image « brûlait » (peau sale, contrastes durs, cheveux en pointes) et le calcul durait 3 à 4 fois plus
         final boolean hyper = model != null && model.getName().toLowerCase().contains("hyper");
-        if (hyper) { steps = sourceB64 != null && sourceB64.length() > 500 ? 10 : 7; cfg = 2.0f; }
+        if (hyper) { steps = sourceB64 != null && sourceB64.length() > 500 ? 10 : 7; cfg = 2.5f; } // 2,5 : haut de la plage Hyper, le prompt (cheveux, âge) tient mieux
         final String fp = p;
         final String fNeg = negative;
         final String fSrc = sourceB64;
