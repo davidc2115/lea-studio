@@ -4977,10 +4977,10 @@
   window.leaCallCloudflareText = callCloudflareText;
 
   /** Petit appel rapide (analyse, relecture) : Cloudflare 8B d'abord, sinon un Gemini « flash ». Texte brut, ou "" en cas d'échec. */
-  async function fastAux(st, system, user, timeoutMs) {
+  async function fastAux(st, system, user, timeoutMs, models) {
     const deadline = Date.now() + (timeoutMs || 6000);
     if (cfTextAvailable(st)) {
-      try { return await callCloudflareText(st, system, [{ role: "user", content: user }], { models: CF_FAST_MODELS, maxTokens: 380, temperature: 0.15, timeout: Math.max(1500, deadline - Date.now()), silent: true, deadline }); } catch (_) {}
+      try { return await callCloudflareText(st, system, [{ role: "user", content: user }], { models: models || CF_FAST_MODELS, maxTokens: 380, temperature: 0.15, timeout: Math.max(1500, deadline - Date.now()), silent: true, deadline }); } catch (_) {}
     }
     const gk = String(st.geminiKeys || st.GEMINI_API_KEYS || "").split(/[\s,;]+/).filter((k) => k.length > 20);
     if (gk.length && Date.now() < deadline - 1200) {
@@ -5054,12 +5054,13 @@
     const sys = "Tu es un relecteur de cohérence pour un jeu de rôle de fiction entre adultes (le contenu adulte consenti est normal, ne le juge pas). " +
       "Tu vérifies UNIQUEMENT les erreurs de cohérence de la réponse de " + first + " : rôles inversés (qui est qui, qui a fait quoi), lieu ou « chez qui » inversé, " +
       "position ou geste physiquement impossible, réponse qui ignore ce que le joueur vient de faire ou de demander, personne ou fait inventé contraire au scénario, " +
-      "le joueur désigné par « il / lui » au lieu de « tu ». Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
+      "le joueur désigné par « il / lui » au lieu de « tu », propos rapportés attribués à la mauvaise personne (ce qu'une tierce personne a reproché AU JOUEUR raconté comme reproché à " + first + "), question du joueur mal comprise, mots d'une autre langue. Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
       "Réponds UNIQUEMENT en JSON : {\"ok\":true} ou {\"ok\":false,\"probleme\":\"une phrase précise en français\"}.";
     const user = (factsBlock ? String(factsBlock).slice(0, 900) + "\n\n" : "") + (sceneState ? sceneStateBlockOf(sceneState, first) + "\n\n" : "") +
       (prevA ? "RÉPLIQUE PRÉCÉDENTE DE " + first.toUpperCase() + " :\n" + prevA + "\n\n" : "") +
       "DERNIER MESSAGE DU JOUEUR :\n" + lastU + "\n\nRÉPONSE À VÉRIFIER :\n" + String(reply || "").slice(0, 1600);
-    const j = auxJson(await fastAux(st, sys, user, 5500));
+    // 70B d'abord : le 8B laissait passer les inversions subtiles (« elle a dit que je ne faisais rien pour elle »)
+    const j = auxJson(await fastAux(st, sys, user, 6500, ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"]));
     if (!j || j.ok !== false) return "";
     const pb = String(j.probleme || j.problem || "").replace(/\s+/g, " ").trim();
     // Le relecteur ne doit pas faire la morale : un « problème » de pudeur ou de contenu est ignoré
@@ -6099,7 +6100,10 @@
       || /(?:tu me caresses|tu me touches|tu me pétris)/i.test(t);
   }
   /** Mots manquants : un déterminant suivi d'une ponctuation (« s'accrocher à tes, un léger… »). */
+  // Mots d'une autre écriture glissés dans le français (« lâchant наконец la poignée ») : modèle qui dérape
+  const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/;
   function brokenWords(reply) {
+    if (FOREIGN_SCRIPT.test(String(reply || ""))) return true;
     return /(?<![\wÀ-ÿ'])(?:tes|mes|ses|ton|ta|mon|ma|son|sa|nos|vos|leurs|un|une|des|du|aux|au)\s*(?:[,;»]|\.(?!\.))/i.test(String(reply || "").replace(/\([^)]*\)/g, ""));
   }
   /**
@@ -6558,6 +6562,7 @@
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
     t = t.replace(/(?<![\wÀ-ÿ'])([Jj])e (?=[aàâeéèêiîoôuû])/g, "$1'");
+    t = t.replace(/\s*[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]+[^\s,.;!?»)]*/g, "");
     t = t.replace(/(?<![\wÀ-ÿ])(?:la|les|ma|mes|ta|tes|sa|ses) mains? de ((?:mon|ton|son|mes|tes|ses) doigts?)/gi, "$1");
     if (!repeatedCliche(messages, t)) return t;
     const recent = (Array.isArray(messages) ? messages : []).slice(-8).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
@@ -6681,7 +6686,9 @@
       if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + turnStyle, hist)));
       // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000, skipOss: intimate })));
+      // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
+      // (« Vraiment elle a dit ça, belle-maman ? » → « Oui, elle a vraiment dit belle-maman »)
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000, skipOss: cfText || intimate })));
       if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + turnStyle, hist, { maxTokens: 1000 })));
       return null;
     }
@@ -6784,7 +6791,7 @@
               lieu: "fausse sur le lieu : " + homeBlock.replace(/^LIEU[^:]*:\s*/, ""),
               intime: "encore intime alors que le joueur est passé à autre chose (son dernier message n'a rien de sexuel). Réponds à CE qu'il dit, ambiance normale et complice, sans acte, sans caresse intime, sans gémissement ; ne relance pas l'intimité toi-même",
               geste: "fausse : tu as prêté au joueur une caresse qu'il n'a pas écrite (« tes doigts sur mes seins »…). Décris ce que TU fais et réagis à ce qu'il a dit ou fait réellement",
-              mots: "incomplète : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point). Écris des phrases entières et correctes",
+              mots: "incomplète ou mélangée : il manque des mots (un « tes », « mes », « un »… suivi directement d'une virgule ou d'un point) ou un mot est dans une autre langue / un autre alphabet. Écris des phrases entières et correctes, entièrement en français",
               cliche: "répétitive : « " + repeatedCliche(messages, result.reply) + " » est une formule toute faite que tu emploies sans cesse. Décris ce que tu ressens avec des mots concrets et nouveaux (une sensation précise de ton corps, un geste, une réplique)",
               fait: "fausse : tu as inventé « " + inventedRole(char, messages, result.reply, memSnap) + " », qui n'existe ni dans ton histoire ni dans la conversation. Reste fidèle à ton scénario (lieu, événement, liens entre les personnes) : " + scenarioLinkLine(char),
               saut: "un saut de scène : tu as fait apparaître « " + sceneJump(messages, result.reply) + " », absent(s) de la scène en cours, sans aucun déplacement. Reste exactement là où vous êtes, dans la même position et le même moment ; un sous-entendu du joueur se comprend dans ce contexte",
