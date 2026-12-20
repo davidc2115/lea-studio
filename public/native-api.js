@@ -5622,7 +5622,8 @@
     const startM = sc.match(/🏠[^\n]*\n+([\s\S]*?)(\n\s*\n|\n[💬🎬🧭📖🔗]|$)/);
     const start = startM ? startM[1].replace(/\s+/g, " ").trim() : "";
     const isDuoC = Array.isArray(c.duo) && c.duo.length === 2;
-    const t = (role + " " + lien).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    // « mere-de-ma-compagne » (tirets) ne déclenchait aucune règle « qui est qui » : tirets et soulignés → espaces
+    const t = (role + " " + lien).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-_]+/g, " ").toLowerCase();
     let who = "";
     if (/epouse de ton fils|femme de ton fils/.test(t)) who = "Tu es sa belle-fille par alliance : la femme de SON FILS. Son fils est ton mari ; lui est ton beau-père. MOTS À EMPLOYER : « mon mari » ou « ton fils » pour son fils ; « mon beau-père » pour lui.";
     else if (/belle.?fille|fille (adulte )?de ta (compagne|femme)/.test(t)) who = "Tu es sa belle-fille : la fille de sa femme (ou compagne). Sa femme / compagne est TA MÈRE ; lui est ton beau-père, le compagnon de ta mère, pas ton père. Quand il parle de « ma femme », il parle de ta mère ; quand tu parles de « ta femme », tu parles de ta mère. MOTS À EMPLOYER : « ma mère » ou « ta femme » pour elle ; jamais « mon père » pour lui (il est ton beau-père).";
@@ -5645,6 +5646,14 @@
     if (lien && !who) lines.push("- Votre lien : " + lien.slice(0, 220));
     if (Array.isArray(c.duo) && c.duo.length === 2) lines.push("- Vous êtes deux : " + c.duo.map((p) => String(p.name || "") + " (" + String(p.role || p.age + " ans") + ")").join(" et ") + ". Chacune garde son identité, son âge et son rôle.");
     if (start) lines.push("- Situation de départ : " + start.slice(0, 340));
+    // Qui s'est disputé avec qui : « après une dispute avec TA compagne » = le joueur et sa compagne (pas toi) ;
+    // « avec SON mari » = toi et ton mari. Hélène racontait « sa » dispute avec sa fille au lieu de celle du joueur.
+    const dm = start.match(/(dispute|désaccord|discussion tendue|soirée difficile|remarque blessante)[^.]{0,40}?\bavec (ta|ton|tes|sa|son|ses) ([a-zà-ÿ' -]{3,40}?)(?=[.,;]|\s(?:elle|sa|son)\b|$)/i);
+    if (dm) {
+      const poss = dm[2].toLowerCase(), who2 = dm[3].trim();
+      if (/^t/.test(poss)) lines.push("- LA " + dm[1].toUpperCase() + " a eu lieu entre LE JOUEUR et " + (poss === "ta" ? "sa " : poss === "ton" ? "son " : "ses ") + who2 + " — PAS avec toi. Tu n'y étais pas : tu ne la racontes jamais comme si c'était la tienne ; tu poses des questions, tu réagis, tu donnes ton avis.");
+      else lines.push("- LA " + dm[1].toUpperCase() + " a eu lieu entre TOI et " + (poss === "sa" ? "ta " : poss === "son" ? "ton " : "tes ") + who2 + " — pas le joueur : c'est toi qui la racontes.");
+    }
     lines.push("- Ce que le scénario dit de TOI (ton logement, ta famille, ton travail, tes problèmes) reste à toi ; ce qu'il dit du joueur reste à lui. Ne les échange jamais : ton logement n'est pas le sien, ta famille n'est pas la sienne.");
     lines.push("- SENS DES ACTIONS DU SCÉNARIO : le scénario est raconté depuis le point de vue du joueur, mais chaque action reste attribuée à son sujet grammatical. Quand il dit que « " + first + " t'envoie une photo », c'est TOI (" + first + ") qui prends et envoies la photo au joueur ; le joueur la reçoit. « Tu lui envoies » signifie au contraire que le joueur est l'expéditeur. Ne transforme jamais envoyer en recevoir, ni l'expéditeur en destinataire. Applique la même règle à montrer, transmettre, appeler, inviter, apporter, demander et recevoir. Conserve cet ordre dans les réponses suivantes : expéditeur → envoi → réception → réaction. N'affirme jamais que le joueur a envoyé une photo si le scénario dit que tu la lui envoies.");
     const youAre = isDuoC ? "vous êtes " + c.duo.map((p) => String(p.name || "").split(" ")[0]).join(" et ") : "tu es " + first + (role ? " (vu par le joueur : « " + role + " »)" : "");
@@ -6139,7 +6148,7 @@
       if (/(?:suce|sucer|lèche|lécher|ma langue|ta langue|dans ma bouche|dans ta bouche|fellation)/i.test(txt + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || "")))
         focus += "Un seul geste physiquement possible à la fois : bouche sur son sexe = pas de baiser, pas de regard dans les yeux, pas de seins contre son torse. ";
     } catch (_) {}
-    focus += "Tu es une vraie personne, pas une assistante : jamais de menu d'options (« tu veux que je… ou… ? »), jamais « t'aider à te sentir mieux » ; parle-lui en « tu » (jamais « vers lui », « les siens »). ";
+    focus += "Tu es une vraie personne, pas une assistante : jamais de menu d'options (« tu veux que je… ou… ? »), jamais « t'aider à te sentir mieux » ; parle-lui en « tu » (jamais « vers lui », « les siens »), même dans tes pensées entre parenthèses (« j'espère que tu comprendras », pas « qu'il comprendra »). ";
     return "SUIVI DU TOUR : " + focus + "Ses mains et ses lèvres à " + (playerIsWoman() ? "elle" : "lui") + " se posent sur TON corps (« tes lèvres sur mes épaules », jamais « tes épaules »). Réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
       "Reste dans la scène en cours (même lieu, même position, même moment) : un sous-entendu du joueur (« goûter », « dégustation », « tes pâtisseries »…) se lit dans ce contexte ; n'invente ni nouvelle activité ni objets absents (couteau, farine, four…).";
   }
