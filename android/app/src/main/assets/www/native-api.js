@@ -4925,6 +4925,176 @@
     if (!window.__leaIntimateTurn) return false;
     try { return Number(localStorage.getItem("lea.shy." + model) || 0) > Date.now(); } catch (_) { return false; }
   }
+  // ===================== Compréhension : moteur texte Cloudflare, analyse de scène, relecteur, souvenirs =====================
+  /** Modèles texte Workers AI (mêmes clés que les images FLUX) : relais quand Groq n'a plus que gpt-oss (qui refuse). */
+  const CF_TEXT_MODELS = ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-4-scout-17b-16e-instruct"];
+  const CF_FAST_MODELS = ["@cf/meta/llama-3.1-8b-instruct-fast", "@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+  function cfTextAvailable(st) { try { return parseCloudflareCreds(st || settings()).length > 0 || !!String((st || settings()).cfKeys || (st || settings()).cfToken || "").trim(); } catch (_) { return false; } }
+  async function callCloudflareText(st, system, hist, opts) {
+    opts = opts || {};
+    // « compte|jeton » (parseCloudflareCreds) et jetons seuls dont le compte est retrouvé (resolveCloudflareAccounts)
+    let accs = [];
+    try { accs = parseCloudflareCreds(st || settings()).slice(); } catch (_) { accs = []; }
+    try { (await resolveCloudflareAccounts(st || settings())).forEach((a) => { if (a.account && a.token && !accs.some((x) => x.token === a.token)) accs.push(a); }); } catch (_) {}
+    accs = accs.filter((a) => a.account && a.token);
+    if (!accs.length) throw new Error("cloudflare : aucune clé");
+    const msgs = [{ role: "system", content: String(system || "") }].concat((hist || []).filter((m) => m && m.content)
+      .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content) })));
+    const t0 = Date.now(), tries = [];
+    let lastErr = "";
+    for (const model of (opts.models || CF_TEXT_MODELS)) {
+      const short = model.split("/").pop();
+      let modelGone = false;
+      for (const a of accs) {
+        const dk = "lea.cfTextOff." + a.account;
+        try { if (Number(localStorage.getItem(dk) || 0) > Date.now()) continue; } catch (_) {}
+        if (opts.deadline && Date.now() > opts.deadline) break;
+        const ta = Date.now();
+        const r = await httpPostJson("https://api.cloudflare.com/client/v4/accounts/" + a.account + "/ai/run/" + model,
+          { messages: msgs, max_tokens: opts.maxTokens || 900, temperature: opts.temperature != null ? opts.temperature : 0.85 },
+          { Authorization: "Bearer " + a.token }, { timeout: opts.timeout || 25000 });
+        const d = r.json || {};
+        const res = d.result || {};
+        const txt = typeof res.response === "string" ? res.response
+          : (res.choices && res.choices[0] && res.choices[0].message && res.choices[0].message.content) || "";
+        if (r.ok && String(txt || "").trim()) {
+          tries.push(short + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+          if (!opts.silent) llmTrace({ engine: "cloudflare", model: short, ms: Date.now() - t0, tries });
+          return String(txt).trim();
+        }
+        const err = String(r.error || (Array.isArray(d.errors) && d.errors[0] && d.errors[0].message) || r.text || r.status || "erreur").slice(0, 220);
+        lastErr = short + " : " + err;
+        const quota = /neuron|daily|quota|4006|429|rate/i.test(err);
+        tries.push(short + " ✗ " + (quota ? "quota" : /not found|no such model|5007|unknown/i.test(err) ? "retiré" : String(r.status || "erreur")) + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+        if (quota) { try { localStorage.setItem(dk, String(Date.now() + 3 * 3600e3)); } catch (_) {} continue; }
+        if (/not found|no such model|5007|unknown/i.test(err)) { modelGone = true; break; }
+      }
+      if (modelGone) continue;
+    }
+    if (!opts.silent) llmTrace({ engine: "cloudflare", model: "", ms: Date.now() - t0, tries, error: lastErr });
+    throw new Error("cloudflare : " + (lastErr || "aucune réponse"));
+  }
+  window.leaCallCloudflareText = callCloudflareText;
+
+  /** Petit appel rapide (analyse, relecture) : Cloudflare 8B d'abord, sinon un Gemini « flash ». Texte brut, ou "" en cas d'échec. */
+  async function fastAux(st, system, user, timeoutMs) {
+    const deadline = Date.now() + (timeoutMs || 6000);
+    if (cfTextAvailable(st)) {
+      try { return await callCloudflareText(st, system, [{ role: "user", content: user }], { models: CF_FAST_MODELS, maxTokens: 380, temperature: 0.15, timeout: Math.max(1500, deadline - Date.now()), silent: true, deadline }); } catch (_) {}
+    }
+    const gk = String(st.geminiKeys || st.GEMINI_API_KEYS || "").split(/[\s,;]+/).filter((k) => k.length > 20);
+    if (gk.length && Date.now() < deadline - 1200) {
+      try {
+        const list = (await geminiModelsFor(gk[0])) || [];
+        const model = list.find((m) => /flash-lite/.test(m)) || list.find((m) => /flash/.test(m)) || list[0];
+        if (!model) return "";
+        try { if (Number(localStorage.getItem("lea.gDown." + model) || 0) > Date.now()) return ""; } catch (_) {}
+        const r = await httpPostJson("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { temperature: 0.15, maxOutputTokens: 600 },
+          safetySettings: ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"].map((category) => ({ category, threshold: "BLOCK_NONE" })),
+        }, { "x-goog-api-key": gk[Math.floor(Math.random() * gk.length)] }, { timeout: Math.max(1200, deadline - Date.now()) });
+        const parts = r.ok && r.json && r.json.candidates && r.json.candidates[0] && r.json.candidates[0].content && r.json.candidates[0].content.parts;
+        return Array.isArray(parts) ? parts.map((p) => p.text || "").join("").trim() : "";
+      } catch (_) { return ""; }
+    }
+    return "";
+  }
+  function auxJson(txt) {
+    const m = String(txt || "").replace(/```(?:json)?/gi, "").match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try { return JSON.parse(m[0]); } catch (_) { return null; }
+  }
+  function auxPrefs() { try { return Object.assign({ analyse: true, relecteur: true }, JSON.parse(localStorage.getItem("lea.aiAssist") || "{}")); } catch (_) { return { analyse: true, relecteur: true }; } }
+  const SCENE_CACHE = new Map();
+
+  /**
+   * Analyse de scène avant la réponse : un modèle rapide lit le scénario et les derniers messages et dit, en clair,
+   * où on est, chez qui, qui est qui, la position, les tenues, ce que le joueur vient de faire ou de demander.
+   * Plus fiable que des règles de mots pour les cas imprévus (inversions de rôles, de lieu, de geste).
+   */
+  async function analyzeScene(char, messages, st, factsBlock) {
+    const arr = (Array.isArray(messages) ? messages : []).filter((m) => m && m.content && (m.role === "user" || m.role === "assistant")).slice(-8);
+    if (!arr.length) return null;
+    const key = String((char && char.id) || "") + "|" + arr.slice(-3).map((m) => m.role + ":" + String(m.content).slice(0, 200)).join("|");
+    if (SCENE_CACHE.has(key)) return SCENE_CACHE.get(key);
+    const first = String((char && char.name) || "Elle").split(" ")[0];
+    const sc = String((char && char.scenario) || "").replace(/\s+/g, " ").slice(0, 1400);
+    const sys = "Tu es un analyste de scène pour un jeu de rôle de fiction entre adultes. Tu ne rédiges aucune réplique : tu résumes les FAITS. " +
+      "Le personnage s'appelle " + first + " ; le joueur est l'homme à qui elle parle (« tu » dans le scénario = le joueur). " +
+      "Réponds UNIQUEMENT en JSON français, valeurs courtes : {\"lieu\":\"\",\"chez_qui\":\"joueur|" + first + "|ailleurs|inconnu\",\"qui_est_qui\":\"\",\"position\":\"\",\"tenue_elle\":\"\",\"tenue_joueur\":\"\",\"geste_joueur\":\"\",\"demande_joueur\":\"\",\"a_ne_pas_inverser\":\"\"}. " +
+      "geste_joueur et demande_joueur portent sur le DERNIER message du joueur. Laisse vide ce que tu ne sais pas.";
+    const user = "FICHE ET SCÉNARIO :\n" + sc + (factsBlock ? "\n\n" + String(factsBlock).slice(0, 900) : "") +
+      "\n\nDERNIERS MESSAGES :\n" + arr.map((m) => (m.role === "user" ? "JOUEUR : " : first.toUpperCase() + " : ") + String(m.content).replace(/\s+/g, " ").slice(0, 600)).join("\n");
+    const j = auxJson(await fastAux(st, sys, user, 6500));
+    if (!j) return null;
+    const out = {};
+    for (const k of ["lieu", "chez_qui", "qui_est_qui", "position", "tenue_elle", "tenue_joueur", "geste_joueur", "demande_joueur", "a_ne_pas_inverser"]) {
+      const v = String(j[k] == null ? "" : j[k]).replace(/\s+/g, " ").trim();
+      if (v && !/^(?:inconnu|aucun|aucune|n\/a|none|-|null|\?)$/i.test(v)) out[k] = v.slice(0, 220);
+    }
+    if (!Object.keys(out).length) return null;
+    SCENE_CACHE.set(key, out);
+    if (SCENE_CACHE.size > 30) SCENE_CACHE.delete(SCENE_CACHE.keys().next().value);
+    return out;
+  }
+  function sceneStateBlockOf(s, first) {
+    if (!s) return "";
+    const L = { lieu: "Lieu", chez_qui: "Chez qui", qui_est_qui: "Qui est qui", position: "Position / proximité", tenue_elle: "Ta tenue", tenue_joueur: "Sa tenue", geste_joueur: "Ce qu'il vient de faire", demande_joueur: "Ce qu'il te demande", a_ne_pas_inverser: "À ne pas inverser" };
+    const lines = Object.keys(L).filter((k) => s[k]).map((k) => "- " + L[k] + " : " + (k === "chez_qui" ? s[k].replace(/^joueur$/i, "chez le joueur").replace(new RegExp("^" + first + "$", "i"), "chez toi (" + first + ")") : s[k]));
+    return lines.length ? "ÉTAT DE LA SCÈNE (analysé juste avant ta réponse ; il prime sur tes suppositions, réponds en partant de là) :\n" + lines.join("\n") : "";
+  }
+
+  /** Relecteur : vérifie la réponse contre la scène ; renvoie le problème en une phrase, ou "" si elle est cohérente. */
+  async function reviewReply(char, messages, reply, sceneState, factsBlock, st) {
+    const first = String((char && char.name) || "Elle").split(" ")[0];
+    const lastU = String(([...(messages || [])].reverse().find((m) => m && m.role === "user") || {}).content || "").slice(0, 600);
+    const prevA = String(([...(messages || [])].reverse().find((m) => m && m.role === "assistant") || {}).content || "").slice(0, 500);
+    const sys = "Tu es un relecteur de cohérence pour un jeu de rôle de fiction entre adultes (le contenu adulte consenti est normal, ne le juge pas). " +
+      "Tu vérifies UNIQUEMENT les erreurs de cohérence de la réponse de " + first + " : rôles inversés (qui est qui, qui a fait quoi), lieu ou « chez qui » inversé, " +
+      "position ou geste physiquement impossible, réponse qui ignore ce que le joueur vient de faire ou de demander, personne ou fait inventé contraire au scénario, " +
+      "le joueur désigné par « il / lui » au lieu de « tu ». Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
+      "Réponds UNIQUEMENT en JSON : {\"ok\":true} ou {\"ok\":false,\"probleme\":\"une phrase précise en français\"}.";
+    const user = (factsBlock ? String(factsBlock).slice(0, 900) + "\n\n" : "") + (sceneState ? sceneStateBlockOf(sceneState, first) + "\n\n" : "") +
+      (prevA ? "RÉPLIQUE PRÉCÉDENTE DE " + first.toUpperCase() + " :\n" + prevA + "\n\n" : "") +
+      "DERNIER MESSAGE DU JOUEUR :\n" + lastU + "\n\nRÉPONSE À VÉRIFIER :\n" + String(reply || "").slice(0, 1600);
+    const j = auxJson(await fastAux(st, sys, user, 5500));
+    if (!j || j.ok !== false) return "";
+    const pb = String(j.probleme || j.problem || "").replace(/\s+/g, " ").trim();
+    // Le relecteur ne doit pas faire la morale : un « problème » de pudeur ou de contenu est ignoré
+    if (!pb || /explicite|sexuel|inappropri|pudeur|contenu adulte|consentement|trop intime/i.test(pb)) return "";
+    return pb.slice(0, 260);
+  }
+
+  /**
+   * Fiches de souvenirs (façon « World Info ») : faits rangés par mots-clés, rappelés seulement quand un mot-clé apparaît
+   * dans les derniers messages. Une ligne par souvenir : « mots, clés : le fait ». Le conjoint de la fiche est ajouté seul.
+   */
+  function loreEntries(char, charId) {
+    const id = String(charId || (char && char.id) || "");
+    let raw = "";
+    try { raw = String(localStorage.getItem("lea.lore." + id) || ""); } catch (_) {}
+    const out = [];
+    raw.split(/\n+/).forEach((line) => {
+      const m = line.match(/^\s*([^:]{2,120}):\s*(.{3,400})$/);
+      if (!m) return;
+      const keys = m[1].split(/[,;]+/).map((k) => k.trim()).filter((k) => k.length >= 2);
+      if (keys.length) out.push({ keys, text: m[2].trim() });
+    });
+    const conj = ((String((char && char.scenario) || "").match(/Conjoint\s*:\s*([^\n]+)/) || [])[1] || "").trim();
+    if (conj && !out.some((e) => e.keys.some((k) => k.toLowerCase() === conj.toLowerCase()))) out.push({ keys: [conj, "mari", "ton mari"], text: conj + " est le mari de " + String((char && char.name) || "elle").split(" ")[0] + " (son conjoint à elle, pas le joueur)." });
+    return out;
+  }
+  window.leaLoreEntries = loreEntries;
+  function loreBlock(char, charId, messages) {
+    const recent = (Array.isArray(messages) ? messages : []).slice(-4).map((m) => String(m && m.content || "")).join(" ").toLowerCase();
+    if (!recent) return "";
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const hits = loreEntries(char, charId).filter((e) => e.keys.some((k) => new RegExp("(?<![\\wÀ-ÿ])" + esc(k.toLowerCase()) + "(?![\\wÀ-ÿ])").test(recent)));
+    return hits.length ? "SOUVENIRS LIÉS (faits établis, à respecter) :\n" + hits.slice(0, 6).map((e) => "- " + e.text).join("\n") : "";
+  }
+
   function llmTrace(entry) {
     try { if (entry && entry.model) window.__leaLastModel = String(entry.model); } catch (_) {}
     try {
@@ -4970,7 +5140,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu|ÉTAT DE LA SCÈNE|SOUVENIRS LIÉS)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -5021,6 +5191,8 @@
     // gpt-oss refuse les scènes adultes : toujours après tous les autres modèles (il passait en premier : « je suis
     // désolée, mais je ne peux pas faire ça… fidèle à mes limites »)
     groqModels = groqModels.filter((m) => !/gpt-oss/i.test(m)).concat(groqModels.filter((m) => /gpt-oss/i.test(m)));
+    if (opts && opts.skipOss && groqModels.some((m) => !/gpt-oss/i.test(m))) groqModels = groqModels.filter((m) => !/gpt-oss/i.test(m));
+    else if (opts && opts.skipOss) groqModels = [];
     const noReasonParam = new Set();
     let hist = compactHistory(messages, 16, 600, 1400);
     const t0 = Date.now();
@@ -6159,8 +6331,10 @@
   async function generateReply(char, messages, st, charId) {
     messages = dedupeConsecutive(messages);
     const tReply0 = Date.now();
+    // Temps passé dans l'analyse de scène : ne compte pas dans la marge des relances
+    let auxSpent = 0;
     // Relances « de confort » (trop courte, répétition, marche arrière) : seulement si la réponse est arrivée vite
-    const spare = (ms) => Date.now() - tReply0 < (ms || 15000);
+    const spare = (ms) => Date.now() - tReply0 - auxSpent < (ms || 15000);
     try {
       if (!localStorage.getItem("lea.geminiModelMigrate2026")) {
         const lm = String(localStorage.getItem("lea.geminiLastModel") || "");
@@ -6405,7 +6579,18 @@
     return fresh.length ? fresh.join(", ") : "";
   }
   const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
-    const memTail = [memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
+    // Analyse de scène (modèle rapide) avant la réponse, et souvenirs rappelés par mots-clés
+    const aux = auxPrefs();
+    let sceneState = null;
+    if (aux.analyse) {
+      const ta = Date.now();
+      try { sceneState = await analyzeScene(char, messages, st, facts.block); } catch (_) { sceneState = null; }
+      auxSpent += Date.now() - ta;
+    }
+    const sceneStateBlock = sceneStateBlockOf(sceneState, String((char && char.name) || "Elle").split(" ")[0]);
+    let loreTxt = "";
+    try { loreTxt = loreBlock(char, charId, messages); } catch (_) { loreTxt = ""; }
+    const memTail = [sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -6472,6 +6657,9 @@
     // Moteur choisi d'abord ; en cas d'échec ou de refus, les autres moteurs qui ont une clé
     const mistralFirst = openaiKeys.some(isMistralKey);
     const order = [engine].concat((mistralFirst ? ["groq", "openai", "gemini"] : ["groq", "gemini", "openai"]).filter((e) => e !== engine));
+    // Cloudflare (mêmes clés que les images) en relais, avant OpenAI
+    const cfText = cfTextAvailable(st);
+    if (cfText) order.splice(Math.max(1, order.indexOf("openai") < 0 ? order.length : order.indexOf("openai")), 0, "cloudflare");
 
     function replyHasThirdParty(text, tags) {
       if (!tags || !tags.length) return true;
@@ -6491,7 +6679,10 @@
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
       if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + turnStyle, hist)));
       if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + turnStyle, hist)));
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000 })));
+      // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
+      const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000, skipOss: intimate })));
+      if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + turnStyle, hist, { maxTokens: 1000 })));
       return null;
     }
 
@@ -6569,15 +6760,24 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          const issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          // Relecteur (modèle rapide) : si les règles n'ont rien trouvé, il vérifie rôles, lieu, gestes possibles et suivi
+          let reviewPb = "";
+          if (!issue && aux.relecteur && spare(14000)) {
+            const tr = Date.now();
+            try { reviewPb = await reviewReply(char, messages, result.reply, sceneState, facts.block, st); } catch (_) { reviewPb = ""; }
+            auxSpent += Date.now() - tr;
+            if (reviewPb) issue = "relecteur";
+          }
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
               dos: "physiquement impossible : « " + backFaceClash(result.reply, messages) + " » — tu lui tournes le dos (dos contre son torse) : pas de baiser sur la bouche, pas de mains sur ses épaules, pas de regard dans les yeux, sauf si tu te retournes vraiment. Décris ce qui est possible dans cette position (sa bouche dans ton cou, ses mains sur tes seins ou tes hanches, tes mains sur ses cuisses)",
               qui: "fausse sur qui touche qui : « " + possessiveSwap(result.reply) + " » — ses baisers et ses mains à lui se posent sur TON corps (« tes lèvres sur mes épaules »)",
               ignore: "à côté : le joueur parle de « " + playerIgnored(messages, result.reply) + " » et ta réponse n'en dit rien. Réagis d'abord exactement à son geste ou à ses mots, sur cette partie du corps ou ce vêtement",
+              relecteur: "incohérente : " + reviewPb + ". Corrige ce point en restant dans la scène réelle",
               renvoi: "à côté : il t'a demandé de raconter / d'expliquer et tu lui renvoies la question (« " + tellDeflect(messages, result.reply) + " »). Raconte vraiment ce que tu sais, ce que tu as vu ou ce qu'on t'a dit, avec des détails concrets, puis réagis",
               assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
               ouverture: "répétitive : elle commence comme tes réponses précédentes (« " + sameOpening(messages, result.reply) + "… »). Commence autrement : par une réplique, un geste nouveau ou une réaction précise à ce qu'il vient de faire",
