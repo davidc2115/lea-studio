@@ -5024,7 +5024,7 @@
     const sys = "Tu es un analyste de scène pour un jeu de rôle de fiction entre adultes. Tu ne rédiges aucune réplique : tu résumes les FAITS. " +
       "Le personnage s'appelle " + first + " ; le joueur est l'homme à qui elle parle (« tu » dans le scénario = le joueur). " +
       "Réponds UNIQUEMENT en JSON français, valeurs courtes : {\"lieu\":\"\",\"chez_qui\":\"joueur|" + first + "|ailleurs|inconnu\",\"qui_est_qui\":\"\",\"position\":\"\",\"tenue_elle\":\"\",\"tenue_joueur\":\"\",\"geste_joueur\":\"\",\"demande_joueur\":\"\",\"a_ne_pas_inverser\":\"\"}. " +
-      "geste_joueur et demande_joueur portent sur le DERNIER message du joueur. Laisse vide ce que tu ne sais pas.";
+      "geste_joueur et demande_joueur portent sur le DERNIER message du joueur. Ce que le joueur écrit entre parenthèses est une pensée privée que " + first + " n'entend pas : ce n'est ni un geste ni une demande. Laisse vide ce que tu ne sais pas.";
     const user = "FICHE ET SCÉNARIO :\n" + sc + (factsBlock ? "\n\n" + String(factsBlock).slice(0, 900) : "") +
       "\n\nDERNIERS MESSAGES :\n" + arr.map((m) => (m.role === "user" ? "JOUEUR : " : first.toUpperCase() + " : ") + String(m.content).replace(/\s+/g, " ").slice(0, 600)).join("\n");
     const j = auxJson(await fastAux(st, sys, user, 6500));
@@ -5054,7 +5054,7 @@
     const sys = "Tu es un relecteur de cohérence pour un jeu de rôle de fiction entre adultes (le contenu adulte consenti est normal, ne le juge pas). " +
       "Tu vérifies UNIQUEMENT les erreurs de cohérence de la réponse de " + first + " : rôles inversés (qui est qui, qui a fait quoi), lieu ou « chez qui » inversé, " +
       "position ou geste physiquement impossible, réponse qui ignore ce que le joueur vient de faire ou de demander, personne ou fait inventé contraire au scénario, " +
-      "le joueur désigné par « il / lui » au lieu de « tu », propos rapportés attribués à la mauvaise personne (ce qu'une tierce personne a reproché AU JOUEUR raconté comme reproché à " + first + "), question du joueur mal comprise, mots d'une autre langue. Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
+      "le joueur désigné par « il / lui » au lieu de « tu », propos rapportés attribués à la mauvaise personne (ce qu'une tierce personne a reproché AU JOUEUR raconté comme reproché à " + first + "), question du joueur mal comprise, mots d'une autre langue, réaction à une pensée privée du joueur (ce qu'il écrit entre parenthèses, qu'elle ne peut pas entendre), pensée de " + first + " écrite du point de vue du joueur (« elle est si près », « son parfum »). Ne signale PAS le style, la longueur, la pudeur ou le contenu adulte. " +
       "Réponds UNIQUEMENT en JSON : {\"ok\":true} ou {\"ok\":false,\"probleme\":\"une phrase précise en français\"}.";
     const user = (factsBlock ? String(factsBlock).slice(0, 900) + "\n\n" : "") + (sceneState ? sceneStateBlockOf(sceneState, first) + "\n\n" : "") +
       (prevA ? "RÉPLIQUE PRÉCÉDENTE DE " + first.toUpperCase() + " :\n" + prevA + "\n\n" : "") +
@@ -6403,6 +6403,7 @@
       if (/(?:suce|sucer|lèche|lécher|ma langue|ta langue|dans ma bouche|dans ta bouche|fellation)/i.test(txt + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || "")))
         focus += "Un seul geste physiquement possible à la fois : bouche sur son sexe = pas de baiser, pas de regard dans les yeux, pas de seins contre son torse. ";
     } catch (_) {}
+    focus += "Ce qu'il écrit entre crochets « [pensée intime du joueur…] » est dans SA tête : tu ne l'as pas entendu, n'y réagis pas, ne le cites pas. Tes pensées à toi, entre parenthèses, sont les tiennes : « je » pour toi, « tu » pour lui (jamais « elle est si près », « son parfum », « sa mère », « avec lui »). ";
     focus += "Tu es une vraie personne, pas une assistante : jamais de menu d'options (« tu veux que je… ou… ? »), jamais « t'aider à te sentir mieux » ; parle-lui en « tu » (jamais « vers lui », « les siens »), même dans tes pensées entre parenthèses (« j'espère que tu comprendras », pas « qu'il comprendra »). ";
     return "SUIVI DU TOUR : " + focus + "Ses mains et ses lèvres à " + (playerIsWoman() ? "elle" : "lui") + " se posent sur TON corps (« tes lèvres sur mes épaules », jamais « tes épaules »). Réagis d'abord au sujet, geste ou objet exact de son dernier message sans l'esquiver. " +
       "Reste dans la scène en cours (même lieu, même position, même moment) : un sous-entendu du joueur (« goûter », « dégustation », « tes pâtisseries »…) se lit dans ce contexte ; n'invente ni nouvelle activité ni objets absents (couteau, farine, four…).";
@@ -6558,6 +6559,13 @@
     const m = t.match(/(?:que je |je peux |pour )t'aider(?: à te sentir| à te détendre| à te remettre)?|t'aider à te sentir (?:mieux|plus à l'aise)|parle-moi de ta journée|ce que tu aimerais que je fasse|(?:ou|ou bien)(?:…|\.\.\.)? (?:si )?tu veux que je fasse autre chose|qu'on discute… ou|tu as besoin de… autre chose/i);
     return m ? m[0] : "";
   }
+  /** Pensée entre parenthèses écrite du point de vue du joueur ou à la 3e personne (« elle est si près que je sens son parfum »). */
+  function mirroredThought(reply) {
+    const th = (String(reply || "").replace(/[’‘]/g, "'").match(/\(([^()]{6,400})\)/g) || []).join(" ");
+    if (!th) return "";
+    const m = th.match(/elle est si (?:près|proche|belle|sexy|douce|présente)|(?:je sens|je respire|j'inspire) son parfum|sa mère qui|par sa mère|pas par la fille|seule? ici avec lui|(?:avec|pour|contre) lui,|il me (?:fait|rend|regarde)|qu'il (?:comprendra|me|va)/i);
+    return m ? m[0] : "";
+  }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
@@ -6655,7 +6663,10 @@
       const content = cleanText(m.content);
       const fromEnd = all.length - 1 - i;
       const maxLen = fromEnd < 6 ? 1100 : fromEnd < 12 ? 600 : 350;
-      return { role: m.role, content: content.slice(0, maxLen) };
+      // Pensées du joueur entre parenthèses : privées, elle ne les entend pas (Hélène répondait « Sexy ? » à une pensée
+      // du joueur, puis écrivait SA pensée à lui : « elle est si près que je sens son parfum »)
+      const c2 = m.role === "user" ? content.replace(/\(([^()]{2,400})\)/g, (x, inner) => "[pensée intime du joueur — elle ne l'entend PAS et n'y répond pas : " + inner.trim() + "]") : content;
+      return { role: m.role, content: c2.slice(0, maxLen) };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -6767,7 +6778,7 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : brokenWords(result.reply) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Relecteur (modèle rapide) : si les règles n'ont rien trouvé, il vérifie rôles, lieu, gestes possibles et suivi
           let reviewPb = "";
           if (!issue && aux.relecteur && spare(14000)) {
@@ -6777,13 +6788,14 @@
             if (reviewPb) issue = "relecteur";
           }
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "pensee" || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
               dos: "physiquement impossible : « " + backFaceClash(result.reply, messages) + " » — tu lui tournes le dos (dos contre son torse) : pas de baiser sur la bouche, pas de mains sur ses épaules, pas de regard dans les yeux, sauf si tu te retournes vraiment. Décris ce qui est possible dans cette position (sa bouche dans ton cou, ses mains sur tes seins ou tes hanches, tes mains sur ses cuisses)",
               qui: "fausse sur qui touche qui : « " + possessiveSwap(result.reply) + " » — ses baisers et ses mains à lui se posent sur TON corps (« tes lèvres sur mes épaules »)",
               ignore: "à côté : le joueur parle de « " + playerIgnored(messages, result.reply) + " » et ta réponse n'en dit rien. Réagis d'abord exactement à son geste ou à ses mots, sur cette partie du corps ou ce vêtement",
+              pensee: "fausse sur le point de vue : ta pensée entre parenthèses « " + mirroredThought(result.reply) + " » est écrite comme si c'était LUI qui pensait, ou parle de toi à la 3e personne. Tes pensées sont les tiennes : « je » pour toi, « tu » pour lui ; et ne réagis jamais à ses pensées entre crochets, tu ne les entends pas",
               relecteur: "incohérente : " + reviewPb + ". Corrige ce point en restant dans la scène réelle",
               renvoi: "à côté : il t'a demandé de raconter / d'expliquer et tu lui renvoies la question (« " + tellDeflect(messages, result.reply) + " »). Raconte vraiment ce que tu sais, ce que tu as vu ou ce qu'on t'a dit, avec des détails concrets, puis réagis",
               assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
