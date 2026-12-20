@@ -334,7 +334,7 @@
     return dataUrl.slice(comma + 1);
   }
 
-  async function localFacePass(imgUrl, baseReq, prompt, hairLock) {
+  async function localFacePass(imgUrl, baseReq, prompt, hairLock, char) {
     if (!/^data:image\//.test(imgUrl) || !window.LeaAndroid || typeof window.LeaAndroid.sdCppGenerate !== "function") return "";
     const img = await loadImageEl(imgUrl);
     const box = await detectFaceBox(img);
@@ -344,11 +344,31 @@
     const sx = Math.max(0, Math.min(img.naturalWidth - side, Math.round(cx - side / 2)));
     const sy = Math.max(0, Math.min(img.naturalHeight - side, Math.round(cy - side / 2)));
     const crop = document.createElement("canvas"); crop.width = crop.height = 512;
-    crop.getContext("2d").drawImage(img, sx, sy, side, side, 0, 0, 512, 512);
+    const cctx = crop.getContext("2d");
+    cctx.drawImage(img, sx, sy, side, side, 0, 0, 512, 512);
+    // Identité : le visage de référence (même cadrage 2,3× autour du visage détecté) est fondu à 55 % dans le recadrage
+    // avant la retouche ; l'img2img léger harmonise ensuite lumière et raccords (seul, il gardait le visage générique)
+    let blended = false;
+    try {
+      const refUrl = char ? await faceReferenceDataUrl(char) : "";
+      if (refUrl) {
+        const ref = await loadImageEl(refUrl);
+        const rb = await detectFaceBox(ref);
+        if (rb && rb.width >= 24) {
+          const rs = Math.min(ref.naturalWidth, ref.naturalHeight, Math.round(rb.width * 2.3));
+          const rx = Math.max(0, Math.min(ref.naturalWidth - rs, Math.round(rb.x + rb.width / 2 - rs / 2)));
+          const ry = Math.max(0, Math.min(ref.naturalHeight - rs, Math.round(rb.y + rb.height / 2 - rs / 2)));
+          cctx.globalAlpha = 0.55;
+          cctx.drawImage(ref, rx, ry, rs, rs, 0, 0, 512, 512);
+          cctx.globalAlpha = 1;
+          blended = true;
+        }
+      }
+    } catch (_) {}
     const req = Object.assign({}, baseReq, {
       prompt: ("RAW photo, photorealistic close-up portrait of a woman's face, " + (hairLock || "") + "(detailed symmetrical face, natural aligned eyes, natural lips, sharp focus:1.25), natural skin texture, soft lighting, " +
         String(prompt || "").replace(/full-body[^,]*,?/gi, "")).slice(0, 1500),
-      source_image: crop.toDataURL("image/jpeg", 0.92), strength: 0.38, width: 512, height: 512
+      source_image: crop.toDataURL("image/jpeg", 0.92), strength: blended ? 0.42 : 0.38, width: 512, height: 512
     });
     if (typeof window.leaOnImageProgress === "function") window.leaOnImageProgress({ progress: 96, note: "SD.cpp · retouche du visage…" });
     const st = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(req)) || "{}");
@@ -7218,14 +7238,22 @@
           const hz = String(mp.hair || "").toLowerCase();
           // Modèle Hyper à CFG bas : le négatif pèse peu, seul un positif fort et placé en tête tient la couleur
           const ageN = Number(char && (char.age || (char.physique && char.physique.age))) || 0;
-          if (hz) hairLock = "(" + hz + ", natural " + hz.replace(/,.*$/, "") + ", not blonde:1.5), " + (mp.skin ? "(" + mp.skin + ":1.2), " : "") +
+          // Coiffure de la fiche (ondulés, détachés) : sinon cheveux tirés en arrière ou chignon
+          const wavy = /ondul|wavy|boucl|curly/i.test(String(char && char.appearance || "") + " " + idTags);
+          const hairStyle = (wavy ? "wavy " : "") + "loose hair down";
+          if (hz) hairLock = "(" + hz + ", " + hairStyle + ", natural " + hz.replace(/,.*$/, "") + ", not blonde:1.5), " + (mp.skin ? "(" + mp.skin + ":1.2), " : "") +
             (ageN >= 30 ? "(" + ageN + " year old mature woman:1.25), " : "");
           // Bonnet A–C : le modèle local dessinait une poitrine énorme pour une silhouette « sablier » 85B
           const cupL = String(mp.bust || "").replace(/[^A-K]/gi, "").slice(-1).toUpperCase();
-          if (/^[A-C]$/.test(cupL)) bustNeg = "large breasts, huge breasts, big breasts, busty, ";
-          hairNeg = /brown|brunette|black|dark|auburn|chestnut/.test(hz) ? "blonde hair, platinum hair, golden hair, bleached hair, ombre hair, hair towel, headscarf, " : /blond/.test(hz) ? "brown hair, black hair, dark hair, " : /red|ginger|copper/.test(hz) ? "blonde hair, black hair, " : "";
+          // Hyper à CFG 2,5 : le négatif ne suffit pas, la taille va aussi dans le positif de tête (Hélène, 85B, sortait énorme)
+          if (/^[A-C]$/.test(cupL)) { bustNeg = "large breasts, huge breasts, big breasts, busty, gigantic breasts, "; hairLock += "(" + (cupL === "C" ? "medium" : "small") + " natural breasts, " + cupL + "-cup, modest bust:1.35), "; }
+          hairNeg = "hair bun, ponytail, updo, tied hair, slicked back hair, " + (/brown|brunette|black|dark|auburn|chestnut/.test(hz) ? "blonde hair, platinum hair, golden hair, bleached hair, ombre hair, hair towel, headscarf, " : /blond/.test(hz) ? "brown hair, black hair, dark hair, " : /red|ginger|copper/.test(hz) ? "blonde hair, black hair, " : "");
         } catch (_) {}
-        const mnnPrompt = (hairLock + "RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + positivePrompt + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
+        // Sablier « :1.35 », « full bust », « very narrow waist » : SD 1.5 en fait une caricature (taille de guêpe, poitrine énorme)
+        const localPositive = positivePrompt.replace(/hourglass figure\s*:\s*1\.\d+/gi, "natural hourglass figure").replace(/\bvery narrow (?:defined )?waist/gi, "slim waist").replace(/\b(?:distinct|clearly defined)\s+/gi, "")
+          .replace(/,?\s*full bust\b/gi, bustNeg ? "" : ", full bust");
+        const armsUp = /arms? (?:up|raised)|hands? (?:on|behind) (?:her |the )?head|stretch/i.test(positivePrompt);
+        const mnnPrompt = (hairLock + "RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + localPositive + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -7242,7 +7270,7 @@
         const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
           "nude, naked, topless, nipples, covered nipples, nipple outline, pokies, bare breasts, exposed breasts, exposed genitals, see-through clothing, " + bustNeg +
           "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, cross-eyed, lazy eye, deformed mouth, " + hairNeg +
-          "morbidly obese, belly rolls, sagging belly, cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
+          "morbidly obese, belly rolls, sagging belly, wasp waist, exaggerated hourglass, bimbo, " + (armsUp ? "" : "hands on head, arms raised above head, ") + "cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
           prompt: mnnPrompt,
           negative: localNeg.slice(0, 1600),
@@ -7302,7 +7330,7 @@
           // Seconde passe visage : en pied, le visage ne fait que quelques dizaines de pixels et sort déformé (yeux
           // décalés). On le recadre, on le redessine à 512 px en img2img léger, puis on le recolle avec des bords fondus.
           try {
-            const fixed = await localFacePass(String(result.url), request, mnnPrompt, hairLock);
+            const fixed = await localFacePass(String(result.url), request, mnnPrompt, hairLock, char);
             if (fixed) result.url = fixed;
           } catch (_) {}
           if (typeof window.leaOnImageProgress === "function") {
