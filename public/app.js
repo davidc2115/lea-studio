@@ -3257,7 +3257,7 @@ function renderSettings() {
           <div class="hint" id="nano-status">Vérification…</div>
           <div class="btn-row" style="margin-top:6px"><button type="button" class="btn btn-secondary" id="nano-download">⬇️ Installer Gemini Nano</button></div></div>
         <div class="settings-block"><label>🔓 Modèle local sans censure (scènes intimes comprises)</label>
-          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Il sert de secours quand Groq et Gemini sont épuisés ou en panne (Groq puis Gemini répondent d'abord, Gemini Nano sert de secours pour les échanges du quotidien) : plus petit, il suit moins bien le scénario. Wi-Fi conseillé pour le téléchargement.</p>
+          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Il ne répond que si aucune clé en ligne (Groq, Gemini) n'est renseignée : bien plus petit, il ne tient pas les rôles ni le scénario, et en secours il écrivait des répliques incohérentes. Wi-Fi conseillé pour le téléchargement.</p>
           <div id="llm-list"></div>
           <div class="hint" id="llm-status" style="margin-top:6px"></div></div>
       </div>
