@@ -6609,6 +6609,49 @@
    * Restent entiers : fiche, identité et rôles, scénario, faits de l'histoire, mémoire longue (moments, intime, promesses,
    * faits, histoire jusqu'ici), anatomie, lieu, position, gestes du joueur, vocabulaire intime, consigne LEA_MEMORY.
    */
+  // ===== Gemini Nano local (AICore) : SFW uniquement =====
+  function nanoReady() {
+    if (!window.LeaAndroid || typeof window.LeaAndroid.nanoStatus !== "function") return false;
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem("lea.nanoStatus") || "null"); } catch (_) { c = null; }
+    if (!c || Date.now() - (Number(c.at) || 0) > 10 * 60e3) {
+      let st = {};
+      try { st = JSON.parse(String(window.LeaAndroid.nanoStatus() || "{}")); } catch (_) { st = {}; }
+      c = { s: String(st.status || "error"), at: Date.now() };
+      try { localStorage.setItem("lea.nanoStatus", JSON.stringify(c)); } catch (_) {}
+    }
+    try { if (Number(localStorage.getItem("lea.nanoOff") || 0) > Date.now()) return false; } catch (_) {}
+    return c.s === "available";
+  }
+  window.leaNanoStatus = () => { try { localStorage.removeItem("lea.nanoStatus"); } catch (_) {} nanoReady(); try { return JSON.parse(String(window.LeaAndroid.nanoStatus() || "{}")); } catch (_) { return { status: "unavailable" }; } };
+  async function callNano(system, histMsgs, first) {
+    const sys = String(system || "").split("\n").filter((l) => !/^(LEA_MEMORY|- (affinite|suggestions|scene \(|intimacy|etat|Patch court))/.test(l.trim())).join("\n")
+      .replace(/Termine par le bloc <LEA_MEMORY> demandé\./, "");
+    const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
+    const conv = (histMsgs || []).slice(-6).map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").slice(0, 500)).join("\n");
+    const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
+      "\n\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes : *gestes*, paroles, une (pensée)), sans préfixe ni commentaire :";
+    const t0 = Date.now();
+    const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
+    if (!st.started) throw new Error("nano : " + (st.error || "non démarré"));
+    let r = {};
+    while (Date.now() - t0 < 40000) {
+      await new Promise((ok) => setTimeout(ok, 150));
+      try { r = JSON.parse(String(window.LeaAndroid.nanoPoll() || "{}")); } catch (_) { r = {}; }
+      if (r.done) break;
+    }
+    if (!r.done) throw new Error("nano : délai dépassé");
+    if (r.error) {
+      // Indisponible ou quota AICore : mis de côté 30 min (le cloud prend le relais)
+      try { localStorage.setItem("lea.nanoOff", String(Date.now() + 30 * 60e3)); } catch (_) {}
+      throw new Error("nano : " + r.error);
+    }
+    let text = String(r.text || "").trim()
+      .replace(new RegExp("^\\s*\\**" + first + "[^:\\n]{0,20}:\\**\\s*", "i"), "")
+      .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
+    llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
+    return text;
+  }
   const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
   const ECO_TRIM = [[/^HUMEUR DU JOUR/, 240], [/^EXPRESSIONS USÉES/, 320], [/^TES DERNIÈRES RÉPLIQUES/, 260], [/^SUIVI DU TOUR/, 360],
     [/^RÉACTIONS PROPRES/, 650], [/^SENSATIONS/, 220], [/^SORTIR DE L'INTIMITÉ/, 220], [/^HUMEUR/, 240], [/^TIERCES PERSONNES/, 200], [/^APRÈS UN MOMENT INTIME/, 200]];
@@ -7093,6 +7136,11 @@
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
+      if (eng === "nano") {
+        const txt = await callNano(sys, histFull, String((char && char.name) || "Elle").split(" ")[0]);
+        if (!txt || txt.length < 60 || isRefusalReply(txt) || FOREIGN_SCRIPT.test(txt) || /\b(I'm|I am|sorry|cannot|as an AI)\b/i.test(txt)) throw new Error("nano : réponse inutilisable");
+        return fmt({ reply: txt, memoryUpdate: null, affinity: null, suggestions: null });
+      }
       if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + ts, hist)));
       if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + ts, hist)));
       // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
@@ -7129,6 +7177,13 @@
     let backoffFallback = null;
     let cutFallback = null;
     let qualityFallback = null;
+    // Gemini Nano en local d'abord pour un tour SFW (instantané, gratuit) ; scène intime → Groq / Gemini seulement
+    {
+      const lastU = String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "");
+      const recentA = (messages || []).filter((m) => m && m.role === "assistant").slice(-2).map((m) => String(m.content || "")).join(" ");
+      const nsfwTurn = SEXY_TURN.test(lastU) || INTIMATE_ASK.test(lastU) || SEXY_TURN.test(recentA) || EXPLICIT_REPLY.test(recentA);
+      if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) order.unshift("nano");
+    }
     for (const eng of order) {
       try {
         // Réponse principale de chaque moteur : jamais bloquée par le budget (sinon « je n'arrive pas à répondre »)

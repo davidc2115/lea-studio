@@ -3252,6 +3252,10 @@ function renderSettings() {
         <div class="settings-block"><label for="set-gemini">Gemini</label>${secret("set-gemini", s.geminiKeys || s.GEMINI_API_KEYS || "", "AIza… ou aq…", 3)}</div>
         <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
+        <div class="settings-block"><label>📱 Gemini Nano (local, sur ton téléphone)</label>
+          <p class="hint">Répond instantanément et sans quota aux échanges du quotidien (SFW). Les scènes intimes passent toujours par Groq / Gemini.</p>
+          <div class="hint" id="nano-status">Vérification…</div>
+          <div class="btn-row" style="margin-top:6px"><button type="button" class="btn btn-secondary" id="nano-download">⬇️ Installer Gemini Nano</button></div></div>
       </div>
       ${typeof keyTestHtml === "function" ? keyTestHtml() : ""}
     `)}
@@ -3371,6 +3375,24 @@ function renderSettings() {
     <div class="hidden"><button type="button" id="save-settings"></button><div id="set-status"></div><div id="set-status-bottom"></div></div>
   `;
   refreshBatchUi();
+  const nanoBtn = $("nano-download");
+  const nanoRefresh = () => {
+    const box = $("nano-status");
+    if (!box) return false;
+    if (!window.leaNanoStatus || !window.LeaAndroid || typeof window.LeaAndroid.nanoStatus !== "function") { box.textContent = "Installe le dernier APK pour Gemini Nano."; if (nanoBtn) nanoBtn.disabled = true; return false; }
+    const st = window.leaNanoStatus() || {};
+    const s0 = String(st.status || "");
+    box.textContent = s0 === "available" ? "✓ Gemini Nano prêt : utilisé pour les réponses SFW." : s0 === "downloadable" ? "Disponible sur ce téléphone : à installer (quelques centaines de Mo, Wi-Fi conseillé)."
+      : s0 === "downloading" ? (st.detail || "Téléchargement en cours…") : s0 === "unavailable" ? "Non disponible sur ce téléphone (AICore absent ou pas encore prêt)." : "État inconnu : " + String(st.detail || "");
+    if (nanoBtn) { nanoBtn.disabled = s0 !== "downloadable"; nanoBtn.textContent = s0 === "available" ? "✓ Installé" : s0 === "downloading" ? "⏳ Téléchargement…" : "⬇️ Installer Gemini Nano"; }
+    return s0 === "downloading";
+  };
+  setTimeout(nanoRefresh, 300);
+  if (nanoBtn) nanoBtn.onclick = () => {
+    try { window.LeaAndroid.nanoDownload(); } catch (_) {}
+    const poll = () => { if (nanoRefresh()) setTimeout(poll, 2500); };
+    setTimeout(poll, 1200);
+  };
   const sdPackButton = $("sdcpp-download");
   if (sdPackButton) sdPackButton.onclick = startSdCppPackDownload;
   updateSdCppPackStatus();

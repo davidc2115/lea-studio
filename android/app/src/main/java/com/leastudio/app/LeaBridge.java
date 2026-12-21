@@ -4923,6 +4923,12 @@ public class LeaBridge {
     }
 
 
+    // ——— Gemini Nano local (AICore) ———
+    @JavascriptInterface public String nanoStatus() { try { return NanoBridge.status(ctx); } catch (Throwable e) { return "{\"status\":\"error\"}"; } }
+    @JavascriptInterface public String nanoDownload() { try { return NanoBridge.download(); } catch (Throwable e) { return String.valueOf(e.getMessage()); } }
+    @JavascriptInterface public String nanoStart(String prompt) { try { return NanoBridge.start(prompt); } catch (Throwable e) { return "{\"started\":false}"; } }
+    @JavascriptInterface public String nanoPoll() { try { return NanoBridge.poll(); } catch (Throwable e) { return "{\"done\":true,\"error\":\"poll\"}"; } }
+
     // ——— Pack « Ressemblance » : IP-Adapter Plus Face SD 1.5 + encodeur CLIP Vision H (fp16) ———
     private static final String IP_VISION_URL =
         "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/clip_vision/clip_vision_h.safetensors";
