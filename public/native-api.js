@@ -6715,13 +6715,41 @@
     return c.s === "available";
   }
   window.leaNanoStatus = () => { try { localStorage.removeItem("lea.nanoStatus"); } catch (_) {} nanoReady(); try { return JSON.parse(String(window.LeaAndroid.nanoStatus() || "{}")); } catch (_) { return { status: "unavailable" }; } };
+  /**
+   * Mise en forme d'une réponse de Nano (il oublie souvent les *astérisques* et la pensée, et recopie parfois un
+   * paragraphe entre guillemets) : paragraphes répétés retirés, narration mise en *gestes*, dernière phrase intérieure
+   * du dernier paragraphe de narration mise en (pensée) s'il n'y en a aucune.
+   */
+  function nanoFormat(text) {
+    const norm = (p) => p.replace(/[«»"*()]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    const seen = new Set();
+    let paras = String(text || "").split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean)
+      .filter((p) => { const k = norm(p); if (!k || [...seen].some((x) => x.includes(k) || k.includes(x))) return false; seen.add(k); return true; });
+    paras = paras.map((p) => {
+      if (/^\(.*\)$/.test(p) || /\*/.test(p) || /^«[^»]*»$/.test(p)) return p;
+      // narration avec réplique incluse : seule la partie hors guillemets devient geste
+      return p.split(/(«[^»]*»)/).map((seg) => (/^«/.test(seg) || !seg.trim() ? seg : "*" + seg.trim() + "*")).join(" ").replace(/\s+/g, " ").trim();
+    });
+    if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
+      for (let i = paras.length - 1; i >= 0; i--) {
+        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
+        if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
+        if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
+      }
+    }
+    return paras.join("\n\n");
+  }
   async function callNano(system, histMsgs, first) {
     const sys = String(system || "").split("\n").filter((l) => !/^(LEA_MEMORY|- (affinite|suggestions|scene \(|intimacy|etat|Patch court))/.test(l.trim())).join("\n")
       .replace(/Termine par le bloc <LEA_MEMORY> demandé\./, "");
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
-    const conv = (histMsgs || []).slice(-6).map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").slice(0, 500)).join("\n");
+    // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
+    const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
+      .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
-      "\n\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes : *gestes*, paroles, une (pensée)), sans préfixe ni commentaire :";
+      "\n\nFORMAT OBLIGATOIRE (exemple, ne pas recopier le contenu) :\n*Je pose ma tasse et je m'approche de toi.*\n« Je t'écoute, prends ton temps. »\n(Il a l'air tellement fatigué…)\n" +
+      "Gestes entre *astérisques*, paroles entre « guillemets », une pensée courte entre (parenthèses). Ne répète pas une phrase déjà écrite.\n" +
+      "\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes), sans préfixe ni commentaire :";
     const t0 = Date.now();
     const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
     if (!st.started) throw new Error("nano : " + (st.error || "non démarré"));
@@ -6733,15 +6761,15 @@
     }
     if (!r.done) throw new Error("nano : délai dépassé");
     if (r.error) {
-      // Indisponible ou quota AICore : mis de côté 30 min (le cloud prend le relais)
-      try { localStorage.setItem("lea.nanoOff", String(Date.now() + 30 * 60e3)); } catch (_) {}
+      // Panne d'AICore : pause courte (2 min) ; un simple blocage de sécurité ne coupe pas Nano pour les tours suivants
+      if (!/safety|block|filtr|sécurité/i.test(String(r.error))) { try { localStorage.setItem("lea.nanoOff", String(Date.now() + 2 * 60e3)); } catch (_) {} }
       throw new Error("nano : " + r.error);
     }
     let text = String(r.text || "").trim()
       .replace(new RegExp("^\\s*\\**" + first + "[^:\\n]{0,20}:\\**\\s*", "i"), "")
       .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
     llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
-    return text;
+    return nanoFormat(text);
   }
   const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
   const ECO_TRIM = [[/^HUMEUR DU JOUR/, 240], [/^EXPRESSIONS USÉES/, 320], [/^TES DERNIÈRES RÉPLIQUES/, 260], [/^SUIVI DU TOUR/, 360],
@@ -7275,7 +7303,10 @@
     {
       const lastU = String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "");
       const recentA = (messages || []).filter((m) => m && m.role === "assistant").slice(-2).map((m) => String(m.content || "")).join(" ");
-      const nsfwTurn = SEXY_TURN.test(lastU) || INTIMATE_ASK.test(lastU) || SEXY_TURN.test(recentA) || EXPLICIT_REPLY.test(recentA);
+      // Seuls les mots vraiment intimes envoient le tour vers le cloud / le modèle local : « tes lèvres », « mon corps »,
+      // « désir » dans une réplique précédente suffisaient, et Nano n'était presque jamais utilisé
+      const NSFW_STRICT = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|clito|seins? nus?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|sucer|l[eè]che\w*|baise\w*|culotte|string|soutien-gorge|déshabill\w*|levrette|missionnaire|califourchon|sperme|mouillée?|bander|branle\w*|doigte\w*|gémi\w*|en moi|en toi|faire l'amour|coucher avec)(?![\wÀ-ÿ])/i;
+      const nsfwTurn = NSFW_STRICT.test(lastU) || NSFW_STRICT.test(recentA);
       // « Tout en local » : modèle local sans censure en tête (scènes intimes comme quotidiennes), Gemini Nano avant lui
       // pour les échanges SFW ; Groq / Gemini seulement en secours
       if (localReady()) order.unshift("local");
