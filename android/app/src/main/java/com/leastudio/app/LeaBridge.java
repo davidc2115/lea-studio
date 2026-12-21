@@ -4676,6 +4676,8 @@ public class LeaBridge {
         int width = 512;
         int height = 640;
         float cfg = 7f;
+        String faceRefB64 = null;
+        float ipStrength = 0.75f;
         try {
             if (p.trim().startsWith("{")) {
                 JSONObject j = new JSONObject(p);
@@ -4689,6 +4691,8 @@ public class LeaBridge {
                 if (j.has("width")) width = j.optInt("width", 512);
                 if (j.has("height")) height = j.optInt("height", 640);
                 if (j.has("cfg")) cfg = (float) j.optDouble("cfg", 7);
+                if (j.has("face_ref")) faceRefB64 = j.optString("face_ref", null);
+                if (j.has("ip_strength")) ipStrength = (float) j.optDouble("ip_strength", 0.75);
             }
         } catch (Exception ignored) {}
         if (sdBusy) return "{\"pending\":true,\"note\":\"déjà en cours\"}";
@@ -4707,6 +4711,8 @@ public class LeaBridge {
         final int fH = height;
         final float fCfg = cfg;
         final String fSampler = hyper ? "dpm++2m" : "euler_a";
+        final String fFace = faceRefB64;
+        final float fIp = ipStrength;
         if (model == null) {
             try {
                 JSONObject o = new JSONObject();
@@ -4748,6 +4754,25 @@ public class LeaBridge {
                     } catch (Exception e) {
                         initImg = null;
                     }
+                }
+
+                // Ressemblance : IP-Adapter Plus Face (pack optionnel) — le visage de référence guide le modèle au lieu d'être
+                // collé. En cas d'échec, on retombe sur la génération habituelle sans rien perdre.
+                if (fFace != null && fFace.length() > 500 && initImg != null && ipPackReady()) {
+                    try {
+                        if (runIpAdapterDgl(bin, model, initImg, fFace, fp, fNeg, fW, fH, fSteps, fStr, fCfg, fSampler, fIp, outPng)) {
+                            byte[] bytes = readFileBytes(outPng);
+                            JSONObject o = new JSONObject();
+                            o.put("url", "data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+                            o.put("engine", "sd_cpp_ipadapter");
+                            o.put("done", true);
+                            o.put("pending", false);
+                            sdJson = o.toString();
+                            try { outPng.delete(); } catch (Exception ignored) {}
+                            return;
+                        }
+                    } catch (Throwable ignored) {}
+                    sdJson = "{\"pending\":true,\"note\":\"Ressemblance indisponible → génération habituelle…\"}";
                 }
 
                 java.util.ArrayList<String> args = new java.util.ArrayList<>();
@@ -4895,6 +4920,140 @@ public class LeaBridge {
         }
     }
 
+
+    // ——— Pack « Ressemblance » : IP-Adapter Plus Face SD 1.5 + encodeur CLIP Vision H (fp16) ———
+    private static final String IP_VISION_URL =
+        "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/clip_vision/clip_vision_h.safetensors";
+    private static final String IP_FACE_URL =
+        "https://huggingface.co/h94/IP-Adapter/resolve/main/models/ip-adapter-plus-face_sd15.safetensors";
+    private volatile boolean ipPackBusy = false;
+    private volatile String ipPackStatus = "";
+
+    private File ipDir() { return new File(ctx.getFilesDir(), "models/sdcpp/ipadapter"); }
+    private File ipVisionFile() { return new File(ipDir(), "clip_vision_h.safetensors"); }
+    private File ipFaceFile() { return new File(ipDir(), "ip-adapter-plus-face_sd15.safetensors"); }
+    private boolean ipPackReady() {
+        return ipVisionFile().isFile() && ipVisionFile().length() > 1_000_000_000L && ipFaceFile().isFile() && ipFaceFile().length() > 90_000_000L;
+    }
+
+    @JavascriptInterface
+    public String sdCppIpStatus() {
+        try {
+            JSONObject o = new JSONObject();
+            o.put("ready", ipPackReady());
+            o.put("downloading", ipPackBusy);
+            o.put("status", ipPackBusy ? dlStatus : ipPackStatus);
+            return o.toString();
+        } catch (Exception e) {
+            return "{\"ready\":false}";
+        }
+    }
+
+    @JavascriptInterface
+    public String downloadSdCppIpPack() {
+        if (ipPackBusy || sdPackDownloadBusy) return "Téléchargement déjà en cours.";
+        if (ipPackReady()) { ipPackStatus = "Pack Ressemblance déjà installé."; return ipPackStatus; }
+        ipPackBusy = true;
+        ipPackStatus = "";
+        new Thread(() -> {
+            try {
+                File dir = ipDir();
+                if (!dir.exists()) dir.mkdirs();
+                if (!(ipFaceFile().isFile() && ipFaceFile().length() > 90_000_000L)) downloadOne(IP_FACE_URL, ipFaceFile(), 1, 2);
+                if (!(ipVisionFile().isFile() && ipVisionFile().length() > 1_000_000_000L)) downloadOne(IP_VISION_URL, ipVisionFile(), 2, 2);
+                ipPackStatus = ipPackReady() ? "✓ Pack Ressemblance installé" : "Téléchargement incomplet : réessaie (Wi-Fi conseillé).";
+            } catch (Exception e) {
+                ipPackStatus = "Échec du téléchargement : " + e.getMessage();
+            } finally {
+                ipPackBusy = false;
+            }
+        }, "lea-ip-pack").start();
+        return "Téléchargement du pack Ressemblance lancé.";
+    }
+
+    private static byte[] readFileBytes(File f) throws Exception {
+        byte[] bytes = new byte[(int) f.length()];
+        try (FileInputStream in = new FileInputStream(f)) {
+            int off = 0, r;
+            while (off < bytes.length && (r = in.read(bytes, off, bytes.length - off)) > 0) off += r;
+        }
+        return bytes;
+    }
+    private static void writeFileBytes(File f, byte[] data) throws Exception {
+        try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) { out.write(data); }
+    }
+    private static String dglText(String v) {
+        return String.valueOf(v == null ? "" : v).replace("\\", " ").replace("\"", "'").replaceAll("[\\r\\n\\t]+", " ").trim();
+    }
+
+    /** img2img guidé par IP-Adapter Plus Face, via un script DGL (seule voie de sd.cpp pour IP-Adapter). */
+    private boolean runIpAdapterDgl(File bin, File model, File initImg, String faceB64, String prompt, String negative, int w, int h,
+                                    int steps, float strength, float cfg, String sampler, float ipStrength, File outPng) throws Exception {
+        File outDir = outPng.getParentFile();
+        String b64 = faceB64;
+        int comma = b64.indexOf(',');
+        if (comma > 0) b64 = b64.substring(comma + 1);
+        File faceFile = new File(outDir, "face_" + System.currentTimeMillis() + ".jpg");
+        writeFileBytes(faceFile, android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
+        String tpl;
+        try (InputStream in = ctx.getAssets().open("sdcpp/ip_face.dgl")) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192]; int r;
+            while ((r = in.read(buf)) > 0) bo.write(buf, 0, r);
+            tpl = new String(bo.toByteArray(), StandardCharsets.UTF_8);
+        }
+        int kept = Math.max(1, Math.min(steps, Math.round(steps * Math.max(0.05f, Math.min(1f, strength)))));
+        File taesd = ensureTaesd(model.getParentFile());
+        String vaeLoad = taesd != null ? "load_tae(\"" + taesd.getAbsolutePath() + "\", family = \"sd1\")" : "load_vae(weights)";
+        String script = tpl.replace("@MODEL@", model.getAbsolutePath()).replace("@VISION@", ipVisionFile().getAbsolutePath())
+            .replace("@IP@", ipFaceFile().getAbsolutePath()).replace("@FACE@", faceFile.getAbsolutePath())
+            .replace("@INIT@", initImg.getAbsolutePath()).replace("@OUT@", outPng.getAbsolutePath())
+            .replace("@PROMPT@", dglText(prompt)).replace("@NEG@", dglText(negative))
+            .replace("@SEED@", String.valueOf((int) (Math.random() * 2_000_000_000)))
+            .replace("@W@", String.valueOf(w)).replace("@H@", String.valueOf(h)).replace("@STEPS@", String.valueOf(steps))
+            .replace("@START@", String.valueOf(steps - kept)).replace("@CFG@", String.format(java.util.Locale.US, "%.2f", cfg))
+            .replace("@IPS@", String.format(java.util.Locale.US, "%.2f", ipStrength)).replace("@METHOD@", sampler)
+            .replace("@VAELOAD@", vaeLoad);
+        File scriptFile = new File(outDir, "ip_face_" + System.currentTimeMillis() + ".dgl");
+        writeFileBytes(scriptFile, script.getBytes(StandardCharsets.UTF_8));
+        java.util.ArrayList<String> args = new java.util.ArrayList<>();
+        if (new File("/system/bin/nice").exists()) { args.add("/system/bin/nice"); args.add("-n"); args.add("10"); }
+        args.add(bin.getAbsolutePath());
+        args.add("-M"); args.add("dgl");
+        args.add("--script"); args.add(scriptFile.getAbsolutePath());
+        int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+        args.add("-t"); args.add(String.valueOf(Math.max(2, Math.min(6, cores - 2))));
+        ProcessBuilder pb = new ProcessBuilder(args);
+        pb.directory(bin.getParentFile() != null ? bin.getParentFile() : ctx.getCodeCacheDir());
+        pb.redirectErrorStream(true);
+        MapEnvFix(pb);
+        sdJson = "{\"pending\":true,\"note\":\"SD.cpp · ressemblance (visage de référence)…\"}";
+        Process proc = pb.start();
+        BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8));
+        String line;
+        StringBuilder log = new StringBuilder();
+        while ((line = br.readLine()) != null) {
+            if (log.length() < 3000) log.append(line).append('\n');
+            if (line.matches(".*\\b\\d+/\\d+\\b.*")) {
+                try {
+                    String clean = line.replaceAll("\u001B\\[[0-9;]*[A-Za-z]", "").replaceAll("[\\p{Cntrl}]", " ").trim();
+                    JSONObject pj = new JSONObject();
+                    pj.put("pending", true);
+                    pj.put("note", "ressemblance · " + (clean.length() > 180 ? clean.substring(clean.length() - 180) : clean));
+                    sdJson = pj.toString();
+                } catch (Exception ignored) {}
+            }
+        }
+        int code = proc.waitFor();
+        try { faceFile.delete(); scriptFile.delete(); } catch (Exception ignored) {}
+        if (code != 0 || !outPng.isFile() || outPng.length() < 1000) {
+            ipPackStatus = "Dernier essai Ressemblance en échec (code " + code + ") : " + log.toString().replaceAll("\\s+", " ").trim();
+            if (ipPackStatus.length() > 400) ipPackStatus = ipPackStatus.substring(0, 400);
+            return false;
+        }
+        ipPackStatus = "✓ Pack Ressemblance installé · dernière image réussie";
+        return true;
+    }
 
     /**
      * TAESD : petit décodeur (10 Mo) qui remplace le VAE complet — le décodage par tuiles du VAE prenait plusieurs

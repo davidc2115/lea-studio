@@ -349,7 +349,9 @@
     // Identité : le visage de référence (même cadrage 2,3× autour du visage détecté) est fondu à 55 % dans le recadrage
     // avant la retouche ; l'img2img léger harmonise ensuite lumière et raccords (seul, il gardait le visage générique)
     let blended = false;
-    try {
+    let ipFace = "";
+    try { if (char && window.LeaAndroid.sdCppIpStatus && JSON.parse(String(window.LeaAndroid.sdCppIpStatus() || "{}")).ready) ipFace = await faceRefCropDataUrl(char); } catch (_) { ipFace = ""; }
+    if (!ipFace) try {
       const refUrl = char ? await faceReferenceDataUrl(char) : "";
       if (refUrl) {
         const ref = await loadImageEl(refUrl);
@@ -377,7 +379,8 @@
     const req = Object.assign({}, baseReq, {
       prompt: ("RAW photo, photorealistic close-up portrait of a woman's face, " + (hairLock || "") + "(detailed symmetrical face, natural aligned eyes, natural lips, sharp focus:1.25), natural skin texture, soft lighting, " +
         String(prompt || "").replace(/full-body[^,]*,?/gi, "")).slice(0, 1500),
-      source_image: crop.toDataURL("image/jpeg", 0.92), strength: blended ? 0.5 : 0.38, width: 512, height: 512
+      source_image: crop.toDataURL("image/jpeg", 0.92), strength: ipFace ? 0.55 : blended ? 0.5 : 0.38, width: 512, height: 512,
+      face_ref: ipFace || undefined, ip_strength: 0.9
     });
     if (typeof window.leaOnImageProgress === "function") window.leaOnImageProgress({ progress: 96, note: "SD.cpp · retouche du visage…" });
     const st = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(req)) || "{}");
@@ -438,6 +441,20 @@
     }
     ac.putImageData(o, 0, 0);
     return a.toDataURL("image/jpeg", 0.93);
+  }
+  /** Visage de référence recadré (1,5× le visage détecté, 512 px) : l'image que lit l'IP-Adapter. */
+  async function faceRefCropDataUrl(char) {
+    const refUrl = await faceReferenceDataUrl(char);
+    if (!refUrl) return "";
+    const ref = await loadImageEl(refUrl);
+    const rb = await detectFaceBox(ref);
+    if (!rb || rb.width < 24) return "";
+    const side = Math.min(ref.naturalWidth, ref.naturalHeight, Math.round(Math.max(rb.width, rb.height) * 1.5));
+    const x = Math.max(0, Math.min(ref.naturalWidth - side, Math.round(rb.x + rb.width / 2 - side / 2)));
+    const y = Math.max(0, Math.min(ref.naturalHeight - side, Math.round(rb.y + rb.height / 2 - side / 2)));
+    const c = document.createElement("canvas"); c.width = c.height = 512;
+    c.getContext("2d").drawImage(ref, x, y, side, side, 0, 0, 512, 512);
+    return c.toDataURL("image/jpeg", 0.92);
   }
   function loadImageEl(src) {
     return new Promise((resolve, reject) => {
@@ -7455,9 +7472,15 @@
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
         const hasReference = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery.length)));
+        // Pack « Ressemblance » (IP-Adapter Plus Face) : le visage de référence GUIDE le modèle (comme la référence de
+        // FLUX sur Cloudflare) au lieu d'être collé dans la toile ; la toile ne garde que silhouette, cheveux et teint
+        let ipReady = false, faceRef = "";
+        try { ipReady = !!JSON.parse(String(window.LeaAndroid.sdCppIpStatus ? window.LeaAndroid.sdCppIpStatus() : "{}") || "{}").ready; } catch (_) { ipReady = false; }
+        if (ipReady && hasReference) { try { faceRef = await faceRefCropDataUrl(char); } catch (_) { faceRef = ""; } }
+        if (!faceRef) ipReady = false;
         if (hasReference && body.faceFix !== false) {
           const layoutB64 = await profileLayoutReferenceB64(char, outfitColorFromPrompt(mnnPrompt), {
-            pose: body.pose || "", place: body.place || "", tight: true
+            pose: body.pose || "", place: body.place || "", tight: true, noFace: ipReady
           });
           if (!layoutB64 || layoutB64.length < 500) throw new Error("La référence visage/silhouette n’a pas pu être préparée : génération annulée pour éviter une image sans identité.");
           sourceImage = "data:image/jpeg;base64," + layoutB64;
@@ -7474,7 +7497,9 @@
           prompt: mnnPrompt,
           negative: localNeg.slice(0, 1600),
           source_image: sourceImage,
-          strength: sourceImage ? 0.6 : 1.0, // 0,56 laissait un visage « collé » (raccords, teint différent) ; 0,62 le perdait
+          strength: sourceImage ? (ipReady ? 0.7 : 0.6) : 1.0, // 0,56 laissait un visage « collé » (raccords, teint différent) ; 0,62 le perdait
+          face_ref: ipReady ? faceRef : undefined,
+          ip_strength: 0.8,
           // 448×640 et 22 étapes : environ deux fois moins de calcul que 512×768 / 26 (génération trop longue sur téléphone)
           // Le décodeur rapide (TAESD) fait l'essentiel du gain : on revient à 512×768, plus net pour le visage
           steps: 22,

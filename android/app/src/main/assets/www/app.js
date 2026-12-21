@@ -3265,6 +3265,12 @@ function renderSettings() {
           <button type="button" class="btn btn-primary" id="sdcpp-download">⬇️ Installer le pack SD.cpp</button>
         </div>
         <p class="hint">Quand le statut « Pack SD.cpp prêt » apparaît, sélectionne « Local SD.cpp · img2img » dans la génération de portraits. Les personnages, conversations et données existantes ne sont pas modifiés.</p>
+        <h3 style="margin-top:14px">🧬 Pack Ressemblance (optionnel)</h3>
+        <p class="hint">IP-Adapter Plus Face : le visage de référence guide le modèle local (comme la référence sur Cloudflare) au lieu d'être collé. Visage plus ressemblant, sans halo ni raccord. 1,4 Go à télécharger (Wi-Fi conseillé), génération un peu plus longue. Toujours sans nudité en local.</p>
+        <div class="hint" id="sdcpp-ip-status" role="status" aria-live="polite">Vérification…</div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="sdcpp-ip-download">⬇️ Installer le pack Ressemblance</button>
+        </div>
       </div>
       <div class="section" id="mnn-section">
         <h2>📦 Ancien modèle MNN (séparé)</h2>
@@ -3368,6 +3374,22 @@ function renderSettings() {
   const sdPackButton = $("sdcpp-download");
   if (sdPackButton) sdPackButton.onclick = startSdCppPackDownload;
   updateSdCppPackStatus();
+  const ipBtn = $("sdcpp-ip-download");
+  const ipRefresh = () => {
+    const box = $("sdcpp-ip-status");
+    if (!box) return false;
+    if (!window.LeaAndroid || typeof window.LeaAndroid.sdCppIpStatus !== "function") { box.textContent = "Installe le dernier APK pour ce pack."; if (ipBtn) ipBtn.disabled = true; return false; }
+    let st = {}; try { st = JSON.parse(window.LeaAndroid.sdCppIpStatus() || "{}"); } catch (_) {}
+    box.textContent = st.ready ? (st.status || "✓ Pack Ressemblance installé") : st.downloading ? (st.status || "Téléchargement en cours…") : (st.status || "Pack Ressemblance non installé.");
+    if (ipBtn) { ipBtn.disabled = !!st.ready || !!st.downloading; ipBtn.textContent = st.ready ? "✓ Pack installé" : st.downloading ? "⏳ Téléchargement…" : "⬇️ Installer le pack Ressemblance"; }
+    return !!st.downloading;
+  };
+  ipRefresh();
+  if (ipBtn) ipBtn.onclick = () => {
+    try { window.LeaAndroid.downloadSdCppIpPack(); } catch (_) {}
+    const poll = () => { if (ipRefresh()) setTimeout(poll, 1600); };
+    setTimeout(poll, 600);
+  };
   // Affiche immédiatement l'état réel du modèle MNN (sans lancer de téléchargement).
   if (typeof updateMnnStatus === "function") setTimeout(updateMnnStatus, 0);
 
