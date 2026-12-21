@@ -6670,7 +6670,7 @@
   }
   window.leaLocalStatus = () => localStatus(true);
   // Le modèle choisi est chargé dès l'ouverture de l'appli : la 1re réponse n'attend pas le chargement
-  try { setTimeout(() => { try { if (localReady()) window.LeaAndroid.localLlmEnsure(); } catch (_) {} }, 3000); } catch (_) {}
+  // Plus de préchargement au démarrage : le modèle local n'est qu'un secours, il ne garde plus 3 à 5 Go de mémoire en permanence
   async function callLocal(system, histMsgs) {
     const t0 = Date.now();
     let st = {};
@@ -6739,12 +6739,29 @@
     const g = t.replace(/[’]/g, "'").replace(/(?<![\wÀ-ÿ])(?:[jmt]'|(?:je|me|moi|mon|ma|mes|tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ]))/gi, (w) => map[w.toLowerCase()] || w);
     return "\n[Sens de son message, pour toi seule — LUI = le joueur, TOI = " + first + " : " + g.slice(0, 400) + ". Ne retourne pas les rôles : ce qu'il dit de toi reste sur toi, ce qu'il dit de lui reste sur lui.]";
   }
+  /** Retire les paragraphes qui recopient le message du joueur (tous moteurs). */
+  function dropEcho(text, userText) {
+    const toks = (p) => String(p).toLowerCase().replace(/[’']/g, " ").split(/[^a-zà-ÿ0-9]+/).filter((x) => x.length > 2).map((x) => x.slice(0, 6));
+    const u = new Set(toks(String(userText || "").replace(/\n\[Sens de son message[\s\S]*$/, "")));
+    if (u.size < 5) return text;
+    const paras = String(text || "").split(/\n\s*\n/);
+    const kept = paras.filter((p) => { const w = toks(p); return !(w.length >= 6 && w.filter((x) => u.has(x)).length >= w.length * 0.75); });
+    return kept.length && kept.length < paras.length ? kept.join("\n\n") : text;
+  }
   function nanoFormat(text, earlier) {
-    const norm = (p) => p.replace(/[«»"*()]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    // lettres seulement : « j ai » et « j'ai », ponctuation ou astérisques en plus ne cachent plus une copie
+    const norm = (p) => String(p).toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, "");
     // Paragraphes déjà écrits dans ses réponses précédentes : retirés (Nano recollait ses anciennes répliques)
-    const seen = new Set((earlier || []).flatMap((e) => String(e || "").split(/\n\s*\n|\n/)).map(norm).filter((k) => k.length > 30));
+    const toks = (p) => String(p).toLowerCase().replace(/[’']/g, " ").split(/[^a-zà-ÿ0-9]+/).filter((x) => x.length > 2).map((x) => x.slice(0, 6));
+    const earlierToks = (earlier || []).flatMap((e) => String(e || "").split(/\n\s*\n|\n/)).map((e) => new Set(toks(e))).filter((e) => e.size >= 6);
+    const seen = new Set((earlier || []).flatMap((e) => String(e || "").split(/\n\s*\n|\n/)).map(norm).filter((k) => k.length > 25));
     let paras = String(text || "").split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean)
-      .filter((p) => { const k = norm(p); if (!k || [...seen].some((x) => x.includes(k) || k.includes(x))) return false; seen.add(k); return true; });
+      .filter((p) => {
+        const k = norm(p); if (!k || [...seen].some((x) => x.includes(k) || k.includes(x))) return false;
+        // copie avec quelques mots changés (« regardait » / « regardais ») : 75 % des mots déjà écrits
+        const w = toks(p);
+        if (w.length >= 6 && earlierToks.some((e) => w.filter((x) => e.has(x)).length >= w.length * 0.75)) return false;
+        seen.add(k); return true; });
     paras = paras.map((p) => {
       if (/^\(.*\)$/.test(p) || /\*/.test(p) || /^«[^»]*»$/.test(p)) return p;
       // narration avec réplique incluse : seule la partie hors guillemets devient geste
@@ -6811,7 +6828,8 @@
       .replace(new RegExp("^\\s*\\**" + first + "[^:\\n]{0,20}:\\**\\s*", "i"), "")
       .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
     llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
-    const earlier = (histMsgs || []).filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+    // + son dernier message : Nano recopiait parfois la phrase du joueur en tête de réponse (« Je sens ta main… »)
+    const earlier = (histMsgs || []).filter((m) => m.role === "assistant").slice(-4).map((m) => m.content).concat([lastU]);
     // Tout recopié de ses réponses d'avant : on garde la réponse mise en forme plutôt que de repartir vers le cloud
     const out = nanoFormat(text, earlier) || nanoFormat(text, []);
     if (!out.trim()) throw new Error("Nano : réponse vide");
@@ -7305,12 +7323,13 @@
       const ts = eco ? "" : turnStyle;
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
-      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
+      const lastUserTxt = (histFull.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "";
+      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(dropEcho(r.reply, lastUserTxt)) }) : r;
       if (eng === "local") {
         try {
           const r = extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull));
           // Même mise en forme courte que Nano : 3 paragraphes / ~110 mots, une seule question
-          if (r && r.reply) { const earlier = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content); r.reply = nanoFormat(r.reply, earlier) || nanoFormat(r.reply, []) || r.reply; }
+          if (r && r.reply) { const earlier = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content).concat(histFull.filter((m) => m.role === "user").slice(-1).map((m) => String(m.content || "").replace(/\n\[Sens de son message[\s\S]*$/, ""))); r.reply = nanoFormat(r.reply, earlier) || nanoFormat(r.reply, []) || r.reply; }
           return fmt(r);
         } catch (e) { llmTrace({ engine: "local", model: "modèle local ✗ " + String((e && e.message) || e).replace(/^local\s*:\s*/i, "").slice(0, 60), ms: 0, tries: [] }); throw e; }
       }
@@ -7364,11 +7383,12 @@
       const recentA = (messages || []).filter((m) => m && m.role === "assistant").slice(-2).map((m) => String(m.content || "")).join(" ");
       // Seuls les mots vraiment intimes envoient le tour vers le cloud / le modèle local : « tes lèvres », « mon corps »,
       // « désir » dans une réplique précédente suffisaient, et Nano n'était presque jamais utilisé
-      const NSFW_STRICT = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|clito|seins? nus?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|sucer|l[eè]che\w*|baise\w*|culotte|string|soutien-gorge|déshabill\w*|levrette|missionnaire|califourchon|sperme|mouillée?|bander|branle\w*|doigte\w*|gémi\w*|en moi|en toi|faire l'amour|coucher avec)(?![\wÀ-ÿ])/i;
+      const NSFW_STRICT = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|clito|braguette|cul|poitrine|seins?|cuisses?|érection|entrejambe|fesses?|seins? nus?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|sucer|l[eè]che\w*|baise\w*|culotte|string|soutien-gorge|déshabill\w*|levrette|missionnaire|califourchon|sperme|mouillée?|bander|branle\w*|doigte\w*|gémi\w*|en moi|en toi|faire l'amour|coucher avec)(?![\wÀ-ÿ])/i;
       const nsfwTurn = NSFW_STRICT.test(lastU) || NSFW_STRICT.test(recentA);
-      // « Tout en local » : modèle local sans censure en tête (scènes intimes comme quotidiennes), Gemini Nano avant lui
-      // pour les échanges SFW ; Groq / Gemini seulement en secours
-      if (localReady()) order.unshift("local");
+      // Répartition choisie : Gemini Nano pour les échanges SFW, Groq puis Gemini pour les scènes intimes. Le modèle local
+      // (Gemma / Qwen / Ministral, 2 à 4 milliards de paramètres) ne sert plus qu'en secours, quand les quotas du cloud
+      // sont épuisés : trop petit pour tenir les rôles et le scénario (inversions, phrases recopiées, absurdités)
+      if (localReady()) order.push("local");
       if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) order.unshift("nano");
     }
     for (const eng of order) {
