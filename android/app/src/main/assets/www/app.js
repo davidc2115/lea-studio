@@ -3253,11 +3253,11 @@ function renderSettings() {
         <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
         <div class="settings-block"><label>📱 Gemini Nano (local, sur ton téléphone)</label>
-          <p class="hint">Répond instantanément et sans quota aux échanges du quotidien (SFW). Les scènes intimes passent toujours par Groq / Gemini.</p>
+          <p class="hint">Secours sans quota pour les échanges du quotidien (SFW) quand Groq et Gemini sont épuisés ou en panne ; il suit moins bien le scénario, donc Groq puis Gemini répondent d'abord.</p>
           <div class="hint" id="nano-status">Vérification…</div>
           <div class="btn-row" style="margin-top:6px"><button type="button" class="btn btn-secondary" id="nano-download">⬇️ Installer Gemini Nano</button></div></div>
         <div class="settings-block"><label>🔓 Modèle local sans censure (scènes intimes comprises)</label>
-          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Il sert de secours quand Groq et Gemini sont épuisés ou en panne (Gemini Nano garde les échanges du quotidien, Groq puis Gemini les scènes intimes) : plus petit, il suit moins bien le scénario. Wi-Fi conseillé pour le téléchargement.</p>
+          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Il sert de secours quand Groq et Gemini sont épuisés ou en panne (Groq puis Gemini répondent d'abord, Gemini Nano sert de secours pour les échanges du quotidien) : plus petit, il suit moins bien le scénario. Wi-Fi conseillé pour le téléchargement.</p>
           <div id="llm-list"></div>
           <div class="hint" id="llm-status" style="margin-top:6px"></div></div>
       </div>
@@ -3409,7 +3409,7 @@ function renderSettings() {
     if (!window.leaNanoStatus || !window.LeaAndroid || typeof window.LeaAndroid.nanoStatus !== "function") { box.textContent = "Installe le dernier APK pour Gemini Nano."; if (nanoBtn) nanoBtn.disabled = true; return false; }
     const st = window.leaNanoStatus() || {};
     const s0 = String(st.status || "");
-    box.textContent = s0 === "available" ? "✓ Gemini Nano prêt : utilisé pour les réponses SFW." : s0 === "downloadable" ? "Disponible sur ce téléphone : à installer (quelques centaines de Mo, Wi-Fi conseillé)."
+    box.textContent = s0 === "available" ? "✓ Gemini Nano prêt : secours pour les réponses SFW quand Groq et Gemini ne répondent pas." : s0 === "downloadable" ? "Disponible sur ce téléphone : à installer (quelques centaines de Mo, Wi-Fi conseillé)."
       : s0 === "downloading" ? (st.detail || "Téléchargement en cours…") : s0 === "unavailable" ? "Non disponible sur ce téléphone (AICore absent ou pas encore prêt)." : "État inconnu : " + String(st.detail || "");
     const gs = window.leaGrammaState ? String(window.leaGrammaState() || "") : "";
     box.textContent += " · Correcteur français local : " + (gs === "ready" ? "✓ actif" : /^off/.test(gs) ? "indisponible (" + gs.replace(/^off:\s*/, "") + ")" : "se charge après le 1er message");

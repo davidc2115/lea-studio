@@ -7376,7 +7376,10 @@
       // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
       const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
       const unify = (t) => { const e = dropEcho(t, lastUserTxt); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
-      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: unify(r.reply) }) : r;
+      // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
+      const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
+      const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
+      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: unify(noReask(r.reply)) }) : r;
       if (eng === "local") {
         try {
           const r = extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull));
@@ -7441,7 +7444,9 @@
       // (Gemma / Qwen / Ministral, 2 à 4 milliards de paramètres) ne sert plus qu'en secours, quand les quotas du cloud
       // sont épuisés : trop petit pour tenir les rôles et le scénario (inversions, phrases recopiées, absurdités)
       if (localReady()) order.push("local");
-      if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) order.unshift("nano");
+      // Gemini Nano ne suit pas assez le scénario (il redemande « tu es prêt ? » après un oui, répète ses propositions) :
+      // il passe en SECOURS pour les échanges SFW, après Groq et Gemini, avant le modèle local
+      if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) { const li = order.indexOf("local"); if (li >= 0) order.splice(li, 0, "nano"); else order.push("nano"); }
     }
     for (const eng of order) {
       try {
