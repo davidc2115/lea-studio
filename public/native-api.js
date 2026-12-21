@@ -4159,6 +4159,61 @@
     return LONG_TERM_MEMORY_KEY + String(charId || "lea");
   }
 
+  // ===== ÉTAT DE L'HISTOIRE (mémoire structurée) =====
+  // Une fiche par conversation, mise à jour par la réponse elle-même (clé « etat » du bloc LEA_MEMORY, aucun appel en
+  // plus) : lieu et chez qui, tenues, position exacte, acte en cours, personnes et liens (qui est la mère / la fille / le
+  // mari de qui), premières fois, statut de la relation. Fusion en code : une personne n'est jamais oubliée, une première
+  // fois jamais effacée, l'acte en cours est vidé quand la scène s'arrête.
+  const ETAT_KEYS = ["lieu", "chez", "elle_porte", "il_porte", "position", "acte", "relation"];
+  function etatKey(charId) { return memoryKey(charId) + ".etat"; }
+  function loadEtat(charId) {
+    let e = null;
+    try { e = JSON.parse(localStorage.getItem(etatKey(charId)) || "null"); } catch (_) { e = null; }
+    if (!e || typeof e !== "object") e = {};
+    if (!e.personnes || typeof e.personnes !== "object") e.personnes = {};
+    if (!Array.isArray(e.premieres)) e.premieres = [];
+    return e;
+  }
+  const clipE = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+  function mergeEtat(charId, patch) {
+    if (!patch || typeof patch !== "object") return loadEtat(charId);
+    const e = loadEtat(charId);
+    for (const k of ETAT_KEYS) {
+      if (!(k in patch)) continue;
+      const v = clipE(patch[k], k === "acte" || k === "position" ? 220 : 160);
+      if (v || k === "acte") e[k] = v; // un acte vide = la scène s'est arrêtée
+    }
+    const pers = patch.personnes;
+    if (pers && typeof pers === "object" && !Array.isArray(pers)) {
+      Object.keys(pers).slice(0, 12).forEach((n) => { const nm = clipE(n, 40), q = clipE(pers[n], 140); if (nm && q && !/^(toi|moi|je|tu|le joueur|elle|lui)$/i.test(nm)) e.personnes[nm] = q; });
+    } else if (Array.isArray(pers)) {
+      pers.slice(0, 12).forEach((p) => { const nm = clipE(p && (p.nom || p.name), 40), q = clipE(p && (p.qui || p.role || p.lien), 140); if (nm && q) e.personnes[nm] = q; });
+    }
+    const pf = clipE(patch.premiere_fois || patch.premieres_fois || "", 140);
+    if (pf && !e.premieres.some((x) => x.toLowerCase() === pf.toLowerCase())) e.premieres = e.premieres.concat([pf]).slice(-24);
+    e.maj = Date.now();
+    try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
+    return e;
+  }
+  window.leaMergeEtat = mergeEtat;
+  window.leaLoadEtat = loadEtat;
+  /** Bloc compact pour les consignes (≈ 300 à 700 caractères). */
+  function etatPromptBlock(char, charId) {
+    const e = loadEtat(charId);
+    const first = String((char && char.name) || "Elle").split(" ")[0];
+    const parts = [];
+    if (e.lieu) parts.push("Lieu : " + e.lieu + (e.chez ? " (chez " + (/^(elle|toi|moi)$/i.test(e.chez) ? first : /^(lui|joueur|le joueur)$/i.test(e.chez) ? "le joueur" : e.chez) + ")" : ""));
+    if (e.elle_porte) parts.push(first + " porte : " + e.elle_porte);
+    if (e.il_porte) parts.push("Le joueur porte : " + e.il_porte);
+    if (e.position) parts.push("Position : " + e.position);
+    if (e.acte) parts.push("En cours : " + e.acte);
+    const pn = Object.keys(e.personnes || {});
+    if (pn.length) parts.push("Personnes : " + pn.map((n) => n + " = " + e.personnes[n]).join(" ; "));
+    if (e.premieres && e.premieres.length) parts.push("Premières fois déjà vécues : " + e.premieres.slice(-8).join(" · "));
+    if (e.relation) parts.push("Entre vous : " + e.relation);
+    if (!parts.length) return "";
+    return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
+  }
   function loadLongTermMemory(charId) {
     try {
       return normalizeLongTermMemory(JSON.parse(localStorage.getItem(memoryKey(charId)) || "{}"));
@@ -4288,7 +4343,8 @@
       "- suggestions (OBLIGATOIRE) : 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, à sa 1re personne, variées (tendre ou drôle, audacieuse, qui change de direction), avec *geste* éventuel : [\"…\", \"…\", \"…\"].",
       "- scene (le lieu ET ce qui se passe à l'instant : position, acte en cours), wardrobe (ce que TOI et LE JOUEUR portez maintenant, les deux), clothesLocation (où sont les vêtements retirés), relationship : 1 à 2 phrases à jour, seulement si ça change.",
       "- intimacy, promises, facts, moments : UNIQUEMENT ce qui est NOUVEAU dans ce tour (l'appli cumule l'historique), phrases courtes séparées par « · ». intimacy = lieu, position, actes avec les MÊMES mots que les messages (jamais un acte voisin ou adouci), qui a initié, limites ; promises = engagements ; facts = prénoms, métier, goûts, secrets ; moments = premier baiser, première fois, dispute, aveu…",
-      "- Patch court (moins de 600 caractères). Jamais le scénario d'origine ni les clés story / storyUpTo.",
+      "- etat (OBLIGATOIRE) : la situation APRÈS ta réponse, en français, mots exacts des messages : {\"lieu\": pièce et logement, \"chez\": \"elle\" | \"lui\" | \"ailleurs\", \"elle_porte\": ce que tu portes encore, \"il_porte\": ce qu'il porte encore, \"position\": posture de chacun (« toi dos au mur, lui debout contre toi »), \"acte\": ce qui se passe physiquement maintenant (\"\" si rien), \"personnes\": {\"Prénom\": \"qui c'est (ex. ma fille, sa compagne ; mon mari)\"} seulement pour une personne nouvelle ou précisée, \"premiere_fois\": une première fois qui vient d'avoir lieu (sinon \"\"), \"relation\": ce que vous êtes l'un pour l'autre maintenant}.",
+      "- Patch court (moins de 900 caractères). Jamais le scénario d'origine ni les clés story / storyUpTo.",
     ].filter(Boolean).join("\n");
   }
 
@@ -4325,6 +4381,7 @@
           if (parsed.defi === true || parsed.defi === "true") lastAffinity = Object.assign(lastAffinity || { delta: 0, reaction: "" }, { defi: true });
           if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
+          if (parsed.etat && typeof parsed.etat === "object") memoryUpdate.etat = parsed.etat;
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
             if (typeof parsed[key] === "string") {
               memoryUpdate[key] = parsed[key].trim().slice(0, LONG_TERM_MEMORY_FIELDS[key]);
@@ -6920,13 +6977,13 @@
     let sceneState = null;
     if (aux.analyse) {
       const ta = Date.now();
-      if (st.ecoMode === false) { try { sceneState = await analyzeScene(char, messages, st, facts.block); } catch (_) { sceneState = null; } }
+      // Analyse de scène par une IA : retirée (appel en plus à chaque message) ; la mémoire structurée la remplace
       auxSpent += Date.now() - ta;
     }
     const sceneStateBlock = sceneStateBlockOf(sceneState, String((char && char.name) || "Elle").split(" ")[0]);
     let loreTxt = "";
     try { loreTxt = loreBlock(char, charId, messages); } catch (_) { loreTxt = ""; }
-    const memTail = [sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [etatPromptBlock(char, charId), sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -6999,7 +7056,7 @@
     // MODE ÉCONOME (par défaut) : UNE seule génération par message, Groq puis Gemini seulement, requête compacte.
     // Pas d'analyse de scène ni de relecteur (appels en plus), pas de relance : les défauts repérés sont corrigés
     // localement (scrubReply). La mémoire, les faits, le scénario, la position et le lieu restent dans les consignes.
-    const eco = st.ecoMode !== false;
+    const eco = true; // fonctionnement normal (plus d'interrupteur) : une seule génération par message
     // Cloudflare (mêmes clés que les images) en relais, avant OpenAI — hors mode économe
     const cfText = !eco && cfTextAvailable(st);
     if (cfText) order.splice(Math.max(1, order.indexOf("openai") < 0 ? order.length : order.indexOf("openai")), 0, "cloudflare");
@@ -7364,6 +7421,7 @@
           memPatch = Object.assign({}, hints, memPatch || {});
         }
       } catch (_) {}
+      if (memPatch && memPatch.etat) { try { mergeEtat(charId, memPatch.etat); } catch (_) {} delete memPatch.etat; }
       if (memPatch) {
         delete memPatch.story;
         delete memPatch.storyUpTo;
