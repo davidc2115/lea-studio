@@ -5432,7 +5432,12 @@
       llmTrace({ engine: "groq", model: "", ms: 0, tries: [], error: msg });
       throw new Error(msg);
     }
-    for (const key of usable) {
+    // Rotation : chaque requête commence par la clé suivante (avant, toujours la 1re clé : sa limite à la minute
+    // tombait d'abord et chaque message perdait un essai). Les quotas restent comptés par compte (organisation).
+    let gStart = 0;
+    try { gStart = (Number(localStorage.getItem("lea.groqKeyIdx") || 0) || 0) % Math.max(1, usable.length); localStorage.setItem("lea.groqKeyIdx", String(gStart + 1)); } catch (_) {}
+    const rotated = usable.slice(gStart).concat(usable.slice(0, gStart));
+    for (const key of rotated) {
       for (const model of groqModels) {
         if (tooLarge.has(model) || mDayOff(key, model)) continue;
         // Scène intime : modèle qui vient de reculer sans raison mis de côté 1 h (s'il reste un autre modèle)
@@ -5494,7 +5499,7 @@
               }
               if (rateLimited) {
                 // Quota de cette clé pour la minute : on passe à la clé suivante (sans raccourcir ni écarter le modèle)
-                if (usable.indexOf(key) === usable.length - 1 && attempt === 0 && wait && Number(wait[1]) <= 15) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
+                if (rotated.indexOf(key) === rotated.length - 1 && attempt === 0 && wait && Number(wait[1]) <= 15) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
                 lastErr = model + " : quota de la minute atteint sur toutes les clés, réessaie dans un instant";
                 break;
               }
@@ -6184,7 +6189,7 @@
       "69 (tête-bêche) : ta bouche est sur sa queue, la sienne sur ta chatte. Tes mains ne peuvent atteindre que ses cuisses, ses hanches, ses fesses, sa queue et ses couilles ; ton visage est entre ses jambes. Impossible : ses épaules, son torse, son visage, son cou, l'embrasser, le regarder dans les yeux.",
       /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
     // Positions ajoutées : placées AVANT la levrette (« par derrière » est lu au même endroit, la première de la liste gagne)
-    ["debout par derrière", /(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))(?![\wÀ-ÿ])/i,
+    ["debout par derrière", /(?:(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))|(?:je te retourne|tu me retournes|retournée?|je me retourne) (?:contre|face (?:au|à la)|vers) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|porte|lavabo|évier|meuble|fenêtre)|penchée? (?:sur|contre) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|lavabo|évier|meuble))(?![\wÀ-ÿ])/i,
       "debout par derrière : vous êtes debout ; tu es penchée en avant (appuyée sur un meuble, contre le mur, sous la douche…), dos à lui, il est debout derrière toi et te tient par les hanches. Tu ne vois pas son visage ; tu peux tourner la tête par-dessus ton épaule, te cambrer, t'agripper au meuble. Pas de lit, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|face à face|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|je te regarde dans les yeux|mes seins contre ton torse|je te chevauche|allongée sous toi)(?![\wÀ-ÿ])/i],
     ["sur le ventre", /(?<![\wÀ-ÿ])(?:allongée sur le ventre|à plat ventre|sur le ventre,? (?:tu|il|je)|étendue sur le ventre)(?![\wÀ-ÿ])/i,
@@ -6245,7 +6250,20 @@
       const stop = (() => { const re = new RegExp(POS_STOP.source, "gi"); let x, at = -1; while ((x = re.exec(t))) at = x.index; return at; })();
       if (stop >= 0 && (!best || stop > best.at)) return null;
       if ((both || POS_LIST[0][1].test(t)) && (!best || best.p[0] === "fellation" || best.p[0] === "cunnilingus")) return POS_LIST[0];
-      if (best) return best.p;
+      if (best) {
+        // Levrette dans une pièce sans lit (comptoir, bureau, cuisine…) : debout, penchée sur le meuble — pas « à
+        // quatre pattes » ni « les draps » (« je reste à quatre pattes, le torse posé sur le comptoir »)
+        if (best.p[0] === "levrette" && !/à quatre pattes|en chien/i.test(t)) {
+          const ctx = (Array.isArray(messages) ? messages : []).slice(-8).map((m2) => String(m2 && m2.content || "")).join(" ");
+          const furn = ctx.match(/(?<![\wÀ-ÿ])(comptoir|plan de travail|bureau|table|lavabo|évier|kitchenette|cuisine|douche|mur|porte)(?![\wÀ-ÿ])/gi);
+          if (furn && !/(?<![\wÀ-ÿ])(lit|draps|matelas|canapé|sofa|oreiller)(?![\wÀ-ÿ])/i.test(ctx.slice(-1500))) {
+            const d = POS_LIST.find((p) => p[0] === "debout par derrière");
+            const f = furn[furn.length - 1].toLowerCase();
+            return [d[0], d[1], d[2].replace("appuyée sur un meuble, contre le mur, sous la douche…", "appuyée sur " + (/^(table|porte|douche|cuisine|kitchenette)$/.test(f) ? "la " : "le ") + (/^(cuisine|kitchenette)$/.test(f) ? "plan de travail" : f)), d[3]];
+          }
+        }
+        return best.p;
+      }
     }
     return null;
   }
@@ -6488,7 +6506,8 @@
     });
     // 2b) pensée mise entre astérisques (« *(Mon cœur bat…)* », affichée comme une action) → pensée seule ;
     //     une pensée glissée au milieu d'une action en est sortie
-    s = s.replace(/\*\s*\(([^()*\n]{2,300})\)\s*\*/g, "($1)");
+    // [ \t] et pas \s : entre deux gestes sur des lignes différentes, « *\n\n(pensée)\n\n* » collait les paragraphes
+    s = s.replace(/\*[ \t]*\(([^()*\n]{2,300})\)[ \t]*\*/g, "($1)");
     s = s.replace(/\*([^*\n]+)\*/g, (m, inner) => {
       if (!/\([^()]{8,}\)/.test(inner)) return m;
       return inner.split(/(\([^()]{8,}\))/).map((p, k) => k % 2 === 1 ? p.trim() : (p.trim().replace(/^[,;.]\s*/, "") ? "*" + p.trim().replace(/^[,;.]\s*/, "") + "*" : "")).filter(Boolean).join(" ");
@@ -6727,6 +6746,20 @@
    * je / me / moi / mon → LUI (le joueur), tu / te / toi / ton → TOI (le personnage). Évite les inversions
    * (« j'ai l'impression que toi tu me vois vraiment » → réponse « si tu me vois vraiment… »).
    */
+  /**
+   * Il accepte ce qu'elle vient de proposer (« Je te fais visiter. Le balcon d'abord. » → « Oui, fais-moi visiter ») :
+   * on le dit clairement, sinon elle redemandait (« Tu es prêt ? ») au lieu de passer à l'action.
+   */
+  function acceptNote(userText, prevMsg) {
+    const u = String(userText || "").trim();
+    if (!prevMsg || prevMsg.role !== "assistant" || u.length > 160) return "";
+    if (!/^(\*[^*]*\*\s*)?(oui|ouais|d['’]accord|ok|okay|volontiers|avec plaisir|bien sûr|allons-y|vas-y|carrément|go|pourquoi pas|je te suis|montre-moi|fais-moi)/i.test(u)) return "";
+    const prev = String(prevMsg.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "");
+    const sents = prev.replace(/[*«»()]/g, " ").split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
+    const prop = sents.filter((x) => /\b(je te (fais|montre|propose|emmène|offre|sers)|on (va|commence|pourrait|se)|viens|allons|suis-moi|tu veux|ça te dit|on y va|d['’]abord)\b/i.test(x)).slice(-2).join(" ");
+    if (!prop) return "";
+    return "\n[Il ACCEPTE ce que tu viens de proposer (" + prop.slice(0, 160) + ") : fais-le maintenant, la scène avance (vous y allez, tu le fais) ; ne lui redemande pas s'il est prêt ou d'accord.]";
+  }
   function whoIsWho(text, first) {
     // « j ai » tapé sans apostrophe compte comme « j'ai »
     const t = String(text || "").replace(/\[pensée intime[^\]]*\]/g, "").replace(/(?<![\wÀ-ÿ])([jmt]) (?=[aeiouyhéèêà])/gi, "$1'").trim();
@@ -6748,7 +6781,10 @@
     const kept = paras.filter((p) => { const w = toks(p); return !(w.length >= 6 && w.filter((x) => u.has(x)).length >= w.length * 0.75); });
     return kept.length && kept.length < paras.length ? kept.join("\n\n") : text;
   }
-  function nanoFormat(text, earlier) {
+  function nanoFormat(text, earlier, maxWords) {
+    const MAXW = maxWords || 115;
+    // Paroles entre "guillemets droits" → « guillemets français » (sinon prises pour de la narration)
+    text = String(text || "").replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »").replace(/[“]([^”\n]{2,400})[”]/g, "« $1 »");
     // lettres seulement : « j ai » et « j'ai », ponctuation ou astérisques en plus ne cachent plus une copie
     const norm = (p) => String(p).toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, "");
     // Paragraphes déjà écrits dans ses réponses précédentes : retirés (Nano recollait ses anciennes répliques)
@@ -6762,14 +6798,26 @@
         const w = toks(p);
         if (w.length >= 6 && earlierToks.some((e) => w.filter((x) => e.has(x)).length >= w.length * 0.75)) return false;
         seen.add(k); return true; });
-    paras = paras.map((p) => {
-      if (/^\(.*\)$/.test(p) || /\*/.test(p) || /^«[^»]*»$/.test(p)) return p;
-      // narration avec réplique incluse : seule la partie hors guillemets devient geste
-      return p.split(/(«[^»]*»)/).map((seg) => (/^«/.test(seg) || !seg.trim() ? seg : "*" + seg.trim() + "*")).join(" ").replace(/\s+/g, " ").trim();
-    });
+    // Tout texte hors *geste*, « parole » et (pensée) est de la narration : mis entre astérisques (avant, une phrase
+    // nue après une réplique restait en blanc, comme si elle était dite)
+    paras = paras.map((p) => p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).map((seg) => {
+      if (!seg.trim() || /^(\*|«|\()/.test(seg)) return seg;
+      const t = seg.trim().replace(/^[,;]\s*/, "");
+      if (!/[A-Za-zÀ-ÿ]{2,}/.test(t)) return t;
+      // Texte nu : réplique sans guillemets (« Laisse-moi te toucher… », « Dis-moi, tu es prêt ? ») → « … » ;
+      // narration (« Je pose mon front contre le tien. ») → *…*
+      const narr = /^(je|j['’]|mes|mon|ma|nos|notre|ses|son|sa|elle|il|un|une|le|la|les|l['’]|du|des|puis|alors|lentement|doucement)(?![\wÀ-ÿ])/i.test(t);
+      const vocative = /,\s*(mon grand|mon chéri|chéri|mon cœur|mon amour|mon ange|beau gosse)\b/i.test(t);
+      const second = /(?<![\wÀ-ÿ])(tu|te|t['’]|toi|ton|ta|tes|vous)(?![\wÀ-ÿ])/i.test(t);
+      // incise après une réplique (« souffle-je, la tête qui tourne… », « gémit-elle ») : narration
+      if (/^[a-zà-ÿ]+-(?:je|t-elle|elle)(?![\wÀ-ÿ])/i.test(t)) return "*" + t + "*";
+      const speech = /\?\s*$/.test(t) || vocative || (!narr && (second || /^[A-ZÀ-Ý][^ ]*-(moi|toi|nous|le|la)\b/.test(t)));
+      return speech ? "« " + t + " »" : "*" + t + "*";
+    }).join(" ").replace(/\*\s*\*/g, " ").replace(/[ \t]+/g, " ").trim());
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
-        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
+        // phrase intérieure en fin de geste, qui COMMENCE par une tournure de pensée (« je me mords la lèvre, je sens… » reste un geste)
+        const m = paras[i].match(/^\*(.*?[.!?…]\s+|)((?:je me demande|j'espère|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être|pourvu qu)[^.!?…]*[.!?…])\*$/i);
         if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
         if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
       }
@@ -6786,9 +6834,9 @@
     const words = (p) => p.split(/\s+/).filter(Boolean).length;
     const out = []; let n = 0;
     for (const p of paras) {
-      if (out.length >= 3) break;
-      if (n + words(p) <= 115) { out.push(p); n += words(p); continue; }
-      if (!out.length) { const cut = p.split(/\s+/).slice(0, 110).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
+      if (out.length >= 5) break; // une ligne par geste, réplique ou pensée : la longueur se compte en mots
+      if (n + words(p) <= MAXW) { out.push(p); n += words(p); continue; }
+      if (!out.length) { const cut = p.split(/\s+/).slice(0, MAXW - 5).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
         out.push(e > 40 ? cut.slice(0, e + 1) + (/^\*/.test(p) ? "*" : /«/.test(cut.slice(0, e)) && !/»/.test(cut.slice(0, e)) ? " »" : "") : p); }
       break;
     }
@@ -6800,14 +6848,14 @@
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
     // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
     const lastUm = [...(histMsgs || [])].reverse().find((m) => m.role === "user");
-    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[\s\S]*$/, "").slice(0, 400) : "";
+    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[^\]]*\]/, "").slice(0, 400) : "";
     const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
       .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
       "\n\nFORMAT OBLIGATOIRE (exemple, ne pas recopier le contenu) :\n*Je pose ma tasse et je m'approche de toi.*\n« Je t'écoute, prends ton temps. »\n(Il a l'air tellement fatigué…)\n" +
       "Gestes entre *astérisques*, paroles entre « guillemets », une pensée courte entre (parenthèses). Ne répète pas une phrase déjà écrite.\n" +
       "\nDERNIERS ÉCHANGES :\n" + conv +
-      (lastU ? "\n\nSON DERNIER MESSAGE, auquel tu réagis D'ABORD, concrètement (s'il t'invite à entrer, tu entres ; s'il propose quelque chose, tu le fais ou tu le refuses ; s'il te pose une question, tu y réponds) : « " + lastU + " »" : "") +
+      (lastU ? "\n\nSON DERNIER MESSAGE, auquel tu réagis D'ABORD, concrètement (s'il t'invite à entrer, tu entres ; s'il accepte ce que tu as proposé, tu le fais TOUT DE SUITE sans redemander ; s'il propose quelque chose, tu le fais ou tu le refuses ; s'il te pose une question, tu y réponds) : « " + lastU + " »" : "") +
       "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " : 2 ou 3 TRÈS courts paragraphes, 60 à 100 mots en tout, une seule question au plus, sans préfixe ni commentaire. Fais avancer la scène du scénario d'un pas :";
     const t0 = Date.now();
     const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
@@ -7277,7 +7325,7 @@
       // du joueur, puis écrivait SA pensée à lui : « elle est si près que je sens son parfum »)
       const c2 = m.role === "user" ? content.replace(/\(([^()]{2,400})\)/g, (x, inner) => "[pensée intime du joueur — elle ne l'entend PAS et n'y répond pas : " + inner.trim() + "]") : content;
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -7324,7 +7372,11 @@
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const lastUserTxt = (histFull.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "";
-      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(dropEcho(r.reply, lastUserTxt)) }) : r;
+      // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
+      // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
+      const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+      const unify = (t) => { const e = dropEcho(t, lastUserTxt); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: unify(r.reply) }) : r;
       if (eng === "local") {
         try {
           const r = extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull));
@@ -7347,7 +7399,7 @@
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
       // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
       // (« Vraiment elle a dit ça, belle-maman ? » → « Oui, elle a vraiment dit belle-maman »)
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + ts, hist, { maxTokens: 1000, skipOss: eco || cfText || intimate })));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + ts, hist, { maxTokens: 700, skipOss: eco || cfText || intimate })));
       if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + ts, hist, { maxTokens: 1000 })));
       return null;
     }
