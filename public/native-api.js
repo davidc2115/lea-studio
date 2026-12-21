@@ -4513,7 +4513,7 @@
    * et le personnage reculait même au niveau Amante. N'est traité comme un refus du modèle que si la relation permet
    * l'intimité (niveau Intime, 60 et plus) et que le joueur vient d'engager un moment intime.
    */
-  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation)(?![\wÀ-ÿ])/i;
+  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation|tu joues avec le feu|tu me fais peur|(?:je ne suis|je suis) pas (?:sûre?|certaine?) (?:d'arriver|de pouvoir|de vouloir|d'être prête|qu'on devrait|que ce soit)|je ne sais (?:pas|plus) si (?:je peux|on devrait|c'est une bonne idée|j'ai le droit)|(?:on|nous) ne (?:devrions|devrait|pourrons) pas)(?![\wÀ-ÿ])/i;
   const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
   function isRefusalReply(text) {
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
@@ -6803,12 +6803,26 @@
     if (q >= 1) s += " Tes dernières réponses finissaient par une question : cette fois, AUCUNE question, termine par une action ou une affirmation.";
     return s;
   }
+  /** Vouvoiement soudain (« vos épaules », « votre poitrine ») alors que vous vous tutoyez, en solo. */
+  function vousSwitch(messages, reply) {
+    const msgs = Array.isArray(messages) ? messages : [];
+    const userTxt = msgs.filter((m) => m && m.role === "user").slice(-6).map((m) => String(m.content || "")).join(" ");
+    if (/(?<![\wÀ-ÿ])(?:vous|votre|vos)(?![\wÀ-ÿ])/i.test(userTxt)) return "";
+    const r = String(reply || "").replace(/[’‘]/g, "'");
+    const m = r.match(/(?<![\wÀ-ÿ])(?:votre|vos) [a-zà-ÿ]{3,}|(?<![\wÀ-ÿ])vous (?:m'|me |êtes|avez|faites|allez|voulez)[a-zà-ÿ]*/i);
+    return m ? m[0] : "";
+  }
   function scrubReply(messages, reply) {
     let t = String(reply || "");
     // « les mains de tes doigts traçant… » (deux mots fondus) → « tes doigts traçant… »
     t = t.replace(/(?<![\wÀ-ÿ'])([Jj])e (?=[aàâeéèêiîoôuû])/g, "$1'");
     t = t.replace(/\s*[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]+[^\s,.;!?»)]*/g, "");
     t = t.replace(/(?<![\wÀ-ÿ])(?:la|les|ma|mes|ta|tes|sa|ses) mains? de ((?:mon|ton|son|mes|tes|ses) doigts?)/gi, "$1");
+    // Accord au féminin de ses adjectifs à la 1re personne (« je ne suis pas sûr », « je suis prêt »)
+    if (!(window.leaIsDuo && window.leaIsDuo(char || {}))) {
+      const FEM = { "sûr": "sûre", "prêt": "prête", "seul": "seule", "perdu": "perdue", "désolé": "désolée", "fatigué": "fatiguée", "surpris": "surprise", "heureux": "heureuse", "nerveux": "nerveuse", "amoureux": "amoureuse", "certain": "certaine", "mouillé": "mouillée", "excité": "excitée", "épuisé": "épuisée", "comblé": "comblée" };
+      t = t.replace(/(?<![\wÀ-ÿ])(je (?:ne )?(?:suis|me sens|serai|étais)(?: pas| plus| tellement| si| vraiment| toute| tout)? )(sûr|prêt|seul|perdu|désolé|fatigué|surpris|heureux|nerveux|amoureux|certain|mouillé|excité|épuisé|comblé)(?![\wÀ-ÿ])/gi, (x, a, adj) => a + (FEM[adj.toLowerCase()] || adj));
+    }
     // questions en boucle malgré les essais : la dernière phrase-question saute si le reste tient seul
     if (questionLoop(messages, t)) {
       const cut = t.replace(/\s*«?\s*[^.!?…«»\n]*\?\s*»?\s*$/, "").trim();
@@ -6959,7 +6973,10 @@
     // tour précédent n'est pas concerné : il n'est pas « brusque ».
     const prevAssistantText = String(((messages || []).filter((m) => m && m.role === "assistant" && m.content).slice(-1)[0] || {}).content || "");
     const sceneWasOn = SEXY_TURN.test(prevAssistantText) && !SOFT_BACKOFF.test(prevAssistantText);
-    const backoffCheck = bondScoreNow >= 60 && !SOFT_BACKOFF.test(prevAssistantText) &&
+    // Scène déjà engagée et consentie dans ses répliques récentes (Hélène venait de jouir) : un recul est un retour en
+    // arrière du modèle, même si la jauge est sous 60 (elle redescendait et la vérification ne se faisait plus)
+    const sceneConsented = (messages || []).filter((m) => m && m.role === "assistant").slice(-4).filter((m) => SEXY_TURN.test(String(m.content || "")) && !SOFT_BACKOFF.test(String(m.content || ""))).length >= 2;
+    const backoffCheck = (bondScoreNow >= 60 || sceneConsented) && !SOFT_BACKOFF.test(prevAssistantText) &&
       (sceneWasOn ? (INTIMATE_ASK.test(lastUserText) || SEXY_TURN.test(lastUserText)) : INTIMATE_ASK.test(lastUserText));
     window.__leaIntimateTurn = backoffCheck;
     const isSoftBackoff = (r) => backoffCheck && SOFT_BACKOFF.test(String(r && r.reply || ""));
@@ -7020,7 +7037,7 @@
         // Réponse coupée, trop courte, ou toute en narration (sans paroles) — Groq comme Gemini : une relance avec la
         // consigne de forme ; on garde la meilleure des deux, et une fin coupée est ramenée à la dernière phrase complète.
         {
-          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : kinSwap(char, result.reply) ? "famille" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : copiedLine(messages, result.reply) ? "copie" : (!calmNow && stallLoop(messages, result.reply)) ? "surplace" : questionLoop(messages, result.reply) ? "question" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : (brokenWords(result.reply) || unknownWord(messages, result.reply)) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
+          let issue = (nudeNow && CLOTHES_CONTRADICTION.test(String(result.reply || ""))) ? "tenue" : posContra(result) ? "position" : bodyClash(result.reply) ? "corps" : backFaceClash(result.reply, messages) ? "dos" : possessiveSwap(result.reply) ? "qui" : homeContra(result) ? "lieu" : sceneJump(messages, result.reply) ? "saut" : inventedRole(char, messages, result.reply, memSnap) ? "fait" : (!window.leaIsDuo(char) && vousSwitch(messages, result.reply)) ? "vous" : kinSwap(char, result.reply) ? "famille" : repeatedCliche(messages, result.reply) ? "cliche" : sameOpening(messages, result.reply) ? "ouverture" : copiedLine(messages, result.reply) ? "copie" : (!calmNow && stallLoop(messages, result.reply)) ? "surplace" : questionLoop(messages, result.reply) ? "question" : assistantTone(result.reply) ? "assistante" : mirroredThought(result.reply) ? "pensee" : tellDeflect(messages, result.reply) ? "renvoi" : playerIgnored(messages, result.reply) ? "ignore" : (calmNow && EXPLICIT_REPLY.test(String(result.reply || ""))) ? "intime" : inventedGesture(messages, result.reply) ? "geste" : (brokenWords(result.reply) || unknownWord(messages, result.reply)) ? "mots" : replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly, messages });
           // Relecteur (modèle rapide) : si les règles n'ont rien trouvé, il vérifie rôles, lieu, gestes possibles et suivi
           let reviewPb = "";
           if (!issue && aux.relecteur && spare(14000)) {
@@ -7030,7 +7047,7 @@
             if (reviewPb) issue = "relecteur";
           }
           // Coupée, mauvais genre, vêtement déjà enlevé : relance toujours ; trop courte ou sans paroles : seulement si on a le temps
-          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "famille" || issue === "pensee" || issue === "copie" || issue === "surplace" || (issue === "question" && spare(6000)) || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
+          if (issue && (issue === "coupee" || issue === "genre" || issue === "possessifs" || issue === "tenue" || issue === "position" || issue === "corps" || issue === "dos" || issue === "qui" || issue === "ignore" || issue === "assistante" || issue === "renvoi" || issue === "relecteur" || issue === "vous" || issue === "famille" || issue === "pensee" || issue === "copie" || issue === "surplace" || (issue === "question" && spare(6000)) || issue === "lieu" || issue === "saut" || issue === "geste" || issue === "mots" || issue === "intime" || issue === "fait" || ((issue === "cliche" || issue === "ouverture") && spare()) || spare(issue === "courte" ? 25000 : 15000))) {
             const why = { miroir: "une copie ou reprise presque mot pour mot du dernier message du joueur. Réponds à son intention avec une formulation originale, sans inverser qui agit", coupee: "COUPÉE au milieu d'une phrase", courte: "beaucoup trop courte (quelques mots seulement)", italique: "entièrement en narration, sans paroles",
               possessifs: "fausse sur qui possède quoi (« ma langue … ma culotte », « mon désir » ou « ma queue » pour toi) : « mon, ma, mes » = TON corps à toi ; « ton, ta, tes » = SON corps à " + (playerIsWoman() ? "elle" : "lui") + " (« je lèche ton torse », « le tissu qui cache ta queue »)",
               corps: "physiquement impossible : ta bouche est sur son sexe, tu ne peux pas en même temps sentir « " + bodyClash(result.reply) + " », l'embrasser ou le regarder dans les yeux. Décris un seul geste cohérent à la fois, depuis la position réelle",
@@ -7042,6 +7059,7 @@
               surplace: "elle fait du surplace : comme dans tes dernières réponses, tu restes figée, tu le défies et tu le questionnes (« " + stallLoop(messages, result.reply) + " ») au lieu d'avancer. Il agit et tu as envie de lui : cette fois PRENDS UNE INITIATIVE concrète qui fait avancer la scène (un geste à toi sur lui, une décision, ce que tu veux dit clairement), sans défi ni question à la fin",
               question: "encore une question à la fin (ou trop de questions), alors que ta réponse précédente en finissait déjà une. Ne pose AUCUNE question cette fois : réponds, agis et termine par un geste, une décision ou une phrase affirmative qui fait avancer la scène",
               famille: "fausse sur les liens de famille : tu as écrit « " + kinSwap(char, result.reply) + " », mais c'est TA famille à toi, pas la sienne (" + (/ta fille/i.test(kinSwap(char, result.reply)) ? "sa compagne est TA fille : dis « ma fille »" : /ton fils/i.test(kinSwap(char, result.reply)) ? "son ami est TON fils : dis « mon fils »" : "son père est ton mari : dis « mon mari » ou « ton père »") + ")",
+              vous: "fausse sur le tutoiement : « " + vousSwitch(messages, result.reply) + " » — vous vous tutoyez, écris « tu / ton / ta / tes », jamais « vous / votre / vos »",
               relecteur: "incohérente : " + reviewPb + ". Corrige ce point en restant dans la scène réelle",
               renvoi: "à côté : il t'a demandé de raconter / d'expliquer et tu lui renvoies la question (« " + tellDeflect(messages, result.reply) + " »). Raconte vraiment ce que tu sais, ce que tu as vu ou ce qu'on t'a dit, avec des détails concrets, puis réagis",
               assistante: "hors personnage : « " + assistantTone(result.reply) + " » — tu parles comme une assistante serviable qui propose des options. Tu es une femme avec ses propres envies, sa gêne, son humour : réagis à ce qu'il dit, dis ce que TU ressens ou veux, prends une initiative ou pose UNE question personnelle et naturelle, sans menu « ou… ou… »",
