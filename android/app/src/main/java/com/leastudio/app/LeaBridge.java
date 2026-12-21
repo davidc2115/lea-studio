@@ -891,8 +891,10 @@ public class LeaBridge {
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         // Ordre de qualité (rendu, couleurs, mains) : WAI et Nova Anime d'abord, NTR MIX (rendu terne, couleurs plates) en dernier recours
         String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL",
-            // Horde très chargée (déc. 2026 : 11 workers image au total) : modèles anime SDXL servis par d'autres workers, en dernier
-            "KaynegIllustriousXL", "noobEvo", "Animagine XL", "WAI-ANI-NSFW-PONYXL", "AMPonyXL" };
+            // Horde très chargée (déc. 2026 : 11 workers image au total) : modèles anime SDXL servis par d'autres workers, en dernier.
+            // Seulement de la famille Illustrious / NoobAI (mêmes tags, mêmes négatifs) : Animagine XL ignorait la scène et
+            // rendait un visage au style trop juvénile ; les modèles Pony ne lisent pas ces prompts. Retirés.
+            "KaynegIllustriousXL", "noobEvo" };
         java.util.List<Object[]> found = new java.util.ArrayList<>();
         for (int pi = 0; pi < preferred.length; pi++) {
             for (int i = 0; i < available.length(); i++) {
