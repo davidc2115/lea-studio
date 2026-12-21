@@ -358,8 +358,17 @@
           const rs = Math.min(ref.naturalWidth, ref.naturalHeight, Math.round(rb.width * 2.3));
           const rx = Math.max(0, Math.min(ref.naturalWidth - rs, Math.round(rb.x + rb.width / 2 - rs / 2)));
           const ry = Math.max(0, Math.min(ref.naturalHeight - rs, Math.round(rb.y + rb.height / 2 - rs / 2)));
-          cctx.globalAlpha = 0.55;
-          cctx.drawImage(ref, rx, ry, rs, rs, 0, 0, 512, 512);
+          // Seul le centre du visage (yeux, nez, bouche) est fondu, à 40 %, avec des bords très doux : à 55 % sur tout le
+          // cadre, un visage un peu penché donnait des yeux doubles et une bouche bavée
+          const rc = document.createElement("canvas"); rc.width = rc.height = 512;
+          const rx2 = rc.getContext("2d");
+          rx2.drawImage(ref, rx, ry, rs, rs, 0, 0, 512, 512);
+          rx2.globalCompositeOperation = "destination-in";
+          const rg = rx2.createRadialGradient(256, 262, 60, 256, 262, 175);
+          rg.addColorStop(0, "rgba(0,0,0,1)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+          rx2.fillStyle = rg; rx2.fillRect(0, 0, 512, 512);
+          cctx.globalAlpha = 0.4;
+          cctx.drawImage(rc, 0, 0);
           cctx.globalAlpha = 1;
           blended = true;
         }
@@ -368,7 +377,7 @@
     const req = Object.assign({}, baseReq, {
       prompt: ("RAW photo, photorealistic close-up portrait of a woman's face, " + (hairLock || "") + "(detailed symmetrical face, natural aligned eyes, natural lips, sharp focus:1.25), natural skin texture, soft lighting, " +
         String(prompt || "").replace(/full-body[^,]*,?/gi, "")).slice(0, 1500),
-      source_image: crop.toDataURL("image/jpeg", 0.92), strength: blended ? 0.42 : 0.38, width: 512, height: 512
+      source_image: crop.toDataURL("image/jpeg", 0.92), strength: blended ? 0.5 : 0.38, width: 512, height: 512
     });
     if (typeof window.leaOnImageProgress === "function") window.leaOnImageProgress({ progress: 96, note: "SD.cpp · retouche du visage…" });
     const st = JSON.parse(window.LeaAndroid.sdCppGenerate(JSON.stringify(req)) || "{}");
@@ -404,6 +413,32 @@
     return outC.toDataURL("image/png");
   }
 
+  /**
+   * Image locale (512×768, 10 étapes) trop douce sur un écran de téléphone : agrandie ×1,5 (lissage haute qualité)
+   * puis masque flou (« unsharp mask ») léger, en JS pur sur canvas.
+   */
+  async function sharpenUpscale(src, scale, amount) {
+    if (!/^data:image\//.test(String(src || ""))) return "";
+    const img = await loadImageEl(src);
+    const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
+    if (W * H > 2400000) return "";
+    const a = document.createElement("canvas"); a.width = W; a.height = H;
+    const ac = a.getContext("2d");
+    ac.imageSmoothingEnabled = true; ac.imageSmoothingQuality = "high";
+    ac.drawImage(img, 0, 0, W, H);
+    const b = document.createElement("canvas"); b.width = W; b.height = H;
+    const bc = b.getContext("2d");
+    bc.filter = "blur(1.4px)"; bc.drawImage(a, 0, 0);
+    const o = ac.getImageData(0, 0, W, H), bl = bc.getImageData(0, 0, W, H).data, d = o.data;
+    for (let i = 0; i < d.length; i += 4) {
+      for (let k = 0; k < 3; k++) {
+        const v = d[i + k] + amount * (d[i + k] - bl[i + k]);
+        d[i + k] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+    }
+    ac.putImageData(o, 0, 0);
+    return a.toDataURL("image/jpeg", 0.93);
+  }
   function loadImageEl(src) {
     return new Promise((resolve, reject) => {
       const el = new Image();
@@ -795,7 +830,8 @@
     const iw = face0.naturalWidth || face0.width, ih = face0.naturalHeight || face0.height;
     let side, sx, sy;
     if (fb) {
-      side = Math.min(iw, ih, Math.max(fb.width, fb.height) * 1.6);
+      // Moteur local (img2img 0,6) : le fond de la photo autour du visage restait en halo blanc derrière la tête
+      side = Math.min(iw, ih, Math.max(fb.width, fb.height) * (lay.tight ? 1.22 : 1.6));
       sx = Math.max(0, Math.min(iw - side, fb.x + fb.width / 2 - side / 2));
       sy = Math.max(0, Math.min(ih - side, fb.y + fb.height / 2 - side / 2));
     } else {
@@ -7406,7 +7442,7 @@
         const hasReference = !!(char && (char.cover || (Array.isArray(char.gallery) && char.gallery.length)));
         if (hasReference && body.faceFix !== false) {
           const layoutB64 = await profileLayoutReferenceB64(char, outfitColorFromPrompt(mnnPrompt), {
-            pose: body.pose || "", place: body.place || ""
+            pose: body.pose || "", place: body.place || "", tight: true
           });
           if (!layoutB64 || layoutB64.length < 500) throw new Error("La référence visage/silhouette n’a pas pu être préparée : génération annulée pour éviter une image sans identité.");
           sourceImage = "data:image/jpeg;base64," + layoutB64;
@@ -7479,6 +7515,7 @@
             const fixed = await localFacePass(String(result.url), request, mnnPrompt, hairLock, char);
             if (fixed) result.url = fixed;
           } catch (_) {}
+          try { const sharp = await sharpenUpscale(String(result.url), 1.5, 0.65); if (sharp) result.url = sharp; } catch (_) {}
           if (typeof window.leaOnImageProgress === "function") {
             window.leaOnImageProgress({ progress: 100, note: sourceImage ? "Image img2img terminée · référence utilisée" : "Image locale terminée · sans référence disponible" });
           }
