@@ -5079,17 +5079,38 @@
         }
         const err = String(r.error || (Array.isArray(d.errors) && d.errors[0] && d.errors[0].message) || r.text || r.status || "erreur").slice(0, 220);
         lastErr = short + " : " + err;
-        const quota = /neuron|daily|quota|4006|429|rate/i.test(err);
-        tries.push(short + " ✗ " + (quota ? "quota" : /not found|no such model|5007|unknown/i.test(err) ? "retiré" : String(r.status || "erreur")) + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
-        if (quota) { try { localStorage.setItem(dk, String(Date.now() + 3 * 3600e3)); } catch (_) {} continue; }
+        // « rate » seul attrapait « Failed to gene-RATE » et « mode-RATE » : chaque erreur passagère mettait le compte en
+        // pause 3 h, et Cloudflare n'était plus du tout appelé (« cloudflare · 0.0 s »)
+        const dayQuota = /neurons?|daily free|allocation|\b4006\b/i.test(err);
+        const busy = !dayQuota && /\b429\b|rate.?limit|too many requests|capacity|\b3040\b/i.test(err);
+        tries.push(short + " ✗ " + (dayQuota ? "quota jour" : busy ? "occupé" : /not found|no such model|5007|unknown/i.test(err) ? "retiré" : String(r.status || "erreur")) + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+        if (dayQuota) {
+          // Neurones du jour épuisés : pause jusqu'à minuit UTC (remise à zéro Cloudflare)
+          const d0 = new Date(); const reset = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate() + 1, 0, 2);
+          try { localStorage.setItem(dk, String(reset)); } catch (_) {}
+          continue;
+        }
+        if (busy) { try { localStorage.setItem(dk, String(Date.now() + 2 * 60e3)); } catch (_) {} continue; }
         if (/not found|no such model|5007|unknown/i.test(err)) { modelGone = true; break; }
       }
       if (modelGone) continue;
     }
+    if (!lastErr) {
+      let back = 0;
+      try { back = Math.min(...accs.map((a) => Number(localStorage.getItem("lea.cfTextOff." + a.account) || 0))); } catch (_) {}
+      lastErr = back > Date.now() ? "tous les comptes en pause (quota) jusqu'à " + new Date(back).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "aucune réponse";
+    }
     if (!opts.silent) llmTrace({ engine: "cloudflare", model: "", ms: Date.now() - t0, tries, error: lastErr });
-    throw new Error("cloudflare : " + (lastErr || "aucune réponse"));
+    throw new Error("cloudflare : " + lastErr);
   }
   window.leaCallCloudflareText = callCloudflareText;
+  // Pauses Cloudflare posées à tort (« generate » pris pour un quota) : effacées une fois
+  try {
+    if (!localStorage.getItem("lea.cfTextOffFix1")) {
+      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i) || ""; if (k.indexOf("lea.cfTextOff.") === 0) localStorage.removeItem(k); }
+      localStorage.setItem("lea.cfTextOffFix1", "1");
+    }
+  } catch (_) {}
 
   /** Petit appel rapide (analyse, relecture) : Cloudflare 8B d'abord, sinon un Gemini « flash ». Texte brut, ou "" en cas d'échec. */
   async function fastAux(st, system, user, timeoutMs, models) {
