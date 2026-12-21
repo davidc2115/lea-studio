@@ -5432,7 +5432,12 @@
       llmTrace({ engine: "groq", model: "", ms: 0, tries: [], error: msg });
       throw new Error(msg);
     }
-    for (const key of usable) {
+    // Rotation : chaque requête commence par la clé suivante (avant, toujours la 1re clé : sa limite à la minute
+    // tombait d'abord et chaque message perdait un essai). Les quotas restent comptés par compte (organisation).
+    let gStart = 0;
+    try { gStart = (Number(localStorage.getItem("lea.groqKeyIdx") || 0) || 0) % Math.max(1, usable.length); localStorage.setItem("lea.groqKeyIdx", String(gStart + 1)); } catch (_) {}
+    const rotated = usable.slice(gStart).concat(usable.slice(0, gStart));
+    for (const key of rotated) {
       for (const model of groqModels) {
         if (tooLarge.has(model) || mDayOff(key, model)) continue;
         // Scène intime : modèle qui vient de reculer sans raison mis de côté 1 h (s'il reste un autre modèle)
@@ -5494,7 +5499,7 @@
               }
               if (rateLimited) {
                 // Quota de cette clé pour la minute : on passe à la clé suivante (sans raccourcir ni écarter le modèle)
-                if (usable.indexOf(key) === usable.length - 1 && attempt === 0 && wait && Number(wait[1]) <= 15) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
+                if (rotated.indexOf(key) === rotated.length - 1 && attempt === 0 && wait && Number(wait[1]) <= 15) { await new Promise((ok) => setTimeout(ok, Number(wait[1]) * 1000 + 300)); continue; }
                 lastErr = model + " : quota de la minute atteint sur toutes les clés, réessaie dans un instant";
                 break;
               }
@@ -6748,7 +6753,10 @@
     const kept = paras.filter((p) => { const w = toks(p); return !(w.length >= 6 && w.filter((x) => u.has(x)).length >= w.length * 0.75); });
     return kept.length && kept.length < paras.length ? kept.join("\n\n") : text;
   }
-  function nanoFormat(text, earlier) {
+  function nanoFormat(text, earlier, maxWords) {
+    const MAXW = maxWords || 115;
+    // Paroles entre "guillemets droits" → « guillemets français » (sinon prises pour de la narration)
+    text = String(text || "").replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »").replace(/[“]([^”\n]{2,400})[”]/g, "« $1 »");
     // lettres seulement : « j ai » et « j'ai », ponctuation ou astérisques en plus ne cachent plus une copie
     const norm = (p) => String(p).toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, "");
     // Paragraphes déjà écrits dans ses réponses précédentes : retirés (Nano recollait ses anciennes répliques)
@@ -6762,14 +6770,17 @@
         const w = toks(p);
         if (w.length >= 6 && earlierToks.some((e) => w.filter((x) => e.has(x)).length >= w.length * 0.75)) return false;
         seen.add(k); return true; });
-    paras = paras.map((p) => {
-      if (/^\(.*\)$/.test(p) || /\*/.test(p) || /^«[^»]*»$/.test(p)) return p;
-      // narration avec réplique incluse : seule la partie hors guillemets devient geste
-      return p.split(/(«[^»]*»)/).map((seg) => (/^«/.test(seg) || !seg.trim() ? seg : "*" + seg.trim() + "*")).join(" ").replace(/\s+/g, " ").trim();
-    });
+    // Tout texte hors *geste*, « parole » et (pensée) est de la narration : mis entre astérisques (avant, une phrase
+    // nue après une réplique restait en blanc, comme si elle était dite)
+    paras = paras.map((p) => p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).map((seg) => {
+      if (!seg.trim() || /^(\*|«|\()/.test(seg)) return seg;
+      const t = seg.trim().replace(/^[,;]\s*/, "");
+      return /[A-Za-zÀ-ÿ]{2,}/.test(t) ? "*" + t + "*" : t;
+    }).join(" ").replace(/\*\s*\*/g, " ").replace(/[ \t]+/g, " ").trim());
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
-        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
+        // phrase intérieure en fin de geste, qui COMMENCE par une tournure de pensée (« je me mords la lèvre, je sens… » reste un geste)
+        const m = paras[i].match(/^\*(.*?[.!?…]\s+|)((?:je me demande|j'espère|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être|pourvu qu)[^.!?…]*[.!?…])\*$/i);
         if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
         if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
       }
@@ -6787,8 +6798,8 @@
     const out = []; let n = 0;
     for (const p of paras) {
       if (out.length >= 3) break;
-      if (n + words(p) <= 115) { out.push(p); n += words(p); continue; }
-      if (!out.length) { const cut = p.split(/\s+/).slice(0, 110).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
+      if (n + words(p) <= MAXW) { out.push(p); n += words(p); continue; }
+      if (!out.length) { const cut = p.split(/\s+/).slice(0, MAXW - 5).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
         out.push(e > 40 ? cut.slice(0, e + 1) + (/^\*/.test(p) ? "*" : /«/.test(cut.slice(0, e)) && !/»/.test(cut.slice(0, e)) ? " »" : "") : p); }
       break;
     }
@@ -7324,7 +7335,11 @@
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const lastUserTxt = (histFull.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "";
-      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(dropEcho(r.reply, lastUserTxt)) }) : r;
+      // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
+      // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
+      const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+      const unify = (t) => { const e = dropEcho(t, lastUserTxt); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: unify(r.reply) }) : r;
       if (eng === "local") {
         try {
           const r = extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull));
@@ -7347,7 +7362,7 @@
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
       // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
       // (« Vraiment elle a dit ça, belle-maman ? » → « Oui, elle a vraiment dit belle-maman »)
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + ts, hist, { maxTokens: 1000, skipOss: eco || cfText || intimate })));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + ts, hist, { maxTokens: 700, skipOss: eco || cfText || intimate })));
       if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + ts, hist, { maxTokens: 1000 })));
       return null;
     }
