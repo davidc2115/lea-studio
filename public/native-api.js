@@ -5349,6 +5349,9 @@
       if (chars(fullSystem, h) > budget) h = compactHistory(messages, 6, 280, 700);
       return { sys: compactSystemPrompt(fullSystem, Math.max(2500, budget - chars("", h))), hist: h };
     };
+    // Quota du jour Groq compté en jetons (consignes + historique renvoyés à chaque appel) : ≈ 6 000 jetons par appel
+    // vidaient les comptes en quelques dizaines de messages. Plafond ≈ 4 500 jetons envoyés : un tiers de messages en plus.
+    if (chars(system, hist) / 3.3 > 4500) { const f0 = fitTo(4500 + maxTokens + 300, 3.3, maxTokens); system = f0.sys; hist = f0.hist; }
     // Clé écartée (invalide, compte restreint) : toute la clé ; quota du jour atteint : seulement CE modèle sur cette
     // clé. Avant, le quota du jour d'un seul modèle écartait la clé entière : avec un modèle épuisé, les 16 clés
     // tombaient l'une après l'autre et Groq n'était plus du tout essayé jusqu'au lendemain.
