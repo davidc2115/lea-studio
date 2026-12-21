@@ -1732,6 +1732,15 @@ async function runKeyTest() {
   const out = document.getElementById("keys-test-out");
   if (!out) return;
   const s = loadSettings() || {};
+  // Clés tapées mais pas encore enregistrées (« Enregistrer » pas touché) : testées quand même, et enregistrées
+  const fields = { "set-gemini": "geminiKeys", "set-groq": "groqKeys", "set-nvidia": "nvidiaKeys", "set-openai": "openaiKeys" };
+  let changed = false;
+  for (const id of Object.keys(fields)) {
+    const el = document.getElementById(id);
+    const v = el && String(el.value || "").trim();
+    if (v && v !== String(s[fields[id]] || "").trim()) { s[fields[id]] = v; changed = true; }
+  }
+  if (changed) { try { saveSettings(s); } catch (_) {} }
   const lines = [];
   const show = () => { out.innerHTML = lines.join("<br>") || "…"; };
   const line = (t) => { lines.push(t); show(); };
@@ -1755,6 +1764,7 @@ async function runKeyTest() {
     line((ok ? "✅" : "❌") + " Groq " + mask(k) + " · " + escapeHtml(String(models[0]).split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" : errText(r)));
   }
   // NVIDIA Build : la clé est vérifiée (liste des modèles) puis un vrai essai de réponse sur le premier gros modèle
+  if (!keyList(s.nvidiaKeys).length) line("➖ NVIDIA · aucune clé enregistrée (colle-la dans la case NVIDIA plus haut puis touche « Enregistrer »)");
   for (const k of keyList(s.nvidiaKeys).slice(0, 4)) {
     const t0 = Date.now();
     try { localStorage.removeItem("lea.nvModels"); localStorage.removeItem("lea.nvKeyOff." + String(k).slice(-8)); } catch (_) {}
