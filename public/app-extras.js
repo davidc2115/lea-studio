@@ -1754,6 +1754,19 @@ async function runKeyTest() {
     const ok = r && r.choices;
     line((ok ? "✅" : "❌") + " Groq " + mask(k) + " · " + escapeHtml(String(models[0]).split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" : errText(r)));
   }
+  // NVIDIA Build : la clé est vérifiée (liste des modèles) puis un vrai essai de réponse sur le premier gros modèle
+  for (const k of keyList(s.nvidiaKeys).slice(0, 4)) {
+    const t0 = Date.now();
+    try { localStorage.removeItem("lea.nvModels"); localStorage.removeItem("lea.nvKeyOff." + String(k).slice(-8)); } catch (_) {}
+    const lm = await xGet("https://integrate.api.nvidia.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
+    const ids = ((lm && lm.data) || []).map((m) => String(m.id || ""));
+    const pref = ["moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
+    const model = pref.find((m) => ids.indexOf(m) >= 0) || pref[1];
+    const r = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
+      { model, messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 200, stream: false }, "Accept: application/json\nAuthorization: Bearer " + k);
+    const ok = r && r.choices;
+    line((ok ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + escapeHtml(model.split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" + (ids.length ? " · " + ids.length + " modèles" : "") : errText(r)));
+  }
   for (const k of keyList(s.openaiKeys).slice(0, 2)) {
     const r = await xGet("https://api.openai.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
     line((r && r.data ? "✅" : "❌") + " OpenAI " + mask(k) + (r && r.data ? " · clé valide" : " · " + errText(r)));
