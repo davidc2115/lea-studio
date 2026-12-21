@@ -6546,6 +6546,40 @@
     return a.filter((m, i) => { const p = a[i - 1]; const t = String((m && m.content) || "").trim();
       return !(p && m && t && !m.image && !p.image && p.role === m.role && String(p.content || "").trim() === t); });
   }
+  /**
+   * Consignes du MODE ÉCONOME (≈ 2 000 jetons au lieu de ≈ 4 500) : les règles de forme et de cohérence, répétées dans
+   * huit blocs, deviennent un seul bloc court ; les blocs secondaires (humeur, expressions usées, suivi) sont raccourcis.
+   * Restent entiers : fiche, identité et rôles, scénario, faits de l'histoire, mémoire longue (moments, intime, promesses,
+   * faits, histoire jusqu'ici), anatomie, lieu, position, gestes du joueur, vocabulaire intime, consigne LEA_MEMORY.
+   */
+  const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
+  const ECO_TRIM = [[/^HUMEUR DU JOUR/, 240], [/^EXPRESSIONS USÉES/, 320], [/^TES DERNIÈRES RÉPLIQUES/, 260], [/^SUIVI DU TOUR/, 360],
+    [/^RÉACTIONS PROPRES/, 650], [/^SENSATIONS/, 220], [/^SORTIR DE L'INTIMITÉ/, 220], [/^HUMEUR/, 240], [/^TIERCES PERSONNES/, 200], [/^APRÈS UN MOMENT INTIME/, 200]];
+  function ecoSystem(full) {
+    const lines = String(full || "").split("\n");
+    const blocks = [];
+    const head = /^[A-ZÉÈÊÀÂÎÔÛÇ][A-ZÉÈÊÀÂÎÔÛÇ0-9 '’&\-()/]{3,}\s*(?::|—|\()/;
+    for (const l of lines) { if (!blocks.length || head.test(l) || /^Tu incarnes/.test(l)) blocks.push([l]); else blocks[blocks.length - 1].push(l); }
+    const cut = (t, n) => { if (t.length <= n) return t; const x = t.slice(0, n); const p = Math.max(x.lastIndexOf(". "), x.lastIndexOf(" ; "), x.lastIndexOf("\n")); return (p > n * 0.5 ? x.slice(0, p + 1) : x.replace(/\s+\S*$/, "") + "…"); };
+    // Partie FIXE d'abord (fiche, rôles, scénario, règles), partie qui change à chaque tour ensuite : un début de
+    // requête identique d'un message à l'autre peut être mis en cache par Groq / Gemini (jetons en cache non décomptés)
+    const STATIC = /^(Tu incarnes|IDENTITÉ VERROUILLÉE|ANATOMIE|SCÉNARIO|RÉACTIONS PROPRES|VOCABULAIRE INTIME|Nom|Âge|Rôle|Personnalité|Apparence|Tempérament)/;
+    const fixed = [], moving = [];
+    for (const b of blocks) {
+      const t = b.join("\n").trim();
+      if (!t) continue;
+      if (ECO_DROP.test(t)) continue;
+      const tr = ECO_TRIM.find(([re]) => re.test(t));
+      (STATIC.test(t) ? fixed : moving).push(tr ? cut(t, tr[1]) : t);
+    }
+    const out = fixed;
+    out.push("RÈGLES ESSENTIELLES : tu es le personnage décrit plus haut, et toi seule ; le joueur est « tu », toi « je » (jamais « il / lui » pour lui, jamais de vouvoiement). " +
+      "2 ou 3 petits paragraphes (50 à 110 mots) : gestes courts entre *astérisques*, au moins une réplique parlée hors astérisques, une pensée brève entre (parenthèses) qui est TA pensée. " +
+      "Réponds exactement à ce qu'il vient d'écrire ; ne lui prête aucun geste qu'il n'a pas fait ; ce qu'il écrit entre parenthèses est sa pensée, tu ne l'entends pas. " +
+      "Respecte le lieu, chez qui vous êtes, la position et les vêtements du moment, et les liens de famille du scénario. Fais avancer la scène d'un pas, sans revenir en arrière sur ce que tu as accepté ; au plus une question. " +
+      "Mots variés, français correct, réponse complète. Termine par le bloc <LEA_MEMORY> demandé.");
+    return out.concat(moving).join("\n");
+  }
   async function generateReply(char, messages, st, charId) {
     messages = dedupeConsecutive(messages);
     const tReply0 = Date.now();
@@ -6886,7 +6920,7 @@
     let sceneState = null;
     if (aux.analyse) {
       const ta = Date.now();
-      try { sceneState = await analyzeScene(char, messages, st, facts.block); } catch (_) { sceneState = null; }
+      if (st.ecoMode === false) { try { sceneState = await analyzeScene(char, messages, st, facts.block); } catch (_) { sceneState = null; } }
       auxSpent += Date.now() - ta;
     }
     const sceneStateBlock = sceneStateBlockOf(sceneState, String((char && char.name) || "Elle").split(" ")[0]);
@@ -6962,8 +6996,12 @@
     // Moteur choisi d'abord ; en cas d'échec ou de refus, les autres moteurs qui ont une clé
     const mistralFirst = openaiKeys.some(isMistralKey);
     const order = [engine].concat((mistralFirst ? ["groq", "openai", "gemini"] : ["groq", "gemini", "openai"]).filter((e) => e !== engine));
-    // Cloudflare (mêmes clés que les images) en relais, avant OpenAI
-    const cfText = cfTextAvailable(st);
+    // MODE ÉCONOME (par défaut) : UNE seule génération par message, Groq puis Gemini seulement, requête compacte.
+    // Pas d'analyse de scène ni de relecteur (appels en plus), pas de relance : les défauts repérés sont corrigés
+    // localement (scrubReply). La mémoire, les faits, le scénario, la position et le lieu restent dans les consignes.
+    const eco = st.ecoMode !== false;
+    // Cloudflare (mêmes clés que les images) en relais, avant OpenAI — hors mode économe
+    const cfText = !eco && cfTextAvailable(st);
     if (cfText) order.splice(Math.max(1, order.indexOf("openai") < 0 ? order.length : order.indexOf("openai")), 0, "cloudflare");
 
     function replyHasThirdParty(text, tags) {
@@ -6983,23 +7021,29 @@
     // toutes les consignes et l'historique (≈ 10 000 jetons) : 5 ou 6 appels par message vidaient le quota du jour
     // Groq / Gemini en quelques échanges
     let callsDone = 0;
+    const histFull = hist;
     async function callOne(eng, sys) {
+      if (eco) throw new Error("mode économe : pas de relance");
       if (callsDone >= 3) throw new Error("budget de relances atteint pour ce message");
       const r = await callOneRaw(eng, sys);
       if (r) callsDone++;
       return r;
     }
-    async function callOneRaw(eng, sys) {
+    async function callOneRaw(eng, sys0) {
+      // Mode économe : consignes compactées par priorité (fiche, faits, mémoire, scénario, lieu et position protégés)
+      const sys = eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      const ts = eco ? "" : turnStyle;
+      const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
-      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + turnStyle, hist)));
-      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + turnStyle, hist)));
+      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + ts, hist)));
+      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + ts, hist)));
       // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
       // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
       // (« Vraiment elle a dit ça, belle-maman ? » → « Oui, elle a vraiment dit belle-maman »)
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000, skipOss: cfText || intimate })));
-      if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + turnStyle, hist, { maxTokens: 1000 })));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + ts, hist, { maxTokens: 1000, skipOss: eco || cfText || intimate })));
+      if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + ts, hist, { maxTokens: 1000 })));
       return null;
     }
 
@@ -7087,7 +7131,7 @@
           let reviewPb = "";
           if (!issue && aux.relecteur && spare(14000)) {
             const tr = Date.now();
-            try { reviewPb = await reviewReply(char, messages, result.reply, sceneState, facts.block, st); } catch (_) { reviewPb = ""; }
+            if (!eco) { try { reviewPb = await reviewReply(char, messages, result.reply, sceneState, facts.block, st); } catch (_) { reviewPb = ""; } }
             auxSpent += Date.now() - tr;
             if (reviewPb) issue = "relecteur";
           }

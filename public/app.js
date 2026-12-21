@@ -3252,6 +3252,7 @@ function renderSettings() {
         <div class="settings-block"><label for="set-gemini">Gemini</label>${secret("set-gemini", s.geminiKeys || s.GEMINI_API_KEYS || "", "AIza… ou aq…", 3)}</div>
         <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
+        <div class="settings-block"><label class="hint gen-check"><input type="checkbox" id="set-eco"${s.ecoMode === false ? "" : " checked"} /> <strong>Mode économe</strong> (recommandé) : une seule génération par message, Groq puis Gemini seulement, consignes compactes (≈ 3 500 jetons au lieu de 6 000 à 18 000). La mémoire, le scénario, les rôles, le lieu et la position sont gardés. Décoché : relances, analyse de scène et relecteur (bien plus de quota).</label></div>
       </div>
       ${typeof keyTestHtml === "function" ? keyTestHtml() : ""}
     `)}
@@ -3407,6 +3408,7 @@ function renderSettings() {
         geminiKeys: ($("set-gemini") && $("set-gemini").value.trim()) || "",
         openaiKeys: ($("set-openai") && $("set-openai").value.trim()) || "",
         groqKeys: ($("set-groq") && $("set-groq").value.trim()) || "",
+        ecoMode: $("set-eco") ? !!$("set-eco").checked : true,
         cfAccount: ($("set-cf-account") && $("set-cf-account").value.trim()) || "",
         cfKeys: ($("set-cf-keys") && $("set-cf-keys").value.trim()) || "",
         cfModel: cfModel,
