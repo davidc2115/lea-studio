@@ -6750,24 +6750,46 @@
     });
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
-        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
+        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
         if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
         if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
       }
     }
-    return paras.join("\n\n");
+    // Une seule question dans toute la réponse (Nano en enchaînait trois ou quatre, la scène n'avançait plus)
+    let asked = false;
+    paras = paras.map((p) => p.replace(/«([^»]*)»/g, (q, inner) => {
+      const sents = inner.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [inner];
+      const kept = sents.filter((x) => { if (!/\?\s*$/.test(x)) return true; if (asked) return false; asked = true; return true; });
+      const t = kept.join("").trim();
+      return t ? "« " + t.replace(/^«\s*/, "") + " »" : "";
+    }).replace(/[ \t]+/g, " ").trim()).filter((p) => p && !/^\*?\s*\*?$/.test(p));
+    // Court et immersif : 3 paragraphes et ~110 mots au plus, coupés en fin de phrase
+    const words = (p) => p.split(/\s+/).filter(Boolean).length;
+    const out = []; let n = 0;
+    for (const p of paras) {
+      if (out.length >= 3) break;
+      if (n + words(p) <= 115) { out.push(p); n += words(p); continue; }
+      if (!out.length) { const cut = p.split(/\s+/).slice(0, 110).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
+        out.push(e > 40 ? cut.slice(0, e + 1) + (/^\*/.test(p) ? "*" : /«/.test(cut.slice(0, e)) && !/»/.test(cut.slice(0, e)) ? " »" : "") : p); }
+      break;
+    }
+    return out.join("\n\n");
   }
   async function callNano(system, histMsgs, first) {
     const sys = String(system || "").split("\n").filter((l) => !/^(LEA_MEMORY|- (affinite|suggestions|scene \(|intimacy|etat|Patch court))/.test(l.trim())).join("\n")
       .replace(/Termine par le bloc <LEA_MEMORY> demandé\./, "");
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
     // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
+    const lastUm = [...(histMsgs || [])].reverse().find((m) => m.role === "user");
+    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[\s\S]*$/, "").slice(0, 400) : "";
     const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
       .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
       "\n\nFORMAT OBLIGATOIRE (exemple, ne pas recopier le contenu) :\n*Je pose ma tasse et je m'approche de toi.*\n« Je t'écoute, prends ton temps. »\n(Il a l'air tellement fatigué…)\n" +
       "Gestes entre *astérisques*, paroles entre « guillemets », une pensée courte entre (parenthèses). Ne répète pas une phrase déjà écrite.\n" +
-      "\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes), sans préfixe ni commentaire :";
+      "\nDERNIERS ÉCHANGES :\n" + conv +
+      (lastU ? "\n\nSON DERNIER MESSAGE, auquel tu réagis D'ABORD, concrètement (s'il t'invite à entrer, tu entres ; s'il propose quelque chose, tu le fais ou tu le refuses ; s'il te pose une question, tu y réponds) : « " + lastU + " »" : "") +
+      "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " : 2 ou 3 TRÈS courts paragraphes, 60 à 100 mots en tout, une seule question au plus, sans préfixe ni commentaire. Fais avancer la scène du scénario d'un pas :";
     const t0 = Date.now();
     const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
     if (!st.started) throw new Error("nano : " + (st.error || "non démarré"));
@@ -6788,8 +6810,9 @@
       .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
     llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
     const earlier = (histMsgs || []).filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
-    const out = nanoFormat(text, earlier);
-    if (!out.trim()) throw new Error("Nano : réponse recopiée");
+    // Tout recopié de ses réponses d'avant : on garde la réponse mise en forme plutôt que de repartir vers le cloud
+    const out = nanoFormat(text, earlier) || nanoFormat(text, []);
+    if (!out.trim()) throw new Error("Nano : réponse vide");
     return out;
   }
   const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
