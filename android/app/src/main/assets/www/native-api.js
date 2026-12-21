@@ -5030,6 +5030,78 @@
 
   /** Clé Mistral (32 caractères, sans « sk- ») : même format d'API qu'OpenAI, offre gratuite bien plus large que Groq. */
   const isMistralKey = (k) => !/^sk-/.test(String(k || "").trim());
+  // ===== OpenRouter : modèles « :free » (20 requêtes / min, 50 / jour — 1 000 / jour après un achat unique de 10 $) =====
+  // Le quota se compte en REQUÊTES (pas en jetons) et les essais ratés comptent : 2 modèles au plus par message.
+  // Gros modèles généralistes d'abord (GLM 5.x, Intellect, DeepSeek, Qwen…), Gemma 4 31B et Nemotron (plus prudes) ensuite
+  const OR_PREFER = [/glm-5/i, /intellect/i, /deepseek.*(v3|chat)/i, /qwen3?.*(235|72|32|30|27)b/i, /llama-?3\.3-70b/i, /llama-?4/i, /hermes/i, /mistral-(small|medium)/i, /kimi/i, /glm/i, /gemma-?4-31b/i, /nemotron.*(ultra|super)/i, /qwen/i, /deepseek/i];
+  async function openRouterModels() {
+    try {
+      const c = JSON.parse(localStorage.getItem("lea.orModels") || "null");
+      if (c && c.list && c.list.length && Date.now() - c.at < 6 * 3600 * 1000) return c.list;
+    } catch (_) {}
+    try {
+      const r = await httpGetJson("https://openrouter.ai/api/v1/models", {}, 15000);
+      const all = ((r.json && r.json.data) || []).filter((m) => /:free$/.test(String(m.id || "")));
+      const ok = all.filter((m) => {
+        const id = String(m.id).toLowerCase();
+        const mods = (m.architecture && m.architecture.output_modalities) || ["text"];
+        return mods.indexOf("text") >= 0 && !/^~|toolcall|flint|lfm|lightning|omni|a4b|a3b|coder|codestral|devstral|guard|embed|ocr|vl-|-vl|audio|tts|(?:^|[-/])(?:[1-9]|1[0-9])b\b|e2b|e4b|mini|nano|tiny|small-3\.1-24b-instruct:free$/.test(id) && (Number(m.context_length) || 0) >= 16000;
+      });
+      const score = (id) => { const i = OR_PREFER.findIndex((re) => re.test(id)); return (i < 0 ? 99 : i) + (/gpt-oss/i.test(id) ? 200 : 0) + (/r1|think|reason/i.test(id) ? 20 : 0); };
+      const list = ok.map((m) => String(m.id)).sort((a, b) => score(a) - score(b)).slice(0, 6);
+      if (list.length) { try { localStorage.setItem("lea.orModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {} return list; }
+    } catch (_) {}
+    return ["deepseek/deepseek-chat-v3-0324:free", "meta-llama/llama-3.3-70b-instruct:free"];
+  }
+  function nextUtcMidnight() { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1, 0, 2); }
+  function openRouterDayOff() { try { return Number(localStorage.getItem("lea.orDayOff") || 0) > Date.now(); } catch (_) { return false; } }
+  async function callOpenRouter(keys, system, messages) {
+    CUR_REQ_CHARS = reqChars(system, messages);
+    if (openRouterDayOff()) throw new Error("OpenRouter : quota du jour atteint (50 requêtes gratuites ; 1 000 après un achat unique de 10 $)");
+    const t0 = Date.now();
+    const tries = [];
+    let lastErr = "";
+    const bad = (m) => { try { return Number(localStorage.getItem("lea.orBad." + m) || 0) > Date.now(); } catch (_) { return false; } };
+    const models = (await openRouterModels()).filter((m) => !bad(m));
+    const msgs = [{ role: "system", content: system }].concat(messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") })));
+    let calls = 0;
+    let kStart = 0;
+    try { kStart = (Number(localStorage.getItem("lea.orKeyIdx") || 0) || 0) % keys.length; localStorage.setItem("lea.orKeyIdx", String(kStart + 1)); } catch (_) {}
+    const ks = keys.slice(kStart).concat(keys.slice(0, kStart));
+    outer: for (const model of models) {
+      for (const key of ks) {
+        if (calls >= 2 || Date.now() - t0 > 45000) break outer;
+        const ta = Date.now();
+        calls++;
+        const r = await httpPostJson("https://openrouter.ai/api/v1/chat/completions",
+          { model, messages: msgs, temperature: 0.9, max_tokens: 700, reasoning: { exclude: true } },
+          { Authorization: "Bearer " + String(key).trim(), "HTTP-Referer": "https://github.com/davidc2115/lea-studio", "X-Title": "Lea Studio" }, { timeout: 30000 });
+        const d = r.json || {};
+        const text = String((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+        const short = model.split("/").pop().replace(/:free$/, "");
+        if (r.ok && text && !d.error) {
+          tries.push(short + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+          llmTrace({ engine: "openrouter", model: short, ms: Date.now() - t0, tries });
+          return text;
+        }
+        const err = String(r.error || "") + " " + String((d.error && (d.error.message || d.error.code)) || "") + " " + String(r.text || "").slice(0, 400);
+        lastErr = short + ": " + err.slice(0, 160);
+        if (/per-day|per day|free-models-per-day/i.test(err)) {
+          try { localStorage.setItem("lea.orDayOff", String(nextUtcMidnight())); } catch (_) {}
+          tries.push(short + " ✗ quota jour");
+          lastErr = "OpenRouter : quota du jour atteint (50 requêtes gratuites ; 1 000 après un achat unique de 10 $)";
+          break outer;
+        }
+        const why = /401|unauthorized|invalid.*key/i.test(err) ? "clé refusée" : /429|rate/i.test(err) ? "quota minute" : /403|moderat|flagged/i.test(err) ? "refus" : /404|no endpoints|not found/i.test(err) ? "retiré" : /timeout/i.test(err) ? "délai" : "erreur";
+        tries.push(short + " ✗ " + why + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+        if (why === "retiré" || why === "refus") { try { localStorage.setItem("lea.orBad." + model, String(Date.now() + (why === "retiré" ? 24 : 2) * 3600e3)); localStorage.removeItem("lea.orModels"); } catch (_) {} continue outer; }
+        if (why === "quota minute" || why === "clé refusée") continue; // clé suivante
+        continue outer;
+      }
+    }
+    llmTrace({ engine: "openrouter", model: "", ms: Date.now() - t0, tries, error: lastErr });
+    throw new Error(lastErr || "OpenRouter : aucun modèle gratuit disponible");
+  }
   async function callOpenAI(keys, system, messages) {
     CUR_REQ_CHARS = reqChars(system, messages);
     let lastErr = "";
@@ -7305,6 +7377,7 @@
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
+    const orKeys = splitKeys(st.openrouterKeys);
     const groqKeys = splitKeys(st.groqKeys);
     // 24 messages récents (mémoire long terme = system LEA_MEMORY, pas tout l’historique)
     // Les refus déjà affichés sont retirés de l'historique : sinon le modèle « se cale » dessus et continue de refuser
@@ -7398,6 +7471,7 @@
       }
       if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + ts, hist)));
       if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + ts, hist)));
+      if (eng === "openrouter" && orKeys.length) return fmt(extractMemoryEnvelope(await callOpenRouter(orKeys, sys + ts, hist)));
       // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
       // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
@@ -7443,7 +7517,11 @@
       // Répartition choisie : Gemini Nano pour les échanges SFW, Groq puis Gemini pour les scènes intimes. Le modèle local
       // (Gemma / Qwen / Ministral, 2 à 4 milliards de paramètres) ne sert plus qu'en secours, quand les quotas du cloud
       // sont épuisés : trop petit pour tenir les rôles et le scénario (inversions, phrases recopiées, absurdités)
-      if (localReady()) order.push("local");
+      // OpenRouter (modèles gratuits) juste après Groq et Gemini
+      if (orKeys.length && !openRouterDayOff()) { const gi = Math.max(order.indexOf("groq"), order.indexOf("gemini")); order.splice(gi + 1, 0, "openrouter"); }
+      // Modèle local seulement s'il n'y a AUCUNE clé en ligne : en secours, ses réponses étaient incohérentes (« mon sexe
+      // se dégonfle en lui ») ; mieux vaut un message clair « quotas épuisés » qu'une réplique absurde
+      if (localReady() && !groqKeys.length && !geminiKeys.length && !orKeys.length) order.push("local");
       // Gemini Nano ne suit pas assez le scénario (il redemande « tu es prêt ? » après un oui, répète ses propositions) :
       // il passe en SECOURS pour les échanges SFW, après Groq et Gemini, avant le modèle local
       if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) { const li = order.indexOf("local"); if (li >= 0) order.splice(li, 0, "nano"); else order.push("nano"); }
@@ -7645,6 +7723,10 @@
         "Gemini a filtré le contenu NSFW malgré les réglages. " +
         "Ajoute une clé Groq (console.groq.com) dans Réglages — fallback auto plus permissif. Détail: " + joined
       );
+    }
+    if (/quota|délai|timeout|503|429|surcharg|indisponible/i.test(joined)) {
+      throw new Error("Groq, Gemini" + (splitKeys(st.openrouterKeys).length ? " et OpenRouter sont" : " sont") + " au quota ou surchargés pour le moment : réessaie dans quelques minutes" +
+        (splitKeys(st.openrouterKeys).length ? "." : " (ou ajoute une clé OpenRouter gratuite dans Réglages › Clés IA).") + " Détail : " + joined.slice(0, 300));
     }
     throw new Error(joined);
   }
