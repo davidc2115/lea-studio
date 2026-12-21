@@ -6720,9 +6720,27 @@
    * paragraphe entre guillemets) : paragraphes répétés retirés, narration mise en *gestes*, dernière phrase intérieure
    * du dernier paragraphe de narration mise en (pensée) s'il n'y en a aucune.
    */
-  function nanoFormat(text) {
+  /**
+   * Relecture « qui est qui » du message du joueur, ajoutée à la fin de ce message pour le modèle seulement :
+   * je / me / moi / mon → LUI (le joueur), tu / te / toi / ton → TOI (le personnage). Évite les inversions
+   * (« j'ai l'impression que toi tu me vois vraiment » → réponse « si tu me vois vraiment… »).
+   */
+  function whoIsWho(text, first) {
+    // « j ai » tapé sans apostrophe compte comme « j'ai »
+    const t = String(text || "").replace(/\[pensée intime[^\]]*\]/g, "").replace(/(?<![\wÀ-ÿ])([jmt]) (?=[aeiouyhéèêà])/gi, "$1'").trim();
+    if (!t || t.length > 600) return "";
+    const hasMe = /(?<![\wÀ-ÿ])(?:[jm]['’]|(?:je|me|moi|mon|ma|mes)(?![\wÀ-ÿ]))/i.test(t);
+    const hasYou = /(?<![\wÀ-ÿ])(?:t['’]|(?:tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ]))/i.test(t);
+    if (!(hasMe && hasYou)) return "";
+    const map = { "je": "LUI", "j'": "LUI ", "me": "LUI", "m'": "LUI ", "moi": "LUI", "mon": "SON", "ma": "SA", "mes": "SES",
+      "tu": "TOI", "t'": "TOI ", "te": "TOI", "toi": "TOI", "ton": "TON", "ta": "TA", "tes": "TES" };
+    const g = t.replace(/[’]/g, "'").replace(/(?<![\wÀ-ÿ])(?:[jmt]'|(?:je|me|moi|mon|ma|mes|tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ]))/gi, (w) => map[w.toLowerCase()] || w);
+    return "\n[Sens de son message, pour toi seule — LUI = le joueur, TOI = " + first + " : " + g.slice(0, 400) + ". Ne retourne pas les rôles : ce qu'il dit de toi reste sur toi, ce qu'il dit de lui reste sur lui.]";
+  }
+  function nanoFormat(text, earlier) {
     const norm = (p) => p.replace(/[«»"*()]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-    const seen = new Set();
+    // Paragraphes déjà écrits dans ses réponses précédentes : retirés (Nano recollait ses anciennes répliques)
+    const seen = new Set((earlier || []).flatMap((e) => String(e || "").split(/\n\s*\n|\n/)).map(norm).filter((k) => k.length > 30));
     let paras = String(text || "").split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean)
       .filter((p) => { const k = norm(p); if (!k || [...seen].some((x) => x.includes(k) || k.includes(x))) return false; seen.add(k); return true; });
     paras = paras.map((p) => {
@@ -6769,7 +6787,10 @@
       .replace(new RegExp("^\\s*\\**" + first + "[^:\\n]{0,20}:\\**\\s*", "i"), "")
       .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
     llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
-    return nanoFormat(text);
+    const earlier = (histMsgs || []).filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+    const out = nanoFormat(text, earlier);
+    if (!out.trim()) throw new Error("Nano : réponse recopiée");
+    return out;
   }
   const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
   const ECO_TRIM = [[/^HUMEUR DU JOUR/, 240], [/^EXPRESSIONS USÉES/, 320], [/^TES DERNIÈRES RÉPLIQUES/, 260], [/^SUIVI DU TOUR/, 360],
@@ -7200,7 +7221,9 @@
     // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
     const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
     const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
-    const realMsgs = (messages || []).filter((m) => m && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
+    // Les photos et leurs légendes (« Hélène t'envoie une photo… ») restent hors de l'échange : placées juste avant son
+    // message, le modèle répondait à la photo au lieu de répondre à ce qu'il venait d'écrire
+    const realMsgs = (messages || []).filter((m) => m && !m.image && !PHOTO_CAPTION.test(String(m.content || "")) && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
     const winStart = upToStory > 0 && upToStory < realMsgs.length ? Math.min(upToStory, Math.max(0, realMsgs.length - 8)) : 0;
     const all = realMsgs.slice(winStart).slice(-16);
     const hist = all.map((m, i) => {
@@ -7210,7 +7233,8 @@
       // Pensées du joueur entre parenthèses : privées, elle ne les entend pas (Hélène répondait « Sexy ? » à une pensée
       // du joueur, puis écrivait SA pensée à lui : « elle est si près que je sens son parfum »)
       const c2 = m.role === "user" ? content.replace(/\(([^()]{2,400})\)/g, (x, inner) => "[pensée intime du joueur — elle ne l'entend PAS et n'y répond pas : " + inner.trim() + "]") : content;
-      return { role: m.role, content: c2.slice(0, maxLen) };
+      // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
