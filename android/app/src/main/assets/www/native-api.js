@@ -840,7 +840,22 @@
       sx = Math.max(0, (iw - side) / 2);
       sy = Math.max(0, ih * 0.04);
     }
-    tctx.drawImage(face0, sx, sy, side, side, 0, 0, FS, FS);
+    if (lay.tight) {
+      // Moteur local : visage serré (sans le fond de la photo) posé sur une tête aux cheveux de la fiche, un peu plus
+      // petit, pour que le modèle lise une tête entière (le visage seul en gros plan était sorti du cadre)
+      const HAIR2 = [[/blond|platine|doré/, [214, 186, 120]], [/roux|rousse|cuivr|auburn/, [168, 72, 38]], [/ch[aâ]tain|brun clair/, [110, 74, 48]],
+        [/noir/, [26, 22, 24]], [/brun/, [62, 42, 30]], [/gris|argent|blanc/, [196, 194, 190]]];
+      const ht = String((char && char.physique && char.physique.cheveux) || "").toLowerCase();
+      const hc2 = (HAIR2.find((h) => h[0].test(ht)) || [null, [70, 52, 40]])[1];
+      ctx.save();
+      ctx.filter = "blur(8px)";
+      ctx.fillStyle = "rgb(" + hc2.join(",") + ")";
+      ctx.beginPath();
+      ctx.ellipse(face.x, face.y + FS * 0.12, FS * 0.52, FS * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      tctx.drawImage(face0, sx, sy, side, side, FS * 0.12, FS * 0.1, FS * 0.76, FS * 0.76);
+    } else tctx.drawImage(face0, sx, sy, side, side, 0, 0, FS, FS);
     // Masque ovale vertical de tête, plutôt qu'un disque circulaire : le disque était recopié
     // par FLUX comme un médaillon/halo visible autour du visage sur certaines récompenses.
     tctx.globalCompositeOperation = "destination-in";
@@ -7435,7 +7450,7 @@
         const localPositive = positivePrompt.replace(/hourglass figure\s*:\s*1\.\d+/gi, "natural hourglass figure").replace(/\bvery narrow (?:defined )?waist/gi, "slim waist").replace(/\b(?:distinct|clearly defined)\s+/gi, "")
           .replace(/,?\s*full bust\b/gi, bustNeg ? "" : ", full bust");
         const armsUp = /arms? (?:up|raised)|hands? (?:on|behind) (?:her |the )?head|stretch/i.test(positivePrompt);
-        const mnnPrompt = (hairLock + "RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + localPositive + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
+        const mnnPrompt = (hairLock + "(full body shot from head to toe, whole head and face visible in frame:1.3), RAW photo, photorealistic, (adult woman:1.1), " + (idTags ? "(" + idTags + ":1.15), " : "") + "(detailed symmetrical face, natural eyes, natural lips:1.2), natural skin texture, sharp focus, dslr, soft lighting, " + localPositive + ", full-body vertical realistic photograph, preserve the reference person's facial identity, hair colour and hairstyle, body proportions and age, new natural pose and scene, opaque fully covering clothing, no nudity").replace(/\s+/g, " ").trim().slice(0, 1700);
         // Le canvas de référence combine le vrai visage choisi et une silhouette proportionnelle à la fiche.
         // SD.cpp reçoit cette image comme image de départ (img2img), et non comme simple collage après génération.
         let sourceImage = "";
@@ -7452,6 +7467,8 @@
         const localNeg = "child, teen, young girl, minor, childlike, petite child body, school uniform, " +
           "nude, naked, topless, nipples, covered nipples, nipple outline, pokies, bare breasts, exposed breasts, exposed genitals, see-through clothing, " + bustNeg +
           "deformed face, distorted face, asymmetric eyes, deformed iris, blurry face, pasted face, mismatched skin tone, cross-eyed, lazy eye, deformed mouth, " + hairNeg +
+          // Hélène 1,76 m : tête coupée hors cadre, pieds tordus, mains croisées sur la poitrine
+          "cropped head, head out of frame, headless, face cut off, out of frame, deformed feet, malformed toes, bad hands, extra fingers, fused fingers, hands on breasts, " +
           "morbidly obese, belly rolls, sagging belly, wasp waist, exaggerated hourglass, bimbo, " + (armsUp ? "" : "hands on head, arms raised above head, ") + "cartoon, anime, 3d render, painting, two people, duplicate, split image, collage, " + negativePrompt;
         const request = {
           prompt: mnnPrompt,
