@@ -6775,7 +6775,14 @@
     paras = paras.map((p) => p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).map((seg) => {
       if (!seg.trim() || /^(\*|«|\()/.test(seg)) return seg;
       const t = seg.trim().replace(/^[,;]\s*/, "");
-      return /[A-Za-zÀ-ÿ]{2,}/.test(t) ? "*" + t + "*" : t;
+      if (!/[A-Za-zÀ-ÿ]{2,}/.test(t)) return t;
+      // Texte nu : réplique sans guillemets (« Laisse-moi te toucher… », « Dis-moi, tu es prêt ? ») → « … » ;
+      // narration (« Je pose mon front contre le tien. ») → *…*
+      const narr = /^(je|j['’]|mes|mon|ma|nos|notre|ses|son|sa|elle|il|un|une|le|la|les|l['’]|du|des|puis|alors|lentement|doucement)(?![\wÀ-ÿ])/i.test(t);
+      const vocative = /,\s*(mon grand|mon chéri|chéri|mon cœur|mon amour|mon ange|beau gosse)\b/i.test(t);
+      const second = /(?<![\wÀ-ÿ])(tu|te|t['’]|toi|ton|ta|tes|vous)(?![\wÀ-ÿ])/i.test(t);
+      const speech = /\?\s*$/.test(t) || vocative || (!narr && (second || /^[A-ZÀ-Ý][^ ]*-(moi|toi|nous|le|la)\b/.test(t)));
+      return speech ? "« " + t + " »" : "*" + t + "*";
     }).join(" ").replace(/\*\s*\*/g, " ").replace(/[ \t]+/g, " ").trim());
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
@@ -6797,7 +6804,7 @@
     const words = (p) => p.split(/\s+/).filter(Boolean).length;
     const out = []; let n = 0;
     for (const p of paras) {
-      if (out.length >= 3) break;
+      if (out.length >= 5) break; // une ligne par geste, réplique ou pensée : la longueur se compte en mots
       if (n + words(p) <= MAXW) { out.push(p); n += words(p); continue; }
       if (!out.length) { const cut = p.split(/\s+/).slice(0, MAXW - 5).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
         out.push(e > 40 ? cut.slice(0, e + 1) + (/^\*/.test(p) ? "*" : /«/.test(cut.slice(0, e)) && !/»/.test(cut.slice(0, e)) ? " »" : "") : p); }
