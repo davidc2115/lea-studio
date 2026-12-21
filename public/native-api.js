@@ -6675,7 +6675,7 @@
     const t0 = Date.now();
     let st = {};
     try { st = JSON.parse(String(window.LeaAndroid.localLlmEnsure() || "{}")); } catch (_) {}
-    while (st.server !== "ready" && Date.now() - t0 < 90000) {
+    while (st.server !== "ready" && Date.now() - t0 < 60000) {
       if (st.server === "error" || st.server === "off") throw new Error("local : " + (st.detail || st.server));
       await new Promise((ok) => setTimeout(ok, 700));
       st = localStatus(true) || {};
@@ -6684,13 +6684,15 @@
     // Partie fixe en message système (identique d'un tour à l'autre → recalcul évité par le serveur), contexte du
     // moment (état, mémoire, lieu, position) joint au DERNIER message : seul ce qui change est recalculé
     const parts = ecoSystem(system, { split: true });
-    const h = (histMsgs || []).slice(-10).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") }));
-    if (h.length && h[h.length - 1].role === "user") h[h.length - 1].content = "[CONTEXTE À JOUR — à respecter, ne pas le citer]\n" + parts.moving + "\n[FIN DU CONTEXTE]\n\n" + h[h.length - 1].content;
+    // Requête courte : sur le processeur du téléphone, chaque millier de jetons à relire coûte ~15–25 s
+    // (160 s avec 10 messages complets). 6 messages, 600 caractères chacun.
+    const h = (histMsgs || []).slice(-6).map((m, i, a) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, a.length - i <= 2 ? 700 : 400) }));
+    if (h.length && h[h.length - 1].role === "user") h[h.length - 1].content = "[CONTEXTE À JOUR — à respecter, ne pas le citer]\n" + String(parts.moving).slice(0, 1800) + "\n[FIN DU CONTEXTE]\n\n" + h[h.length - 1].content;
     else h.push({ role: "user", content: "[CONTEXTE À JOUR]\n" + parts.moving });
     const r = await httpPostJson("http://127.0.0.1:" + 8089 + "/v1/chat/completions", {
-      messages: [{ role: "system", content: parts.fixed }].concat(h), max_tokens: 700, temperature: 0.85, top_p: 0.95,
+      messages: [{ role: "system", content: String(parts.fixed).replace(ECO_RULES, "").slice(0, 2600) + "\n" + ECO_RULES }].concat(h), max_tokens: 380, temperature: 0.85, top_p: 0.95,
       cache_prompt: true, chat_template_kwargs: { enable_thinking: false },
-    }, {}, { timeout: 150000 });
+    }, {}, { timeout: 75000 });
     const d = r.json || {};
     const text = String((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
     llmTrace({ engine: "local", model: String(st.serverModel || st.selected || "local"), ms: Date.now() - t0, tries: [] });
@@ -6750,24 +6752,46 @@
     });
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
-        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
+        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
         if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
         if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
       }
     }
-    return paras.join("\n\n");
+    // Une seule question dans toute la réponse (Nano en enchaînait trois ou quatre, la scène n'avançait plus)
+    let asked = false;
+    paras = paras.map((p) => p.replace(/«([^»]*)»/g, (q, inner) => {
+      const sents = inner.match(/[^.!?…]+[.!?…]+|[^.!?…]+$/g) || [inner];
+      const kept = sents.filter((x) => { if (!/\?\s*$/.test(x)) return true; if (asked) return false; asked = true; return true; });
+      const t = kept.join("").trim();
+      return t ? "« " + t.replace(/^«\s*/, "") + " »" : "";
+    }).replace(/[ \t]+/g, " ").trim()).filter((p) => p && !/^\*?\s*\*?$/.test(p));
+    // Court et immersif : 3 paragraphes et ~110 mots au plus, coupés en fin de phrase
+    const words = (p) => p.split(/\s+/).filter(Boolean).length;
+    const out = []; let n = 0;
+    for (const p of paras) {
+      if (out.length >= 3) break;
+      if (n + words(p) <= 115) { out.push(p); n += words(p); continue; }
+      if (!out.length) { const cut = p.split(/\s+/).slice(0, 110).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
+        out.push(e > 40 ? cut.slice(0, e + 1) + (/^\*/.test(p) ? "*" : /«/.test(cut.slice(0, e)) && !/»/.test(cut.slice(0, e)) ? " »" : "") : p); }
+      break;
+    }
+    return out.join("\n\n");
   }
   async function callNano(system, histMsgs, first) {
     const sys = String(system || "").split("\n").filter((l) => !/^(LEA_MEMORY|- (affinite|suggestions|scene \(|intimacy|etat|Patch court))/.test(l.trim())).join("\n")
       .replace(/Termine par le bloc <LEA_MEMORY> demandé\./, "");
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
     // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
+    const lastUm = [...(histMsgs || [])].reverse().find((m) => m.role === "user");
+    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[\s\S]*$/, "").slice(0, 400) : "";
     const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
       .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
       "\n\nFORMAT OBLIGATOIRE (exemple, ne pas recopier le contenu) :\n*Je pose ma tasse et je m'approche de toi.*\n« Je t'écoute, prends ton temps. »\n(Il a l'air tellement fatigué…)\n" +
       "Gestes entre *astérisques*, paroles entre « guillemets », une pensée courte entre (parenthèses). Ne répète pas une phrase déjà écrite.\n" +
-      "\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes), sans préfixe ni commentaire :";
+      "\nDERNIERS ÉCHANGES :\n" + conv +
+      (lastU ? "\n\nSON DERNIER MESSAGE, auquel tu réagis D'ABORD, concrètement (s'il t'invite à entrer, tu entres ; s'il propose quelque chose, tu le fais ou tu le refuses ; s'il te pose une question, tu y réponds) : « " + lastU + " »" : "") +
+      "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " : 2 ou 3 TRÈS courts paragraphes, 60 à 100 mots en tout, une seule question au plus, sans préfixe ni commentaire. Fais avancer la scène du scénario d'un pas :";
     const t0 = Date.now();
     const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
     if (!st.started) throw new Error("nano : " + (st.error || "non démarré"));
@@ -6788,8 +6812,9 @@
       .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
     llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
     const earlier = (histMsgs || []).filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
-    const out = nanoFormat(text, earlier);
-    if (!out.trim()) throw new Error("Nano : réponse recopiée");
+    // Tout recopié de ses réponses d'avant : on garde la réponse mise en forme plutôt que de repartir vers le cloud
+    const out = nanoFormat(text, earlier) || nanoFormat(text, []);
+    if (!out.trim()) throw new Error("Nano : réponse vide");
     return out;
   }
   const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
@@ -7281,11 +7306,21 @@
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
-      if (eng === "local") return fmt(extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull)));
+      if (eng === "local") {
+        try {
+          const r = extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull));
+          // Même mise en forme courte que Nano : 3 paragraphes / ~110 mots, une seule question
+          if (r && r.reply) { const earlier = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content); r.reply = nanoFormat(r.reply, earlier) || nanoFormat(r.reply, []) || r.reply; }
+          return fmt(r);
+        } catch (e) { llmTrace({ engine: "local", model: "modèle local ✗ " + String((e && e.message) || e).replace(/^local\s*:\s*/i, "").slice(0, 60), ms: 0, tries: [] }); throw e; }
+      }
       if (eng === "nano") {
-        const txt = await callNano(sys, histFull, String((char && char.name) || "Elle").split(" ")[0]);
-        if (!txt || txt.length < 60 || isRefusalReply(txt) || FOREIGN_SCRIPT.test(txt) || /\b(I'm|I am|sorry|cannot|as an AI)\b/i.test(txt)) throw new Error("nano : réponse inutilisable");
-        return fmt({ reply: txt, memoryUpdate: null, affinity: null, suggestions: null });
+        // Échec visible dans « Dernières réponses » (on voyait Groq ou le modèle local répondre sans savoir pourquoi)
+        try {
+          const txt = await callNano(sys, histFull, String((char && char.name) || "Elle").split(" ")[0]);
+          if (!txt || txt.length < 60 || isRefusalReply(txt) || FOREIGN_SCRIPT.test(txt) || /\b(I'm|I am|sorry|cannot|as an AI)\b/i.test(txt)) throw new Error("nano : réponse inutilisable");
+          return fmt({ reply: txt, memoryUpdate: null, affinity: null, suggestions: null });
+        } catch (e) { llmTrace({ engine: "nano", model: "gemini-nano ✗ " + String((e && e.message) || e).replace(/^nano\s*:\s*/i, "").slice(0, 60), ms: 0, tries: [] }); throw e; }
       }
       if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + ts, hist)));
       if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + ts, hist)));
