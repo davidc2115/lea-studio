@@ -6670,7 +6670,7 @@
   }
   window.leaLocalStatus = () => localStatus(true);
   // Le modèle choisi est chargé dès l'ouverture de l'appli : la 1re réponse n'attend pas le chargement
-  try { setTimeout(() => { try { if (localReady()) window.LeaAndroid.localLlmEnsure(); } catch (_) {} }, 3000); } catch (_) {}
+  // Plus de préchargement au démarrage : le modèle local n'est qu'un secours, il ne garde plus 3 à 5 Go de mémoire en permanence
   async function callLocal(system, histMsgs) {
     const t0 = Date.now();
     let st = {};
@@ -7383,11 +7383,12 @@
       const recentA = (messages || []).filter((m) => m && m.role === "assistant").slice(-2).map((m) => String(m.content || "")).join(" ");
       // Seuls les mots vraiment intimes envoient le tour vers le cloud / le modèle local : « tes lèvres », « mon corps »,
       // « désir » dans une réplique précédente suffisaient, et Nano n'était presque jamais utilisé
-      const NSFW_STRICT = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|clito|braguette|érection|entrejambe|fesses?|seins? nus?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|sucer|l[eè]che\w*|baise\w*|culotte|string|soutien-gorge|déshabill\w*|levrette|missionnaire|califourchon|sperme|mouillée?|bander|branle\w*|doigte\w*|gémi\w*|en moi|en toi|faire l'amour|coucher avec)(?![\wÀ-ÿ])/i;
+      const NSFW_STRICT = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|clito|braguette|cul|poitrine|seins?|cuisses?|érection|entrejambe|fesses?|seins? nus?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|sucer|l[eè]che\w*|baise\w*|culotte|string|soutien-gorge|déshabill\w*|levrette|missionnaire|califourchon|sperme|mouillée?|bander|branle\w*|doigte\w*|gémi\w*|en moi|en toi|faire l'amour|coucher avec)(?![\wÀ-ÿ])/i;
       const nsfwTurn = NSFW_STRICT.test(lastU) || NSFW_STRICT.test(recentA);
-      // « Tout en local » : modèle local sans censure en tête (scènes intimes comme quotidiennes), Gemini Nano avant lui
-      // pour les échanges SFW ; Groq / Gemini seulement en secours
-      if (localReady()) order.unshift("local");
+      // Répartition choisie : Gemini Nano pour les échanges SFW, Groq puis Gemini pour les scènes intimes. Le modèle local
+      // (Gemma / Qwen / Ministral, 2 à 4 milliards de paramètres) ne sert plus qu'en secours, quand les quotas du cloud
+      // sont épuisés : trop petit pour tenir les rôles et le scénario (inversions, phrases recopiées, absurdités)
+      if (localReady()) order.push("local");
       if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) order.unshift("nano");
     }
     for (const eng of order) {
