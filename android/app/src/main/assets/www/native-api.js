@@ -6844,6 +6844,16 @@
     const g = t.replace(/[’]/g, "'").replace(/(?<![\wÀ-ÿ])(?:[jmt]'|(?:je|me|moi|mon|ma|mes|tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ]))/gi, (w) => map[w.toLowerCase()] || w);
     return "\n[Sens de son message, pour toi seule — LUI = le joueur, TOI = " + first + " : " + g.slice(0, 400) + ". Ne retourne pas les rôles : ce qu'il dit de toi reste sur toi, ce qu'il dit de lui reste sur lui.]";
   }
+  /**
+   * Même orifice que dans son message : il écrit « ma queue remplit ton cul », elle répondait « ta chaleur inonde ma
+   * chatte ». Quand il ne parle QUE de son cul (pénétration anale), « ma chatte » devient « mon cul » dans la réponse.
+   */
+  function orificeFix(text, userText) {
+    const u = String(userText || "").replace(/\n\[[\s\S]*$/, "");
+    if (!/(?<![\wÀ-ÿ])(?:(?:dans|remplit|remplis|rempli|remplir|fond de|enfonce\w*|pénètre\w*|percute\w*|défonce\w*|encule\w*)\s+(?:\S+\s+){0,3}?(?:ton|mon) (?:cul|anus|petit trou)|sodomi\w*|anal(?:e|ement)?|encul\w*)(?![\wÀ-ÿ])/i.test(u)) return text;
+    if (/(?<![\wÀ-ÿ])(?:chatte|vagin|sexe trempé|ta fente)(?![\wÀ-ÿ])/i.test(u)) return text;
+    return String(text || "").replace(/(?<![\wÀ-ÿ])ma chatte(?![\wÀ-ÿ])/gi, (m) => (m[0] === "M" ? "Mon cul" : "mon cul")).replace(/(?<![\wÀ-ÿ])mon vagin(?![\wÀ-ÿ])/gi, "mon cul");
+  }
   /** Retire les paragraphes qui recopient le message du joueur (tous moteurs). */
   function dropEcho(text, userText) {
     const toks = (p) => String(p).toLowerCase().replace(/[’']/g, " ").split(/[^a-zà-ÿ0-9]+/).filter((x) => x.length > 2).map((x) => x.slice(0, 6));
@@ -7448,7 +7458,7 @@
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
       // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
       const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
-      const unify = (t) => { const e = dropEcho(t, lastUserTxt); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      const unify = (t) => { const e = orificeFix(dropEcho(t, lastUserTxt), lastUserTxt); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
