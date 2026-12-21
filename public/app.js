@@ -3256,6 +3256,10 @@ function renderSettings() {
           <p class="hint">Répond instantanément et sans quota aux échanges du quotidien (SFW). Les scènes intimes passent toujours par Groq / Gemini.</p>
           <div class="hint" id="nano-status">Vérification…</div>
           <div class="btn-row" style="margin-top:6px"><button type="button" class="btn btn-secondary" id="nano-download">⬇️ Installer Gemini Nano</button></div></div>
+        <div class="settings-block"><label>🔓 Modèle local sans censure (scènes intimes comprises)</label>
+          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Une fois installé et choisi, il répond à tout (Gemini Nano garde les échanges du quotidien) ; Groq et Gemini ne servent plus qu'en secours. Wi-Fi conseillé pour le téléchargement.</p>
+          <div id="llm-list"></div>
+          <div class="hint" id="llm-status" style="margin-top:6px"></div></div>
       </div>
       ${typeof keyTestHtml === "function" ? keyTestHtml() : ""}
     `)}
@@ -3375,6 +3379,29 @@ function renderSettings() {
     <div class="hidden"><button type="button" id="save-settings"></button><div id="set-status"></div><div id="set-status-bottom"></div></div>
   `;
   refreshBatchUi();
+  const llmRender = () => {
+    const box = $("llm-list"), stBox = $("llm-status");
+    if (!box) return false;
+    if (!window.leaLocalStatus || !window.LeaAndroid || typeof window.LeaAndroid.localLlmStatus !== "function") { box.innerHTML = '<p class="hint">Installe le dernier APK pour les modèles locaux.</p>'; return false; }
+    const st = window.leaLocalStatus() || {};
+    const models = Array.isArray(st.models) ? st.models : [];
+    const busy = models.some((m) => m.downloading);
+    box.innerHTML = models.map((m) => `<div class="settings-block" style="margin:6px 0;padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:10px">
+        <label class="hint gen-check"><input type="radio" name="llm-sel" value="${escapeHtml(m.id)}"${st.selected === m.id ? " checked" : ""}${m.installed ? "" : " disabled"} /> <strong>${escapeHtml(m.label)}</strong> · ${(m.mb / 1000).toFixed(1).replace(".", ",")} Go</label>
+        <div class="hint">${escapeHtml(m.desc)}${m.installed ? " · ✓ installé" : ""}</div>
+        <div class="btn-row" style="margin-top:4px">${m.installed
+          ? `<button type="button" class="btn btn-secondary btn-mini" data-llm-del="${escapeHtml(m.id)}">🗑️ Supprimer</button>`
+          : `<button type="button" class="btn btn-secondary btn-mini" data-llm-dl="${escapeHtml(m.id)}"${busy ? " disabled" : ""}>${m.downloading ? "⏳ Téléchargement…" : "⬇️ Installer"}</button>`}</div></div>`).join("") +
+      `<label class="hint gen-check"><input type="radio" name="llm-sel" value=""${st.selected ? "" : " checked"} /> Aucun (Groq / Gemini comme avant)</label>`;
+    const srv = { ready: "✓ prêt", starting: "⏳ chargement en mémoire…", off: "arrêté (démarre au prochain message)", error: "⚠️ erreur" }[st.server] || String(st.server || "");
+    if (stBox) stBox.textContent = (st.binary ? "Moteur : " + srv + (st.detail ? " — " + st.detail : "") : "Moteur llama.cpp absent de cet APK.") + (st.download ? " · " + st.download : "");
+    box.querySelectorAll("input[name=llm-sel]").forEach((r) => { r.onchange = () => { try { window.LeaAndroid.localLlmSelect(r.value); if (r.value) window.LeaAndroid.localLlmEnsure(); } catch (_) {} setTimeout(llmRender, 400); }; });
+    box.querySelectorAll("[data-llm-dl]").forEach((b) => { b.onclick = () => { try { window.LeaAndroid.localLlmDownload(b.getAttribute("data-llm-dl")); } catch (_) {} llmPoll(); }; });
+    box.querySelectorAll("[data-llm-del]").forEach((b) => { b.onclick = () => { if (!confirm("Supprimer ce modèle du téléphone ?")) return; try { window.LeaAndroid.localLlmDelete(b.getAttribute("data-llm-del")); } catch (_) {} llmRender(); }; });
+    return busy || st.server === "starting";
+  };
+  const llmPoll = () => { if (llmRender() && $("llm-list")) setTimeout(llmPoll, 2000); };
+  setTimeout(llmPoll, 350);
   const nanoBtn = $("nano-download");
   const nanoRefresh = () => {
     const box = $("nano-status");

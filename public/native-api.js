@@ -6655,6 +6655,51 @@
       return t;
     } catch (_) { return t0; }
   }
+  // ===== Modèle local sans censure (llama.cpp sur le téléphone) =====
+  let LOCAL_ST = null, LOCAL_AT = 0;
+  function localStatus(force) {
+    if (!window.LeaAndroid || typeof window.LeaAndroid.localLlmStatus !== "function") return null;
+    if (force || !LOCAL_ST || Date.now() - LOCAL_AT > 20000) { try { LOCAL_ST = JSON.parse(String(window.LeaAndroid.localLlmStatus() || "{}")); } catch (_) { LOCAL_ST = null; } LOCAL_AT = Date.now(); }
+    return LOCAL_ST;
+  }
+  function localReady() {
+    const st = localStatus();
+    if (!st || !st.binary || !st.selected) return false;
+    try { if (Number(localStorage.getItem("lea.localOff") || 0) > Date.now()) return false; } catch (_) {}
+    return (st.models || []).some((m) => m.id === st.selected && m.installed);
+  }
+  window.leaLocalStatus = () => localStatus(true);
+  // Le modèle choisi est chargé dès l'ouverture de l'appli : la 1re réponse n'attend pas le chargement
+  try { setTimeout(() => { try { if (localReady()) window.LeaAndroid.localLlmEnsure(); } catch (_) {} }, 3000); } catch (_) {}
+  async function callLocal(system, histMsgs) {
+    const t0 = Date.now();
+    let st = {};
+    try { st = JSON.parse(String(window.LeaAndroid.localLlmEnsure() || "{}")); } catch (_) {}
+    while (st.server !== "ready" && Date.now() - t0 < 90000) {
+      if (st.server === "error" || st.server === "off") throw new Error("local : " + (st.detail || st.server));
+      await new Promise((ok) => setTimeout(ok, 700));
+      st = localStatus(true) || {};
+    }
+    if (st.server !== "ready") throw new Error("local : chargement trop long");
+    // Partie fixe en message système (identique d'un tour à l'autre → recalcul évité par le serveur), contexte du
+    // moment (état, mémoire, lieu, position) joint au DERNIER message : seul ce qui change est recalculé
+    const parts = ecoSystem(system, { split: true });
+    const h = (histMsgs || []).slice(-10).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") }));
+    if (h.length && h[h.length - 1].role === "user") h[h.length - 1].content = "[CONTEXTE À JOUR — à respecter, ne pas le citer]\n" + parts.moving + "\n[FIN DU CONTEXTE]\n\n" + h[h.length - 1].content;
+    else h.push({ role: "user", content: "[CONTEXTE À JOUR]\n" + parts.moving });
+    const r = await httpPostJson("http://127.0.0.1:" + 8089 + "/v1/chat/completions", {
+      messages: [{ role: "system", content: parts.fixed }].concat(h), max_tokens: 700, temperature: 0.85, top_p: 0.95,
+      cache_prompt: true, chat_template_kwargs: { enable_thinking: false },
+    }, {}, { timeout: 150000 });
+    const d = r.json || {};
+    const text = String((d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    llmTrace({ engine: "local", model: String(st.serverModel || st.selected || "local"), ms: Date.now() - t0, tries: [] });
+    if (!r.ok || !text) {
+      try { localStorage.setItem("lea.localOff", String(Date.now() + 5 * 60e3)); } catch (_) {}
+      throw new Error("local : " + String(r.error || "réponse vide").slice(0, 120));
+    }
+    return text;
+  }
   // ===== Gemini Nano local (AICore) : SFW uniquement =====
   function nanoReady() {
     if (!window.LeaAndroid || typeof window.LeaAndroid.nanoStatus !== "function") return false;
@@ -6670,13 +6715,59 @@
     return c.s === "available";
   }
   window.leaNanoStatus = () => { try { localStorage.removeItem("lea.nanoStatus"); } catch (_) {} nanoReady(); try { return JSON.parse(String(window.LeaAndroid.nanoStatus() || "{}")); } catch (_) { return { status: "unavailable" }; } };
+  /**
+   * Mise en forme d'une réponse de Nano (il oublie souvent les *astérisques* et la pensée, et recopie parfois un
+   * paragraphe entre guillemets) : paragraphes répétés retirés, narration mise en *gestes*, dernière phrase intérieure
+   * du dernier paragraphe de narration mise en (pensée) s'il n'y en a aucune.
+   */
+  /**
+   * Relecture « qui est qui » du message du joueur, ajoutée à la fin de ce message pour le modèle seulement :
+   * je / me / moi / mon → LUI (le joueur), tu / te / toi / ton → TOI (le personnage). Évite les inversions
+   * (« j'ai l'impression que toi tu me vois vraiment » → réponse « si tu me vois vraiment… »).
+   */
+  function whoIsWho(text, first) {
+    // « j ai » tapé sans apostrophe compte comme « j'ai »
+    const t = String(text || "").replace(/\[pensée intime[^\]]*\]/g, "").replace(/(?<![\wÀ-ÿ])([jmt]) (?=[aeiouyhéèêà])/gi, "$1'").trim();
+    if (!t || t.length > 600) return "";
+    const hasMe = /(?<![\wÀ-ÿ])(?:[jm]['’]|(?:je|me|moi|mon|ma|mes)(?![\wÀ-ÿ]))/i.test(t);
+    const hasYou = /(?<![\wÀ-ÿ])(?:t['’]|(?:tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ]))/i.test(t);
+    if (!(hasMe && hasYou)) return "";
+    const map = { "je": "LUI", "j'": "LUI ", "me": "LUI", "m'": "LUI ", "moi": "LUI", "mon": "SON", "ma": "SA", "mes": "SES",
+      "tu": "TOI", "t'": "TOI ", "te": "TOI", "toi": "TOI", "ton": "TON", "ta": "TA", "tes": "TES" };
+    const g = t.replace(/[’]/g, "'").replace(/(?<![\wÀ-ÿ])(?:[jmt]'|(?:je|me|moi|mon|ma|mes|tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ]))/gi, (w) => map[w.toLowerCase()] || w);
+    return "\n[Sens de son message, pour toi seule — LUI = le joueur, TOI = " + first + " : " + g.slice(0, 400) + ". Ne retourne pas les rôles : ce qu'il dit de toi reste sur toi, ce qu'il dit de lui reste sur lui.]";
+  }
+  function nanoFormat(text, earlier) {
+    const norm = (p) => p.replace(/[«»"*()]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+    // Paragraphes déjà écrits dans ses réponses précédentes : retirés (Nano recollait ses anciennes répliques)
+    const seen = new Set((earlier || []).flatMap((e) => String(e || "").split(/\n\s*\n|\n/)).map(norm).filter((k) => k.length > 30));
+    let paras = String(text || "").split(/\n\s*\n|\n/).map((p) => p.trim()).filter(Boolean)
+      .filter((p) => { const k = norm(p); if (!k || [...seen].some((x) => x.includes(k) || k.includes(x))) return false; seen.add(k); return true; });
+    paras = paras.map((p) => {
+      if (/^\(.*\)$/.test(p) || /\*/.test(p) || /^«[^»]*»$/.test(p)) return p;
+      // narration avec réplique incluse : seule la partie hors guillemets devient geste
+      return p.split(/(«[^»]*»)/).map((seg) => (/^«/.test(seg) || !seg.trim() ? seg : "*" + seg.trim() + "*")).join(" ").replace(/\s+/g, " ").trim();
+    });
+    if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
+      for (let i = paras.length - 1; i >= 0; i--) {
+        const m = paras[i].match(/^\*(.*?)([^.!?…]*(?:je me demande|j'espère|je sens|je réalise|je sais|il a l'air|il est si|peut-être)[^.!?…]*[.!?…])\*$/i);
+        if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
+        if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
+      }
+    }
+    return paras.join("\n\n");
+  }
   async function callNano(system, histMsgs, first) {
     const sys = String(system || "").split("\n").filter((l) => !/^(LEA_MEMORY|- (affinite|suggestions|scene \(|intimacy|etat|Patch court))/.test(l.trim())).join("\n")
       .replace(/Termine par le bloc <LEA_MEMORY> demandé\./, "");
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
-    const conv = (histMsgs || []).slice(-6).map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").slice(0, 500)).join("\n");
+    // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
+    const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
+      .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
-      "\n\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes : *gestes*, paroles, une (pensée)), sans préfixe ni commentaire :";
+      "\n\nFORMAT OBLIGATOIRE (exemple, ne pas recopier le contenu) :\n*Je pose ma tasse et je m'approche de toi.*\n« Je t'écoute, prends ton temps. »\n(Il a l'air tellement fatigué…)\n" +
+      "Gestes entre *astérisques*, paroles entre « guillemets », une pensée courte entre (parenthèses). Ne répète pas une phrase déjà écrite.\n" +
+      "\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes), sans préfixe ni commentaire :";
     const t0 = Date.now();
     const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
     if (!st.started) throw new Error("nano : " + (st.error || "non démarré"));
@@ -6688,20 +6779,28 @@
     }
     if (!r.done) throw new Error("nano : délai dépassé");
     if (r.error) {
-      // Indisponible ou quota AICore : mis de côté 30 min (le cloud prend le relais)
-      try { localStorage.setItem("lea.nanoOff", String(Date.now() + 30 * 60e3)); } catch (_) {}
+      // Panne d'AICore : pause courte (2 min) ; un simple blocage de sécurité ne coupe pas Nano pour les tours suivants
+      if (!/safety|block|filtr|sécurité/i.test(String(r.error))) { try { localStorage.setItem("lea.nanoOff", String(Date.now() + 2 * 60e3)); } catch (_) {} }
       throw new Error("nano : " + r.error);
     }
     let text = String(r.text || "").trim()
       .replace(new RegExp("^\\s*\\**" + first + "[^:\\n]{0,20}:\\**\\s*", "i"), "")
       .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
     llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
-    return text;
+    const earlier = (histMsgs || []).filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+    const out = nanoFormat(text, earlier);
+    if (!out.trim()) throw new Error("Nano : réponse recopiée");
+    return out;
   }
   const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
   const ECO_TRIM = [[/^HUMEUR DU JOUR/, 240], [/^EXPRESSIONS USÉES/, 320], [/^TES DERNIÈRES RÉPLIQUES/, 260], [/^SUIVI DU TOUR/, 360],
     [/^RÉACTIONS PROPRES/, 650], [/^SENSATIONS/, 220], [/^SORTIR DE L'INTIMITÉ/, 220], [/^HUMEUR/, 240], [/^TIERCES PERSONNES/, 200], [/^APRÈS UN MOMENT INTIME/, 200]];
-  function ecoSystem(full) {
+  const ECO_RULES = "RÈGLES ESSENTIELLES : tu es le personnage décrit plus haut, et toi seule ; le joueur est « tu », toi « je » (jamais « il / lui » pour lui, jamais de vouvoiement). " +
+    "2 ou 3 petits paragraphes (50 à 110 mots) : gestes courts entre *astérisques*, au moins une réplique parlée hors astérisques, une pensée brève entre (parenthèses) qui est TA pensée. " +
+    "Réponds exactement à ce qu'il vient d'écrire ; ne lui prête aucun geste qu'il n'a pas fait ; ce qu'il écrit entre parenthèses est sa pensée, tu ne l'entends pas. " +
+    "Respecte le lieu, chez qui vous êtes, la position et les vêtements du moment, et les liens de famille du scénario. Fais avancer la scène d'un pas, sans revenir en arrière sur ce que tu as accepté ; au plus une question. " +
+    "Mots variés, français correct, réponse complète. Termine par le bloc <LEA_MEMORY> demandé.";
+  function ecoSystem(full, opts) {
     const lines = String(full || "").split("\n");
     const blocks = [];
     const head = /^[A-ZÉÈÊÀÂÎÔÛÇ][A-ZÉÈÊÀÂÎÔÛÇ0-9 '’&\-()/]{3,}\s*(?::|—|\()/;
@@ -6718,12 +6817,9 @@
       const tr = ECO_TRIM.find(([re]) => re.test(t));
       (STATIC.test(t) ? fixed : moving).push(tr ? cut(t, tr[1]) : t);
     }
+    if (opts && opts.split) return { fixed: fixed.concat([ECO_RULES]).join("\n"), moving: moving.join("\n") };
     const out = fixed;
-    out.push("RÈGLES ESSENTIELLES : tu es le personnage décrit plus haut, et toi seule ; le joueur est « tu », toi « je » (jamais « il / lui » pour lui, jamais de vouvoiement). " +
-      "2 ou 3 petits paragraphes (50 à 110 mots) : gestes courts entre *astérisques*, au moins une réplique parlée hors astérisques, une pensée brève entre (parenthèses) qui est TA pensée. " +
-      "Réponds exactement à ce qu'il vient d'écrire ; ne lui prête aucun geste qu'il n'a pas fait ; ce qu'il écrit entre parenthèses est sa pensée, tu ne l'entends pas. " +
-      "Respecte le lieu, chez qui vous êtes, la position et les vêtements du moment, et les liens de famille du scénario. Fais avancer la scène d'un pas, sans revenir en arrière sur ce que tu as accepté ; au plus une question. " +
-      "Mots variés, français correct, réponse complète. Termine par le bloc <LEA_MEMORY> demandé.");
+    out.push(ECO_RULES);
     return out.concat(moving).join("\n");
   }
   async function generateReply(char, messages, st, charId) {
@@ -7125,7 +7221,9 @@
     // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
     const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
     const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
-    const realMsgs = (messages || []).filter((m) => m && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
+    // Les photos et leurs légendes (« Hélène t'envoie une photo… ») restent hors de l'échange : placées juste avant son
+    // message, le modèle répondait à la photo au lieu de répondre à ce qu'il venait d'écrire
+    const realMsgs = (messages || []).filter((m) => m && !m.image && !PHOTO_CAPTION.test(String(m.content || "")) && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
     const winStart = upToStory > 0 && upToStory < realMsgs.length ? Math.min(upToStory, Math.max(0, realMsgs.length - 8)) : 0;
     const all = realMsgs.slice(winStart).slice(-16);
     const hist = all.map((m, i) => {
@@ -7135,7 +7233,8 @@
       // Pensées du joueur entre parenthèses : privées, elle ne les entend pas (Hélène répondait « Sexy ? » à une pensée
       // du joueur, puis écrivait SA pensée à lui : « elle est si près que je sens son parfum »)
       const c2 = m.role === "user" ? content.replace(/\(([^()]{2,400})\)/g, (x, inner) => "[pensée intime du joueur — elle ne l'entend PAS et n'y répond pas : " + inner.trim() + "]") : content;
-      return { role: m.role, content: c2.slice(0, maxLen) };
+      // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -7182,6 +7281,7 @@
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
+      if (eng === "local") return fmt(extractMemoryEnvelope(await callLocal(String(sys0 || "") + turnStyle, histFull)));
       if (eng === "nano") {
         const txt = await callNano(sys, histFull, String((char && char.name) || "Elle").split(" ")[0]);
         if (!txt || txt.length < 60 || isRefusalReply(txt) || FOREIGN_SCRIPT.test(txt) || /\b(I'm|I am|sorry|cannot|as an AI)\b/i.test(txt)) throw new Error("nano : réponse inutilisable");
@@ -7227,7 +7327,13 @@
     {
       const lastU = String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "");
       const recentA = (messages || []).filter((m) => m && m.role === "assistant").slice(-2).map((m) => String(m.content || "")).join(" ");
-      const nsfwTurn = SEXY_TURN.test(lastU) || INTIMATE_ASK.test(lastU) || SEXY_TURN.test(recentA) || EXPLICIT_REPLY.test(recentA);
+      // Seuls les mots vraiment intimes envoient le tour vers le cloud / le modèle local : « tes lèvres », « mon corps »,
+      // « désir » dans une réplique précédente suffisaient, et Nano n'était presque jamais utilisé
+      const NSFW_STRICT = /(?<![\wÀ-ÿ])(sexe|queue|bite|verge|chatte|clito|seins? nus?|t[eé]tons?|nue?s?|jouir|jouis|orgasme|p[ée]n[ée]tr\w*|suce\w*|sucer|l[eè]che\w*|baise\w*|culotte|string|soutien-gorge|déshabill\w*|levrette|missionnaire|califourchon|sperme|mouillée?|bander|branle\w*|doigte\w*|gémi\w*|en moi|en toi|faire l'amour|coucher avec)(?![\wÀ-ÿ])/i;
+      const nsfwTurn = NSFW_STRICT.test(lastU) || NSFW_STRICT.test(recentA);
+      // « Tout en local » : modèle local sans censure en tête (scènes intimes comme quotidiennes), Gemini Nano avant lui
+      // pour les échanges SFW ; Groq / Gemini seulement en secours
+      if (localReady()) order.unshift("local");
       if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) order.unshift("nano");
     }
     for (const eng of order) {
