@@ -133,6 +133,33 @@ jobs:
             echo "SD_BIN_OK=0" >> "$GITHUB_ENV"
           fi
 
+      - name: Build llama.cpp server (arm64, moteur de texte local)
+        run: |
+          set -e
+          NDK="$ANDROID_NDK_HOME"
+          mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/jni/prebuilt/arm64-v8a"
+          if git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llamacpp 2>/dev/null; then
+            mkdir -p /tmp/llamacpp/build-android && cd /tmp/llamacpp/build-android
+            # i8mm + dotprod : les processeurs récents (Dimensity 9400, Snapdragon 8 Elite…) calculent les modèles Q4 bien plus vite
+            cmake .. -G Ninja \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_shared \
+              -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
+              -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm \
+              -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+              -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON \
+              || { echo "cmake llama skip"; exit 0; }
+            cmake --build . --target llama-server -j$(nproc) || { echo "build llama skip"; exit 0; }
+            BIN=$(find . -type f -name "llama-server" | head -1)
+            if [ -n "$BIN" ]; then
+              "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$BIN" || true
+              cp "$BIN" "$GITHUB_WORKSPACE/android/app/src/main/jni/prebuilt/arm64-v8a/libllamaserver.so"
+              ls -la "$GITHUB_WORKSPACE/android/app/src/main/jni/prebuilt/arm64-v8a/libllamaserver.so"
+            else
+              echo "llama-server introuvable"
+            fi
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"

@@ -4923,6 +4923,15 @@ public class LeaBridge {
     }
 
 
+    // ——— Moteur de texte local (llama.cpp) ———
+    private LocalLlm localLlm;
+    private synchronized LocalLlm llm() { if (localLlm == null) localLlm = new LocalLlm(ctx); return localLlm; }
+    @JavascriptInterface public String localLlmStatus() { try { return llm().status(); } catch (Throwable e) { return "{\"server\":\"error\"}"; } }
+    @JavascriptInterface public String localLlmSelect(String id) { try { return llm().select(id); } catch (Throwable e) { return String.valueOf(e.getMessage()); } }
+    @JavascriptInterface public String localLlmDownload(String id) { try { return llm().download(id); } catch (Throwable e) { return String.valueOf(e.getMessage()); } }
+    @JavascriptInterface public String localLlmDelete(String id) { try { return llm().delete(id); } catch (Throwable e) { return String.valueOf(e.getMessage()); } }
+    @JavascriptInterface public String localLlmEnsure() { try { return llm().ensure(); } catch (Throwable e) { return "{\"server\":\"error\"}"; } }
+
     // ——— Gemini Nano local (AICore) ———
     @JavascriptInterface public String nanoStatus() { try { return NanoBridge.status(ctx); } catch (Throwable e) { return "{\"status\":\"error\"}"; } }
     @JavascriptInterface public String nanoDownload() { try { return NanoBridge.download(); } catch (Throwable e) { return String.valueOf(e.getMessage()); } }
