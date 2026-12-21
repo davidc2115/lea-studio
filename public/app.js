@@ -3252,12 +3252,14 @@ function renderSettings() {
         <div class="settings-block"><label for="set-gemini">Gemini</label>${secret("set-gemini", s.geminiKeys || s.GEMINI_API_KEYS || "", "AIza… ou aq…", 3)}</div>
         <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
+        <div class="settings-block"><label for="set-nvidia">NVIDIA <span class="hint">(optionnel, test)</span></label>${secret("set-nvidia", s.nvidiaKeys, "nvapi-…")}
+          <p class="hint">Clé gratuite sur build.nvidia.com (connexion, puis « Generate API Key » sur la page d'un modèle). Pas de plafond par jour, environ 40 messages par minute ; gros modèles (Kimi, GLM, DeepSeek…). Répond juste après Groq.</p></div>
         <div class="settings-block"><label>📱 Gemini Nano (local, sur ton téléphone)</label>
           <p class="hint">Secours sans quota pour les échanges du quotidien (SFW) quand Groq et Gemini sont épuisés ou en panne ; il suit moins bien le scénario, donc Groq puis Gemini répondent d'abord.</p>
           <div class="hint" id="nano-status">Vérification…</div>
           <div class="btn-row" style="margin-top:6px"><button type="button" class="btn btn-secondary" id="nano-download">⬇️ Installer Gemini Nano</button></div></div>
         <div class="settings-block"><label>🔓 Modèle local sans censure (scènes intimes comprises)</label>
-          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Il ne répond que si aucune clé en ligne (Groq, Gemini) n'est renseignée : bien plus petit, il ne tient pas les rôles ni le scénario, et en secours il écrivait des répliques incohérentes. Wi-Fi conseillé pour le téléchargement.</p>
+          <p class="hint">Tourne entièrement sur ton téléphone : aucune clé, aucun quota, rien n'est envoyé en ligne. Il ne répond que si aucune clé en ligne (Groq, Gemini, NVIDIA) n'est renseignée : bien plus petit, il ne tient pas les rôles ni le scénario, et en secours il écrivait des répliques incohérentes. Wi-Fi conseillé pour le téléchargement.</p>
           <div id="llm-list"></div>
           <div class="hint" id="llm-status" style="margin-top:6px"></div></div>
       </div>
@@ -3458,6 +3460,7 @@ function renderSettings() {
         geminiKeys: ($("set-gemini") && $("set-gemini").value.trim()) || "",
         openaiKeys: ($("set-openai") && $("set-openai").value.trim()) || "",
         groqKeys: ($("set-groq") && $("set-groq").value.trim()) || "",
+        nvidiaKeys: ($("set-nvidia") && $("set-nvidia").value.trim()) || "",
         cfAccount: ($("set-cf-account") && $("set-cf-account").value.trim()) || "",
         cfKeys: ($("set-cf-keys") && $("set-cf-keys").value.trim()) || "",
         cfModel: cfModel,

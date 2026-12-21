@@ -5030,6 +5030,68 @@
 
   /** Clé Mistral (32 caractères, sans « sk- ») : même format d'API qu'OpenAI, offre gratuite bien plus large que Groq. */
   const isMistralKey = (k) => !/^sk-/.test(String(k || "").trim());
+  // ===== NVIDIA Build (build.nvidia.com) : pas de plafond journalier, ~40 requêtes / minute par clé =====
+  const NV_PREFER = ["moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
+  async function nvidiaModels(key) {
+    try {
+      const c = JSON.parse(localStorage.getItem("lea.nvModels") || "null");
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
+    } catch (_) {}
+    try {
+      const r = await httpGetJson("https://integrate.api.nvidia.com/v1/models", { Authorization: "Bearer " + key }, 15000);
+      const ids = ((r.json && r.json.data) || []).map((m) => String(m.id || ""));
+      if (ids.length) {
+        const list = NV_PREFER.filter((m) => ids.indexOf(m) >= 0)
+          .concat(ids.filter((id) => NV_PREFER.indexOf(id) < 0 && /kimi|glm-5|deepseek-v[34]|mistral-large|qwen3-235|llama-4-maverick/i.test(id) && !/embed|guard|vl|coder/i.test(id)))
+          .slice(0, 6);
+        if (list.length) { try { localStorage.setItem("lea.nvModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {} return list; }
+      }
+    } catch (_) {}
+    return NV_PREFER.slice(0, 4);
+  }
+  async function callNvidia(keys, system, messages) {
+    CUR_REQ_CHARS = reqChars(system, messages);
+    const t0 = Date.now();
+    const tries = [];
+    let lastErr = "";
+    const off = (k) => { try { return Number(localStorage.getItem(k) || 0) > Date.now(); } catch (_) { return false; } };
+    const models = (await nvidiaModels(String(keys[0]).trim())).filter((m) => !off("lea.nvBad." + m));
+    const msgs = [{ role: "system", content: system }].concat(messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") })));
+    let kStart = 0;
+    try { kStart = (Number(localStorage.getItem("lea.nvKeyIdx") || 0) || 0) % keys.length; localStorage.setItem("lea.nvKeyIdx", String(kStart + 1)); } catch (_) {}
+    const ks = keys.slice(kStart).concat(keys.slice(0, kStart)).filter((k) => !off("lea.nvKeyOff." + String(k).slice(-8)));
+    let calls = 0;
+    outer: for (const model of models) {
+      for (const key of ks) {
+        if (calls >= 4 || Date.now() - t0 > 50000) break outer;
+        calls++;
+        const ta = Date.now();
+        const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
+          { model, messages: msgs, temperature: 0.9, top_p: 0.95, max_tokens: 900, stream: false },
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.min(30000, 55000 - (Date.now() - t0)) });
+        const d = r.json || {};
+        const msg = d.choices && d.choices[0] && d.choices[0].message;
+        const text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
+        const short = model.split("/").pop();
+        if (r.ok && text && !d.error) {
+          tries.push(short + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+          llmTrace({ engine: "nvidia", model: short, ms: Date.now() - t0, tries });
+          return text;
+        }
+        const err = String(r.error || "") + " " + String((d.error && (d.error.message || d.error)) || d.detail || d.title || "") + " " + String(r.text || "").slice(0, 300);
+        lastErr = short + ": " + err.slice(0, 160);
+        const why = /401|403|unauthori|forbidden|invalid.*key/i.test(err) ? "clé refusée" : /429|rate|too many/i.test(err) ? "quota minute" : /404|not found|no such model|unknown model/i.test(err) ? "retiré" : /timeout/i.test(err) ? "délai" : /50[0-9]/.test(err) ? "surchargé" : "erreur";
+        tries.push(short + " ✗ " + why + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
+        if (why === "clé refusée") { try { localStorage.setItem("lea.nvKeyOff." + String(key).slice(-8), String(Date.now() + 6 * 3600e3)); } catch (_) {} lastErr = "clé NVIDIA refusée — vérifie-la dans Réglages"; continue; }
+        if (why === "quota minute") continue; // clé suivante
+        if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 24 * 3600e3)); localStorage.removeItem("lea.nvModels"); } catch (_) {} }
+        if (why === "délai" || why === "surchargé") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 10 * 60e3)); } catch (_) {} }
+        continue outer;
+      }
+    }
+    llmTrace({ engine: "nvidia", model: "", ms: Date.now() - t0, tries, error: lastErr });
+    throw new Error(lastErr || "NVIDIA : aucun modèle disponible");
+  }
   async function callOpenAI(keys, system, messages) {
     CUR_REQ_CHARS = reqChars(system, messages);
     let lastErr = "";
@@ -7315,6 +7377,7 @@
     const engine = (st && st.chatEngine) || "gemini";
     const geminiKeys = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
     const openaiKeys = splitKeys(st.openaiKeys);
+    const nvKeys = splitKeys(st.nvidiaKeys);
     const groqKeys = splitKeys(st.groqKeys);
     // 24 messages récents (mémoire long terme = system LEA_MEMORY, pas tout l’historique)
     // Les refus déjà affichés sont retirés de l'historique : sinon le modèle « se cale » dessus et continue de refuser
@@ -7408,6 +7471,7 @@
       }
       if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + ts, hist)));
       if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + ts, hist)));
+      if (eng === "nvidia" && nvKeys.length) return fmt(extractMemoryEnvelope(await callNvidia(nvKeys, sys + ts, hist)));
       // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
       // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
@@ -7455,7 +7519,9 @@
       // sont épuisés : trop petit pour tenir les rôles et le scénario (inversions, phrases recopiées, absurdités)
       // Modèle local seulement s'il n'y a AUCUNE clé en ligne : en secours, ses réponses étaient incohérentes (« mon sexe
       // se dégonfle en lui ») ; mieux vaut un message clair « quotas épuisés » qu'une réplique absurde
-      if (localReady() && !groqKeys.length && !geminiKeys.length) order.push("local");
+      // NVIDIA (pas de plafond journalier) juste après Groq, avant Gemini (souvent surchargé : 20 s perdues)
+      if (nvKeys.length) { const gi = order.indexOf("groq"); order.splice(gi >= 0 ? gi + 1 : 0, 0, "nvidia"); }
+      if (localReady() && !groqKeys.length && !geminiKeys.length && !nvKeys.length) order.push("local");
       // Gemini Nano ne suit pas assez le scénario (il redemande « tu es prêt ? » après un oui, répète ses propositions) :
       // il passe en SECOURS pour les échanges SFW, après Groq et Gemini, avant le modèle local
       if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) { const li = order.indexOf("local"); if (li >= 0) order.splice(li, 0, "nano"); else order.push("nano"); }
@@ -7659,7 +7725,7 @@
       );
     }
     if (/quota|délai|timeout|503|429|surcharg|indisponible/i.test(joined)) {
-      throw new Error("Groq et Gemini sont au quota ou surchargés pour le moment : réessaie dans quelques minutes. Détail : " + joined.slice(0, 300));
+      throw new Error((splitKeys(st.nvidiaKeys).length ? "Groq, NVIDIA et Gemini sont" : "Groq et Gemini sont") + " au quota ou surchargés pour le moment : réessaie dans quelques minutes. Détail : " + joined.slice(0, 300));
     }
     throw new Error(joined);
   }
