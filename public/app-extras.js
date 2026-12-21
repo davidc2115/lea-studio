@@ -2057,6 +2057,24 @@ function openBondInfo() {
       ${b.last ? `<small>Dernier échange : ${b.last > 0 ? "▲ +" : "▼ "}${b.last}${reac ? " · elle " + reac : ""}.</small>` : ""}
     </section>
 
+    ${(() => {
+      const log = Array.isArray(b.log) ? b.log.slice(-14).reverse() : [];
+      if (!log.length) return `<section class="rel-card"><h3>🔍 Ce qui fait monter ou baisser</h3><p class="hint">Chaque message sera expliqué ici : ce qui la rapproche, ce qui la fait reculer.</p></section>`;
+      const downs = {}, ups = {};
+      (b.log || []).forEach((x) => { const k = String(x.why || "").toLowerCase(); if (!k) return; if (x.d < 0) downs[k] = (downs[k] || 0) + 1; else if (x.d > 0.4) ups[k] = (ups[k] || 0) + 1; });
+      const top = (o) => Object.entries(o).sort((a2, b2) => b2[1] - a2[1]).slice(0, 3).map(([k2, n2]) => escapeHtml(k2) + (n2 > 1 ? " ×" + n2 : "")).join(" · ");
+      const tmpC = String(c.temperament || "");
+      const pace = /timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(tmpC) ? "lent" : /coquine|provocatrice|directe_assuree|dominante|rebelle|taquine_joueuse|petillante|bavarde|sportive/.test(tmpC) ? "rapide" : "normal";
+      const paceTxt = pace === "lent" ? "Son caractère la fait avancer lentement (≈ ×0,5) : il faut de la patience et de la constance." : pace === "rapide" ? "Son caractère la fait avancer vite." : "";
+      return `<section class="rel-card">
+        <h3>🔍 Ce qui fait monter ou baisser</h3>
+        ${top(downs) ? `<p><strong>▼ La fait reculer :</strong> ${top(downs)}</p>` : ""}
+        ${top(ups) ? `<p><strong>▲ La rapproche :</strong> ${top(ups)}</p>` : ""}
+        ${paceTxt ? `<p class="hint">${paceTxt} Plus la relation est forte, plus elle progresse doucement ; une baisse ne compte en entier que pour une insulte ou un refus net.</p>` : ""}
+        <ul class="bond-list">${log.map((x) => `<li><strong style="color:${x.d < 0 ? "#f87171" : x.d > 0 ? "#4ade80" : "inherit"}">${x.d > 0 ? "▲ +" : x.d < 0 ? "▼ " : "• "}${x.d}</strong> ${escapeHtml(x.why || (x.d < 0 ? "elle a reculé" : x.d > 0 ? "elle a apprécié" : "neutre"))}${x.mood ? " · " + escapeHtml(x.mood) : ""}${x.defi ? " · 🎯 défi" : ""}${x.streak ? " · 🔥 +" + x.streak : ""}<br><small>« ${escapeHtml(x.msg || "")} »</small></li>`).join("")}</ul>
+      </section>`;
+    })()}
+
     <section class="rel-card">
       <h3>🗺️ Les paliers</h3>
       <ol class="rel-steps">${levels.map(([n, l], i) => {

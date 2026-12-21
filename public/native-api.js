@@ -4284,7 +4284,7 @@
       // Consignes du bloc mémoire, condensées en un seul bloc protégé (avant : 3 000 caractères éparpillés, coupés en route,
       // et la tenue, l'intime ou les suggestions n'étaient plus mis à jour)
       "LEA_MEMORY — après ta réponse, à la toute fin, un bloc invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue). Clés :",
-      "- affinite (OBLIGATOIRE) : entier de -10 à +5, ce que le DERNIER message du joueur te fait ressentir selon ton tempérament et votre niveau (gentil, drôle, audacieux au bon moment → positif ; grossier, insistant après un refus, trop pressé → négatif ; 0 si neutre). reaction : \"accepte\", \"refuse\", \"hesite\" ou \"neutre\".",
+      "- affinite (OBLIGATOIRE) : entier de -10 à +5, ce que le DERNIER message du joueur te fait ressentir selon ton tempérament et votre niveau (gentil, drôle, audacieux au bon moment → positif ; grossier, insistant après un refus, trop pressé → négatif ; 0 si neutre). reaction : \"accepte\", \"refuse\", \"hesite\" ou \"neutre\". raison : 3 à 8 mots qui expliquent cette affinité (ex. « il m'a fait rire », « trop pressé », « il a pensé à ma fille »). Si tu acceptes ou réponds à son geste avec envie, l'affinité n'est pas négative.",
       "- suggestions (OBLIGATOIRE) : 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, à sa 1re personne, variées (tendre ou drôle, audacieuse, qui change de direction), avec *geste* éventuel : [\"…\", \"…\", \"…\"].",
       "- scene (le lieu ET ce qui se passe à l'instant : position, acte en cours), wardrobe (ce que TOI et LE JOUEUR portez maintenant, les deux), clothesLocation (où sont les vêtements retirés), relationship : 1 à 2 phrases à jour, seulement si ça change.",
       "- intimacy, promises, facts, moments : UNIQUEMENT ce qui est NOUVEAU dans ce tour (l'appli cumule l'historique), phrases courtes séparées par « · ». intimacy = lieu, position, actes avec les MÊMES mots que les messages (jamais un acte voisin ou adouci), qui a initié, limites ; promises = engagements ; facts = prénoms, métier, goûts, secrets ; moments = premier baiser, première fois, dispute, aveu…",
@@ -4321,7 +4321,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           const af = Number(parsed.affinite != null ? parsed.affinite : parsed.affinity);
-          if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || "") };
+          if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || ""), why: String(parsed.raison || parsed.reason || "").replace(/\s+/g, " ").trim().slice(0, 80) };
           if (parsed.defi === true || parsed.defi === "true") lastAffinity = Object.assign(lastAffinity || { delta: 0, reaction: "" }, { defi: true });
           if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
@@ -5672,7 +5672,7 @@
     }
   };
   function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
-  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], desc: l[2], levelAt0: l[0], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0, defiDone: b.defiDone || "", moodHit: b.moodHit || "", absence: b.absence || null }; };
+  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], desc: l[2], levelAt0: l[0], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0, defiDone: b.defiDone || "", moodHit: b.moodHit || "", absence: b.absence || null, log: Array.isArray(b.log) ? b.log : [] }; };
   /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */
   /**
    * Affinité : le personnage juge lui-même le dernier message (champ « affinite » de LEA_MEMORY,
@@ -5691,7 +5691,14 @@
       if (/merci|belle|magnifique|jolie|adorable|tu me plais|douce|câlin|calin|bisou|tendre|pardon|désolé|je suis là|rassure|confiance/.test(t)) d += 1.5;
       if (/haha|mdr|lol|😂|😄|😉|rire|drôle/.test(t)) d += 0.6;
     }
-    if (/connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0)) d = Math.min(d, -6);
+    const insult = /connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0);
+    if (insult) d = Math.min(d, -6);
+    // Baisses trop sévères (Hélène redescendait sans cesse) : une hausse était divisée par 2 à 4 (rythme, niveau)
+    // alors qu'une petite baisse comptait en entier. Elle accepte → pas de baisse ; petite réserve → moitié.
+    // Une insulte ou un refus net comptent toujours en entier.
+    const reac0 = modelAff ? String(modelAff.reaction || "") : "";
+    if (d < 0 && !insult && reac0 !== "refuse") d = reac0 === "accepte" ? 0 : d * 0.5;
+    const why0 = (modelAff && modelAff.why) || (insult ? "insulte" : "");
     // Humeur du jour : ce qui la touche aujourd'hui compte davantage
     const mood = MOOD_EFFECTS[moodOf(String(charId), String((char && char.temperament) || ""))[0]];
     b.moodHit = "";
@@ -5701,13 +5708,13 @@
       if (mood.malus && mood.malus.test(t)) { d -= 2; b.moodHit = mood.malusHit; }
     }
     // Plus la relation est forte, plus elle progresse lentement (mais une blessure compte toujours)
-    if (d > 0) d *= b.score > 80 ? 0.4 : b.score > 60 ? 0.6 : 1;
+    if (d > 0) d *= b.score > 80 ? 0.45 : b.score > 60 ? 0.7 : 1;
     // Rythme propre au tempérament, et plus lent qu'avant pour tout le monde (ça montait trop vite) :
     // audacieuse / directe / taquine plus vite, timide / froide / mystérieuse plus lentement
     if (d > 0) {
       const tmp = String((char && char.temperament) || "");
       const pace = isAudacious(char || {}) || /coquine|provocatrice|directe_assuree|dominante|rebelle|taquine_joueuse|petillante|bavarde|sportive/.test(tmp) ? 0.75
-        : /timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(tmp) ? 0.4 : 0.55;
+        : /timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(tmp) ? 0.5 : 0.6;
       d *= pace;
     }
     // Défi du palier réussi (jugé par le personnage) : bonus et souvenir
@@ -5731,6 +5738,11 @@
       if (d > -3) { b.streakBonus = Math.min(3, 0.5 + 0.5 * b.streak); d += b.streakBonus; } else b.streakBonus = 0;
     } else b.streakBonus = 0;
     b.score = Math.max(0, Math.min(100, b.score + d));
+    // Journal des variations (affiché dans le menu Intimité : ce qui la rapproche, ce qui la fait reculer)
+    const log = Array.isArray(b.log) ? b.log : [];
+    log.push({ at: Date.now(), d: Math.round(d * 10) / 10, why: why0, reaction: reac0, mood: b.moodHit || "", defi: b.defiDone || "", streak: b.streakBonus || 0,
+      msg: String(userText || "").replace(/\s+/g, " ").trim().slice(0, 70) });
+    b.log = log.slice(-40);
     b.msgs = (b.msgs || 0) + 1;
     b.last = Math.round((b.score - before) * 10) / 10;
     b.reaction = (modelAff && modelAff.reaction) || "";
