@@ -1,0 +1,2 @@
+Grammalecte (Olivier R., https://grammalecte.net) — copie du SDK JavaScript du plugin ONLYOFFICE (github.com/ONLYOFFICE/plugin-grammalecte), licence LGPL/GPL : voir LICENSE-Grammalecte.txt.
+Utilisé localement par Léa Studio pour corriger les accords et conjugaisons des réponses.

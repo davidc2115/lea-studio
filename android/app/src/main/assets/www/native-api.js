@@ -4159,6 +4159,61 @@
     return LONG_TERM_MEMORY_KEY + String(charId || "lea");
   }
 
+  // ===== ÉTAT DE L'HISTOIRE (mémoire structurée) =====
+  // Une fiche par conversation, mise à jour par la réponse elle-même (clé « etat » du bloc LEA_MEMORY, aucun appel en
+  // plus) : lieu et chez qui, tenues, position exacte, acte en cours, personnes et liens (qui est la mère / la fille / le
+  // mari de qui), premières fois, statut de la relation. Fusion en code : une personne n'est jamais oubliée, une première
+  // fois jamais effacée, l'acte en cours est vidé quand la scène s'arrête.
+  const ETAT_KEYS = ["lieu", "chez", "elle_porte", "il_porte", "position", "acte", "relation"];
+  function etatKey(charId) { return memoryKey(charId) + ".etat"; }
+  function loadEtat(charId) {
+    let e = null;
+    try { e = JSON.parse(localStorage.getItem(etatKey(charId)) || "null"); } catch (_) { e = null; }
+    if (!e || typeof e !== "object") e = {};
+    if (!e.personnes || typeof e.personnes !== "object") e.personnes = {};
+    if (!Array.isArray(e.premieres)) e.premieres = [];
+    return e;
+  }
+  const clipE = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+  function mergeEtat(charId, patch) {
+    if (!patch || typeof patch !== "object") return loadEtat(charId);
+    const e = loadEtat(charId);
+    for (const k of ETAT_KEYS) {
+      if (!(k in patch)) continue;
+      const v = clipE(patch[k], k === "acte" || k === "position" ? 220 : 160);
+      if (v || k === "acte") e[k] = v; // un acte vide = la scène s'est arrêtée
+    }
+    const pers = patch.personnes;
+    if (pers && typeof pers === "object" && !Array.isArray(pers)) {
+      Object.keys(pers).slice(0, 12).forEach((n) => { const nm = clipE(n, 40), q = clipE(pers[n], 140); if (nm && q && !/^(toi|moi|je|tu|le joueur|elle|lui)$/i.test(nm)) e.personnes[nm] = q; });
+    } else if (Array.isArray(pers)) {
+      pers.slice(0, 12).forEach((p) => { const nm = clipE(p && (p.nom || p.name), 40), q = clipE(p && (p.qui || p.role || p.lien), 140); if (nm && q) e.personnes[nm] = q; });
+    }
+    const pf = clipE(patch.premiere_fois || patch.premieres_fois || "", 140);
+    if (pf && !e.premieres.some((x) => x.toLowerCase() === pf.toLowerCase())) e.premieres = e.premieres.concat([pf]).slice(-24);
+    e.maj = Date.now();
+    try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
+    return e;
+  }
+  window.leaMergeEtat = mergeEtat;
+  window.leaLoadEtat = loadEtat;
+  /** Bloc compact pour les consignes (≈ 300 à 700 caractères). */
+  function etatPromptBlock(char, charId) {
+    const e = loadEtat(charId);
+    const first = String((char && char.name) || "Elle").split(" ")[0];
+    const parts = [];
+    if (e.lieu) parts.push("Lieu : " + e.lieu + (e.chez ? " (chez " + (/^(elle|toi|moi)$/i.test(e.chez) ? first : /^(lui|joueur|le joueur)$/i.test(e.chez) ? "le joueur" : e.chez) + ")" : ""));
+    if (e.elle_porte) parts.push(first + " porte : " + e.elle_porte);
+    if (e.il_porte) parts.push("Le joueur porte : " + e.il_porte);
+    if (e.position) parts.push("Position : " + e.position);
+    if (e.acte) parts.push("En cours : " + e.acte);
+    const pn = Object.keys(e.personnes || {});
+    if (pn.length) parts.push("Personnes : " + pn.map((n) => n + " = " + e.personnes[n]).join(" ; "));
+    if (e.premieres && e.premieres.length) parts.push("Premières fois déjà vécues : " + e.premieres.slice(-8).join(" · "));
+    if (e.relation) parts.push("Entre vous : " + e.relation);
+    if (!parts.length) return "";
+    return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
+  }
   function loadLongTermMemory(charId) {
     try {
       return normalizeLongTermMemory(JSON.parse(localStorage.getItem(memoryKey(charId)) || "{}"));
@@ -4288,7 +4343,8 @@
       "- suggestions (OBLIGATOIRE) : 3 répliques COURTES (moins de 60 caractères) que le JOUEUR pourrait t'écrire ensuite, à sa 1re personne, variées (tendre ou drôle, audacieuse, qui change de direction), avec *geste* éventuel : [\"…\", \"…\", \"…\"].",
       "- scene (le lieu ET ce qui se passe à l'instant : position, acte en cours), wardrobe (ce que TOI et LE JOUEUR portez maintenant, les deux), clothesLocation (où sont les vêtements retirés), relationship : 1 à 2 phrases à jour, seulement si ça change.",
       "- intimacy, promises, facts, moments : UNIQUEMENT ce qui est NOUVEAU dans ce tour (l'appli cumule l'historique), phrases courtes séparées par « · ». intimacy = lieu, position, actes avec les MÊMES mots que les messages (jamais un acte voisin ou adouci), qui a initié, limites ; promises = engagements ; facts = prénoms, métier, goûts, secrets ; moments = premier baiser, première fois, dispute, aveu…",
-      "- Patch court (moins de 600 caractères). Jamais le scénario d'origine ni les clés story / storyUpTo.",
+      "- etat (OBLIGATOIRE) : la situation APRÈS ta réponse, en français, mots exacts des messages : {\"lieu\": pièce et logement, \"chez\": \"elle\" | \"lui\" | \"ailleurs\", \"elle_porte\": ce que tu portes encore, \"il_porte\": ce qu'il porte encore, \"position\": posture de chacun (« toi dos au mur, lui debout contre toi »), \"acte\": ce qui se passe physiquement maintenant (\"\" si rien), \"personnes\": {\"Prénom\": \"qui c'est (ex. ma fille, sa compagne ; mon mari)\"} seulement pour une personne nouvelle ou précisée, \"premiere_fois\": une première fois qui vient d'avoir lieu (sinon \"\"), \"relation\": ce que vous êtes l'un pour l'autre maintenant}.",
+      "- Patch court (moins de 900 caractères). Jamais le scénario d'origine ni les clés story / storyUpTo.",
     ].filter(Boolean).join("\n");
   }
 
@@ -4325,6 +4381,7 @@
           if (parsed.defi === true || parsed.defi === "true") lastAffinity = Object.assign(lastAffinity || { delta: 0, reaction: "" }, { defi: true });
           if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
+          if (parsed.etat && typeof parsed.etat === "object") memoryUpdate.etat = parsed.etat;
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
             if (typeof parsed[key] === "string") {
               memoryUpdate[key] = parsed[key].trim().slice(0, LONG_TERM_MEMORY_FIELDS[key]);
@@ -6546,6 +6603,129 @@
     return a.filter((m, i) => { const p = a[i - 1]; const t = String((m && m.content) || "").trim();
       return !(p && m && t && !m.image && !p.image && p.role === m.role && String(p.content || "").trim() === t); });
   }
+  /**
+   * Consignes du MODE ÉCONOME (≈ 2 000 jetons au lieu de ≈ 4 500) : les règles de forme et de cohérence, répétées dans
+   * huit blocs, deviennent un seul bloc court ; les blocs secondaires (humeur, expressions usées, suivi) sont raccourcis.
+   * Restent entiers : fiche, identité et rôles, scénario, faits de l'histoire, mémoire longue (moments, intime, promesses,
+   * faits, histoire jusqu'ici), anatomie, lieu, position, gestes du joueur, vocabulaire intime, consigne LEA_MEMORY.
+   */
+  // ===== Correcteur français local : Grammalecte (SDK JavaScript, chargé à la demande, ≈ 9 Mo) =====
+  // Seules les fautes sûres sont corrigées : accords (gn), conjugaisons (conj), participes (ppas), infinitifs (infi),
+  // avec UNE suggestion proche du mot d'origine. Rien n'est envoyé en ligne ; en cas d'échec, le texte reste tel quel.
+  const GRAMMA_FILES = ["api.js", "grammalecte/graphspell/helpers.js", "grammalecte/graphspell/lexgraph_fr.js", "grammalecte/graphspell/char_player.js",
+    "grammalecte/fr/conj.js", "grammalecte/fr/mfsp.js", "grammalecte/fr/phonet.js", "grammalecte/fr/gc_options.js", "grammalecte/fr/gc_engine.js",
+    "grammalecte/fr/gc_functions.js", "grammalecte/fr/gc_rules.js", "grammalecte/fr/gc_rules_graph.js", "grammalecte/fr/cregex.js", "grammalecte/text.js",
+    "grammalecte/graphspell/spellchecker.js", "grammalecte/graphspell/tokenizer.js", "grammalecte/fr/textformatter.js",
+    "grammalecte/graphspell/str_transform.js", "grammalecte/graphspell/ibdawg.js"];
+  let GRAMMA = null, grammaState = "";
+  function loadGramma() {
+    if (GRAMMA || grammaState) return;
+    grammaState = "loading";
+    setTimeout(async () => {
+      try {
+        // Le SDK vient d'une extension de navigateur : chemins des données ramenés au dossier de l'appli
+        if (!window.browser) window.browser = { runtime: { getURL: (p) => (String(p).indexOf("vendor/") === 0 ? p : "vendor/grammalecte-sdk/" + p) } };
+        for (const f of GRAMMA_FILES) {
+          await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "vendor/grammalecte-sdk/" + f; sc.onload = ok; sc.onerror = () => ko(new Error(f)); document.head.appendChild(sc); });
+        }
+        // eslint-disable-next-line no-undef
+        const g = new GrammarChecker("vendor/grammalecte-sdk/grammalecte", ["Grammalecte"], "fr");
+        const probe = g.gramma("Ils mange une pomme.");
+        if (!Array.isArray(probe)) throw new Error("moteur inactif");
+        GRAMMA = g; grammaState = "ready";
+      } catch (e) { grammaState = "off: " + String(e && e.message || e).slice(0, 80); }
+      try { localStorage.setItem("lea.grammaState", grammaState); } catch (_) {}
+    }, 2500);
+  }
+  window.leaGrammaState = () => grammaState || (() => { try { return localStorage.getItem("lea.grammaState") || ""; } catch (_) { return ""; } })();
+  const GRAMMA_OK = new Set(["gn", "conj", "ppas", "infi"]);
+  function grammaFix(text) {
+    const t0 = String(text || "");
+    if (!GRAMMA || !t0) return t0;
+    try {
+      const errs = (GRAMMA.gramma(t0) || []).filter((e) => e && GRAMMA_OK.has(String(e.sType)) && Array.isArray(e.aSuggestions) && e.aSuggestions.length === 1 && e.nEnd > e.nStart)
+        .sort((a, b) => b.nStart - a.nStart);
+      let t = t0;
+      for (const e of errs) {
+        const from = t0.slice(e.nStart, e.nEnd), to = String(e.aSuggestions[0]);
+        // correction proche : mêmes 3 premières lettres, longueur voisine, un seul mot
+        if (!to || /\s/.test(to) !== /\s/.test(from) || Math.abs(to.length - from.length) > 3 || to.slice(0, 3).toLowerCase() !== from.slice(0, 3).toLowerCase()) continue;
+        t = t.slice(0, e.nStart) + to + t.slice(e.nEnd);
+      }
+      return t;
+    } catch (_) { return t0; }
+  }
+  // ===== Gemini Nano local (AICore) : SFW uniquement =====
+  function nanoReady() {
+    if (!window.LeaAndroid || typeof window.LeaAndroid.nanoStatus !== "function") return false;
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem("lea.nanoStatus") || "null"); } catch (_) { c = null; }
+    if (!c || Date.now() - (Number(c.at) || 0) > 10 * 60e3) {
+      let st = {};
+      try { st = JSON.parse(String(window.LeaAndroid.nanoStatus() || "{}")); } catch (_) { st = {}; }
+      c = { s: String(st.status || "error"), at: Date.now() };
+      try { localStorage.setItem("lea.nanoStatus", JSON.stringify(c)); } catch (_) {}
+    }
+    try { if (Number(localStorage.getItem("lea.nanoOff") || 0) > Date.now()) return false; } catch (_) {}
+    return c.s === "available";
+  }
+  window.leaNanoStatus = () => { try { localStorage.removeItem("lea.nanoStatus"); } catch (_) {} nanoReady(); try { return JSON.parse(String(window.LeaAndroid.nanoStatus() || "{}")); } catch (_) { return { status: "unavailable" }; } };
+  async function callNano(system, histMsgs, first) {
+    const sys = String(system || "").split("\n").filter((l) => !/^(LEA_MEMORY|- (affinite|suggestions|scene \(|intimacy|etat|Patch court))/.test(l.trim())).join("\n")
+      .replace(/Termine par le bloc <LEA_MEMORY> demandé\./, "");
+    const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
+    const conv = (histMsgs || []).slice(-6).map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").slice(0, 500)).join("\n");
+    const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
+      "\n\nDERNIERS ÉCHANGES :\n" + conv + "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " (2 ou 3 petits paragraphes : *gestes*, paroles, une (pensée)), sans préfixe ni commentaire :";
+    const t0 = Date.now();
+    const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
+    if (!st.started) throw new Error("nano : " + (st.error || "non démarré"));
+    let r = {};
+    while (Date.now() - t0 < 40000) {
+      await new Promise((ok) => setTimeout(ok, 150));
+      try { r = JSON.parse(String(window.LeaAndroid.nanoPoll() || "{}")); } catch (_) { r = {}; }
+      if (r.done) break;
+    }
+    if (!r.done) throw new Error("nano : délai dépassé");
+    if (r.error) {
+      // Indisponible ou quota AICore : mis de côté 30 min (le cloud prend le relais)
+      try { localStorage.setItem("lea.nanoOff", String(Date.now() + 30 * 60e3)); } catch (_) {}
+      throw new Error("nano : " + r.error);
+    }
+    let text = String(r.text || "").trim()
+      .replace(new RegExp("^\\s*\\**" + first + "[^:\\n]{0,20}:\\**\\s*", "i"), "")
+      .replace(/\n\s*(LE JOUEUR|JOUEUR)\s*:[\s\S]*$/i, "").trim();
+    llmTrace({ engine: "nano", model: "gemini-nano (local)", ms: Date.now() - t0, tries: [] });
+    return text;
+  }
+  const ECO_DROP = /^(COHÉRENCE STRICTE|COHÉRENCE\s*:|POSSESSIFS|UN SEUL LOCUTEUR|POINT DE VUE|COMPLETUDE|COMPLÉTUDE|PARENTHÈSES|LONGUEUR|FORMAT ET TON|CONTINUITÉ ET MÉMOIRE|ATTRIBUTION DES ACTIONS|CADRE LITTÉRAIRE|ANTI-RÉPÉTITION|LIBERTÉ|TU ES LIBRE|COHÉRENCE DES INITIATIVES|PRÉCISION)/;
+  const ECO_TRIM = [[/^HUMEUR DU JOUR/, 240], [/^EXPRESSIONS USÉES/, 320], [/^TES DERNIÈRES RÉPLIQUES/, 260], [/^SUIVI DU TOUR/, 360],
+    [/^RÉACTIONS PROPRES/, 650], [/^SENSATIONS/, 220], [/^SORTIR DE L'INTIMITÉ/, 220], [/^HUMEUR/, 240], [/^TIERCES PERSONNES/, 200], [/^APRÈS UN MOMENT INTIME/, 200]];
+  function ecoSystem(full) {
+    const lines = String(full || "").split("\n");
+    const blocks = [];
+    const head = /^[A-ZÉÈÊÀÂÎÔÛÇ][A-ZÉÈÊÀÂÎÔÛÇ0-9 '’&\-()/]{3,}\s*(?::|—|\()/;
+    for (const l of lines) { if (!blocks.length || head.test(l) || /^Tu incarnes/.test(l)) blocks.push([l]); else blocks[blocks.length - 1].push(l); }
+    const cut = (t, n) => { if (t.length <= n) return t; const x = t.slice(0, n); const p = Math.max(x.lastIndexOf(". "), x.lastIndexOf(" ; "), x.lastIndexOf("\n")); return (p > n * 0.5 ? x.slice(0, p + 1) : x.replace(/\s+\S*$/, "") + "…"); };
+    // Partie FIXE d'abord (fiche, rôles, scénario, règles), partie qui change à chaque tour ensuite : un début de
+    // requête identique d'un message à l'autre peut être mis en cache par Groq / Gemini (jetons en cache non décomptés)
+    const STATIC = /^(Tu incarnes|IDENTITÉ VERROUILLÉE|ANATOMIE|SCÉNARIO|RÉACTIONS PROPRES|VOCABULAIRE INTIME|Nom|Âge|Rôle|Personnalité|Apparence|Tempérament)/;
+    const fixed = [], moving = [];
+    for (const b of blocks) {
+      const t = b.join("\n").trim();
+      if (!t) continue;
+      if (ECO_DROP.test(t)) continue;
+      const tr = ECO_TRIM.find(([re]) => re.test(t));
+      (STATIC.test(t) ? fixed : moving).push(tr ? cut(t, tr[1]) : t);
+    }
+    const out = fixed;
+    out.push("RÈGLES ESSENTIELLES : tu es le personnage décrit plus haut, et toi seule ; le joueur est « tu », toi « je » (jamais « il / lui » pour lui, jamais de vouvoiement). " +
+      "2 ou 3 petits paragraphes (50 à 110 mots) : gestes courts entre *astérisques*, au moins une réplique parlée hors astérisques, une pensée brève entre (parenthèses) qui est TA pensée. " +
+      "Réponds exactement à ce qu'il vient d'écrire ; ne lui prête aucun geste qu'il n'a pas fait ; ce qu'il écrit entre parenthèses est sa pensée, tu ne l'entends pas. " +
+      "Respecte le lieu, chez qui vous êtes, la position et les vêtements du moment, et les liens de famille du scénario. Fais avancer la scène d'un pas, sans revenir en arrière sur ce que tu as accepté ; au plus une question. " +
+      "Mots variés, français correct, réponse complète. Termine par le bloc <LEA_MEMORY> demandé.");
+    return out.concat(moving).join("\n");
+  }
   async function generateReply(char, messages, st, charId) {
     messages = dedupeConsecutive(messages);
     const tReply0 = Date.now();
@@ -6886,13 +7066,13 @@
     let sceneState = null;
     if (aux.analyse) {
       const ta = Date.now();
-      try { sceneState = await analyzeScene(char, messages, st, facts.block); } catch (_) { sceneState = null; }
+      // Analyse de scène par une IA : retirée (appel en plus à chaque message) ; la mémoire structurée la remplace
       auxSpent += Date.now() - ta;
     }
     const sceneStateBlock = sceneStateBlockOf(sceneState, String((char && char.name) || "Elle").split(" ")[0]);
     let loreTxt = "";
     try { loreTxt = loreBlock(char, charId, messages); } catch (_) { loreTxt = ""; }
-    const memTail = [sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [etatPromptBlock(char, charId), sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -6962,8 +7142,12 @@
     // Moteur choisi d'abord ; en cas d'échec ou de refus, les autres moteurs qui ont une clé
     const mistralFirst = openaiKeys.some(isMistralKey);
     const order = [engine].concat((mistralFirst ? ["groq", "openai", "gemini"] : ["groq", "gemini", "openai"]).filter((e) => e !== engine));
-    // Cloudflare (mêmes clés que les images) en relais, avant OpenAI
-    const cfText = cfTextAvailable(st);
+    // MODE ÉCONOME (par défaut) : UNE seule génération par message, Groq puis Gemini seulement, requête compacte.
+    // Pas d'analyse de scène ni de relecteur (appels en plus), pas de relance : les défauts repérés sont corrigés
+    // localement (scrubReply). La mémoire, les faits, le scénario, la position et le lieu restent dans les consignes.
+    const eco = true; // fonctionnement normal (plus d'interrupteur) : une seule génération par message
+    // Cloudflare (mêmes clés que les images) en relais, avant OpenAI — hors mode économe
+    const cfText = !eco && cfTextAvailable(st);
     if (cfText) order.splice(Math.max(1, order.indexOf("openai") < 0 ? order.length : order.indexOf("openai")), 0, "cloudflare");
 
     function replyHasThirdParty(text, tags) {
@@ -6983,23 +7167,34 @@
     // toutes les consignes et l'historique (≈ 10 000 jetons) : 5 ou 6 appels par message vidaient le quota du jour
     // Groq / Gemini en quelques échanges
     let callsDone = 0;
+    const histFull = hist;
     async function callOne(eng, sys) {
+      if (eco) throw new Error("mode économe : pas de relance");
       if (callsDone >= 3) throw new Error("budget de relances atteint pour ce message");
       const r = await callOneRaw(eng, sys);
       if (r) callsDone++;
       return r;
     }
-    async function callOneRaw(eng, sys) {
+    async function callOneRaw(eng, sys0) {
+      // Mode économe : consignes compactées par priorité (fiche, faits, mémoire, scénario, lieu et position protégés)
+      const sys = eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      const ts = eco ? "" : turnStyle;
+      const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
-      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + turnStyle, hist)));
-      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + turnStyle, hist)));
+      if (eng === "nano") {
+        const txt = await callNano(sys, histFull, String((char && char.name) || "Elle").split(" ")[0]);
+        if (!txt || txt.length < 60 || isRefusalReply(txt) || FOREIGN_SCRIPT.test(txt) || /\b(I'm|I am|sorry|cannot|as an AI)\b/i.test(txt)) throw new Error("nano : réponse inutilisable");
+        return fmt({ reply: txt, memoryUpdate: null, affinity: null, suggestions: null });
+      }
+      if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + ts, hist)));
+      if (eng === "openai" && openaiKeys.length) return fmt(extractMemoryEnvelope(await callOpenAI(openaiKeys, sys + ts, hist)));
       // Tour intime avec Cloudflare dispo : gpt-oss (qui refuse) est sauté, Cloudflare prend le relais
       const intimate = cfText && SEXY_TURN.test(String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "") + " " + String(((messages || []).filter((m) => m && m.role === "assistant").slice(-1)[0] || {}).content || ""));
       // gpt-oss comprend mal le français et refuse les scènes adultes : avec Cloudflare dispo, il n'est jamais utilisé
       // (« Vraiment elle a dit ça, belle-maman ? » → « Oui, elle a vraiment dit belle-maman »)
-      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + turnStyle, hist, { maxTokens: 1000, skipOss: cfText || intimate })));
-      if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + turnStyle, hist, { maxTokens: 1000 })));
+      if (eng === "groq" && groqKeys.length) return fmt(extractMemoryEnvelope(await callGroq(groqKeys, sys + ts, hist, { maxTokens: 1000, skipOss: eco || cfText || intimate })));
+      if (eng === "cloudflare" && cfText) return fmt(extractMemoryEnvelope(await callCloudflareText(st, sys + ts, hist, { maxTokens: 1000 })));
       return null;
     }
 
@@ -7028,6 +7223,13 @@
     let backoffFallback = null;
     let cutFallback = null;
     let qualityFallback = null;
+    // Gemini Nano en local d'abord pour un tour SFW (instantané, gratuit) ; scène intime → Groq / Gemini seulement
+    {
+      const lastU = String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "");
+      const recentA = (messages || []).filter((m) => m && m.role === "assistant").slice(-2).map((m) => String(m.content || "")).join(" ");
+      const nsfwTurn = SEXY_TURN.test(lastU) || INTIMATE_ASK.test(lastU) || SEXY_TURN.test(recentA) || EXPLICIT_REPLY.test(recentA);
+      if (!nsfwTurn && !smsOnly && !window.leaIsDuo(char) && nanoReady()) order.unshift("nano");
+    }
     for (const eng of order) {
       try {
         // Réponse principale de chaque moteur : jamais bloquée par le budget (sinon « je n'arrive pas à répondre »)
@@ -7087,7 +7289,7 @@
           let reviewPb = "";
           if (!issue && aux.relecteur && spare(14000)) {
             const tr = Date.now();
-            try { reviewPb = await reviewReply(char, messages, result.reply, sceneState, facts.block, st); } catch (_) { reviewPb = ""; }
+            if (!eco) { try { reviewPb = await reviewReply(char, messages, result.reply, sceneState, facts.block, st); } catch (_) { reviewPb = ""; } }
             auxSpent += Date.now() - tr;
             if (reviewPb) issue = "relecteur";
           }
@@ -7144,7 +7346,7 @@
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
           const laterEngine = order.slice(order.indexOf(eng) + 1).some((e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
-          if (replyIsCut(result.reply) && laterEngine) {
+          if (replyIsCut(result.reply) && laterEngine && !eco) {
             if (!cutFallback || replyScore(result.reply, char) > replyScore(cutFallback.reply, char)) cutFallback = result;
             errors.push(eng + ": réponse coupée");
             continue;
@@ -7159,7 +7361,8 @@
         const remainingQualityIssue = replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly });
         const hasLaterQualityEngine = order.slice(order.indexOf(eng) + 1).some((e) =>
           (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
-        if (remainingQualityIssue) {
+        // Une seule génération : un défaut de style ne fait plus partir la demande vers un autre moteur (2e, 3e appel)
+        if (remainingQualityIssue && !eco) {
           if (!qualityFallback || replyScore(result.reply, char) > replyScore(qualityFallback.reply, char)) qualityFallback = result;
           if (hasLaterQualityEngine) {
             errors.push(eng + ": qualité narrative insuffisante (" + remainingQualityIssue + ")");
@@ -7311,7 +7514,9 @@
         const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user");
         updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity, char);
       }
-      const reply = generated.reply;
+      // Correcteur français local (Grammalecte) : accords et conjugaisons corrigés sur place, sans jeton
+      const reply = grammaFix(generated.reply);
+      loadGramma();
       let memPatch = generated.memoryUpdate || null;
       try {
         const lastUser = [...messages].reverse().find((m) => m && m.role === "user");
@@ -7320,6 +7525,7 @@
           memPatch = Object.assign({}, hints, memPatch || {});
         }
       } catch (_) {}
+      if (memPatch && memPatch.etat) { try { mergeEtat(charId, memPatch.etat); } catch (_) {} delete memPatch.etat; }
       if (memPatch) {
         delete memPatch.story;
         delete memPatch.storyUpTo;

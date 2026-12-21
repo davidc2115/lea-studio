@@ -401,6 +401,7 @@ function archiveActiveStory(id, s) {
   const payload = {
     chat: chatValue,
     memory: localStorage.getItem("lea.memory." + id),
+    etat: localStorage.getItem("lea.memory." + id + ".etat"),
     bond: localStorage.getItem("lea.bond." + id),
     extra: storyExtras(id),
   };
@@ -445,6 +446,9 @@ function restoreStory(id, sid, keepArchive = false) {
       localStorage.setItem(memoryKey, d.memory);
       if (localStorage.getItem(memoryKey) === null) return false;
     } else localStorage.removeItem(memoryKey);
+    // État de l'histoire (mémoire structurée) : propre à chaque histoire
+    if (d && d.etat != null) localStorage.setItem(memoryKey + ".etat", d.etat);
+    else localStorage.removeItem(memoryKey + ".etat");
 
     const bondKey = "lea.bond." + id;
     if (d && d.bond != null) {
@@ -504,6 +508,7 @@ function switchStory(c, sid) {
       const recoveryPayload = {
         chat: JSON.stringify(Object.assign({}, currentChat, { storyId: recoveryId, localOnly: true })),
         memory: localStorage.getItem("lea.memory." + id),
+        etat: localStorage.getItem("lea.memory." + id + ".etat"),
         bond: localStorage.getItem("lea.bond." + id),
         extra: storyExtras(id),
       };
@@ -664,9 +669,20 @@ function openStoriesSheet(c) {
     <p class="hint">Chaque personnage a sa voix (hauteur et débit selon son âge et sa fiche). Touche 🔊 sous un message pour l’écouter, 🎤 pour dicter.</p>
     <button type="button" class="btn btn-secondary" data-x="handsfree">${handsFree ? "🎧 Arrêter le mode mains libres" : "🎧 Mode mains libres (tu parles, elle répond à voix haute)"}</button>
     <h2 style="margin-top:18px">🧠 Compréhension</h2>
-    <label class="xs-switch"><input type="checkbox" id="xs-ai-analyse"${aiAssist().analyse ? " checked" : ""} /> Analyse de scène avant chaque réponse (lieu, rôles, position, tenues)</label>
-    <label class="xs-switch"><input type="checkbox" id="xs-ai-relecteur"${aiAssist().relecteur ? " checked" : ""} /> Relecteur : refaire une réponse incohérente</label>
-    <p class="hint">Un modèle rapide (Cloudflare, sinon Gemini) s’en charge : 1 à 3 s de plus par réponse.</p>
+    ${(() => {
+      const e = window.leaLoadEtat ? window.leaLoadEtat(id) : {};
+      const row = (k, v) => v ? `<li><strong>${k}</strong> ${escapeHtml(v)}</li>` : "";
+      const pers = Object.keys(e.personnes || {});
+      const body = row("Lieu :", (e.lieu || "") + (e.chez ? " (chez " + e.chez + ")" : "")) + row("Elle porte :", e.elle_porte) + row("Tu portes :", e.il_porte) +
+        row("Position :", e.position) + row("En cours :", e.acte) + row("Entre vous :", e.relation) +
+        (pers.length ? `<li><strong>Personnes :</strong> ${pers.map((n) => escapeHtml(n + " = " + e.personnes[n])).join(" ; ")}</li>` : "") +
+        ((e.premieres || []).length ? `<li><strong>Premières fois :</strong> ${escapeHtml(e.premieres.join(" · "))}</li>` : "");
+      return `<p class="hint">État de l’histoire, tenu à jour à chaque réponse (sans appel en plus) et envoyé avec chaque message :</p>` +
+        (body ? `<ul class="bond-list">${body}</ul>` : `<p class="hint">Il se remplira dès les prochaines réponses.</p>`) +
+        `<label class="hint" for="xs-etat-pers">Corriger ou ajouter une personne : <em>Prénom = qui c’est</em> (une par ligne)</label>
+        <textarea id="xs-etat-pers" rows="3" style="width:100%" placeholder="Sophie = ma fille, ta compagne&#10;Marc = mon mari">${escapeHtml(pers.map((n) => n + " = " + e.personnes[n]).join("\n"))}</textarea>
+        <button type="button" class="btn btn-secondary btn-mini" data-x="etat-reset">Effacer l’état (lieu, tenues, position)</button>`;
+    })()}
     <label class="hint" for="xs-lore"><strong>Souvenirs de ${escapeHtml(String(c.name || "").split(/\s+/)[0])}</strong> — une ligne par souvenir : <em>mots-clés : le fait</em>. Rappelé seulement quand un mot-clé apparaît dans la conversation.</label>
     <textarea id="xs-lore" rows="5" style="width:100%" placeholder="Claire, ta compagne, ma fille : Claire est la fille d’Hélène et la compagne du joueur.&#10;restaurant, Chez Paul : leur premier dîner a eu lieu chez Paul.">${escapeHtml((() => { try { return localStorage.getItem("lea.lore." + id) || ""; } catch (_) { return ""; } })())}</textarea>
     <h2 style="margin-top:18px">💞 Complicité</h2>
@@ -679,12 +695,22 @@ function openStoriesSheet(c) {
   });
   document.getElementById("xs-voice-auto").onchange = save;
   document.getElementById("xs-voice-actions").onchange = save;
-  const saveAi = () => xSave("lea.aiAssist", {
-    analyse: document.getElementById("xs-ai-analyse").checked,
-    relecteur: document.getElementById("xs-ai-relecteur").checked,
-  });
-  document.getElementById("xs-ai-analyse").onchange = saveAi;
-  document.getElementById("xs-ai-relecteur").onchange = saveAi;
+  const ep = document.getElementById("xs-etat-pers");
+  if (ep) ep.onchange = ep.onblur = () => {
+    const key = "lea.memory." + id + ".etat";
+    let e = {}; try { e = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (_) { e = {}; }
+    e.personnes = {};
+    String(ep.value || "").split(/\n+/).forEach((l) => { const m = l.match(/^\s*([^=:]{1,40}?)\s*[=:]\s*(.{2,140})$/); if (m) e.personnes[m[1].trim()] = m[2].trim(); });
+    try { localStorage.setItem(key, JSON.stringify(e)); } catch (_) {}
+  };
+  const er = document.querySelector("[data-x=etat-reset]");
+  if (er) er.onclick = () => {
+    const key = "lea.memory." + id + ".etat";
+    let e = {}; try { e = JSON.parse(localStorage.getItem(key) || "{}") || {}; } catch (_) { e = {}; }
+    ["lieu", "chez", "elle_porte", "il_porte", "position", "acte"].forEach((k) => { delete e[k]; });
+    try { localStorage.setItem(key, JSON.stringify(e)); } catch (_) {}
+    toast("État effacé : il se refera aux prochaines réponses.");
+  };
   const lore = document.getElementById("xs-lore");
   lore.onchange = lore.onblur = () => { try { localStorage.setItem("lea.lore." + id, String(lore.value || "").slice(0, 6000)); } catch (_) {} };
 }
