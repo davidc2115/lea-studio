@@ -6189,7 +6189,7 @@
       "69 (tête-bêche) : ta bouche est sur sa queue, la sienne sur ta chatte. Tes mains ne peuvent atteindre que ses cuisses, ses hanches, ses fesses, sa queue et ses couilles ; ton visage est entre ses jambes. Impossible : ses épaules, son torse, son visage, son cou, l'embrasser, le regarder dans les yeux.",
       /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
     // Positions ajoutées : placées AVANT la levrette (« par derrière » est lu au même endroit, la première de la liste gagne)
-    ["debout par derrière", /(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))(?![\wÀ-ÿ])/i,
+    ["debout par derrière", /(?:(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))|(?:je te retourne|tu me retournes|retournée?|je me retourne) (?:contre|face (?:au|à la)|vers) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|porte|lavabo|évier|meuble|fenêtre)|penchée? (?:sur|contre) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|lavabo|évier|meuble))(?![\wÀ-ÿ])/i,
       "debout par derrière : vous êtes debout ; tu es penchée en avant (appuyée sur un meuble, contre le mur, sous la douche…), dos à lui, il est debout derrière toi et te tient par les hanches. Tu ne vois pas son visage ; tu peux tourner la tête par-dessus ton épaule, te cambrer, t'agripper au meuble. Pas de lit, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|face à face|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|je te regarde dans les yeux|mes seins contre ton torse|je te chevauche|allongée sous toi)(?![\wÀ-ÿ])/i],
     ["sur le ventre", /(?<![\wÀ-ÿ])(?:allongée sur le ventre|à plat ventre|sur le ventre,? (?:tu|il|je)|étendue sur le ventre)(?![\wÀ-ÿ])/i,
@@ -6250,7 +6250,20 @@
       const stop = (() => { const re = new RegExp(POS_STOP.source, "gi"); let x, at = -1; while ((x = re.exec(t))) at = x.index; return at; })();
       if (stop >= 0 && (!best || stop > best.at)) return null;
       if ((both || POS_LIST[0][1].test(t)) && (!best || best.p[0] === "fellation" || best.p[0] === "cunnilingus")) return POS_LIST[0];
-      if (best) return best.p;
+      if (best) {
+        // Levrette dans une pièce sans lit (comptoir, bureau, cuisine…) : debout, penchée sur le meuble — pas « à
+        // quatre pattes » ni « les draps » (« je reste à quatre pattes, le torse posé sur le comptoir »)
+        if (best.p[0] === "levrette" && !/à quatre pattes|en chien/i.test(t)) {
+          const ctx = (Array.isArray(messages) ? messages : []).slice(-8).map((m2) => String(m2 && m2.content || "")).join(" ");
+          const furn = ctx.match(/(?<![\wÀ-ÿ])(comptoir|plan de travail|bureau|table|lavabo|évier|kitchenette|cuisine|douche|mur|porte)(?![\wÀ-ÿ])/gi);
+          if (furn && !/(?<![\wÀ-ÿ])(lit|draps|matelas|canapé|sofa|oreiller)(?![\wÀ-ÿ])/i.test(ctx.slice(-1500))) {
+            const d = POS_LIST.find((p) => p[0] === "debout par derrière");
+            const f = furn[furn.length - 1].toLowerCase();
+            return [d[0], d[1], d[2].replace("appuyée sur un meuble, contre le mur, sous la douche…", "appuyée sur " + (/^(table|porte|douche|cuisine|kitchenette)$/.test(f) ? "la " : "le ") + (/^(cuisine|kitchenette)$/.test(f) ? "plan de travail" : f)), d[3]];
+          }
+        }
+        return best.p;
+      }
     }
     return null;
   }
@@ -6493,7 +6506,8 @@
     });
     // 2b) pensée mise entre astérisques (« *(Mon cœur bat…)* », affichée comme une action) → pensée seule ;
     //     une pensée glissée au milieu d'une action en est sortie
-    s = s.replace(/\*\s*\(([^()*\n]{2,300})\)\s*\*/g, "($1)");
+    // [ \t] et pas \s : entre deux gestes sur des lignes différentes, « *\n\n(pensée)\n\n* » collait les paragraphes
+    s = s.replace(/\*[ \t]*\(([^()*\n]{2,300})\)[ \t]*\*/g, "($1)");
     s = s.replace(/\*([^*\n]+)\*/g, (m, inner) => {
       if (!/\([^()]{8,}\)/.test(inner)) return m;
       return inner.split(/(\([^()]{8,}\))/).map((p, k) => k % 2 === 1 ? p.trim() : (p.trim().replace(/^[,;.]\s*/, "") ? "*" + p.trim().replace(/^[,;.]\s*/, "") + "*" : "")).filter(Boolean).join(" ");
@@ -6795,6 +6809,8 @@
       const narr = /^(je|j['’]|mes|mon|ma|nos|notre|ses|son|sa|elle|il|un|une|le|la|les|l['’]|du|des|puis|alors|lentement|doucement)(?![\wÀ-ÿ])/i.test(t);
       const vocative = /,\s*(mon grand|mon chéri|chéri|mon cœur|mon amour|mon ange|beau gosse)\b/i.test(t);
       const second = /(?<![\wÀ-ÿ])(tu|te|t['’]|toi|ton|ta|tes|vous)(?![\wÀ-ÿ])/i.test(t);
+      // incise après une réplique (« souffle-je, la tête qui tourne… », « gémit-elle ») : narration
+      if (/^[a-zà-ÿ]+-(?:je|t-elle|elle)(?![\wÀ-ÿ])/i.test(t)) return "*" + t + "*";
       const speech = /\?\s*$/.test(t) || vocative || (!narr && (second || /^[A-ZÀ-Ý][^ ]*-(moi|toi|nous|le|la)\b/.test(t)));
       return speech ? "« " + t + " »" : "*" + t + "*";
     }).join(" ").replace(/\*\s*\*/g, " ").replace(/[ \t]+/g, " ").trim());
