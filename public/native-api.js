@@ -4580,12 +4580,18 @@
       keysTried++;
       let keyQuota = false;
 
-      for (const model of modelsToTry) {
-        if (gDayOff(k, model)) continue;
-        if (shyOff(model) && modelsToTry.some((m2) => m2 !== model && !shyOff(m2))) continue;
+      // Modèles de CETTE clé hors quota du jour. Les écarts « surchargé » / « recule » ne valent que s'il reste un autre
+      // modèle réellement utilisable sur cette clé : avant, un modèle surchargé était sauté au profit d'un autre… lui-même
+      // au quota du jour sur la clé, et les 16 clés passaient sans un seul appel (« Gemini indisponible — erreur inconnue »)
+      const gDownOf = (m2) => { try { return Number(localStorage.getItem("lea.gDown." + m2) || 0) > Date.now(); } catch (_) { return false; } };
+      const keyModels = modelsToTry.filter((m2) => !gDayOff(k, m2));
+      let calledOnKey = false;
+      for (const model of keyModels) {
+        if (shyOff(model) && keyModels.some((m2) => m2 !== model && !shyOff(m2))) continue;
         // Modèle surchargé (503 / délai) il y a moins de 5 min : sauté — chaque message refaisait 2 essais de 10 s sur
         // Gemma en panne avant d'arriver au modèle qui répond (22 s d'attente)
-        try { if (Number(localStorage.getItem("lea.gDown." + model) || 0) > Date.now() && modelsToTry.some((m2) => m2 !== model && !(Number(localStorage.getItem("lea.gDown." + m2) || 0) > Date.now()))) continue; } catch (_) {}
+        if (gDownOf(model) && !calledOnKey && keyModels.some((m2) => m2 !== model && !gDownOf(m2) && !shyOff(m2))) continue;
+        calledOnKey = true;
         if (Date.now() - geminiT0 > 22000) break; // au-delà, on rend la main (l'autre moteur ou un message clair)
         let thinkCfg = geminiThinkingConfig(model);
         for (const threshold of ["BLOCK_NONE", "OFF"]) {
@@ -4753,7 +4759,7 @@
       );
     }
     throw new Error(
-      "Gemini indisponible (" + keysTried + " clé(s)) — " + (lastErr || "erreur inconnue")
+      "Gemini indisponible (" + keysTried + " clé(s)) — " + (lastErr || "modèles surchargés ou au quota du jour sur ces clés, aucun appel possible")
     );
   }
 
@@ -5091,7 +5097,9 @@
     if (cfTextAvailable(st)) {
       try { return await callCloudflareText(st, system, [{ role: "user", content: user }], { models: models || CF_FAST_MODELS, maxTokens: 380, temperature: 0.15, timeout: Math.max(1500, deadline - Date.now()), silent: true, deadline }); } catch (_) {}
     }
-    const gk = String(st.geminiKeys || st.GEMINI_API_KEYS || "").split(/[\s,;]+/).filter((k) => k.length > 20);
+    // Plus de repli Gemini pour ces aides facultatives : 2 appels par message vidaient le quota du jour des clés
+    // Gemini (puis « Gemini indisponible » pour la vraie réponse)
+    const gk = [];
     if (gk.length && Date.now() < deadline - 1200) {
       try {
         const list = (await geminiModelsFor(gk[0])) || [];
@@ -5169,7 +5177,8 @@
       (prevA ? "RÉPLIQUE PRÉCÉDENTE DE " + first.toUpperCase() + " :\n" + prevA + "\n\n" : "") +
       "DERNIER MESSAGE DU JOUEUR :\n" + lastU + "\n\nRÉPONSE À VÉRIFIER :\n" + String(reply || "").slice(0, 1600);
     // 70B d'abord : le 8B laissait passer les inversions subtiles (« elle a dit que je ne faisais rien pour elle »)
-    const j = auxJson(await fastAux(st, sys, user, 6500, ["@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/meta/llama-3.1-8b-instruct-fast"]));
+    // 8B d'abord : le 70B à chaque message épuisait les « neurones » Cloudflare du jour (texte ET images FLUX)
+    const j = auxJson(await fastAux(st, sys, user, 6500, ["@cf/meta/llama-3.1-8b-instruct-fast"]));
     if (!j || j.ok !== false) return "";
     const pb = String(j.probleme || j.problem || "").replace(/\s+/g, " ").trim();
     // Le relecteur ne doit pas faire la morale : un « problème » de pudeur ou de contenu est ignoré
@@ -6946,7 +6955,17 @@
       return false;
     }
 
+    // Budget par message : 1 réponse + 2 relances au plus (seules les réponses obtenues comptent). Chaque relance renvoie
+    // toutes les consignes et l'historique (≈ 10 000 jetons) : 5 ou 6 appels par message vidaient le quota du jour
+    // Groq / Gemini en quelques échanges
+    let callsDone = 0;
     async function callOne(eng, sys) {
+      if (callsDone >= 3) throw new Error("budget de relances atteint pour ce message");
+      const r = await callOneRaw(eng, sys);
+      if (r) callsDone++;
+      return r;
+    }
+    async function callOneRaw(eng, sys) {
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: normalizeRpFormat(r.reply) }) : r;
       if (eng === "gemini" && geminiKeys.length) return fmt(extractMemoryEnvelope(await callGemini(geminiKeys, sys + turnStyle, hist)));
@@ -6987,7 +7006,9 @@
     let qualityFallback = null;
     for (const eng of order) {
       try {
-        let result = await callOne(eng, system);
+        // Réponse principale de chaque moteur : jamais bloquée par le budget (sinon « je n'arrive pas à répondre »)
+        let result = await callOneRaw(eng, system);
+        if (result) callsDone++;
         if (!result) continue;
         // Duo : un « [E » pendant (la seconde allait parler) n'est pas une réponse coupée à refaire en entier ;
         // on le retire et le filet duo plus bas ajoute la partie manquante
