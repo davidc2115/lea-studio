@@ -1,0 +1,51 @@
+# version: 0.0.0
+# Léa Studio : img2img SD 1.5 guidé par le visage de référence (IP-Adapter Plus Face), sans collage du visage
+
+var {
+    weights = "@MODEL@"
+    vision_path = "@VISION@"
+    ip_path = "@IP@"
+    face_path = "@FACE@"
+    init_path = "@INIT@"
+    output_path = "@OUT@"
+    prompt = "@PROMPT@"
+    negative_prompt = "@NEG@"
+    seed = @SEED@
+    width = @W@
+    height = @H@
+    steps = @STEPS@
+    start_index = @START@
+    cfg_scale = @CFG@
+    ip_strength = @IPS@
+    method = "@METHOD@"
+    scheduler = "karras"
+}
+
+fn main() {
+    unet = load_unet(weights)
+    text = load_text_encoder(weights)
+    vae = @VAELOAD@
+    vision = load_vision_encoder(vision_path)
+    adapter = ip_adapter::load(ip_path, family = "sd1")
+    face = image::load(face_path)
+    embedding = encode_vision(vision, face)
+    positive_image = ip_adapter::project(adapter, embedding)
+    negative_embedding = encode_vision(vision, face, zero_input = true)
+    negative_image = ip_adapter::project(adapter, negative_embedding)
+    positive = ip_adapter::apply(encode_prompt(text, prompt, width = width, height = height), adapter, positive_image, strength = ip_strength)
+    negative = ip_adapter::apply(encode_prompt(text, negative_prompt, width = width, height = height), adapter, negative_image, strength = ip_strength)
+    pos = predictor(unet, positive, prediction = "eps")
+    neg = predictor(unet, negative, prediction = "eps")
+    guided = cfg(pos, neg, scale = cfg_scale)
+    init = tensor::interpolate(image::load(init_path), axes = [1, 2], size = [height, width])
+    encode_rng = make_rng("cuda", seed = seed)
+    base = vae_to_unet_latents(vae, vae_encode(vae, init, rng = encode_rng))
+    full_sigmas = make_sigmas(guided, latent = base, scheduler = scheduler, steps = steps)
+    sigmas = full_sigmas[start_index:]
+    rng = make_rng("cuda", seed = seed)
+    start = add_noise(guided, base, tensor::randn_like(base, rng = rng), sigma = sigmas[0])
+    latent = sample(start, sigmas, predict = guided, method = method, rng = rng)
+    image = vae_decode(vae, unet_to_vae_latents(vae, latent))
+    saved_path = image::save(output_path, image)
+    return {output_path = saved_path}
+}
