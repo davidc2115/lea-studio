@@ -6732,6 +6732,20 @@
    * je / me / moi / mon → LUI (le joueur), tu / te / toi / ton → TOI (le personnage). Évite les inversions
    * (« j'ai l'impression que toi tu me vois vraiment » → réponse « si tu me vois vraiment… »).
    */
+  /**
+   * Il accepte ce qu'elle vient de proposer (« Je te fais visiter. Le balcon d'abord. » → « Oui, fais-moi visiter ») :
+   * on le dit clairement, sinon elle redemandait (« Tu es prêt ? ») au lieu de passer à l'action.
+   */
+  function acceptNote(userText, prevMsg) {
+    const u = String(userText || "").trim();
+    if (!prevMsg || prevMsg.role !== "assistant" || u.length > 160) return "";
+    if (!/^(\*[^*]*\*\s*)?(oui|ouais|d['’]accord|ok|okay|volontiers|avec plaisir|bien sûr|allons-y|vas-y|carrément|go|pourquoi pas|je te suis|montre-moi|fais-moi)/i.test(u)) return "";
+    const prev = String(prevMsg.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "");
+    const sents = prev.replace(/[*«»()]/g, " ").split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
+    const prop = sents.filter((x) => /\b(je te (fais|montre|propose|emmène|offre|sers)|on (va|commence|pourrait|se)|viens|allons|suis-moi|tu veux|ça te dit|on y va|d['’]abord)\b/i.test(x)).slice(-2).join(" ");
+    if (!prop) return "";
+    return "\n[Il ACCEPTE ce que tu viens de proposer (" + prop.slice(0, 160) + ") : fais-le maintenant, la scène avance (vous y allez, tu le fais) ; ne lui redemande pas s'il est prêt ou d'accord.]";
+  }
   function whoIsWho(text, first) {
     // « j ai » tapé sans apostrophe compte comme « j'ai »
     const t = String(text || "").replace(/\[pensée intime[^\]]*\]/g, "").replace(/(?<![\wÀ-ÿ])([jmt]) (?=[aeiouyhéèêà])/gi, "$1'").trim();
@@ -6818,14 +6832,14 @@
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
     // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
     const lastUm = [...(histMsgs || [])].reverse().find((m) => m.role === "user");
-    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[\s\S]*$/, "").slice(0, 400) : "";
+    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[^\]]*\]/, "").slice(0, 400) : "";
     const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
       .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
       "\n\nFORMAT OBLIGATOIRE (exemple, ne pas recopier le contenu) :\n*Je pose ma tasse et je m'approche de toi.*\n« Je t'écoute, prends ton temps. »\n(Il a l'air tellement fatigué…)\n" +
       "Gestes entre *astérisques*, paroles entre « guillemets », une pensée courte entre (parenthèses). Ne répète pas une phrase déjà écrite.\n" +
       "\nDERNIERS ÉCHANGES :\n" + conv +
-      (lastU ? "\n\nSON DERNIER MESSAGE, auquel tu réagis D'ABORD, concrètement (s'il t'invite à entrer, tu entres ; s'il propose quelque chose, tu le fais ou tu le refuses ; s'il te pose une question, tu y réponds) : « " + lastU + " »" : "") +
+      (lastU ? "\n\nSON DERNIER MESSAGE, auquel tu réagis D'ABORD, concrètement (s'il t'invite à entrer, tu entres ; s'il accepte ce que tu as proposé, tu le fais TOUT DE SUITE sans redemander ; s'il propose quelque chose, tu le fais ou tu le refuses ; s'il te pose une question, tu y réponds) : « " + lastU + " »" : "") +
       "\n\nÉcris UNIQUEMENT la prochaine réponse de " + first + " : 2 ou 3 TRÈS courts paragraphes, 60 à 100 mots en tout, une seule question au plus, sans préfixe ni commentaire. Fais avancer la scène du scénario d'un pas :";
     const t0 = Date.now();
     const st = JSON.parse(String(window.LeaAndroid.nanoStart(prompt) || "{}"));
@@ -7295,7 +7309,7 @@
       // du joueur, puis écrivait SA pensée à lui : « elle est si près que je sens son parfum »)
       const c2 = m.role === "user" ? content.replace(/\(([^()]{2,400})\)/g, (x, inner) => "[pensée intime du joueur — elle ne l'entend PAS et n'y répond pas : " + inner.trim() + "]") : content;
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
