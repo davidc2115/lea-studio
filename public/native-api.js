@@ -6609,6 +6609,52 @@
    * Restent entiers : fiche, identité et rôles, scénario, faits de l'histoire, mémoire longue (moments, intime, promesses,
    * faits, histoire jusqu'ici), anatomie, lieu, position, gestes du joueur, vocabulaire intime, consigne LEA_MEMORY.
    */
+  // ===== Correcteur français local : Grammalecte (SDK JavaScript, chargé à la demande, ≈ 9 Mo) =====
+  // Seules les fautes sûres sont corrigées : accords (gn), conjugaisons (conj), participes (ppas), infinitifs (infi),
+  // avec UNE suggestion proche du mot d'origine. Rien n'est envoyé en ligne ; en cas d'échec, le texte reste tel quel.
+  const GRAMMA_FILES = ["api.js", "grammalecte/graphspell/helpers.js", "grammalecte/graphspell/lexgraph_fr.js", "grammalecte/graphspell/char_player.js",
+    "grammalecte/fr/conj.js", "grammalecte/fr/mfsp.js", "grammalecte/fr/phonet.js", "grammalecte/fr/gc_options.js", "grammalecte/fr/gc_engine.js",
+    "grammalecte/fr/gc_functions.js", "grammalecte/fr/gc_rules.js", "grammalecte/fr/gc_rules_graph.js", "grammalecte/fr/cregex.js", "grammalecte/text.js",
+    "grammalecte/graphspell/spellchecker.js", "grammalecte/graphspell/tokenizer.js", "grammalecte/fr/textformatter.js",
+    "grammalecte/graphspell/str_transform.js", "grammalecte/graphspell/ibdawg.js"];
+  let GRAMMA = null, grammaState = "";
+  function loadGramma() {
+    if (GRAMMA || grammaState) return;
+    grammaState = "loading";
+    setTimeout(async () => {
+      try {
+        // Le SDK vient d'une extension de navigateur : chemins des données ramenés au dossier de l'appli
+        if (!window.browser) window.browser = { runtime: { getURL: (p) => (String(p).indexOf("vendor/") === 0 ? p : "vendor/grammalecte-sdk/" + p) } };
+        for (const f of GRAMMA_FILES) {
+          await new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "vendor/grammalecte-sdk/" + f; sc.onload = ok; sc.onerror = () => ko(new Error(f)); document.head.appendChild(sc); });
+        }
+        // eslint-disable-next-line no-undef
+        const g = new GrammarChecker("vendor/grammalecte-sdk/grammalecte", ["Grammalecte"], "fr");
+        const probe = g.gramma("Ils mange une pomme.");
+        if (!Array.isArray(probe)) throw new Error("moteur inactif");
+        GRAMMA = g; grammaState = "ready";
+      } catch (e) { grammaState = "off: " + String(e && e.message || e).slice(0, 80); }
+      try { localStorage.setItem("lea.grammaState", grammaState); } catch (_) {}
+    }, 2500);
+  }
+  window.leaGrammaState = () => grammaState || (() => { try { return localStorage.getItem("lea.grammaState") || ""; } catch (_) { return ""; } })();
+  const GRAMMA_OK = new Set(["gn", "conj", "ppas", "infi"]);
+  function grammaFix(text) {
+    const t0 = String(text || "");
+    if (!GRAMMA || !t0) return t0;
+    try {
+      const errs = (GRAMMA.gramma(t0) || []).filter((e) => e && GRAMMA_OK.has(String(e.sType)) && Array.isArray(e.aSuggestions) && e.aSuggestions.length === 1 && e.nEnd > e.nStart)
+        .sort((a, b) => b.nStart - a.nStart);
+      let t = t0;
+      for (const e of errs) {
+        const from = t0.slice(e.nStart, e.nEnd), to = String(e.aSuggestions[0]);
+        // correction proche : mêmes 3 premières lettres, longueur voisine, un seul mot
+        if (!to || /\s/.test(to) !== /\s/.test(from) || Math.abs(to.length - from.length) > 3 || to.slice(0, 3).toLowerCase() !== from.slice(0, 3).toLowerCase()) continue;
+        t = t.slice(0, e.nStart) + to + t.slice(e.nEnd);
+      }
+      return t;
+    } catch (_) { return t0; }
+  }
   // ===== Gemini Nano local (AICore) : SFW uniquement =====
   function nanoReady() {
     if (!window.LeaAndroid || typeof window.LeaAndroid.nanoStatus !== "function") return false;
@@ -7300,7 +7346,7 @@
           }
           // Toujours coupée : si un autre moteur a une clé, on lui laisse sa chance (on garde celle-ci en repli)
           const laterEngine = order.slice(order.indexOf(eng) + 1).some((e) => (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
-          if (replyIsCut(result.reply) && laterEngine) {
+          if (replyIsCut(result.reply) && laterEngine && !eco) {
             if (!cutFallback || replyScore(result.reply, char) > replyScore(cutFallback.reply, char)) cutFallback = result;
             errors.push(eng + ": réponse coupée");
             continue;
@@ -7315,7 +7361,8 @@
         const remainingQualityIssue = replyQualityIssue(result.reply, char, prevReplies, { shortFormat: smsOnly });
         const hasLaterQualityEngine = order.slice(order.indexOf(eng) + 1).some((e) =>
           (e === "groq" && groqKeys.length) || (e === "gemini" && geminiKeys.length) || (e === "openai" && openaiKeys.length));
-        if (remainingQualityIssue) {
+        // Une seule génération : un défaut de style ne fait plus partir la demande vers un autre moteur (2e, 3e appel)
+        if (remainingQualityIssue && !eco) {
           if (!qualityFallback || replyScore(result.reply, char) > replyScore(qualityFallback.reply, char)) qualityFallback = result;
           if (hasLaterQualityEngine) {
             errors.push(eng + ": qualité narrative insuffisante (" + remainingQualityIssue + ")");
@@ -7467,7 +7514,9 @@
         const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user");
         updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity, char);
       }
-      const reply = generated.reply;
+      // Correcteur français local (Grammalecte) : accords et conjugaisons corrigés sur place, sans jeton
+      const reply = grammaFix(generated.reply);
+      loadGramma();
       let memPatch = generated.memoryUpdate || null;
       try {
         const lastUser = [...messages].reverse().find((m) => m && m.role === "user");

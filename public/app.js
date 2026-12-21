@@ -3384,6 +3384,8 @@ function renderSettings() {
     const s0 = String(st.status || "");
     box.textContent = s0 === "available" ? "✓ Gemini Nano prêt : utilisé pour les réponses SFW." : s0 === "downloadable" ? "Disponible sur ce téléphone : à installer (quelques centaines de Mo, Wi-Fi conseillé)."
       : s0 === "downloading" ? (st.detail || "Téléchargement en cours…") : s0 === "unavailable" ? "Non disponible sur ce téléphone (AICore absent ou pas encore prêt)." : "État inconnu : " + String(st.detail || "");
+    const gs = window.leaGrammaState ? String(window.leaGrammaState() || "") : "";
+    box.textContent += " · Correcteur français local : " + (gs === "ready" ? "✓ actif" : /^off/.test(gs) ? "indisponible (" + gs.replace(/^off:\s*/, "") + ")" : "se charge après le 1er message");
     if (nanoBtn) { nanoBtn.disabled = s0 !== "downloadable"; nanoBtn.textContent = s0 === "available" ? "✓ Installé" : s0 === "downloading" ? "⏳ Téléchargement…" : "⬇️ Installer Gemini Nano"; }
     return s0 === "downloading";
   };
