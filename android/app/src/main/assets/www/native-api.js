@@ -4205,13 +4205,66 @@
     return e;
   }
   window.leaMergeEtat = mergeEtat;
+  // ===== Suivi local, sans jeton : lieux, vêtements retirés, positions, refus, déroulé =====
+  // Lu directement dans les messages (le modèle oubliait souvent de remplir « etat » : la scène revenait à la
+  // kitchenette du départ alors qu'on s'était enfermés dans un bureau aux rideaux tirés).
+  const LIEU_NOUNS = "bureau|salle de réunion|salle de pause|kitchenette|cuisine|salon|chambre(?: d'hôtel)?|salle de bains?|douche|toilettes|couloir|ascenseur|voiture|parking|cave|grenier|jardin|terrasse|balcon|restaurant|bar|hôtel|appartement|maison|cinéma|plage|piscine|local|archives|réserve|entrepôt|open space|vestiaire|sauna|escalier|cage d'escalier|entrée|garage|bibliothèque|bureau du patron|salle de bain|jacuzzi|spa|forêt|parc|taxi|train|avion|bateau|plateau|studio|atelier|labo|laboratoire|infirmerie|salle de sport|loge|cabine";
+  const MOVE_RE = new RegExp("(?:on (?:va|file|monte|descend|part|se rend|entre|passe|s'enferme|s'isole)|allons|entrons|montons|je (?:t'entraîne|t'emmène|te conduis|te pousse|t'attire)|tu (?:m'entraînes|m'emmènes|me conduis|me pousses|m'attires)|(?:elle|il) (?:m'entraîne|t'entraîne)|nous (?:entrons|arrivons|sommes|voilà)|on (?:est|arrive)|(?:je|tu) (?:m'enferme|t'enfermes?|entre|entres|rentre|rentres|file|files|me glisse|te glisses?|retourne|retournes)|direction|(?:je|tu) (?:t'|m')installe|arrivés?|réfugiés?|enfermés?)[^.!?\\n]{0,30}?(?:dans|vers|jusqu'(?:à|au)|au|à la|à l'|en|sur)\\s+(?:le |la |l'|les |mon |ma |ton |ta |son |sa |un |une |notre |votre )?(" + LIEU_NOUNS + ")((?:\\s+(?:de|du|des|d')\\s*[a-zà-ÿ'-]+){0,2}(?:\\s+(?:fermée?|vide|privée?|du fond|d'à côté|voisine?|isolée?))?)", "i");
+  const CLOTH_RE = /(?:enl[eè]v\w*|retir\w*|[ôo]t\w*|d[ée]grafe\w*|fai[st] (?:tomber|glisser)|baiss\w*|arrach\w*|d[ée]boutonn\w*|fais sauter)\s+(?:lentement |doucement |vite )?(?:ta|ma|sa|ton|mon|son|tes|mes|ses|le|la|les)\s+(jupe|robe|culotte|string|chemisier|chemise|soutien-gorge|collants|bas|pantalon|jean|veste|blazer|t-shirt|tee-shirt|pull|top|nuisette|tanga|shorty|talons|chaussures|escarpins|lunettes|cravate|boxer|caleçon|slip|ceinture)/gi;
+  function localEtatPatch(charId, userText, reply, messages) {
+    const e = loadEtat(charId);
+    const txt = String(userText || "") + "\n" + String(reply || "");
+    const ev = [];
+    // Lieu de départ (premier message du personnage : « Dans la kitchenette déserte… »), pour savoir ce qu'on a quitté
+    if (!e.lieu) {
+      const firstA = (Array.isArray(messages) ? messages : []).find((m) => m && m.role === "assistant");
+      const m0 = String((firstA && firstA.content) || "").match(new RegExp("(?:dans|sur|à|au|en)\\s+(?:le |la |l'|les |un |une |son |sa |ton |ta |mon |ma )?(" + LIEU_NOUNS + ")(?![a-zà-ÿ])", "i"));
+      if (m0) { e.lieu = m0[1].toLowerCase(); e.lieux = [e.lieu]; }
+    }
+    // Lieu : dernier déplacement mentionné (joueur puis réponse)
+    let lieu = "";
+    for (const src of [String(userText || ""), String(reply || "")]) {
+      const re = new RegExp(MOVE_RE.source, "gi"); let m;
+      while ((m = re.exec(src))) lieu = (m[1] + (m[2] || "")).replace(/\s+/g, " ").trim().toLowerCase();
+    }
+    if (lieu && lieu !== String(e.lieu || "").toLowerCase()) {
+      e.lieu = lieu; e.lieu_detail = "";
+      e.lieux = (Array.isArray(e.lieux) ? e.lieux : []).filter((x) => x !== lieu).concat([lieu]).slice(-6);
+      ev.push("→ " + lieu);
+    }
+    const det = [];
+    if (/(?:ferm\w*|verrouill\w*|tourn\w* la clé)[^.!?]{0,20}(?:la )?porte|porte (?:fermée|verrouillée|close)/i.test(txt)) det.push("porte fermée");
+    if (/(?:tir\w*|ferm\w*|baiss\w*)[^.!?]{0,15}(?:les )?(?:rideaux|stores|volets)|(?:rideaux|stores) (?:tirés|fermés|baissés)/i.test(txt)) det.push("rideaux tirés");
+    if (det.length) e.lieu_detail = Array.from(new Set(String(e.lieu_detail || "").split(", ").filter(Boolean).concat(det))).join(", ");
+    // Vêtements retirés (et remis)
+    let c;
+    const rr = new RegExp(CLOTH_RE.source, "gi");
+    while ((c = rr.exec(txt))) { const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
+    if (/(?:se rhabill|me rhabill|te rhabill|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
+    // Positions faites
+    try {
+      const p = positionNow([{ role: "user", content: userText }, { role: "assistant", content: reply }]);
+      if (p && p[0]) { const n = String(p[0]); if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; }
+    } catch (_) {}
+    // Refus / frein de sa part (réplique)
+    const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
+    const rf = said.match(/(?:pas si vite|non[,!.]? (?:pas (?:ça|ici|maintenant|comme ça)|arrête)|je ne veux pas[^.!?»]{0,40}|pas (?:ici|maintenant|ce soir)[,!.]|on ne peut pas[^.!?»]{0,30}|arrête[,!.])/i);
+    if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); }
+    if (ev.length) e.chrono = (Array.isArray(e.chrono) ? e.chrono : []).concat(ev).slice(-16);
+    e.maj = Date.now();
+    try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
+    return e;
+  }
+  window.leaLocalEtat = localEtatPatch;
   window.leaLoadEtat = loadEtat;
   /** Bloc compact pour les consignes (≈ 300 à 700 caractères). */
   function etatPromptBlock(char, charId) {
     const e = loadEtat(charId);
     const first = String((char && char.name) || "Elle").split(" ")[0];
     const parts = [];
-    if (e.lieu) parts.push("Lieu : " + e.lieu + (e.chez ? " (chez " + (/^(elle|toi|moi)$/i.test(e.chez) ? first : /^(lui|joueur|le joueur)$/i.test(e.chez) ? "le joueur" : e.chez) + ")" : ""));
+    if (e.lieu) parts.push("Lieu ACTUEL : " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (e.chez ? " (chez " + (/^(elle|toi|moi)$/i.test(e.chez) ? first : /^(lui|joueur|le joueur)$/i.test(e.chez) ? "le joueur" : e.chez) + ")" : ""));
+    if (Array.isArray(e.lieux) && e.lieux.length > 1) parts.push("Lieux déjà quittés (n'y retourne pas sans qu'on y aille) : " + e.lieux.slice(0, -1).slice(-4).join(" → "));
+    if (Array.isArray(e.retires) && e.retires.length) parts.push("Vêtements déjà retirés : " + e.retires.slice(-8).join(", "));
     if (e.elle_porte) parts.push(first + " porte : " + e.elle_porte);
     if (e.il_porte) parts.push("Le joueur porte : " + e.il_porte);
     if (e.position) parts.push("Position : " + e.position);
@@ -4219,6 +4272,9 @@
     const pn = Object.keys(e.personnes || {});
     if (pn.length) parts.push("Personnes : " + pn.map((n) => n + " = " + e.personnes[n]).join(" ; "));
     if (e.premieres && e.premieres.length) parts.push("Premières fois déjà vécues : " + e.premieres.slice(-8).join(" · "));
+    if (Array.isArray(e.positions) && e.positions.length) parts.push("Positions déjà faites : " + e.positions.slice(-8).join(", "));
+    if (Array.isArray(e.refus) && e.refus.length) parts.push(first + " a refusé / freiné : " + e.refus.slice(-4).join(" · "));
+    if (Array.isArray(e.chrono) && e.chrono.length) parts.push("Déroulé : " + e.chrono.slice(-8).join(" → "));
     if (e.relation) parts.push("Entre vous : " + e.relation);
     if (!parts.length) return "";
     return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
@@ -4481,7 +4537,7 @@
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
-      "SCÉNARIO (canon, permanent — c'est TON histoire : suis-le, joue la situation de départ et l'initiative prévue, garde le rôle et le lieu) :\n" + scenarioForPrompt(c),
+      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT DE L'HISTOIRE et les derniers messages qui font foi — ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
       "Personnalité: " + String(c.personality || "").slice(0, 700),
       c.reactions ? "RÉACTIONS PROPRES À " + charName.toUpperCase() + " (à respecter, c'est ce qui la rend unique ; ne les récite pas, incarne-les) :\n" + String(c.reactions).slice(0, 1400) : "",
       "Apparence: " + String(c.appearance || "").slice(0, 280),
@@ -5420,7 +5476,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu|ÉTAT DE LA SCÈNE|SOUVENIRS LIÉS)/],
+      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|SCÉNARIO DE DÉPART|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu|ÉTAT DE LA SCÈNE|SOUVENIRS LIÉS)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -7868,6 +7924,9 @@
         }
       } catch (_) {}
       if (memPatch && memPatch.etat) { try { mergeEtat(charId, memPatch.etat); } catch (_) {} delete memPatch.etat; }
+      // Suivi local (lieux, vêtements, positions, refus) APRÈS le modèle : ce qui est écrit noir sur blanc dans les
+      // messages l'emporte, même si le modèle n'a rien rempli
+      try { const lastU2 = [...messages].reverse().find((m) => m && m.role === "user"); localEtatPatch(charId, lastU2 && lastU2.content, reply, messages); } catch (_) {}
       if (memPatch) {
         delete memPatch.story;
         delete memPatch.storyUpTo;
