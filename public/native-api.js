@@ -61,7 +61,7 @@
   }
 
   // ---------- Modèles disponibles (Google et Groq retirent régulièrement des modèles) ----------
-  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
   function geminiRank(name) {
     const v = parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
     return v * 10 - (/lite/.test(name) ? 3 : 0) - (/preview|exp/.test(name) ? 1 : 0);
@@ -70,17 +70,26 @@
   async function geminiModelsFor(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.geminiModels") || "null");
-      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 2) return c.list;
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 3) return c.list;
     } catch (_) {}
     try {
       const r = await httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { "x-goog-api-key": key }, 12000);
       const models = (r.json && r.json.models) || [];
-      const list = models
+      const all = models
         .filter((m) => (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0)
         .map((m) => String(m.name || "").replace(/^models\//, ""))
         .filter((n) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|embed|thinking|computer|robotics|native|-\d{2}-\d{2,4}$|-\d{3}$/.test(n))
-        .sort((a, b) => geminiRank(b) - geminiRank(a))
-        .slice(0, 3);
+        .sort((a, b) => geminiRank(b) - geminiRank(a));
+      // Les 2 Flash les plus récents (souvent saturés : 503 « high demand » sur le palier gratuit), puis les « lite »
+      // et les générations plus anciennes et stables (3.5, 2.5…), moins demandées : 7 modèles au plus
+      const flash = all.filter((n) => !/lite/.test(n));
+      const lite = all.filter((n) => /lite/.test(n));
+      const list = [];
+      const add = (n) => { if (n && list.indexOf(n) < 0 && list.length < 7) list.push(n); };
+      flash.slice(0, 2).forEach(add);
+      lite.slice(0, 2).forEach(add);
+      ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"].forEach((n) => { if (all.indexOf(n) >= 0) add(n); });
+      flash.slice(2).forEach(add);
       // Gemma 4 (même clé, quota séparé des Flash, filtre plus souple) : relais quand les Flash sont au quota ou refusent
       const names = models.map((m) => String(m.name || "").replace(/^models\//, ""));
       ["gemma-4-31b-it", "gemma-4-26b-a4b-it"].forEach((g) => { if (names.indexOf(g) >= 0) list.push(g); });

@@ -1746,7 +1746,7 @@ async function runKeyTest() {
   const line = (t) => { lines.push(t); show(); };
   line("⏳ Test en cours…");
   lines.length = 0;
-  try { localStorage.removeItem("lea.geminiModels"); localStorage.removeItem("lea.groqModels2"); } catch (_) {}
+  try { localStorage.removeItem("lea.geminiModels"); localStorage.removeItem("lea.groqModels2"); Object.keys(localStorage).filter((k) => /^lea\.gDown\./.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (_) {}
   // Gemini : chaque clé est essayée sur plusieurs modèles (le plus récent a souvent un quota gratuit nul) ; le détail du
   // quota Google (par jour / par minute, limite) est affiché pour comprendre un 429 sur une clé pas encore utilisée
   const gQuota = (r) => {
@@ -1761,7 +1761,7 @@ async function runKeyTest() {
     const models = window.leaLlmModels ? await window.leaLlmModels.gemini(k) : ["gemini-2.5-flash"];
     const res = [];
     let okModel = "";
-    for (const m of models.slice(0, 4)) {
+    for (const m of models.slice(0, 9)) {
       const t0 = Date.now();
       const r = await xPost("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent",
         { contents: [{ role: "user", parts: [{ text: "Réponds juste : ok" }] }], generationConfig: { maxOutputTokens: 20 } }, "x-goog-api-key: " + k, 25000);
