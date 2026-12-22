@@ -2623,7 +2623,7 @@ async function runSceneImageJob(c) {
     // Tenue et lieu actuels lus dans la conversation par le modèle de dialogue (repli : dictionnaire)
     let desc = null;
     const allowNude = !!(window.leaRealNudityOk && window.leaRealNudityOk(c));
-    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude })) : null; } catch (_) { desc = null; }
+    try { desc = window.leaSceneDescribe ? await window.leaSceneDescribe(mem, chatMsgs, Object.assign({}, st, { allowNude, charId })) : null; } catch (_) { desc = null; }
     // Repli sans modèle de texte : baiser / étreinte des derniers messages (avant : photo seule, bras levés contre un mur)
     const lastTxt2 = chatMsgs.slice(-2).map((m) => m.content || "").join(" ");
     const fbPose = !desc && window.leaPoseEnFromText ? window.leaPoseEnFromText(lastTxt2) : "";
