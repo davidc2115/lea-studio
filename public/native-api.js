@@ -67,7 +67,15 @@
     return v * 10 - (/lite/.test(name) ? 3 : 0) - (/preview|exp/.test(name) ? 1 : 0);
   }
   /** Liste les modèles Gemini « flash » réellement ouverts à cette clé (cache 12 h). */
+  // Modèles Gemini qui ont répondu au « Tester mes clés » (ex. 3.5 Flash-Lite pendant que 3.8 / 3.7 Flash sont saturés) :
+  // placés en tête pendant 6 h, sinon chaque message perdait jusqu'à 20 s sur les modèles en 503 / délai dépassé
   async function geminiModelsFor(key) {
+    const list = await geminiModelsForRaw(key);
+    let fast = [];
+    try { const g = JSON.parse(localStorage.getItem("lea.gFast") || "null"); if (g && g.list && Date.now() - g.at < 6 * 3600e3) fast = g.list; } catch (_) {}
+    return fast.filter((m) => list.indexOf(m) >= 0 || /^gemini-/.test(m)).concat(list.filter((m) => fast.indexOf(m) < 0));
+  }
+  async function geminiModelsForRaw(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.geminiModels") || "null");
       if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 3) return c.list;
@@ -1460,7 +1468,10 @@
     const cup = String(ph.bonnet || "").toUpperCase();
     // « gigantic breasts » (G à J) donnait des poitrines caricaturales plus grosses que le torse sur les modèles manga
     t.push(/^[G-J]$/.test(cup) ? "huge breasts, heavy breasts" : /^F$/.test(cup) ? "large breasts, big breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts");
-    t.unshift(age >= 45 ? "mature female, milf, adult woman, " + age + " years old" : age >= 33 ? "mature female, adult woman, " + age + " years old" : "adult woman, " + age + " years old, womanly body");
+    // WAI / Illustrious dessinent volontiers un visage d'adolescente : âge et maturité pondérés pour les 30 ans et plus
+    t.unshift(age >= 45 ? "(mature female:1.35), milf, " + age + " years old"
+      : age >= 30 ? "(mature female:1.3), milf, " + age + " years old"
+      : "adult woman, " + age + " years old, womanly body");
     return t.filter(Boolean).join(", ");
   }
   window.leaAnimeTraits = animeTraitTags;
@@ -1560,7 +1571,7 @@
 
   function duoGirlPhrase(p, side) {
     const tags = animeTraitTags({ age: p.age, physique: p.physique, looks_en: p.looks_en })
-      .split(/,\s*/).filter((t) => t && !/^(adult woman|womanly body|mature female|milf|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
+      .split(/,\s*/).filter((t) => t && !/^(\(mature female:[\d.]+\)|adult woman|womanly body|mature female|milf|\d+ years old|curly hair|wavy hair|straight hair|hair bun|ponytail|braid|bangs|freckles|glasses)$/.test(t));
     // Morphologie et poitrine renforcées : ce sont elles que le modèle perdait en premier
     const MORPH = /^(slim|slender|tall|toned|athletic|muscular female|curvy|hourglass figure|wide hips|narrow waist|voluptuous|thick thighs|pear-shaped|plump|chubby|soft belly|fat|petite)$/;
     const body = tags.filter((t) => MORPH.test(t)), bust = tags.filter((t) => /breasts$/.test(t));
@@ -4211,6 +4222,25 @@
   const LIEU_NOUNS = "bureau|salle de réunion|salle de pause|kitchenette|cuisine|salon|chambre(?: d'hôtel)?|salle de bains?|douche|toilettes|couloir|ascenseur|voiture|parking|cave|grenier|jardin|terrasse|balcon|restaurant|bar|hôtel|appartement|maison|cinéma|plage|piscine|local|archives|réserve|entrepôt|open space|vestiaire|sauna|escalier|cage d'escalier|entrée|garage|bibliothèque|bureau du patron|salle de bain|jacuzzi|spa|forêt|parc|taxi|train|avion|bateau|plateau|studio|atelier|labo|laboratoire|infirmerie|salle de sport|loge|cabine";
   const MOVE_RE = new RegExp("(?:on (?:va|file|monte|descend|part|se rend|entre|passe|s'enferme|s'isole)|allons|entrons|montons|je (?:t'entraîne|t'emmène|te conduis|te pousse|t'attire)|tu (?:m'entraînes|m'emmènes|me conduis|me pousses|m'attires)|(?:elle|il) (?:m'entraîne|t'entraîne)|nous (?:entrons|arrivons|sommes|voilà)|on (?:est|arrive)|(?:je|tu) (?:m'enferme|t'enfermes?|entre|entres|rentre|rentres|file|files|me glisse|te glisses?|retourne|retournes)|direction|(?:je|tu) (?:t'|m')installe|arrivés?|réfugiés?|enfermés?)[^.!?\\n]{0,30}?(?:dans|vers|jusqu'(?:à|au)|au|à la|à l'|en|sur)\\s+(?:le |la |l'|les |mon |ma |ton |ta |son |sa |un |une |notre |votre )?(" + LIEU_NOUNS + ")((?:\\s+(?:de|du|des|d')\\s*[a-zà-ÿ'-]+){0,2}(?:\\s+(?:fermée?|vide|privée?|du fond|d'à côté|voisine?|isolée?))?)", "i");
   const CLOTH_RE = /(?:enl[eè]v\w*|retir\w*|[ôo]t\w*|d[ée]grafe\w*|fai[st] (?:tomber|glisser)|baiss\w*|arrach\w*|d[ée]boutonn\w*|fais sauter)\s+(?:lentement |doucement |vite )?(?:ta|ma|sa|ton|mon|son|tes|mes|ses|le|la|les)\s+(jupe|robe|culotte|string|chemisier|chemise|soutien-gorge|collants|bas|pantalon|jean|veste|blazer|t-shirt|tee-shirt|pull|top|nuisette|tanga|shorty|talons|chaussures|escarpins|lunettes|cravate|boxer|caleçon|slip|ceinture)/gi;
+  /**
+   * L'état appartient à UNE conversation : si la conversation a été recommencée (messages supprimés jusqu'au début,
+   * nouvelle histoire…), l'ancien état (« bureau du joueur ») ne doit pas suivre — la scène de la kitchenette était
+   * dessinée « office, desk » et le modèle se croyait déjà au bureau.
+   */
+  function syncEtatConversation(charId, messages) {
+    const arr = Array.isArray(messages) ? messages : [];
+    const first = arr.find((m) => m && m.role === "assistant") || arr[0];
+    if (!first) return;
+    const sig = String(first.ts || "") + "|" + String(first.content || "").slice(0, 60);
+    const e = loadEtat(charId);
+    const nUser = arr.filter((m) => m && m.role === "user").length;
+    if (e.conv && e.conv === sig && !(nUser <= 1 && Array.isArray(e.lieux) && e.lieux.length > 1)) return;
+    if (!e.conv && nUser > 3) { e.conv = sig; try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} return; }
+    try { localStorage.setItem(etatKey(charId), JSON.stringify({ conv: sig, personnes: e.personnes || {}, premieres: [] })); } catch (_) {}
+    // le lieu et la tenue de la mémoire longue suivent la même conversation
+    try { const mk = memoryKey(charId); const m = JSON.parse(localStorage.getItem(mk) || "null"); if (m && typeof m === "object" && e.conv) { delete m.scene; delete m.wardrobe; localStorage.setItem(mk, JSON.stringify(m)); } } catch (_) {}
+  }
+  window.leaSyncEtat = syncEtatConversation;
   function localEtatPatch(charId, userText, reply, messages) {
     const e = loadEtat(charId);
     const txt = String(userText || "") + "\n" + String(reply || "");
@@ -4245,6 +4275,13 @@
     if (/(?:ferm\w*|verrouill\w*|tourn\w* la clé)[^.!?]{0,20}(?:la )?porte|porte (?:fermée|verrouillée|close)/i.test(txt)) det.push("porte fermée");
     if (/(?:tir\w*|ferm\w*|baiss\w*)[^.!?]{0,15}(?:les )?(?:rideaux|stores|volets)|(?:rideaux|stores) (?:tirés|fermés|baissés)/i.test(txt)) det.push("rideaux tirés");
     if (det.length) e.lieu_detail = Array.from(new Set(String(e.lieu_detail || "").split(", ").filter(Boolean).concat(det))).join(", ");
+    // Sa tenue, la première fois qu'elle la décrit (« mon pantalon de travail », « ma robe ») : sinon le modèle la
+    // changeait d'un message à l'autre (pantalon puis « pas ma robe »)
+    if (!e.elle_porte) {
+      const wear = (String(reply || "").match(/(?<![\wÀ-ÿ])(?:mon|ma|mes) ((?:pantalon|tailleur|jupe|robe|chemisier|chemise|blazer|pull|jean|top|débardeur|nuisette|collants|bas)(?: (?:de travail|crayon|moulante?|ajustée?|fluide|en soie|en lin|noire?|blanche?|rouge|bleue?|courte?|longue?))?)/gi) || [])
+        .map((x) => x.replace(/^(?:mon|ma|mes) /i, "").toLowerCase());
+      if (wear.length) e.elle_porte = Array.from(new Set(wear)).slice(0, 3).join(", ");
+    }
     // Vêtements retirés (et remis)
     let c;
     const rr = new RegExp(CLOTH_RE.source, "gi");
@@ -5157,7 +5194,7 @@
         const ta = Date.now();
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
           { model, messages: msgs, temperature: 0.9, top_p: 0.95, max_tokens: 900, stream: false },
-          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.min(26000, 55000 - (Date.now() - t0)) });
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.min(20000, 42000 - (Date.now() - t0)) });
         const d = r.json || {};
         const msg = d.choices && d.choices[0] && d.choices[0].message;
         const text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
@@ -7094,6 +7131,7 @@
     return out.concat(moving).join("\n");
   }
   async function generateReply(char, messages, st, charId) {
+    try { syncEtatConversation(charId, messages); } catch (_) {}
     messages = dedupeConsecutive(messages);
     const tReply0 = Date.now();
     // Temps passé dans l'analyse de scène : ne compte pas dans la marge des relances
@@ -7582,7 +7620,16 @@
         }
         return out;
       };
-      const unify = (t) => { const e = decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      // « … » murmure-je → « … » je murmure ; « Je le regarde… priant pour qu'il comprenne » (le joueur à la 3e personne)
+      // → « je te regarde… pour que tu comprennes » quand aucun autre homme n'est nommé dans la phrase
+      const voiceFix = (t) => String(t)
+        .replace(/»(\s*\*?\s*)([a-zàâçéèêëîïôûùüÿœ]+e)-je(?![\wÀ-ÿ])/gi, (m, sp, v) => "»" + sp + "je " + v.toLowerCase())
+        .replace(/([^.!?«»]*)(?=[.!?]|$)/g, (sent) => {
+          if (/«|»/.test(sent) || /(?<!^|[.!?]\s)\b[A-ZÀ-Ý][a-zà-ÿ]{2,}/.test(sent.replace(/^\s*\*?\s*[A-ZÀ-Ý]/, "")) && !/David/.test(sent)) return sent;
+          return sent.replace(/\b([Jj]e) l(?:e |')(regarde|fixe|serre|embrasse|caresse|sens|vois|attire|enlace|observe|supplie)\b/g, (m, j, v) => j + " te " + v)
+            .replace(/\bpour qu'il (comprenne|m'entende|me voie|arrête|continue)\b/g, (m, v) => "pour que tu " + ({ comprenne: "comprennes", "m'entende": "m'entendes", "me voie": "me voies", "arrête": "arrêtes", continue: "continues" }[v]));
+        });
+      const unify = (t) => { const e = voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
@@ -7655,7 +7702,9 @@
       // se dégonfle en lui ») ; mieux vaut un message clair « quotas épuisés » qu'une réplique absurde
       // NVIDIA (pas de plafond journalier) juste après Groq, avant Gemini (souvent surchargé : 20 s perdues)
       const nvOff = (() => { try { return Number(localStorage.getItem("lea.nvOff") || 0) > Date.now(); } catch (_) { return false; } })();
-      if (nvKeys.length && !nvOff) { const gi = order.indexOf("groq"); order.splice(gi >= 0 ? gi + 1 : 0, 0, "nvidia"); }
+      // NVIDIA EN PREMIER (choix du joueur) : Nemotron 3 Ultra 550B / 3.5 Super, bien meilleurs en français que Qwen 27B
+      // (Groq), sans plafond par jour ; Groq puis Gemini en secours
+      if (nvKeys.length && !nvOff) order.unshift("nvidia");
       if (localReady() && !groqKeys.length && !geminiKeys.length && !nvKeys.length) order.push("local");
       // Gemini Nano ne suit pas assez le scénario (il redemande « tu es prêt ? » après un oui, répète ses propositions) :
       // il passe en SECOURS pour les échanges SFW, après Groq et Gemini, avant le modèle local

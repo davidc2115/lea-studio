@@ -3253,7 +3253,7 @@ function renderSettings() {
         <div class="settings-block"><label for="set-openai">OpenAI <span class="hint">(optionnel)</span></label>${secret("set-openai", s.openaiKeys, "sk-…")}</div>
         <div class="settings-block"><label for="set-groq">Groq <span class="hint">(optionnel)</span></label>${secret("set-groq", s.groqKeys, "gsk_…")}</div>
         <div class="settings-block"><label for="set-nvidia">NVIDIA <span class="hint">(optionnel, test)</span></label>${secret("set-nvidia", s.nvidiaKeys, "nvapi-…")}
-          <p class="hint">Clé gratuite sur build.nvidia.com (connexion, puis « Generate API Key » sur la page d'un modèle). Pas de plafond par jour, environ 40 messages par minute ; gros modèles (Kimi, GLM, DeepSeek…). Répond juste après Groq.</p></div>
+          <p class="hint">Clé gratuite sur build.nvidia.com (connexion, puis « Generate API Key » sur la page d'un modèle). Pas de plafond par jour, environ 40 messages par minute ; gros modèles (Kimi, GLM, DeepSeek…). Répond en premier (Groq puis Gemini en secours).</p></div>
         <div class="settings-block"><label>📱 Gemini Nano (local, sur ton téléphone)</label>
           <p class="hint">Secours sans quota pour les échanges du quotidien (SFW) quand Groq et Gemini sont épuisés ou en panne ; il suit moins bien le scénario, donc Groq puis Gemini répondent d'abord.</p>
           <div class="hint" id="nano-status">Vérification…</div>
