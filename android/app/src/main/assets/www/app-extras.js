@@ -1806,6 +1806,7 @@ async function runKeyTest() {
       const good = results.filter((x) => x.ok);
       set((good.length ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + ids.length + " modèles · " +
         results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" : " ✗ " + x.err)).join(" · "));
+      try { if (good.length) localStorage.removeItem("lea.nvOff"); else localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {}
       try { if (good.length) localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: results.filter((x) => x.ok).sort((p, q) => p.s - q.s).map((x) => cands.find((c) => c.endsWith("/" + x.model))) })); } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));

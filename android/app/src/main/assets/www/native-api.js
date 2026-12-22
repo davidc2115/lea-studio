@@ -5080,7 +5080,7 @@
     let calls = 0;
     outer: for (const model of models) {
       for (const key of ks) {
-        if (calls >= 4 || Date.now() - t0 > 50000) break outer;
+        if (calls >= 2 || Date.now() - t0 > 50000) break outer;
         calls++;
         const ta = Date.now();
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
@@ -5106,6 +5106,8 @@
         continue outer;
       }
     }
+    // Tout en délai dépassé : NVIDIA mis de côté 20 min (sinon chaque message attendait ~50 s avant Gemini)
+    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — mis de côté 20 min"; }
     llmTrace({ engine: "nvidia", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "NVIDIA : aucun modèle disponible");
   }
@@ -7537,7 +7539,8 @@
       // Modèle local seulement s'il n'y a AUCUNE clé en ligne : en secours, ses réponses étaient incohérentes (« mon sexe
       // se dégonfle en lui ») ; mieux vaut un message clair « quotas épuisés » qu'une réplique absurde
       // NVIDIA (pas de plafond journalier) juste après Groq, avant Gemini (souvent surchargé : 20 s perdues)
-      if (nvKeys.length) { const gi = order.indexOf("groq"); order.splice(gi >= 0 ? gi + 1 : 0, 0, "nvidia"); }
+      const nvOff = (() => { try { return Number(localStorage.getItem("lea.nvOff") || 0) > Date.now(); } catch (_) { return false; } })();
+      if (nvKeys.length && !nvOff) { const gi = order.indexOf("groq"); order.splice(gi >= 0 ? gi + 1 : 0, 0, "nvidia"); }
       if (localReady() && !groqKeys.length && !geminiKeys.length && !nvKeys.length) order.push("local");
       // Gemini Nano ne suit pas assez le scénario (il redemande « tu es prêt ? » après un oui, répète ses propositions) :
       // il passe en SECOURS pour les échanges SFW, après Groq et Gemini, avant le modèle local
