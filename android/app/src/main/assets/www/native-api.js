@@ -5031,7 +5031,8 @@
   /** Clé Mistral (32 caractères, sans « sk- ») : même format d'API qu'OpenAI, offre gratuite bien plus large que Groq. */
   const isMistralKey = (k) => !/^sk-/.test(String(k || "").trim());
   // ===== NVIDIA Build (build.nvidia.com) : pas de plafond journalier, ~40 requêtes / minute par clé =====
-  const NV_PREFER = ["moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
+  // Modèles rapides d'abord (Kimi « pro » réfléchit longtemps avant d'écrire : risque de dépasser le délai)
+  const NV_PREFER = ["z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "moonshotai/kimi-k3.1-pro", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
   async function nvidiaModels(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.nvModels") || "null");
