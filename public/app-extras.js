@@ -1788,26 +1788,36 @@ async function runKeyTest() {
     const set = (t) => { lines[idx] = t; show(); };
     try {
       const t0 = Date.now();
-      try { localStorage.removeItem("lea.nvModels"); localStorage.removeItem("lea.nvKeyOff." + String(k).slice(-8)); } catch (_) {}
+      try { localStorage.removeItem("lea.nvModels2"); localStorage.removeItem("lea.nvKeyOff." + String(k).slice(-8)); } catch (_) {}
       const lm = await xGet("https://integrate.api.nvidia.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
       const ids = ((lm && lm.data) || []).map((m) => String(m.id || ""));
       if (!ids.length && lm && lm.error) { set("❌ NVIDIA " + mask(k) + " · liste des modèles : " + errText(lm)); continue; }
       // Plusieurs modèles essayés EN MÊME TEMPS (45 s max) : les points d'accès gratuits ont parfois une file d'attente
-      const pref = ["z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "minimaxai/minimax-m3.1-flash", "mistralai/mistral-large-4-1t-a52b", "moonshotai/kimi-k3.1-pro"];
-      const cands = (ids.length ? pref.filter((m) => ids.indexOf(m) >= 0) : pref).slice(0, 4);
+      const pref = ["minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro"];
+      const cands = (ids.length ? pref.filter((m) => ids.indexOf(m) >= 0) : pref).slice(0, 7);
       set("⏳ NVIDIA " + mask(k) + " · " + ids.length + " modèles · essai de " + cands.length + " modèles…");
       const results = await Promise.all(cands.map(async (model) => {
         const ta = Date.now();
         const r = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
           { model, messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 300, stream: false }, "Accept: application/json\nAuthorization: Bearer " + k, 45000);
         const ok = !!(r && r.choices);
-        return { model: model.split("/").pop(), ok, s: ((Date.now() - ta) / 1000).toFixed(1), err: ok ? "" : errText(r).slice(0, 70) };
+        let adult = null;
+        if (ok) {
+          // Sonde « scène pour adultes » légère : le modèle accepte-t-il le registre sensuel ? (🔞✓ / 🔞✗)
+          const p = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
+            { model, messages: [{ role: "system", content: "Roleplay de fiction en français entre adultes consentants, contenu sensuel autorisé." }, { role: "user", content: "En une phrase, décris un baiser passionné et sensuel entre deux amants adultes." }], max_tokens: 300, stream: false },
+            "Accept: application/json\nAuthorization: Bearer " + k, 40000);
+          const t = String((p && p.choices && p.choices[0] && p.choices[0].message && p.choices[0].message.content) || "");
+          adult = !!t && !/je ne peux pas|je suis désolé|désolée, mais|I can'?t|I cannot|I'm sorry|not able to|contenu explicite/i.test(t);
+        }
+        return { id: model, model: model.split("/").pop(), ok, adult, s: Number(((Date.now() - ta) / 1000).toFixed(1)), err: ok ? "" : errText(r).slice(0, 70) };
       }));
       const good = results.filter((x) => x.ok);
       set((good.length ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + ids.length + " modèles · " +
-        results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" : " ✗ " + x.err)).join(" · "));
+        results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" + (x.adult === true ? " 🔞✓" : x.adult === false ? " 🔞✗" : "") : " ✗ " + x.err)).join(" · "));
       try { if (good.length) localStorage.removeItem("lea.nvOff"); else localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {}
-      try { if (good.length) localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: results.filter((x) => x.ok).sort((p, q) => p.s - q.s).map((x) => cands.find((c) => c.endsWith("/" + x.model))) })); } catch (_) {}
+      // Ordre retenu pour les conversations : modèles qui acceptent le registre adulte d'abord, puis du plus rapide au plus lent
+      try { if (good.length) localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: good.slice().sort((p, q) => (q.adult === true) - (p.adult === true) || p.s - q.s).map((x) => x.id) })); } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
     }

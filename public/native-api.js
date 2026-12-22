@@ -5040,8 +5040,10 @@
   /** Clé Mistral (32 caractères, sans « sk- ») : même format d'API qu'OpenAI, offre gratuite bien plus large que Groq. */
   const isMistralKey = (k) => !/^sk-/.test(String(k || "").trim());
   // ===== NVIDIA Build (build.nvidia.com) : pas de plafond journalier, ~40 requêtes / minute par clé =====
-  // Modèles rapides d'abord (Kimi « pro » réfléchit longtemps avant d'écrire : risque de dépasser le délai)
-  const NV_PREFER = ["z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "moonshotai/kimi-k3.1-pro", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
+  // Modèles qui répondent vraiment sur les points d'accès gratuits (tests publics de novembre 2026) : MiniMax M3.1 Flash,
+  // Nemotron 3 Ultra 550B, Nemotron 3.5 Super, Qwen 4… ; GLM 5.3 Flash / DeepSeek V4.1 Flash / Gemma 4 31B restent
+  // bloqués 90 s en file d'attente : en dernier
+  const NV_PREFER = ["minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
   async function nvidiaModels(key) {
     // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
     let fast = [];
@@ -5051,7 +5053,7 @@
   }
   async function nvidiaModelsRaw(key) {
     try {
-      const c = JSON.parse(localStorage.getItem("lea.nvModels") || "null");
+      const c = JSON.parse(localStorage.getItem("lea.nvModels2") || "null");
       if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
     } catch (_) {}
     try {
@@ -5059,9 +5061,9 @@
       const ids = ((r.json && r.json.data) || []).map((m) => String(m.id || ""));
       if (ids.length) {
         const list = NV_PREFER.filter((m) => ids.indexOf(m) >= 0)
-          .concat(ids.filter((id) => NV_PREFER.indexOf(id) < 0 && /kimi|glm-5|deepseek-v[34]|mistral-large|qwen3-235|llama-4-maverick/i.test(id) && !/embed|guard|vl|coder/i.test(id)))
-          .slice(0, 6);
-        if (list.length) { try { localStorage.setItem("lea.nvModels", JSON.stringify({ at: Date.now(), list })); } catch (_) {} return list; }
+          .concat(ids.filter((id) => NV_PREFER.indexOf(id) < 0 && /kimi|glm-5|deepseek-v[34]|mistral-large|qwen[34]|llama-4-maverick|nemotron-3.*(ultra|super)/i.test(id) && !/embed|guard|coder|nano|bolt|decision/i.test(id)))
+          .slice(0, 8);
+        if (list.length) { try { localStorage.setItem("lea.nvModels2", JSON.stringify({ at: Date.now(), list })); } catch (_) {} return list; }
       }
     } catch (_) {}
     return NV_PREFER.slice(0, 4);
@@ -5101,7 +5103,7 @@
         tries.push(short + " ✗ " + why + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
         if (why === "clé refusée") { try { localStorage.setItem("lea.nvKeyOff." + String(key).slice(-8), String(Date.now() + 6 * 3600e3)); } catch (_) {} lastErr = "clé NVIDIA refusée — vérifie-la dans Réglages"; continue; }
         if (why === "quota minute") continue; // clé suivante
-        if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 24 * 3600e3)); localStorage.removeItem("lea.nvModels"); } catch (_) {} }
+        if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 24 * 3600e3)); localStorage.removeItem("lea.nvModels2"); } catch (_) {} }
         if (why === "délai" || why === "surchargé") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 10 * 60e3)); } catch (_) {} }
         continue outer;
       }
