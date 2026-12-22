@@ -67,7 +67,15 @@
     return v * 10 - (/lite/.test(name) ? 3 : 0) - (/preview|exp/.test(name) ? 1 : 0);
   }
   /** Liste les modèles Gemini « flash » réellement ouverts à cette clé (cache 12 h). */
+  // Modèles Gemini qui ont répondu au « Tester mes clés » (ex. 3.5 Flash-Lite pendant que 3.8 / 3.7 Flash sont saturés) :
+  // placés en tête pendant 6 h, sinon chaque message perdait jusqu'à 20 s sur les modèles en 503 / délai dépassé
   async function geminiModelsFor(key) {
+    const list = await geminiModelsForRaw(key);
+    let fast = [];
+    try { const g = JSON.parse(localStorage.getItem("lea.gFast") || "null"); if (g && g.list && Date.now() - g.at < 6 * 3600e3) fast = g.list; } catch (_) {}
+    return fast.filter((m) => list.indexOf(m) >= 0 || /^gemini-/.test(m)).concat(list.filter((m) => fast.indexOf(m) < 0));
+  }
+  async function geminiModelsForRaw(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.geminiModels") || "null");
       if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 3) return c.list;

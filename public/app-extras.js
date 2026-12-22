@@ -1765,7 +1765,12 @@ async function runKeyTest() {
       const t0 = Date.now();
       const r = await xPost("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent",
         { contents: [{ role: "user", parts: [{ text: "Réponds juste : ok" }] }], generationConfig: { maxOutputTokens: 20 } }, "x-goog-api-key: " + k, 25000);
-      if (r && r.candidates) { okModel = m + " · " + ((Date.now() - t0) / 1000).toFixed(1) + " s"; break; }
+      if (r && r.candidates) {
+        okModel = m + " · " + ((Date.now() - t0) / 1000).toFixed(1) + " s";
+        // modèle qui répond : essayé en premier dans les conversations (avant les Flash récents saturés)
+        try { const g = JSON.parse(localStorage.getItem("lea.gFast") || "{}"); const l = (g.list || []).filter((x) => x !== m); l.unshift(m); localStorage.setItem("lea.gFast", JSON.stringify({ at: Date.now(), list: l.slice(0, 3) })); } catch (_) {}
+        break;
+      }
       const code = (String((r && r.error) || "").match(/\d{3}/) || [""])[0];
       res.push(escapeHtml(m.replace(/^gemini-/, "")) + " ✗ " + (code === "429" ? (gQuota(r) || "quota") : code === "503" ? "surchargé" : errText(r).slice(0, 60)));
     }
