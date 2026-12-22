@@ -1766,16 +1766,27 @@ async function runKeyTest() {
   // NVIDIA Build : la clé est vérifiée (liste des modèles) puis un vrai essai de réponse sur le premier gros modèle
   if (!keyList(s.nvidiaKeys).length) line("➖ NVIDIA · aucune clé enregistrée (colle-la dans la case NVIDIA plus haut puis touche « Enregistrer »)");
   for (const k of keyList(s.nvidiaKeys).slice(0, 4)) {
-    const t0 = Date.now();
-    try { localStorage.removeItem("lea.nvModels"); localStorage.removeItem("lea.nvKeyOff." + String(k).slice(-8)); } catch (_) {}
-    const lm = await xGet("https://integrate.api.nvidia.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
-    const ids = ((lm && lm.data) || []).map((m) => String(m.id || ""));
-    const pref = ["moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
-    const model = pref.find((m) => ids.indexOf(m) >= 0) || pref[1];
-    const r = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
-      { model, messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 200, stream: false }, "Accept: application/json\nAuthorization: Bearer " + k);
-    const ok = r && r.choices;
-    line((ok ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + escapeHtml(model.split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" + (ids.length ? " · " + ids.length + " modèles" : "") : errText(r)));
+    // Ligne affichée tout de suite puis remplacée : le test NVIDIA peut prendre jusqu'à ~40 s, on croyait qu'il manquait
+    const idx = lines.length;
+    line("⏳ NVIDIA " + mask(k) + " · test en cours…");
+    const set = (t) => { lines[idx] = t; show(); };
+    try {
+      const t0 = Date.now();
+      try { localStorage.removeItem("lea.nvModels"); localStorage.removeItem("lea.nvKeyOff." + String(k).slice(-8)); } catch (_) {}
+      const lm = await xGet("https://integrate.api.nvidia.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
+      const ids = ((lm && lm.data) || []).map((m) => String(m.id || ""));
+      if (!ids.length && lm && lm.error) { set("❌ NVIDIA " + mask(k) + " · liste des modèles : " + errText(lm)); continue; }
+      // modèle rapide pour le test (les « pro » réfléchissent longtemps avant de répondre)
+      const pref = ["z-ai/glm-5.3-flash", "minimaxai/minimax-m3.1-flash", "deepseek-ai/deepseek-v4.1-flash", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b"];
+      const model = pref.find((m) => ids.indexOf(m) >= 0) || ids.find((m) => /glm|deepseek|kimi|minimax|mistral/i.test(m)) || pref[0];
+      set("⏳ NVIDIA " + mask(k) + " · " + escapeHtml(model.split("/").pop()) + " · " + ids.length + " modèles · essai de réponse…");
+      const r = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
+        { model, messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 300, stream: false }, "Accept: application/json\nAuthorization: Bearer " + k);
+      const ok = r && r.choices;
+      set((ok ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + escapeHtml(model.split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" + (ids.length ? " · " + ids.length + " modèles" : "") : errText(r)));
+    } catch (e) {
+      set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
+    }
   }
   for (const k of keyList(s.openaiKeys).slice(0, 2)) {
     const r = await xGet("https://api.openai.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
@@ -2392,7 +2403,10 @@ document.addEventListener("click", (e) => {
   if (x === "lb-upscale") { const k = currentLbKey(); if (k) upscaleImage(k); return; }
   if (x === "lb-faceref") { setFaceRef(currentLbKey()); return; }
   if (x === "lb-scene") { showSceneDetails(currentLbKey()); return; }
-  if (x === "keys-test") { runKeyTest(); return; }
+  if (x === "keys-test") {
+    runKeyTest().catch((e) => { const out = document.getElementById("keys-test-out"); if (out) out.innerHTML += "<br>⚠️ Test interrompu : " + escapeHtml(String((e && e.message) || e).slice(0, 200)); });
+    return;
+  }
   if (x === "mnn-download") { startMnnModelDownload(); return; }
   if (x === "cf-add") { addCloudflareAccount(); return; }
   if (x === "bond-reset") {
