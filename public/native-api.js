@@ -61,7 +61,7 @@
   }
 
   // ---------- Modèles disponibles (Google et Groq retirent régulièrement des modèles) ----------
-  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
+  const GEMINI_FALLBACK = ["gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"];
   function geminiRank(name) {
     const v = parseFloat((name.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || "0");
     return v * 10 - (/lite/.test(name) ? 3 : 0) - (/preview|exp/.test(name) ? 1 : 0);
@@ -70,17 +70,26 @@
   async function geminiModelsFor(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.geminiModels") || "null");
-      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 2) return c.list;
+      if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000 && c.v === 3) return c.list;
     } catch (_) {}
     try {
       const r = await httpGetJson("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { "x-goog-api-key": key }, 12000);
       const models = (r.json && r.json.models) || [];
-      const list = models
+      const all = models
         .filter((m) => (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0)
         .map((m) => String(m.name || "").replace(/^models\//, ""))
         .filter((n) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|embed|thinking|computer|robotics|native|-\d{2}-\d{2,4}$|-\d{3}$/.test(n))
-        .sort((a, b) => geminiRank(b) - geminiRank(a))
-        .slice(0, 3);
+        .sort((a, b) => geminiRank(b) - geminiRank(a));
+      // Les 2 Flash les plus récents (souvent saturés : 503 « high demand » sur le palier gratuit), puis les « lite »
+      // et les générations plus anciennes et stables (3.5, 2.5…), moins demandées : 7 modèles au plus
+      const flash = all.filter((n) => !/lite/.test(n));
+      const lite = all.filter((n) => /lite/.test(n));
+      const list = [];
+      const add = (n) => { if (n && list.indexOf(n) < 0 && list.length < 7) list.push(n); };
+      flash.slice(0, 2).forEach(add);
+      lite.slice(0, 2).forEach(add);
+      ["gemini-3.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"].forEach((n) => { if (all.indexOf(n) >= 0) add(n); });
+      flash.slice(2).forEach(add);
       // Gemma 4 (même clé, quota séparé des Flash, filtre plus souple) : relais quand les Flash sont au quota ou refusent
       const names = models.map((m) => String(m.name || "").replace(/^models\//, ""));
       ["gemma-4-31b-it", "gemma-4-26b-a4b-it"].forEach((g) => { if (names.indexOf(g) >= 0) list.push(g); });
@@ -5071,7 +5080,7 @@
     let calls = 0;
     outer: for (const model of models) {
       for (const key of ks) {
-        if (calls >= 4 || Date.now() - t0 > 50000) break outer;
+        if (calls >= 2 || Date.now() - t0 > 50000) break outer;
         calls++;
         const ta = Date.now();
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
@@ -5097,6 +5106,8 @@
         continue outer;
       }
     }
+    // Tout en délai dépassé : NVIDIA mis de côté 20 min (sinon chaque message attendait ~50 s avant Gemini)
+    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — mis de côté 20 min"; }
     llmTrace({ engine: "nvidia", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "NVIDIA : aucun modèle disponible");
   }
@@ -7528,7 +7539,8 @@
       // Modèle local seulement s'il n'y a AUCUNE clé en ligne : en secours, ses réponses étaient incohérentes (« mon sexe
       // se dégonfle en lui ») ; mieux vaut un message clair « quotas épuisés » qu'une réplique absurde
       // NVIDIA (pas de plafond journalier) juste après Groq, avant Gemini (souvent surchargé : 20 s perdues)
-      if (nvKeys.length) { const gi = order.indexOf("groq"); order.splice(gi >= 0 ? gi + 1 : 0, 0, "nvidia"); }
+      const nvOff = (() => { try { return Number(localStorage.getItem("lea.nvOff") || 0) > Date.now(); } catch (_) { return false; } })();
+      if (nvKeys.length && !nvOff) { const gi = order.indexOf("groq"); order.splice(gi >= 0 ? gi + 1 : 0, 0, "nvidia"); }
       if (localReady() && !groqKeys.length && !geminiKeys.length && !nvKeys.length) order.push("local");
       // Gemini Nano ne suit pas assez le scénario (il redemande « tu es prêt ? » après un oui, répète ses propositions) :
       // il passe en SECOURS pour les échanges SFW, après Groq et Gemini, avant le modèle local

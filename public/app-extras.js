@@ -1746,7 +1746,7 @@ async function runKeyTest() {
   const line = (t) => { lines.push(t); show(); };
   line("⏳ Test en cours…");
   lines.length = 0;
-  try { localStorage.removeItem("lea.geminiModels"); localStorage.removeItem("lea.groqModels2"); } catch (_) {}
+  try { localStorage.removeItem("lea.geminiModels"); localStorage.removeItem("lea.groqModels2"); Object.keys(localStorage).filter((k) => /^lea\.gDown\./.test(k)).forEach((k) => localStorage.removeItem(k)); } catch (_) {}
   // Gemini : chaque clé est essayée sur plusieurs modèles (le plus récent a souvent un quota gratuit nul) ; le détail du
   // quota Google (par jour / par minute, limite) est affiché pour comprendre un 429 sur une clé pas encore utilisée
   const gQuota = (r) => {
@@ -1761,7 +1761,7 @@ async function runKeyTest() {
     const models = window.leaLlmModels ? await window.leaLlmModels.gemini(k) : ["gemini-2.5-flash"];
     const res = [];
     let okModel = "";
-    for (const m of models.slice(0, 4)) {
+    for (const m of models.slice(0, 9)) {
       const t0 = Date.now();
       const r = await xPost("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent",
         { contents: [{ role: "user", parts: [{ text: "Réponds juste : ok" }] }], generationConfig: { maxOutputTokens: 20 } }, "x-goog-api-key: " + k, 25000);
@@ -1806,6 +1806,7 @@ async function runKeyTest() {
       const good = results.filter((x) => x.ok);
       set((good.length ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + ids.length + " modèles · " +
         results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" : " ✗ " + x.err)).join(" · "));
+      try { if (good.length) localStorage.removeItem("lea.nvOff"); else localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {}
       try { if (good.length) localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: results.filter((x) => x.ok).sort((p, q) => p.s - q.s).map((x) => cands.find((c) => c.endsWith("/" + x.model))) })); } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
