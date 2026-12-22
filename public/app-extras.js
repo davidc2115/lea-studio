@@ -1711,12 +1711,12 @@ function keyTestHtml() {
     <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="keys-test">Lancer le test</button></div>
     <div class="hint" id="keys-test-out"></div></div>`;
 }
-async function xPost(url, body, headers) {
+async function xPost(url, body, headers, timeoutMs) {
   const a = LA();
   if (!a || !a.httpPostJsonStart) return { error: "appli Android requise" };
   const id = a.httpPostJsonStart(url, JSON.stringify(body), headers || "");
   const t0 = Date.now();
-  while (Date.now() - t0 < 40000) {
+  while (Date.now() - t0 < (timeoutMs || 40000)) {
     await new Promise((r) => setTimeout(r, 150));
     const v = String(a.httpPostJsonPoll(id) || "");
     if (v === "pending") continue;
@@ -1747,13 +1747,29 @@ async function runKeyTest() {
   line("⏳ Test en cours…");
   lines.length = 0;
   try { localStorage.removeItem("lea.geminiModels"); localStorage.removeItem("lea.groqModels2"); } catch (_) {}
+  // Gemini : chaque clé est essayée sur plusieurs modèles (le plus récent a souvent un quota gratuit nul) ; le détail du
+  // quota Google (par jour / par minute, limite) est affiché pour comprendre un 429 sur une clé pas encore utilisée
+  const gQuota = (r) => {
+    const txt = String((r && r.body) || "") + JSON.stringify((r && r.error) || "");
+    const id = (txt.match(/"quotaId"\s*:\s*"([^"]+)"/) || [])[1] || "";
+    const val = (txt.match(/"quotaValue"\s*:\s*"?(\d+)/) || [])[1];
+    const retry = (txt.match(/"retryDelay"\s*:\s*"([^"]+)"/) || [])[1];
+    if (!id && !val) return "";
+    return (/PerDay/i.test(id) ? "quota par JOUR" : /PerMinute/i.test(id) ? "quota par minute" : id) + (val != null ? " (limite " + val + (val === "0" ? " : modèle non gratuit pour ce projet" : "") + ")" : "") + (retry ? " · réessai dans " + retry : "");
+  };
   for (const k of keyList(s.geminiKeys || s.GEMINI_API_KEYS).slice(0, 4)) {
-    const t0 = Date.now();
     const models = window.leaLlmModels ? await window.leaLlmModels.gemini(k) : ["gemini-2.5-flash"];
-    const r = await xPost("https://generativelanguage.googleapis.com/v1beta/models/" + models[0] + ":generateContent",
-      { contents: [{ role: "user", parts: [{ text: "Réponds juste : ok" }] }], generationConfig: { maxOutputTokens: 20 } }, "x-goog-api-key: " + k);
-    const ok = r && r.candidates;
-    line((ok ? "✅" : "❌") + " Gemini " + mask(k) + " · " + escapeHtml(models[0]) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" : errText(r)));
+    const res = [];
+    let okModel = "";
+    for (const m of models.slice(0, 4)) {
+      const t0 = Date.now();
+      const r = await xPost("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent",
+        { contents: [{ role: "user", parts: [{ text: "Réponds juste : ok" }] }], generationConfig: { maxOutputTokens: 20 } }, "x-goog-api-key: " + k, 25000);
+      if (r && r.candidates) { okModel = m + " · " + ((Date.now() - t0) / 1000).toFixed(1) + " s"; break; }
+      const code = (String((r && r.error) || "").match(/\d{3}/) || [""])[0];
+      res.push(escapeHtml(m.replace(/^gemini-/, "")) + " ✗ " + (code === "429" ? (gQuota(r) || "quota") : code === "503" ? "surchargé" : errText(r).slice(0, 60)));
+    }
+    line((okModel ? "✅" : "❌") + " Gemini " + mask(k) + " · " + (okModel ? escapeHtml(okModel) + (res.length ? " <span class=\"hint\">(" + res.join(", ") + ")</span>" : "") : res.join(" · ")));
   }
   for (const k of keyList(s.groqKeys).slice(0, 4)) {
     const t0 = Date.now();
@@ -1776,14 +1792,21 @@ async function runKeyTest() {
       const lm = await xGet("https://integrate.api.nvidia.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
       const ids = ((lm && lm.data) || []).map((m) => String(m.id || ""));
       if (!ids.length && lm && lm.error) { set("❌ NVIDIA " + mask(k) + " · liste des modèles : " + errText(lm)); continue; }
-      // modèle rapide pour le test (les « pro » réfléchissent longtemps avant de répondre)
-      const pref = ["z-ai/glm-5.3-flash", "minimaxai/minimax-m3.1-flash", "deepseek-ai/deepseek-v4.1-flash", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "nvidia/nemotron-3-ultra-550b-a55b"];
-      const model = pref.find((m) => ids.indexOf(m) >= 0) || ids.find((m) => /glm|deepseek|kimi|minimax|mistral/i.test(m)) || pref[0];
-      set("⏳ NVIDIA " + mask(k) + " · " + escapeHtml(model.split("/").pop()) + " · " + ids.length + " modèles · essai de réponse…");
-      const r = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
-        { model, messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 300, stream: false }, "Accept: application/json\nAuthorization: Bearer " + k);
-      const ok = r && r.choices;
-      set((ok ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + escapeHtml(model.split("/").pop()) + " · " + (ok ? ((Date.now() - t0) / 1000).toFixed(1) + " s" + (ids.length ? " · " + ids.length + " modèles" : "") : errText(r)));
+      // Plusieurs modèles essayés EN MÊME TEMPS (45 s max) : les points d'accès gratuits ont parfois une file d'attente
+      const pref = ["z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "minimaxai/minimax-m3.1-flash", "mistralai/mistral-large-4-1t-a52b", "moonshotai/kimi-k3.1-pro"];
+      const cands = (ids.length ? pref.filter((m) => ids.indexOf(m) >= 0) : pref).slice(0, 4);
+      set("⏳ NVIDIA " + mask(k) + " · " + ids.length + " modèles · essai de " + cands.length + " modèles…");
+      const results = await Promise.all(cands.map(async (model) => {
+        const ta = Date.now();
+        const r = await xPost("https://integrate.api.nvidia.com/v1/chat/completions",
+          { model, messages: [{ role: "user", content: "Réponds juste : ok" }], max_tokens: 300, stream: false }, "Accept: application/json\nAuthorization: Bearer " + k, 45000);
+        const ok = !!(r && r.choices);
+        return { model: model.split("/").pop(), ok, s: ((Date.now() - ta) / 1000).toFixed(1), err: ok ? "" : errText(r).slice(0, 70) };
+      }));
+      const good = results.filter((x) => x.ok);
+      set((good.length ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + ids.length + " modèles · " +
+        results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" : " ✗ " + x.err)).join(" · "));
+      try { if (good.length) localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: results.filter((x) => x.ok).sort((p, q) => p.s - q.s).map((x) => cands.find((c) => c.endsWith("/" + x.model))) })); } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
     }

@@ -5034,6 +5034,13 @@
   // Modèles rapides d'abord (Kimi « pro » réfléchit longtemps avant d'écrire : risque de dépasser le délai)
   const NV_PREFER = ["z-ai/glm-5.3", "z-ai/glm-5.3-flash", "deepseek-ai/deepseek-v4.1-flash", "mistralai/mistral-large-4-1t-a52b", "moonshotai/kimi-k3.1-pro", "minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b"];
   async function nvidiaModels(key) {
+    // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
+    let fast = [];
+    try { const f = JSON.parse(localStorage.getItem("lea.nvFast") || "null"); if (f && f.list && Date.now() - f.at < 24 * 3600e3) fast = f.list.filter(Boolean); } catch (_) {}
+    const withFast = (list) => fast.concat(list.filter((m) => fast.indexOf(m) < 0));
+    return withFast(await nvidiaModelsRaw(key));
+  }
+  async function nvidiaModelsRaw(key) {
     try {
       const c = JSON.parse(localStorage.getItem("lea.nvModels") || "null");
       if (c && c.list && c.list.length && Date.now() - c.at < 12 * 3600 * 1000) return c.list;
@@ -5069,7 +5076,7 @@
         const ta = Date.now();
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
           { model, messages: msgs, temperature: 0.9, top_p: 0.95, max_tokens: 900, stream: false },
-          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.min(30000, 55000 - (Date.now() - t0)) });
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.min(26000, 55000 - (Date.now() - t0)) });
         const d = r.json || {};
         const msg = d.choices && d.choices[0] && d.choices[0].message;
         const text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
