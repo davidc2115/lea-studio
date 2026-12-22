@@ -3757,16 +3757,20 @@ function mergeAllCasts() {
       // Scénarios audacieux réécrits (déc. 2026) : une ancienne copie locale gardait l'ancien accueil ou l'ancien
       // scénario, d'où un message d'accueil qui ne correspondait plus à l'histoire
       ["audacieuses-scenes-v3", ["scenario", "greeting", "title", "system_extra", "opening_action", "personality"]],
+      // Hélène Bernard : nouveau physique demandé (sablier, peau mate, cheveux brun foncé ondulés, 100H) — l'ancienne
+      // copie locale du physique (ronde, caramel) le masquait ; photos et conversation conservées
+      ["helene-bernard-look-v1", ["appearance", "body", "looks_en", "physique", "breast_size", "prompt_horde", "prompt_cloudflare", "Poitrine", "poitrine"], "married_collegue_03"],
     ];
     if (ov && typeof ov === "object") {
       let done = [];
       try { done = JSON.parse(localStorage.getItem("lea.packsApplied") || "[]") || []; } catch (_) { done = []; }
       if (localStorage.getItem("lea.scenarioPack") === "scenarios-uniques-v1" && done.indexOf("scenarios-uniques-v1") < 0) done.push("scenarios-uniques-v1");
       let changed = false;
-      for (const [pack, keys] of PACK_MIGRATIONS) {
+      for (const [pack, keys, only] of PACK_MIGRATIONS) {
         if (done.indexOf(pack) >= 0) continue;
         for (const id of Object.keys(ov)) {
           if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
+          if (only && id !== only) continue;
           for (const k of keys) delete ov[id][k];
         }
         done.push(pack);
