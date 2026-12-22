@@ -890,7 +890,7 @@ public class LeaBridge {
         if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 90 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
         JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
         // Ordre de qualité (rendu, couleurs, mains) : WAI et Nova Anime d'abord, NTR MIX (rendu terne, couleurs plates) en dernier recours
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL",
+        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "Nova Flat XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL",
             // Horde très chargée (déc. 2026 : 11 workers image au total) : modèles anime SDXL servis par d'autres workers, en dernier.
             // Seulement de la famille Illustrious / NoobAI (mêmes tags, mêmes négatifs) : Animagine XL ignorait la scène et
             // rendait un visage au style trop juvénile ; les modèles Pony ne lisent pas ces prompts. Retirés.
@@ -939,8 +939,9 @@ public class LeaBridge {
                 if (model == null || !preferred[pi].equalsIgnoreCase(model.optString("name", ""))) continue;
                 int workers = model.optInt("count", 0);
                 int eta = model.optInt("eta", 900);
-                // Au-delà de 6 min, le pipeline photo revient au SD 1.5 plutôt que d'attendre la HD.
-                if (workers > 0 && eta <= 360) found.add(new Object[] { model.optString("name"), eta, workers, pi });
+                // Au-delà de 2 min 30 annoncées, le pipeline photo revient au SD 1.5 (des modèles photo y ont souvent un
+                // worker libre, file vide) : avec peu de kudos, une file annoncée à 6 min durait 30 min en réalité.
+                if (workers > 0 && eta <= 150) found.add(new Object[] { model.optString("name"), eta, workers, pi });
                 break;
             }
         }
@@ -979,7 +980,9 @@ public class LeaBridge {
             // (rendus illustration / 3D) ni de modèles XL (prévus pour 1024 px).
             String[] preferred = new String[] {
                 "ICBINP - I Can't Believe It's Not Photography", "Realistic Vision", "Photon",
-                "AbsoluteReality", "Analog Madness", "Edge Of Realism", "URPM", "Woop-Woop Photo"
+                "AbsoluteReality", "Analog Madness", "Edge Of Realism", "URPM", "Woop-Woop Photo",
+                // Autres modèles photo SD 1.5 souvent servis par un worker libre (file vide)
+                "Zeipher Female Model", "Analog Diffusion"
             };
             java.util.List<Object[]> found = new java.util.ArrayList<>();
             for (int pi = 0; pi < preferred.length; pi++) {
@@ -998,8 +1001,11 @@ public class LeaBridge {
             // ETA la plus courte d'abord, puis nombre de workers et ordre de préférence
             java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
                 @Override public int compare(Object[] a, Object[] b) {
-                    int eta = Integer.compare((Integer) a[1], (Integer) b[1]);
+                    // tranches de 45 s : à file comparable, le meilleur modèle d'abord ; file courte toujours devant
+                    int eta = Integer.compare((Integer) a[1] / 45, (Integer) b[1] / 45);
                     if (eta != 0) return eta;
+                    int pref0 = Integer.compare((Integer) a[3], (Integer) b[3]);
+                    if (pref0 != 0) return pref0;
                     int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
                     return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
                 }
