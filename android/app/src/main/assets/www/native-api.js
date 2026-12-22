@@ -4281,9 +4281,17 @@
     let back = null;
     try { back = nUser > 1 ? JSON.parse(localStorage.getItem(etatKey(charId) + "." + sig.split("|")[0].slice(-13)) || "null") : null; } catch (_) { back = null; }
     try { localStorage.setItem(etatKey(charId), JSON.stringify(back && typeof back === "object" ? Object.assign(back, { conv: sig }) : { conv: sig, personnes: e.personnes || {}, premieres: [] })); } catch (_) {}
-    if (back) return;
-    // le lieu et la tenue de la mémoire longue suivent la même conversation
-    try { const mk = memoryKey(charId); const m = JSON.parse(localStorage.getItem(mk) || "null"); if (m && typeof m === "object" && e.conv) { delete m.scene; delete m.wardrobe; localStorage.setItem(mk, JSON.stringify(m)); } } catch (_) {}
+    // Mémoire longue (lieu, tenue, moments intimes, promesses, faits) : propre à chaque histoire. Avant, seuls lieu et
+    // tenue étaient effacés : « Kitchenette : Hélène initie… » d'une ancienne histoire restait et la ramenait là-bas
+    try {
+      const mk = memoryKey(charId); const m = JSON.parse(localStorage.getItem(mk) || "null");
+      if (m && typeof m === "object" && e.conv) {
+        localStorage.setItem(mk + "." + String(e.conv).split("|")[0].slice(-13), JSON.stringify(m));
+        let mb = null; try { mb = nUser > 1 ? JSON.parse(localStorage.getItem(mk + "." + sig.split("|")[0].slice(-13)) || "null") : null; } catch (_) { mb = null; }
+        if (mb && typeof mb === "object") localStorage.setItem(mk, JSON.stringify(mb));
+        else { ["scene", "wardrobe", "clothesLocation", "intimacy", "promises", "facts"].forEach((k) => delete m[k]); localStorage.setItem(mk, JSON.stringify(m)); }
+      }
+    } catch (_) {}
   }
   window.leaSyncEtat = syncEtatConversation;
   /** État suivi, pour l'analyse de scène des images (lieu, position, tenue) : sinon elle ne lisait que 2 messages. */
@@ -4322,6 +4330,27 @@
         owner = /^(mon|ma)$/.test(d) ? (si === 0 ? "joueur" : "elle") : /^(ton|ta)$/.test(d) ? (si === 0 ? "elle" : "joueur") : "";
       }
     });
+    // Entrée dans une pièce sans verbe de déplacement (« je passe le seuil… la porte se referme derrière moi », « je
+    // t'appelle dans mon bureau ») : le lieu restait celui du départ (kitchenette) et le modèle y revenait
+    if (!lieu) {
+      const U = String(userText || ""), R = String(reply || "");
+      const NOUN = new RegExp("(?:dans|à|au|vers|de|du|d') ?(?:(mon|ma|ton|ta|son|sa|le|la|l'|un|une) )?(" + LIEU_NOUNS + ")(?![a-zà-ÿ])", "gi");
+      const DESK = /(?:bord|coin|plateau|dessus|sur|contre|sous|derrière) (?:du|de (?:mon|ton|son)|le|mon|ton|son) bureau$/i;
+      const pick = (txt, from) => { let m, got = null; const re = new RegExp(NOUN.source, "gi");
+        while ((m = re.exec(txt))) { const before = txt.slice(Math.max(0, m.index - 22), m.index + m[0].length); if (DESK.test(before.trim())) continue; const cand = { n: m[2].toLowerCase(), det: String(m[1] || "").toLowerCase(), from };
+          // « dans mon bureau … la porte du bureau » : la mention avec possessif (à qui est la pièce) l'emporte
+          if (!got || !/^(mon|ma|ton|ta|son|sa)$/.test(got.det) || (cand.n !== got.n && /^(mon|ma|ton|ta|son|sa)$/.test(cand.det))) got = cand; }
+        return got; };
+      const invite = /(?:viens?|venez|t'appel\w*|je t'attends|rejoins-moi|entre[sz]?\b|à ton tour|je te fais (?:entrer|venir)|je t'emmène|suis-moi)/i;
+      const enter = /(?:je passe (?:le seuil|la porte)|je franchis|j'entre|je rentre|la porte se referme derrière (?:moi|nous)|tu me fais entrer|il me fait entrer|je te suis|m'avale)/i;
+      let g = null;
+      if (invite.test(U)) g = pick(U, 0);
+      if (!g && enter.test(R)) g = pick(R.slice(Math.max(0, R.search(enter) - 200), R.search(enter) + 200), 1) || pick(U, 0);
+      if (g && g.n !== String(e.lieu || "").toLowerCase().split(" ")[0]) {
+        lieu = g.n;
+        owner = /^(mon|ma)$/.test(g.det) ? (g.from === 0 ? "joueur" : "elle") : /^(ton|ta)$/.test(g.det) ? (g.from === 0 ? "elle" : "joueur") : /^(son|sa)$/.test(g.det) && g.from === 1 ? "joueur" : "";
+      }
+    }
     if (lieu && owner) lieu = lieu + (owner === "joueur" ? " du joueur (elle dit « ton " : " à elle (elle dit « mon ") + lieu.split(" ")[0] + " »)";
     // même lieu sans précision de propriétaire : on garde la version précise déjà connue
     if (lieu && !owner && String(e.lieu || "").toLowerCase().indexOf(lieu) === 0) lieu = "";
@@ -4350,6 +4379,14 @@
     try {
       const p = positionNow([{ role: "user", content: userText }, { role: "assistant", content: reply }]);
       if (p && p[0]) { const n = String(p[0]); if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; }
+      else {
+        // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
+        const lean = txt.match(/(?:penchée?|courbée?|cambrée?|(?:paumes|mains) (?:à plat )?(?:sur|contre) (?:le |la |son |mon |ton )?)(?:[^.!?]{0,40}?)(bureau|comptoir|table|plan de travail|lavabo|mur|porte)/i);
+        const behind = /(?:derrière (?:moi|toi|elle)|dans (?:mon|ton) dos|(?:mes|tes) mains sur (?:tes|mes) hanches|entre (?:mes|tes) fesses|contre (?:mes|tes) fesses)/i.test(txt);
+        const sit = txt.match(/(?:assise?|installée?) (?:sur|à califourchon sur) (tes genoux|mes genoux|le bureau|la table|le comptoir|le canapé|le lit)/i);
+        if (lean && behind) { const n = "debout, penchée en avant sur le " + lean[1].toLowerCase() + ", toi derrière elle (pas encore de pénétration)"; if (e.position !== n) { e.position = n; ev.push("penchée sur le " + lean[1].toLowerCase()); } }
+        else if (sit) { const n = "assise sur " + sit[1].toLowerCase(); if (e.position !== n) { e.position = n; ev.push(n); } }
+      }
     } catch (_) {}
     // Refus / frein de sa part (réplique)
     const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
@@ -4387,7 +4424,8 @@
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
   function etatTail(char, charId) {
     const b = etatPromptBlock(char, charId);
-    return b ? "\n[" + b.replace(/^ÉTAT DE L'HISTOIRE \([^)]*\) : /, "ÉTAT ACTUEL — à respecter, ne pas le citer : ") + "]" : "";
+    // Rappel court lu juste avant d'écrire : le joueur est « tu » (les modèles le racontaient en « il / ses mains »)
+    return "\n[Écris à la 1re personne pour toi ; le joueur est TOUJOURS « tu » (tes mains, ton sexe, tu te lèves), jamais « il / lui / ses mains / son »." + (b ? " " + b.replace(/^ÉTAT DE L'HISTOIRE \([^)]*\) : /, "ÉTAT ACTUEL — à respecter, ne pas le citer : ") : "") + "]";
   }
   function loadLongTermMemory(charId) {
     try {
@@ -4588,13 +4626,17 @@
     }
     const promRe = /\b(je (te )?promet|promis|on se revoit|ne (le )?dis (pas|à)|je (ne )?dirai pas|engagement|d'?accord pour|je reviendrai|on garde (ça )?secret)/i;
     if (promRe.test(blob)) {
-      patch.promises = blob.match(/.{0,60}(?:promet|promis|revoit|dirai|engagement|d'?accord|reviendrai|secret).{0,80}/i);
-      patch.promises = patch.promises ? patch.promises[0].trim().slice(0, 200) : blob.slice(0, 160);
+      // Seulement une promesse DITE (entre « »), nettoyée ; avant, un bout de narration brut était stocké
+      // (« poitrine, sentant battre mon cœur contre ta paume.* « Mais promis… »)
+      const said = (String(replyText || "").match(/«[^»]{4,200}»/g) || []).concat((String(userText || "").match(/«[^»]{4,200}»/g) || []));
+      const pq = said.map((q) => q.replace(/[«»*]/g, "").trim()).find((q) => /(?:je (?:te )?promets|promis|je reviendrai|on garde (?:ça )?secret|je ne dirai rien)/i.test(q));
+      if (pq) patch.promises = pq.slice(0, 160); else delete patch.promises;
     }
     const factRe = /\b(je m'?appelle|mon prénom|j'?ai \d{2} ans|je travaille|mon métier|je suis (mariée|divorcée|veuve|célibataire)|j'?habite|ma fille|mon mari|mon frère)/i;
     if (factRe.test(blob)) {
       const m = blob.match(/.{0,40}(?:je m'?appelle|prénom|travaille|métier|mariée|divorcée|veuve|célibataire|j'?habite|ma fille|mon mari).{0,60}/i);
-      patch.facts = m ? m[0].trim().slice(0, 180) : "";
+      patch.facts = m && !/[*«»]/.test(m[0]) ? m[0].trim().slice(0, 180) : "";
+      if (!patch.facts) delete patch.facts;
     }
     return Object.keys(patch).length ? patch : null;
   }
@@ -7673,7 +7715,30 @@
       const PROPS = { bureau: [["carrelage froid", "moquette", 1], ["carrelage", "moquette", 1], ["comptoir", "bureau", 0], ["plan de travail", "bureau", 0], ["évier", "fauteuil", 0]],
         chambre: [["carrelage froid", "parquet", 0], ["carrelage", "parquet", 0], ["comptoir", "commode", 1], ["plan de travail", "commode", 1]],
         salon: [["carrelage froid", "tapis", 0], ["carrelage", "tapis", 0], ["comptoir", "canapé", 0], ["plan de travail", "table basse", 1]] };
-      const decorFix = (t) => {
+      // Nom d'un lieu QUITTÉ dans la réplique (« le silence de la kitchenette » alors qu'on est dans ton bureau) : remplacé
+      // par le lieu actuel, sauf si le joueur vient d'en parler (on y retourne)
+      const oldPlaceFix = (t) => {
+        let out = String(t);
+        try {
+          const e0 = loadEtat(charId); const cur = curLieu.split(" ")[0];
+          if (!cur) return out;
+          const FEM = /^(kitchenette|cuisine|chambre|salle|douche|cave|terrasse|voiture|réserve|cabine|loge|maison|piscine|plage|bibliothèque|entrée|cage|forêt)/;
+          const quitted = (Array.isArray(e0.lieux) ? e0.lieux : []).map((x) => String(x).split(" ")[0]).filter((q) => q && q !== cur && !new RegExp(q, "i").test(lastUserTxt));
+          const curFem = FEM.test(cur);
+          for (const q of new Set(quitted)) {
+            out = out.replace(new RegExp("(?<![\\wÀ-ÿ])(la |le |l'|de la |du |dans la |dans le |à la |au )" + q + "(?![\\wÀ-ÿ])", "gi"), (m, art) => {
+              let A = art.toLowerCase();
+              if (A === "l'" && !/^[aeiouhéè]/.test(cur)) A = curFem ? "la " : "le ";
+              else if (A !== "l'" && /^[aeiouhéè]/.test(cur) && /^(la |le )$/.test(A)) A = "l'";
+              const na = A === "l'" ? A : curFem ? ({ "le ": "la ", "du ": "de la ", "dans le ": "dans la ", "au ": "à la " }[A] || A) : ({ "la ": "le ", "de la ": "du ", "dans la ": "dans le ", "à la ": "au " }[A] || A);
+              return (art[0] === art[0].toUpperCase() && art[0] !== art[0].toLowerCase() ? na[0].toUpperCase() + na.slice(1) : na) + cur;
+            });
+          }
+        } catch (_) {}
+        return out;
+      };
+      const decorFix = (t0) => {
+        const t = oldPlaceFix(t0);
         const k = Object.keys(PROPS).find((p) => curLieu.indexOf(p) === 0);
         if (!k) return t;
         let out = String(t);
@@ -7696,7 +7761,30 @@
           return sent.replace(/\b([Jj]e) l(?:e |')(regarde|fixe|serre|embrasse|caresse|sens|vois|attire|enlace|observe|supplie)\b/g, (m, j, v) => j + " te " + v)
             .replace(/\bpour qu'il (comprenne|m'entende|me voie|arrête|continue)\b/g, (m, v) => "pour que tu " + ({ comprenne: "comprennes", "m'entende": "m'entendes", "me voie": "me voies", "arrête": "arrêtes", continue: "continues" }[v]));
         });
-      const unify = (t) => { const e = voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      // Le joueur raconté à la 3e personne (« Il se lève. Ses mains sur mes hanches. Son sexe dur contre mes fesses ») :
+      // remis en « tu » dans la narration (hors « » et ( )), sauf phrase qui nomme une autre personne (François, Carole…)
+      const firstName = String((char && char.name) || "").split(" ")[0];
+      const P3 = { Ses: "Tes", ses: "tes", Son: "Ton", son: "ton", Sa: "Ta", sa: "ta" };
+      const V3 = { "se lève": "te lèves", "se rapproche": "te rapproches", "se penche": "te penches", "se colle": "te colles", "se plaque": "te plaques", "se redresse": "te redresses", "se recule": "te recules", "se tient": "te tiens",
+        sait: "sais", fait: "fais", est: "es", a: "as", va: "vas", veut: "veux", peut: "peux", apparaît: "apparais", sort: "sors", tient: "tiens", prend: "prends", vient: "viens", attend: "attends", entend: "entends", sent: "sens", voit: "vois", dit: "dis" };
+      const playerThirdFix = (t) => { let named = false; return window.leaIsDuo(char) ? t : String(t).split(/(«[^»]*»|\([^()]*\))/).map((seg) => /^[«(]/.test(seg) ? seg : seg.replace(/[^.!?\n]+[.!?\n]*/g, (sent) => {
+        const names = (sent.match(/\b[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).filter((n) => n !== "David" && n !== firstName && !/^(Il|Ils|Elle|Ses|Son|Sa|Je|Mes|Mon|Ma|Tu|Tes|Ton|Ta|Un|Une|Le|La|Les|Et|Mais|Puis|Alors|Fait|Chaudes?|Lourdes?|Lents?|Offerte|Putain|Clic|Mes|Mon|Une|Deux|Trois|Quatre|Cette|Ce|Cet|Ces|Dans|Sur|Sous|Contre|Avec|Sans|Pour|Non|Oui|Juste|Encore|Toujours|Jamais|Rien|Tout|Plus|Moins|Si|Quand|Comme|Où|Qui|Que|Quoi|Mmm|Oh|Ah|Hm|Hmm)$/.test(n));
+        if (names.length) { named = true; return sent; }
+        // phrase juste après une autre personne nommée : « il / sa » peut la désigner, on n'y touche pas
+        if (named && /^\s*\*?\s*(?:Il|Sa|Son|Ses)\b/.test(sent)) { named = false; return sent; }
+        named = false;
+        return sent
+          .replace(/\b(Ses|ses|Son|son|Sa|sa) (mains?|doigts|paumes?|pouces?|ongles|lèvres|bouche|langue|yeux|regard|souffle|voix|chaleur|contact|corps|torse|épaules|bras|cuisses?|hanches|sexe|queue|érection|membre|bassin|ventre|dos|nuque|cou|visage|sourire|odeur|parfum|peau|chemise|pantalon|ceinture|braguette|question|pas|bureau|fauteuil|barbe|mâchoire|poigne|prise)\b/g, (m, p, w) => P3[p] + " " + w)
+          .replace(/\b(vers|contre|derrière|devant|sur|à) lui\b/g, "$1 toi")
+          .replace(/(^|[*\s])Il (se lève|se rapproche|se penche|se colle|se plaque|se redresse|se recule|se tient|sait|fait|est|a|va|veut|peut|apparaît|sort|tient|prend|vient|attend|entend|sent|voit|dit)\b/g, (m, b, v) => b + "Tu " + V3[v])
+          .replace(/(^|[*\s])Il (me|m'|le|la|les)\s?([a-zà-ÿ]+e)\b(?![a-zà-ÿ])/g, (m, b, pr, v) => b + "Tu " + pr + (pr.endsWith("'") ? "" : " ") + v + "s")
+          .replace(/(^|[*\s])Il ([a-zà-ÿ]{3,}e)\b(?![a-zà-ÿ'])/g, (m, b, v) => /^(reste|semble|faudrait|manque|suffise?|arrive|paraît)$/.test(v) ? m : b + "Tu " + v + "s")
+          .replace(/(^|[*\s])Il (le|la|me|m') ?(sait|fait|voit|dit|tient|prend|sent|veut|regarde|force|guide|tient)\b/g, (m, b, pr, v) => b + "Tu " + pr + (pr.endsWith("'") ? "" : " ") + (V3[v] || v + "s"))
+          .replace(/ et il (me|m') ?([a-zà-ÿ]+e)\b(?![a-zà-ÿ])/g, (m, pr, v) => " et tu " + pr + (pr.endsWith("'") ? "" : " ") + v + "s")
+          .replace(/(^\s*|\*)Fait le tour\b/g, "$1Fais le tour")
+          .replace(/\bIl me\b/g, "Tu me");
+      })).join(""); };
+      const unify = (t) => { const e = playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
