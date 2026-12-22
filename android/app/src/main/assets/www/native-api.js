@@ -6858,7 +6858,7 @@
     const parts = ecoSystem(system, { split: true });
     // Requête courte : sur le processeur du téléphone, chaque millier de jetons à relire coûte ~15–25 s
     // (160 s avec 10 messages complets). 6 messages, 600 caractères chacun.
-    const h = (histMsgs || []).slice(-6).map((m, i, a) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, a.length - i <= 2 ? 700 : 400) }));
+    const h = (histMsgs || []).slice(-6).map((m, i, a) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 2 ? 700 : 400) }));
     if (h.length && h[h.length - 1].role === "user") h[h.length - 1].content = "[CONTEXTE À JOUR — à respecter, ne pas le citer]\n" + String(parts.moving).slice(0, 1800) + "\n[FIN DU CONTEXTE]\n\n" + h[h.length - 1].content;
     else h.push({ role: "user", content: "[CONTEXTE À JOUR]\n" + parts.moving });
     const r = await httpPostJson("http://127.0.0.1:" + 8089 + "/v1/chat/completions", {
@@ -7024,7 +7024,11 @@
     const sysC = compactSystemPrompt(sys, 6000).slice(0, 6500);
     // Les photos qu'ELLE envoie (« Hélène t'envoie une photo ») restent hors de l'échange : Nano croyait que c'était lui
     const lastUm = [...(histMsgs || [])].reverse().find((m) => m.role === "user");
-    const lastU = lastUm ? String(lastUm.content || "").replace(/\n\[Sens de son message[^\]]*\]/, "").slice(0, 400) : "";
+    // Même mémoire que les autres moteurs : son message (400 caractères) + l'ÉTAT ACTUEL en entier
+    const lastRaw = lastUm ? String(lastUm.content || "") : "";
+    const etatPart = (lastRaw.match(/\n\[ÉTAT ACTUEL[\s\S]*\]\s*$/) || [""])[0];
+    const accPart = (lastRaw.match(/\n\[Il ACCEPTE[^\]]*\]/) || [""])[0];
+    const lastU = lastUm ? lastRaw.replace(/\n\[[\s\S]*$/, "").slice(0, 400) + accPart + etatPart : "";
     const conv = (histMsgs || []).filter((m) => !/t[’']envoie une photo|📷|\[photo/i.test(String(m.content || ""))).slice(-6)
       .map((m) => (m.role === "user" ? "LE JOUEUR" : first.toUpperCase()) + " : " + String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").slice(0, 500)).join("\n");
     const prompt = "Fiction de jeu de rôle en français entre adultes, ton chaleureux et naturel.\n" + sysC +
@@ -7550,7 +7554,9 @@
       // Mode économe : consignes compactées par priorité (fiche, faits, mémoire, scénario, lieu et position protégés)
       const sys = eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco ? "" : turnStyle;
-      const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i <= 4 ? 800 : 350) })) : histFull;
+      // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
+      // de l'histoire disparaissait justement quand le message du joueur était long
+      const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const lastUserTxt = (histFull.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "";
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
