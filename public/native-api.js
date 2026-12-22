@@ -2025,6 +2025,25 @@
 
   // Lumières colorées (néon, vert, rose, bleu, clair de lune…) : elles teintaient toute l'image manga
   const NEON = /\b(?:(?:neon|pink|purple|magenta|violet|red|green|blue|yellow|orange|amber|colou?red|rgb|golden|warm|cold|dim|city|street)\s+(?:neon\s+)?(?:light(?:ing|s)?|glow|lamps?|ambiance|tint)|moonlight|moonlit|blue hour|golden hour|night city(?:scape)?|city ?scape at night|neon signs?)\b/gi;
+  /** Tenue de l'ÉTAT DE L'HISTOIRE en anglais (moins les vêtements retirés), pour les images. */
+  const WEAR_EN = { "pantalon de travail": "tailored work trousers", pantalon: "trousers", tailleur: "skirt suit", "jupe crayon": "pencil skirt", jupe: "skirt", robe: "dress",
+    chemisier: "fitted blouse", chemise: "shirt", blazer: "blazer", pull: "sweater", jean: "jeans", top: "top", "débardeur": "tank top", nuisette: "nightie",
+    collants: "pantyhose", bas: "stockings", culotte: "panties", string: "thong", "soutien-gorge": "bra", talons: "high heels", escarpins: "pumps", veste: "jacket" };
+  function etatOutfitEn(c) {
+    const id = String((c && c.id) || "");
+    if (!id) return "";
+    const e = loadEtat(id);
+    const wear = String(e.elle_porte || "").toLowerCase();
+    if (!wear) return "";
+    const off = (Array.isArray(e.retires) ? e.retires : []).map((x) => String(x).toLowerCase());
+    const items = wear.split(/\s*,\s*/).filter(Boolean).filter((w) => !off.some((o) => w.indexOf(o) === 0));
+    const en = items.map((w) => { const k = Object.keys(WEAR_EN).sort((a, b) => b.length - a.length).find((kk) => w.indexOf(kk) === 0); return k ? WEAR_EN[k] : ""; }).filter(Boolean)
+      // Sous-vêtements cachés par une robe / un haut encore portés : pas dans l'image (sinon tenue en lingerie)
+      .filter((x, _i, all) => !/^(?:panties|thong|bra|pantyhose|stockings)$/.test(x) || !all.some((y) => /dress|trousers|skirt|jeans|blouse|shirt|sweater|top|nightie/.test(y)));
+    if (off.length) en.push(off.map((o) => (WEAR_EN[o] || o) + " removed").join(", "));
+    return en.join(", ");
+  }
+  window.leaEtatOutfitEn = etatOutfitEn;
   function buildAnimeScenePrompt(c, sc) {
     const ph = (c && c.physique) || {};
     const age = Math.max(18, parseInt(c && c.age, 10) || 25);
@@ -2053,6 +2072,21 @@
     const fromBehind = sc.withMan && /\b(?:doggystyle|sex from behind|all fours|anal sex)\b/i.test(String(sc.action || "")) &&
       !/\b(?:sitting on the viewer's lap|straddling|pinned against the wall|edge of the table|missionary)\b/i.test(String(sc.action || ""));
     if (fromBehind) sc = Object.assign({}, sc, { action: String(sc.action || "") + ", pov from behind, rear view, ass focus, looking back at viewer" });
+    // Vue subjective : le joueur n'est QUE des mains au premier plan. L'analyse de scène écrivait « 1man, adult man,
+    // man's hand on her buttocks, looking up at him » : le modèle dessinait la femme seule ou un homme entier.
+    if (sc.withMan && !isDuo) {
+      const pov = (t) => String(t || "").replace(/1man,?\s*|adult man,?\s*|hetero,?\s*/gi, "")
+        .replace(/(?:the )?man's hands?/gi, (m) => /hands/i.test(m) ? "pov hands" : "pov hand").replace(/(?:the )?man's/gi, "the viewer's")
+        .replace(/(?:at|to|toward|towards) him/gi, "at viewer").replace(/his/gi, "the viewer's").replace(/him/gi, "the viewer")
+        .replace(/,\s*(?:,\s*)+/g, ", ").replace(/^\s*,\s*|\s*,\s*$/g, "");
+      sc = Object.assign({}, sc, { action: pov(sc.action), extra: pov(sc.extra), tags: pov(sc.tags) });
+    }
+    // Tenue retenue par le suivi de l'histoire (« pantalon de travail, chemisier ») plutôt qu'une tenue inventée
+    // (« elegant guest dress »), sauf si l'analyse décrit déjà une tenue retirée / nue
+    try {
+      const wearEn = etatOutfitEn(c);
+      if (wearEn && !/(?:nude|naked|topless|bottomless|undress|removed|pulled (?:up|down)|lingerie|bra|panties)/i.test(String(sc.outfit || ""))) sc = Object.assign({}, sc, { outfit: wearEn });
+    } catch (_) {}
     const adultTags = normalizeAnimeAdultTags(sc.tags);
     // La scène d'abord (tenue, action, lieu, mis en valeur) : les modèles manga donnent plus de poids au début du
     // prompt ; avant, les tags de scène arrivaient en dernier, après les traits physiques, et se perdaient.
@@ -8159,7 +8193,13 @@
             "(sensual provocative pose:1.25), bedroom eyes, alluring body language, arched back", "(very suggestive provocative pose:1.3), smoldering gaze, sultry sensual body language, arched back, biting lip, sexy"];
           const lvl = Number(body.intensity) || 0;
           const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
-          const povTxt = isScene && body.pov ? "(pov shot:1.2), first-person view from the man's eyes, she looks straight into the camera" : "";
+          // Vue subjective réaliste : ses MAINS à lui au premier plan (avant : « elle regarde l'objectif », un portrait seul ;
+          // ou un homme entier quand la pose disait « kissing him »)
+          const povTxt = isScene && body.pov ? "(pov shot:1.25), first-person point of view of the man, only his hands and forearms visible in the foreground touching her, no man's face or body in frame, she looks into the camera" : "";
+          if (isScene && body.pov && body.poseEn) body.poseEn = String(body.poseEn).replace(/\bkissing him\b/gi, "leaning in to kiss the viewer").replace(/\b(?:at|to|toward|towards) him\b/gi, "at the viewer")
+            .replace(/\bhis\b/gi, "the viewer's").replace(/\bhim\b/gi, "the viewer").replace(/\b(?:the )?man's\b/gi, "the viewer's");
+          // Tenue : « work clothes / work uniform » donnait combinaison ou blouse médicale ; la tenue suivie l'emporte
+          if (isScene) { try { const w = etatOutfitEn(char); if (w && (!body.outfitEn || /\bwork (?:clothes|uniform|attire|outfit)\b|^\s*(?:casual|clothes|outfit)\s*$/i.test(String(body.outfitEn)))) body.outfitEn = w; else if (/\bwork (?:clothes|uniform|attire|outfit)\b/i.test(String(body.outfitEn || ""))) body.outfitEn = String(body.outfitEn).replace(/\bwork (?:clothes|uniform|attire|outfit)\b/gi, "elegant office outfit, fitted blouse and tailored trousers"); } catch (_) {} }
           const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ");
           body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || "provocative sexy pose, seductive confident expression");
         }
