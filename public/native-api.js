@@ -4222,11 +4222,20 @@
       if (m0) { e.lieu = m0[1].toLowerCase(); e.lieux = [e.lieu]; }
     }
     // Lieu : dernier déplacement mentionné (joueur puis réponse)
-    let lieu = "";
-    for (const src of [String(userText || ""), String(reply || "")]) {
+    let lieu = "", owner = "";
+    [String(userText || ""), String(reply || "")].forEach((src, si) => {
       const re = new RegExp(MOVE_RE.source, "gi"); let m;
-      while ((m = re.exec(src))) lieu = (m[1] + (m[2] || "")).replace(/\s+/g, " ").trim().toLowerCase();
-    }
+      while ((m = re.exec(src))) {
+        lieu = (m[1] + (m[2] || "")).replace(/\s+/g, " ").trim().toLowerCase();
+        // « mon bureau » dit par le joueur = le sien ; « mon bureau » dit par elle = le sien à elle
+        const det = (m[0].match(/(?:dans|vers|au|à la|à l'|en|sur)\s+(mon|ma|ton|ta|son|sa|notre|votre)\s+\S+\s*$/i) || m[0].match(/\s(mon|ma|ton|ta)\s+[a-zà-ÿ' -]+$/i) || [])[1] || "";
+        const d = det.toLowerCase();
+        owner = /^(mon|ma)$/.test(d) ? (si === 0 ? "joueur" : "elle") : /^(ton|ta)$/.test(d) ? (si === 0 ? "elle" : "joueur") : "";
+      }
+    });
+    if (lieu && owner) lieu = lieu + (owner === "joueur" ? " du joueur (elle dit « ton " : " à elle (elle dit « mon ") + lieu.split(" ")[0] + " »)";
+    // même lieu sans précision de propriétaire : on garde la version précise déjà connue
+    if (lieu && !owner && String(e.lieu || "").toLowerCase().indexOf(lieu) === 0) lieu = "";
     if (lieu && lieu !== String(e.lieu || "").toLowerCase()) {
       e.lieu = lieu; e.lieu_detail = "";
       e.lieux = (Array.isArray(e.lieux) ? e.lieux : []).filter((x) => x !== lieu).concat([lieu]).slice(-6);
@@ -4278,6 +4287,11 @@
     if (e.relation) parts.push("Entre vous : " + e.relation);
     if (!parts.length) return "";
     return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
+  }
+  /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
+  function etatTail(char, charId) {
+    const b = etatPromptBlock(char, charId);
+    return b ? "\n[" + b.replace(/^ÉTAT DE L'HISTOIRE \([^)]*\) : /, "ÉTAT ACTUEL — à respecter, ne pas le citer : ") + "]" : "";
   }
   function loadLongTermMemory(charId) {
     try {
@@ -4537,7 +4551,7 @@
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
-      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT DE L'HISTOIRE et les derniers messages qui font foi — ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
+      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT ACTUEL (noté à la fin de son dernier message) et les derniers messages qui font foi — ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
       "Personnalité: " + String(c.personality || "").slice(0, 700),
       c.reactions ? "RÉACTIONS PROPRES À " + charName.toUpperCase() + " (à respecter, c'est ce qui la rend unique ; ne les récite pas, incarne-les) :\n" + String(c.reactions).slice(0, 1400) : "",
       "Apparence: " + String(c.appearance || "").slice(0, 280),
@@ -7383,6 +7397,8 @@
     // Accord au féminin de ses adjectifs à la 1re personne (« je ne suis pas sûr », « je suis prêt »)
     if (!(window.leaIsDuo && window.leaIsDuo(char || {}))) {
       const FEM = { "sûr": "sûre", "prêt": "prête", "seul": "seule", "perdu": "perdue", "désolé": "désolée", "fatigué": "fatiguée", "surpris": "surprise", "heureux": "heureuse", "nerveux": "nerveuse", "amoureux": "amoureuse", "certain": "certaine", "mouillé": "mouillée", "excité": "excitée", "épuisé": "épuisée", "comblé": "comblée" };
+      // « conscient de ma propre voix », « certain que je… » : adjectif masculin pour ELLE
+      t = t.replace(/(?<![\wÀ-ÿ])(conscient|certain|sûr|prêt|épuisé|comblé|surpris|perdu|ravi|fier|heureux|honteux|incapable)(?= (?:de ma|de mon|de mes|que je|d'être|de me|à me))/g, (x, adj) => FEM[adj] || ({ conscient: "consciente", ravi: "ravie", fier: "fière", honteux: "honteuse", incapable: "incapable" }[adj] || adj));
       t = t.replace(/(?<![\wÀ-ÿ])(je (?:ne )?(?:suis|me sens|serai|étais)(?: pas| plus| tellement| si| vraiment| toute| tout)? )(sûr|prêt|seul|perdu|désolé|fatigué|surpris|heureux|nerveux|amoureux|certain|mouillé|excité|épuisé|comblé)(?![\wÀ-ÿ])/gi, (x, a, adj) => a + (FEM[adj.toLowerCase()] || adj));
     }
     // questions en boucle malgré les essais : la dernière phrase-question saute si le reste tient seul
@@ -7421,7 +7437,7 @@
     const sceneStateBlock = sceneStateBlockOf(sceneState, String((char && char.name) || "Elle").split(" ")[0]);
     let loreTxt = "";
     try { loreTxt = loreBlock(char, charId, messages); } catch (_) { loreTxt = ""; }
-    const memTail = [etatPromptBlock(char, charId), sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
+    const memTail = [sceneStateBlock, loreTxt, memoryPromptBlock(char, loadLongTermMemory(charId)), facts.block, perspectiveBlock, homeBlock, clothBlock, posBlock, gestBlock, turnFocusBlock(messages), progressBlock(messages), clicheBlock(messages)].filter(Boolean).join("\n");
     let system = buildSystemPrompt(char, st, null) + "\n" + bondPromptBlock(charId, char) + sceneToolsBlock(charId, messages);
     if (window.leaIsDuo(char)) {
       const n = char.duo.map((p) => String(p.name || "").split(" ")[0]);
@@ -7488,7 +7504,9 @@
       // du joueur, puis écrivait SA pensée à lui : « elle est si près que je sens son parfum »)
       const c2 = m.role === "user" ? content.replace(/\(([^()]{2,400})\)/g, (x, inner) => "[pensée intime du joueur — elle ne l'entend PAS et n'y répond pas : " + inner.trim() + "]") : content;
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) : "") };
+      // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
+      // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + etatTail(char, charId) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -7538,7 +7556,27 @@
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
       // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
       const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
-      const unify = (t) => { const e = orificeFix(dropEcho(t, lastUserTxt), lastUserTxt); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      // Décor de l'ancien lieu (carrelage, comptoir de la kitchenette) alors qu'on est ailleurs : remplacé par celui du lieu
+      const curLieu = (() => { try { return String(loadEtat(charId).lieu || "").toLowerCase(); } catch (_) { return ""; } })();
+      // [mot, remplaçant, remplaçant féminin ?] : les articles suivent (« le carrelage » → « la moquette »)
+      const PROPS = { bureau: [["carrelage froid", "moquette", 1], ["carrelage", "moquette", 1], ["comptoir", "bureau", 0], ["plan de travail", "bureau", 0], ["évier", "fauteuil", 0]],
+        chambre: [["carrelage froid", "parquet", 0], ["carrelage", "parquet", 0], ["comptoir", "commode", 1], ["plan de travail", "commode", 1]],
+        salon: [["carrelage froid", "tapis", 0], ["carrelage", "tapis", 0], ["comptoir", "canapé", 0], ["plan de travail", "table basse", 1]] };
+      const decorFix = (t) => {
+        const k = Object.keys(PROPS).find((p) => curLieu.indexOf(p) === 0);
+        if (!k) return t;
+        let out = String(t);
+        for (const [a, b, fem] of PROPS[k]) {
+          if (new RegExp(a, "i").test(lastUserTxt)) continue;
+          out = out.replace(new RegExp("(?<![\\wÀ-ÿ])(le |du |au |sur le |ce )?" + a + "(?![\\wÀ-ÿ])", "gi"), (m, art) => {
+            const A = String(art || "").toLowerCase();
+            const na = !A ? "" : fem ? ({ "le ": "la ", "du ": "de la ", "au ": "à la ", "sur le ": "sur la ", "ce ": "cette " }[A] || A) : A;
+            return na + b;
+          });
+        }
+        return out;
+      };
+      const unify = (t) => { const e = decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
