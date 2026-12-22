@@ -1376,7 +1376,8 @@
       "Set pov to true if the man is physically with her in the moment. " +
       "Never write unknown, unclear or unspecified: if the messages do not name her clothes, use the memory outfit (only HER garments, never the man's). place is a real location (kitchen, bedroom, living room…), never only a light. The memory place note may contain an old body position: take positions only from the >>> lines. " +
       "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 30 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
-    const user = "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
+    let stLine = ""; try { stLine = etatSceneLine(st.charId); } catch (_) {}
+    const user = stLine + "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
@@ -1911,7 +1912,8 @@
     const lastTxt = (Array.isArray(messages) ? messages : []).slice(-3).map((m) => String(m && m.content || "")).join(" ");
     const wearNamed = /(?<![\wÀ-ÿ])(jupe|robe|culotte|string|soutien-gorge|nuisette|chemise|chemisier|t-shirt|tee-shirt|débardeur|pull|jean|short|pantalon|legging|bas|collants|lingerie|serviette|peignoir|maillot|bikini|nue?|nus|à poil|déshabill\w*|seins nus)(?![\wÀ-ÿ])/i.test(lastTxt);
     const memWearTxt = wearNamed ? "(outdated — use the latest messages)" : String(mem && mem.wardrobe || "?") + " (may be outdated)";
-    const user = "Older memory — outfit: " + memWearTxt + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
+    let stLine = ""; try { stLine = etatSceneLine(char && char.id); } catch (_) {}
+    const user = stLine + "Older memory — outfit: " + memWearTxt + " | place: " + String(mem && mem.scene || "?") + " | intimacy: " + String(mem && mem.intimacy || "").slice(-400) +
       (act ? "\n\nCURRENT ACT (read from the latest messages, keep it exactly, do not replace it by another act): " + act +
         "\nOUTFIT during this act: the memory outfit is often outdated; keep only the garments the latest messages say she still wears, otherwise she is nude." : "") +
       (pose ? "\n\nCURRENT POSITION (read from the latest messages, keep it exactly; never write lying, resting or another position): " + pose : "") +
@@ -4265,16 +4267,39 @@
     const arr = Array.isArray(messages) ? messages : [];
     const first = arr.find((m) => m && m.role === "assistant") || arr[0];
     if (!first) return;
-    const sig = String(first.ts || "") + "|" + String(first.content || "").slice(0, 60);
+    // Signature = horodatage du 1er message seul : le texte de l'accueil peut être retouché (nettoyage, mise en forme)
+    // et l'ancienne signature « ts|texte » changeait alors → mémoire de l'histoire effacée en pleine conversation
+    const sig = first.ts ? String(first.ts) : "|" + String(first.content || "").slice(0, 60);
     const e = loadEtat(charId);
     const nUser = arr.filter((m) => m && m.role === "user").length;
-    if (e.conv && e.conv === sig && !(nUser <= 1 && Array.isArray(e.lieux) && e.lieux.length > 1)) return;
+    const sameConv = e.conv && (e.conv === sig || (first.ts && String(e.conv).split("|")[0] === String(first.ts)));
+    if (sameConv && !(nUser <= 1 && Array.isArray(e.lieux) && e.lieux.length > 1)) { if (e.conv !== sig) { e.conv = sig; try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} } return; }
     if (!e.conv && nUser > 3) { e.conv = sig; try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} return; }
-    try { localStorage.setItem(etatKey(charId), JSON.stringify({ conv: sig, personnes: e.personnes || {}, premieres: [] })); } catch (_) {}
+    // Changement d'histoire : l'état de l'ancienne est mis de côté et celui de la nouvelle restauré s'il existe
+    // (avant : revenir sur une histoire après en avoir ouvert une autre repartait de zéro)
+    try { if (e.conv && nUser !== undefined) localStorage.setItem(etatKey(charId) + "." + String(e.conv).split("|")[0].slice(-13), JSON.stringify(e)); } catch (_) {}
+    let back = null;
+    try { back = nUser > 1 ? JSON.parse(localStorage.getItem(etatKey(charId) + "." + sig.split("|")[0].slice(-13)) || "null") : null; } catch (_) { back = null; }
+    try { localStorage.setItem(etatKey(charId), JSON.stringify(back && typeof back === "object" ? Object.assign(back, { conv: sig }) : { conv: sig, personnes: e.personnes || {}, premieres: [] })); } catch (_) {}
+    if (back) return;
     // le lieu et la tenue de la mémoire longue suivent la même conversation
     try { const mk = memoryKey(charId); const m = JSON.parse(localStorage.getItem(mk) || "null"); if (m && typeof m === "object" && e.conv) { delete m.scene; delete m.wardrobe; localStorage.setItem(mk, JSON.stringify(m)); } } catch (_) {}
   }
   window.leaSyncEtat = syncEtatConversation;
+  /** État suivi, pour l'analyse de scène des images (lieu, position, tenue) : sinon elle ne lisait que 2 messages. */
+  function etatSceneLine(charId) {
+    if (!charId) return "";
+    const e = loadEtat(String(charId));
+    const p = [];
+    if (e.lieu) p.push("place now: " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : ""));
+    if (e.position) p.push("current sexual position / posture: " + e.position);
+    if (e.acte) p.push("act in progress: " + e.acte);
+    if (e.elle_porte) p.push("her outfit: " + e.elle_porte);
+    if (Array.isArray(e.retires) && e.retires.length) p.push("already removed: " + e.retires.slice(-8).join(", "));
+    if (Array.isArray(e.chrono) && e.chrono.length) p.push("recent events: " + e.chrono.slice(-5).join(" → "));
+    return p.length ? "TRACKED STORY STATE (French notes, reliable; the latest messages win only if they clearly change it): " + p.join(" | ") + "\n\n" : "";
+  }
+  window.leaEtatSceneLine = etatSceneLine;
   function localEtatPatch(charId, userText, reply, messages) {
     const e = loadEtat(charId);
     const txt = String(userText || "") + "\n" + String(reply || "");
