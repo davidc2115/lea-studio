@@ -5187,10 +5187,14 @@
   const NV_PREFER = ["minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
   async function nvidiaModels(key) {
     // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
-    let fast = [];
-    try { const f = JSON.parse(localStorage.getItem("lea.nvFast") || "null"); if (f && f.list && Date.now() - f.at < 24 * 3600e3) fast = f.list.filter(Boolean); } catch (_) {}
-    const withFast = (list) => fast.concat(list.filter((m) => fast.indexOf(m) < 0));
-    return withFast(await nvidiaModelsRaw(key));
+    // Seuls les modèles ÉPROUVÉS (ont répondu ET accepté le registre adulte au test) servent aux conversations :
+    // avant, une file lente sur Nemotron faisait tomber sur qwen4 / step-5 (jamais testés), en délai eux aussi → Groq.
+    let fast = [], refuse = [];
+    try { const f = JSON.parse(localStorage.getItem("lea.nvFast") || "null"); if (f && f.list && Date.now() - f.at < 7 * 24 * 3600e3) { fast = f.list.filter(Boolean); refuse = (f.refuse || []).filter(Boolean); } } catch (_) {}
+    fast = fast.filter((m) => refuse.indexOf(m) < 0);
+    const PROVEN = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"];
+    if (!fast.length) fast = PROVEN.slice();
+    return fast;
   }
   async function nvidiaModelsRaw(key) {
     try {
@@ -5215,20 +5219,24 @@
     const tries = [];
     let lastErr = "";
     const off = (k) => { try { return Number(localStorage.getItem(k) || 0) > Date.now(); } catch (_) { return false; } };
-    const models = (await nvidiaModels(String(keys[0]).trim())).filter((m) => !off("lea.nvBad." + m));
+    // Modèle en délai récent : passé en dernier (pas retiré — sinon il ne restait que des modèles non éprouvés)
+    const all = await nvidiaModels(String(keys[0]).trim());
+    const models = all.filter((m) => !off("lea.nvBad." + m)).concat(all.filter((m) => off("lea.nvBad." + m)));
     const msgs = [{ role: "system", content: system }].concat(messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") })));
     let kStart = 0;
     try { kStart = (Number(localStorage.getItem("lea.nvKeyIdx") || 0) || 0) % keys.length; localStorage.setItem("lea.nvKeyIdx", String(kStart + 1)); } catch (_) {}
     const ks = keys.slice(kStart).concat(keys.slice(0, kStart)).filter((k) => !off("lea.nvKeyOff." + String(k).slice(-8)));
-    let calls = 0;
+    let calls = 0, ki = 0;
+    // 2 essais : le meilleur modèle sur la clé suivante (28 s), puis le 2e modèle sur l'AUTRE clé (reste du budget 48 s)
     outer: for (const model of models) {
-      for (const key of ks) {
-        if (calls >= 2 || Date.now() - t0 > 50000) break outer;
+      for (const key0 of ks) {
+        const key = ks.length ? ks[(ki++) % ks.length] : key0;
+        if (calls >= 2 || Date.now() - t0 > 46000) break outer;
         calls++;
         const ta = Date.now();
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
           { model, messages: msgs, temperature: 0.9, top_p: 0.95, max_tokens: 900, stream: false },
-          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.min(20000, 42000 - (Date.now() - t0)) });
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 48000 - (Date.now() - t0))) });
         const d = r.json || {};
         const msg = d.choices && d.choices[0] && d.choices[0].message;
         const text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
@@ -5245,12 +5253,12 @@
         if (why === "clé refusée") { try { localStorage.setItem("lea.nvKeyOff." + String(key).slice(-8), String(Date.now() + 6 * 3600e3)); } catch (_) {} lastErr = "clé NVIDIA refusée — vérifie-la dans Réglages"; continue; }
         if (why === "quota minute") continue; // clé suivante
         if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 24 * 3600e3)); localStorage.removeItem("lea.nvModels2"); } catch (_) {} }
-        if (why === "délai" || why === "surchargé") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 10 * 60e3)); } catch (_) {} }
+        if (why === "délai" || why === "surchargé") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 3 * 60e3)); } catch (_) {} }
         continue outer;
       }
     }
     // Tout en délai dépassé : NVIDIA mis de côté 20 min (sinon chaque message attendait ~50 s avant Gemini)
-    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — mis de côté 20 min"; }
+    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 5 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — Groq/Gemini pendant 5 min"; }
     llmTrace({ engine: "nvidia", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "NVIDIA : aucun modèle disponible");
   }
@@ -7735,7 +7743,11 @@
       // Modèle local seulement s'il n'y a AUCUNE clé en ligne : en secours, ses réponses étaient incohérentes (« mon sexe
       // se dégonfle en lui ») ; mieux vaut un message clair « quotas épuisés » qu'une réplique absurde
       // NVIDIA (pas de plafond journalier) juste après Groq, avant Gemini (souvent surchargé : 20 s perdues)
-      const nvOff = (() => { try { return Number(localStorage.getItem("lea.nvOff") || 0) > Date.now(); } catch (_) { return false; } })();
+      const nvOff = (() => { try {
+        // Clé ajoutée ou changée : la pause NVIDIA est levée tout de suite
+        const sig = nvKeys.map((k) => String(k).trim().slice(-6)).join(",");
+        if (localStorage.getItem("lea.nvSig") !== sig) { localStorage.setItem("lea.nvSig", sig); localStorage.removeItem("lea.nvOff"); return false; }
+        return Number(localStorage.getItem("lea.nvOff") || 0) > Date.now(); } catch (_) { return false; } })();
       // NVIDIA EN PREMIER (choix du joueur) : Nemotron 3 Ultra 550B / 3.5 Super, bien meilleurs en français que Qwen 27B
       // (Groq), sans plafond par jour ; Groq puis Gemini en secours
       if (nvKeys.length && !nvOff) order.unshift("nvidia");

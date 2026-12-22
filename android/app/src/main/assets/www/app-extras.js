@@ -1822,7 +1822,11 @@ async function runKeyTest() {
         results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" + (x.adult === true ? " 🔞✓" : x.adult === false ? " 🔞✗" : "") : " ✗ " + x.err)).join(" · "));
       try { if (good.length) localStorage.removeItem("lea.nvOff"); else localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {}
       // Ordre retenu pour les conversations : modèles qui acceptent le registre adulte d'abord, puis du plus rapide au plus lent
-      try { if (good.length) localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: good.slice().sort((p, q) => (q.adult === true) - (p.adult === true) || p.s - q.s).map((x) => x.id) })); } catch (_) {}
+      try { if (good.length) { const prev = (() => { try { return JSON.parse(localStorage.getItem("lea.nvFast") || "null") || {}; } catch (_) { return {}; } })();
+        const ok18 = good.filter((x) => x.adult !== false).sort((p, q) => (q.adult === true) - (p.adult === true) || p.s - q.s).map((x) => x.id);
+        // Plusieurs clés testées : on cumule les modèles éprouvés au lieu d'écraser la liste de la clé précédente
+        const keep = prev.at && Date.now() - prev.at < 3600e3 ? (prev.list || []) : [];
+        localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: ok18.concat(keep.filter((m) => ok18.indexOf(m) < 0)), refuse: good.filter((x) => x.adult === false).map((x) => x.id) })); } } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
     }
