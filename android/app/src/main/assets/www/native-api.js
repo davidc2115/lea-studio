@@ -6865,6 +6865,19 @@
     if (/(?<![\wÀ-ÿ])(?:chatte|vagin|sexe trempé|ta fente)(?![\wÀ-ÿ])/i.test(u)) return text;
     return String(text || "").replace(/(?<![\wÀ-ÿ])ma chatte(?![\wÀ-ÿ])/gi, (m) => (m[0] === "M" ? "Mon cul" : "mon cul")).replace(/(?<![\wÀ-ÿ])mon vagin(?![\wÀ-ÿ])/gi, "mon cul");
   }
+  const MALE_PART = "braguette|verge|queue(?! de cheval)|bite|érection|pénis|gland|testicules|couilles";
+  function charIsFemale(char) { const g = String((char && (char.gender || char.sexe || char.genre)) || "femme").toLowerCase(); return !/^(homme|male|m|masculin)$/.test(g); }
+  /** Elle (personnage féminin) parle de SA verge / braguette, ou d'une verge qui « gagne la chair de poule » sans possesseur. */
+  function anatomyError(text, char) {
+    if (!charIsFemale(char)) return false;
+    const t = String(text || "").replace(/«[^»]*»/g, (q) => q); // les répliques comptent aussi
+    return new RegExp("(?<![\\wÀ-ÿ])(?:ma|mon|mes) (?:propre )?(?:" + MALE_PART + ")(?![\\wÀ-ÿ])", "i").test(t)
+      || /(?<![\wÀ-ÿ])(?:chair de poule|frisson)\w*[^.!?]{0,30}(?:la|ma) verge/i.test(t);
+  }
+  function fixAnatomy(text) {
+    return String(text || "").replace(new RegExp("(?<![\\wÀ-ÿ])(ma|mon|mes)( propre)? (" + MALE_PART + ")(?![\\wÀ-ÿ])", "gi"),
+      (m, d, p, w) => ({ ma: "ta", mon: "ton", mes: "tes", Ma: "Ta", Mon: "Ton", Mes: "Tes" }[d] || "ta") + " " + w);
+  }
   /** Retire les paragraphes qui recopient le message du joueur (tous moteurs). */
   function dropEcho(text, userText) {
     const toks = (p) => String(p).toLowerCase().replace(/[’']/g, " ").split(/[^a-zà-ÿ0-9]+/).filter((x) => x.length > 2).map((x) => x.slice(0, 6));
@@ -7554,6 +7567,14 @@
         let result = await callOneRaw(eng, system);
         if (result) callsDone++;
         if (!result) continue;
+        // Anatomie impossible pour un personnage féminin (« tes doigts frôlent MA braguette à travers la jupe », « la chair de
+        // poule gagne la verge ») : moteur suivant s'il y en a un, sinon correction « ma » → « ta »
+        if (anatomyError(result.reply, char)) {
+          const later = order.slice(order.indexOf(eng) + 1).length > 0;
+          llmTrace({ engine: eng, model: "réponse écartée : anatomie incohérente", ms: 0, tries: [] });
+          if (later) { errors.push(eng + ": anatomie incohérente"); continue; }
+          result = Object.assign({}, result, { reply: fixAnatomy(result.reply) });
+        }
         // Duo : un « [E » pendant (la seconde allait parler) n'est pas une réponse coupée à refaire en entier ;
         // on le retire et le filet duo plus bas ajoute la partie manquante
         if (window.leaIsDuo(char) && /\[[^\]\n]{0,20}\]?\s*:?\s*$/.test(String(result.reply || ""))) {
