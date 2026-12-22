@@ -2895,6 +2895,7 @@ public class LeaBridge {
                 if (requestId.isEmpty()) throw new java.io.IOException("AI Horde n’a pas retourné d’identifiant: " + acceptedRaw.substring(0, Math.min(200, acceptedRaw.length())));
                 long routeStart = System.currentTimeMillis();
                 long lastProgress = routeStart;
+                int firstQueue = -1;
                 int bestQueue = Integer.MAX_VALUE;
                 int netFailures = 0;
                 long processingSince = 0;
@@ -2945,8 +2946,19 @@ public class LeaBridge {
                     if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
                     // Modèle attitré bloqué : autre itinéraire. Changer d'itinéraire annule la demande et repart en fin de
                     // file : pas avant 3 min sans progression (ou 2 min avec une attente annoncée de plus de 10 min).
-                    boolean stuck = !processing && (now - lastProgress > (animeMode ? 5 : 3) * 60 * 1000L
+                    // Loin dans la file (position > 20) : changer d'itinéraire ANNULE la demande et la renvoie tout au bout
+                    // (« position 155, 5 min » pendant 30 min : elle repartait de zéro à chaque changement). On ne
+                    // change que si la demande est presque servie mais bloquée (worker en panne, modèle sans worker).
+                    boolean stuck = !processing && queue <= 20 && (now - lastProgress > (animeMode ? 5 : 3) * 60 * 1000L
                         || (wait > 600 && now - routeStart > 2 * 60 * 1000L));
+                    if (firstQueue < 0 && queue > 0) firstQueue = queue;
+                    // File qui n'avance pas : avec peu de kudos, les demandes des comptes mieux classés passent devant.
+                    // Après 7 min sans gagner au moins un quart des places, on arrête avec une explication claire.
+                    if (!processing && queue > 40 && now - routeStart > 7 * 60 * 1000L && firstQueue > 0 && queue > firstQueue * 0.75) {
+                        try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
+                        throw new java.io.IOException("AI Horde est saturé : ta demande n'avance pas dans la file (position " + firstQueue + " → " + queue
+                            + " en " + ((now - routeStart) / 60000) + " min). Les comptes qui ont plus de kudos passent devant ; réessaie plus tard (tôt le matin ou tard le soir, la file est plus courte).");
+                    }
                     // Worker qui « travaille » sans jamais finir (position 0, attente 0 jusqu'au délai de 20 min) : une
                     // image prend 1 à 2 min, au-delà de 4 min (5 en photo) il est bloqué
                     boolean stuckProcessing = processing && now - processingSince > (animeMode ? 4 : 5) * 60 * 1000L;
