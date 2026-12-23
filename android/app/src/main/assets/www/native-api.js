@@ -4327,7 +4327,7 @@
     }
     // Lieu : dernier déplacement mentionné (joueur puis réponse)
     let lieu = "", owner = "";
-    [String(userText || ""), String(reply || "")].forEach((src, si) => {
+    [String(userText || ""), String(reply || "")].map((t) => t.replace(/(?:table|porte|hall|meuble|console) d'entrée/gi, "meuble")).forEach((src, si) => {
       const re = new RegExp(MOVE_RE.source, "gi"); let m;
       while ((m = re.exec(src))) {
         lieu = (m[1] + (m[2] || "")).replace(/\s+/g, " ").trim().toLowerCase();
@@ -4340,7 +4340,10 @@
     // Entrée dans une pièce sans verbe de déplacement (« je passe le seuil… la porte se referme derrière moi », « je
     // t'appelle dans mon bureau ») : le lieu restait celui du départ (kitchenette) et le modèle y revenait
     if (!lieu) {
-      const U = String(userText || ""), R = String(reply || "");
+      const strip = (t) => t.replace(/(?:table|porte|hall|meuble|console) d'entrée/gi, "meuble");
+      const U = strip(String(userText || "")), R = strip(String(reply || ""));
+      // « J'entre chez toi » (elle) / « entre chez moi » (lui) : chez le joueur
+      if (/(?:j'entre|je rentre|je pénètre) chez toi|(?:entre|entrez|viens) chez moi/i.test(R + " " + U) && !/chez (?:le joueur|toi)/i.test(String(e.lieu || ""))) { lieu = "chez toi (logement du joueur)"; }
       const NOUN = new RegExp("(?:dans|à|au|vers|de|du|d') ?(?:(mon|ma|ton|ta|son|sa|le|la|l'|un|une) )?(" + LIEU_NOUNS + ")(?![a-zà-ÿ])", "gi");
       const DESK = /(?:bord|coin|plateau|dessus|sur|contre|sous|derrière) (?:du|de (?:mon|ton|son)|le|mon|ton|son) bureau$/i;
       const pick = (txt, from) => { let m, got = null; const re = new RegExp(NOUN.source, "gi");
@@ -4417,7 +4420,11 @@
     // Vêtements retirés (et remis)
     let c;
     const rr = new RegExp(CLOTH_RE.source, "gi");
-    while ((c = rr.exec(txt))) { const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
+    while ((c = rr.exec(txt))) {
+      // Ses vêtements à LUI (« je retire mon pantalon et mon boxer ») : notés comme siens, pas comme ceux d'elle
+      const his = /\b(?:mon|mes)\s/i.test(c[0]) && String(userText || "").indexOf(c[0]) >= 0 || /\b(?:ton|tes)\s/i.test(c[0]) && String(reply || "").indexOf(c[0]) >= 0 || /^(boxer|caleçon|slip)$/i.test(c[1]);
+      if (his) { const w = "lui : " + c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); continue; }
+      const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
     if (/(?:se rhabill|me rhabill|te rhabill|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
     // Positions faites
     try {
@@ -4430,7 +4437,10 @@
         e.acte = a;
       } else if (p && p[0]) {
         let n = String(p[0]);
-        if (n === "table") { const mb = txt.match(/(comptoir|plan de travail|bureau|table|commode|lavabo)/i); n = "assise au bord du " + (mb ? mb[1].toLowerCase() : "meuble") + ", jambes autour de toi, toi debout entre ses cuisses"; }
+        if (n === "table") {
+          const mb = txt.match(/(?:au bord|sur le bord|assise?) (?:du |de la |de l'|sur le |sur la )(comptoir|plan de travail|bureau|table|commode|lavabo|lit|canapé|fauteuil)/i) || txt.match(/(comptoir|plan de travail|bureau|commode|lavabo)/i);
+          const f = mb ? mb[1].toLowerCase() : "meuble";
+          n = "assise au bord " + (/^(table|commode)$/.test(f) ? "de la " : "du ") + f + ", jambes autour de toi, toi debout entre ses cuisses"; }
         if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; e.acte = "pénétration"; }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
@@ -4449,7 +4459,7 @@
     // « pas par là, je n'ai jamais fait ça ». Notés seulement s'ils ont lieu (pas une question, pas un refus).
     if (!rf) {
       const ACTS = [
-        ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) queue (?:dans|entre) (?:ton|mon) cul|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
+        ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) (?:grosse |grande )?(?:queue|bite) (?:dans|entre) (?:ton|mon) cul|(?:queue|bite)[^.!?«»]{0,12}(?:dans|en) (?:ton|mon) (?:cul|anus)|(?:glisser|glisse|glissant|continue de glisser) dans (?:ton|mon) cul|(?:serrant|serre) mes fesses autour de (?:toi|ta queue|ta bite)|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
         ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
         ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
         ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) ma (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|(?:glisse|glissant|enfonce|enfonçant|plonge|plongeant|rentre|rentrant)[^.!?«»]{0,40}(?:queue|bite) (?:dans|en) (?:ta|ma) chatte|(?:ta|sa) queue me (?:fend|remplit|emplit|pénètre|fouille|laboure)\w*|(?:va-et-vient|vas et viens|coups?)[^.!?«»]{0,30}(?:au fond de|dans) (?:ta|ma) chatte|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
@@ -4554,8 +4564,9 @@
       const m = JSON.parse(localStorage.getItem(mk) || "{}") || {};
       const scene = [e.lieu ? "Lieu : " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") : "", e.position ? "Position : " + e.position : "", e.acte ? "En cours : " + e.acte : ""].filter(Boolean).join(" · ");
       if (scene) m.scene = scene;
-      const off = Array.isArray(e.retires) ? e.retires : [];
-      if (off.length) m.clothesLocation = off.join(", ");
+      const allOff = Array.isArray(e.retires) ? e.retires : [];
+      const off = allOff.filter((x) => !/^lui : /.test(String(x)));
+      if (allOff.length) m.clothesLocation = off.concat(allOff.filter((x) => /^lui : /.test(String(x)))).join(", ");
       if (e.elle_porte) {
         const still = String(e.elle_porte).split(/\s*,\s*/).filter((w) => w && !off.some((o) => w.toLowerCase().indexOf(String(o).toLowerCase()) === 0));
         m.wardrobe = still.length ? still.join(", ") : "sans " + off.join(", sans ");
@@ -4564,8 +4575,10 @@
       // Vêtement dans un état particulier : l'état remplace le mot (« chemisier » → « chemisier défait, seins dégagés »)
       const KEYOF = (w) => /^(chemisier|blouse|chemise)/.test(w) ? "chemisier" : /^(jupe|robe)/.test(w) ? "jupe" : /^(culotte|string)/.test(w) ? "culotte" : /^soutien/.test(w) ? "soutien-gorge" : w;
       const used = new Set();
-      const items = String(m.wardrobe || "").split(/\s*,\s*/).filter(Boolean).map((w) => { const k = KEYOF(w.toLowerCase()); if (teo[k] && k !== "braguette") { if (used.has(k)) return ""; used.add(k); return teo[k]; } return w; }).filter(Boolean);
-      Object.keys(teo).filter((k) => k !== "braguette" && !used.has(k)).forEach((k) => items.push(teo[k]));
+      const robe = /robe/i.test(String(e.elle_porte || "")) && !/jupe/i.test(String(e.elle_porte || ""));
+      const lab = (k) => k === "jupe" && robe ? String(teo[k]).replace(/^jupe/, "robe") : teo[k];
+      const items = String(m.wardrobe || "").split(/\s*,\s*/).filter(Boolean).filter((w) => !/^lui : /.test(w)).map((w) => { const k = KEYOF(w.toLowerCase()); if (teo[k] && k !== "braguette") { if (used.has(k)) return ""; used.add(k); return lab(k); } return w; }).filter(Boolean);
+      Object.keys(teo).filter((k) => k !== "braguette" && !used.has(k)).forEach((k) => items.push(lab(k)));
       if (items.length) m.wardrobe = Array.from(new Set(items)).join(", ");
       if (teo.braguette) m.wardrobe = (m.wardrobe ? m.wardrobe + " · " : "") + teo.braguette;
       const suivi = [
@@ -6683,13 +6696,14 @@
     ["cuillère", /(?<![\wÀ-ÿ])(?:(?<=(?:cuillère|sur le côté)[^.!?]{0,60})(?:par derrière|derrière (?:moi|toi))|en cuillère|cuillère|allongés? sur le côté|(?:lovée|blottie|collée) dos contre toi|ton torse contre mon dos|mon torse contre ton dos)(?![\wÀ-ÿ])/i,
       "en cuillère : vous êtes allongés sur le côté, toi devant, dos à lui, lui derrière toi, son torse contre ton dos. Sa main peut caresser tes seins, ton ventre ou ton clito ; tu peux tourner la tête par-dessus ton épaule pour l'embrasser, reculer tes fesses contre lui. Tu n'es ni face à lui, ni sur lui, ni à quatre pattes.",
       /(?<![\wÀ-ÿ])(?:face à face|je te chevauche|à quatre pattes|mes seins contre ton torse|je te regarde dans les yeux|tes yeux dans les miens|allongée sous toi|tu es au-dessus de moi|sous ton poids)(?![\wÀ-ÿ])/i],
-    ["table", /(?<![\wÀ-ÿ])(?:(?:sur|au bord de) (?:la table|le bureau|le plan de travail|le comptoir|la commode)|assise sur (?:la table|le bureau|le plan de travail|le comptoir))(?![\wÀ-ÿ])/i,
+    // Un CORPS sur le meuble (avant : « je pose mon sac sur la table d'entrée » = position « table » + pénétration)
+    ["table", /(?<![\wÀ-ÿ])(?:(?:assise?|allongée?|installée?|perchée?|je m'assois|je m'assieds|je m'installe|je t'assois|tu m'assois|je te pose|tu me poses|je te soulève|tu me soulèves|soulevée?|mes fesses|tes fesses)[^.!?«»]{0,30}(?:sur|au bord (?:de|du)) (?:la table|le bureau|le plan de travail|le comptoir|la commode|bureau|comptoir)|au bord (?:de la table|du bureau|du comptoir|du plan de travail))(?![\wÀ-ÿ'])/i,
       "au bord d'un meuble (table, bureau, plan de travail) : tu es assise ou allongée sur le meuble, jambes écartées autour de lui, il est debout entre tes jambes, face à toi. Tu peux l'embrasser, l'enlacer, croiser les jambes autour de sa taille, t'appuyer sur tes mains. Pas de lit, pas de draps.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|sur le lit|les draps|l'oreiller|je te chevauche|allongée sous toi sur le lit|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["assise sur son visage", /(?<![\wÀ-ÿ])(?:assise sur ton visage|assise sur mon visage|je m'assois sur ton visage|tu t'assois sur mon visage|sur ton visage,? je|à califourchon sur ton visage)(?![\wÀ-ÿ])/i,
       "assise sur son visage : tu es à califourchon sur son visage, sa langue sur ta chatte ; c'est toi qui bouges des hanches. Tes mains sont sur sa tête, ses cheveux, son torse ou la tête de lit. Tu ne peux ni l'embrasser ni le sucer (ce serait un 69), et il n'est pas en toi.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|je te suce|ta queue dans ma bouche|tu es en moi|chaque poussée|tes coups de reins|à quatre pattes|allongée sous toi)(?![\wÀ-ÿ])/i],
-    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)(?![\wÀ-ÿ])/i,
+    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien|(?:je te retourne|tu me retournes|retourne-toi|je me retourne)[^.!?«»]{0,40}(?:fauteuil|canapé|lit|chaise|accoudoir|dossier|banquette|matelas)|à genoux sur (?:le|la) (?:fauteuil|canapé|lit|chaise|banquette))(?![\wÀ-ÿ])/i,
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
       // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
       /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux|mes seins[^.!?*]{0,30}(?:tes épaules|ta poitrine|contre toi|ton visage)|mes bras autour de (?:ton cou|tes épaules)|mes yeux (?:dans|accrochés? (?:aux|à)) (?:les tiens|tes yeux)|mes lèvres (?:sur|contre) (?:les tiennes|tes lèvres|ta bouche)|mes doigts[^.!?*]{0,25}autour de tes cuisses)(?![\wÀ-ÿ])/i],
