@@ -9172,7 +9172,9 @@
           const nv = await generateNvidiaImage(prompt, st, char);
           return { ok: true, image: nv.image, prompt: String(prompt).slice(0, 400), engine: "nvidia", model: nv.model };
         } catch (nvErr) {
+          // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
           if (!parseCloudflareCreds(st).length) throw nvErr;
+          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 160);
         }
       }
       // Cloudflare: jusqu'à 3 essais si « output flagged »
@@ -9183,7 +9185,7 @@
             prompt = buildCloudflareSafeRetryPrompt(char, body.extra || "", attempt);
           }
           const dataUrl = await generateCloudflareImage(prompt, st, char, { faceOnlyRef: true, strength: 0.48 });
-          return { ok: true, image: dataUrl, prompt: prompt.slice(0, 400), attempt: attempt };
+          return { ok: true, image: dataUrl, prompt: prompt.slice(0, 400), attempt: attempt, engine: "cloudflare", fallbackFrom: typeof nvFallbackErr === "string" ? "nvidia" : undefined, nvidiaError: typeof nvFallbackErr === "string" ? nvFallbackErr : undefined };
         } catch (e) {
           lastErr = String(e.message || e);
           if (!/flagged|3030|content|filtre|blocked|choose another prompt/i.test(lastErr)) throw e;
