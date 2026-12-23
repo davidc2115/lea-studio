@@ -4644,8 +4644,10 @@
     // ÉCRITURE
     L.push("ÉCRITURE");
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
-    L.push("- Gestes entre *astérisques*, paroles entre « guillemets », au plus UNE courte pensée entre ( ) et seulement si elle apporte du nouveau (pas à chaque réponse).");
-    L.push("- 60 à 120 mots en 2 ou 3 petits paragraphes, langage parlé naturel. Mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes entre *astérisques*, paroles entre « guillemets », une courte pensée entre ( ) quand elle apporte du nouveau (pas à chaque réponse).");
+    L.push("- 70 à 130 mots en 2 ou 3 petits paragraphes : un geste précis, ta parole, ton ressenti. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
+    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille et je soutiens ton regard une seconde de trop.* « Tu as toujours cette façon de dire les choses comme si c'était évident… » *Je ris doucement, les doigts qui jouent avec le bord de la table.*\n(Pourquoi est-ce que ça me fait autant d'effet ?)");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
@@ -4721,6 +4723,20 @@
       const p = positionNow(msgs);
       if (!p || !p[2]) return "";
       return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
+    } catch (_) { return ""; }
+  }
+  /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
+  function authorNote(char, charId) {
+    try {
+      const e = loadEtat(charId) || {};
+      const first = String((char && char.name) || "Elle").split(" ")[0];
+      const bits = [];
+      if (e.lieu && !e.absente) bits.push("lieu : " + e.lieu);
+      const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
+      const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
+      if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + "Réponds à ce qu'il vient d'écrire, en restant toi-même, 70 à 130 mots.]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -8047,7 +8063,7 @@
     // message, le modèle répondait à la photo au lieu de répondre à ce qu'il venait d'écrire
     const realMsgs = (messages || []).filter((m) => m && !m.image && !PHOTO_CAPTION.test(String(m.content || "")) && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
     const winStart = upToStory > 0 && upToStory < realMsgs.length ? Math.min(upToStory, Math.max(0, realMsgs.length - 8)) : 0;
-    const all = realMsgs.slice(winStart).slice(-16);
+    const all = realMsgs.slice(winStart).slice(-24);
     const hist = all.map((m, i) => {
       const content = cleanText(m.content);
       const fromEnd = all.length - 1 - i;
@@ -8061,7 +8077,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        (!(st && st.promptV2) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId)) : "") };
+        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -8106,12 +8122,16 @@
       // Duos : deux voix ([A] / [B]) → l'ancienne consigne, qui gère les deux personnages
       // Retour à la consigne complète (avant la refonte #290), qui donnait des dialogues plus justes ; la consigne courte
       // reste disponible (st.promptV2). Toutes les mémoires (état, tenue, actes, positions…) restent actives.
-      const v2 = eng !== "nano" && eng !== "local" && !!(st && st.promptV2) && !window.leaIsDuo(char);
+      // Consigne propre (fiche du personnage + mémoire + écriture + exemple), comme les applis de jeu de rôle ;
+      // l'ancienne consigne compactée (st.promptV1) seulement pour les duos et le local
+      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !window.leaIsDuo(char);
       const sys = v2 ? coreSystem(char, st, charId, histFull) + "\n" + compactMemoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
       // de l'histoire disparaissait justement quand le message du joueur était long
-      const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 4 ? 800 : 350) })) : histFull;
+      // Historique : NVIDIA et Gemini (pas de plafond serré) voient les 20 derniers messages presque entiers ; Groq 12.
+      // Avant : 8 messages, les plus anciens coupés à 350 caractères → elle oubliait ce qui s'était passé 5 messages plus tôt
+      const hist = v2 ? histFull.slice(eng === "groq" ? -12 : -20).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 8 ? 1200 : 600) })) : eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 4 ? 800 : 350) })) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const lastUserTxt = (histFull.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "";
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
