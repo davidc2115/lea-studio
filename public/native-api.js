@@ -579,6 +579,7 @@
   const STAND = [[256,120],[256,175],[206,180],[188,265],[182,345],[306,180],[324,265],[330,345],[226,370],[222,520],[220,680],[286,370],[290,520],[292,680],[244,110],[268,110],[230,118],[282,118]];
   const OPENPOSE = {
     bretelle: STAND.map((p, i) => i === 6 ? [332, 250] : i === 7 ? [300, 192] : p),
+    selfie: STAND.map((p, i) => i === 3 ? [150, 200] : i === 4 ? [110, 120] : p),
     miroir: STAND.map((p, i) => i === 3 ? [160, 232] : i === 4 ? [204, 150] : p),
     mur: STAND.map((p, i) => i === 12 ? [312, 512] : i === 13 ? [284, 664] : i === 3 ? [196, 100] : i === 4 ? [236, 48] : i === 6 ? [316, 100] : i === 7 ? [276, 48] : p),
     // Penchée en avant, de trois quarts : buste incliné vers l'avant, hanches en arrière, mains sur les genoux, regard vers l'objectif
@@ -628,7 +629,7 @@
   }
 
   // Silhouette de départ selon la pose choisie (la 1re passe img2img suit cette composition)
-  const LAYOUT_POSE = { lit: "lying", assise: "sitting", penchee: "leaning", cambree: "back", bretelle: "standing",
+  const LAYOUT_POSE = { selfie: "standing", lit: "lying", assise: "sitting", penchee: "leaning", cambree: "back", bretelle: "standing",
     miroir: "standing", mur: "standing" };
   // Fond selon la pièce choisie (haut, bas) : donne la lumière et l'ambiance du lieu
   const LAYOUT_PLACE = {
@@ -1288,6 +1289,7 @@
     cambree: ["rear three-quarter view from behind, extremely arched lower back, hips pushed back and up, round firm buttocks emphasized, looking back over her shoulder with a seductive smile, full body"],
     lit: ["lying on her side on the bed, head propped on her hand, hip raised, curves emphasized, legs slightly bent, sultry gaze at the camera, full body"],
     miroir: ["mirror selfie holding a smartphone, hip cocked to the side, other hand on her waist, seductive pout, full body reflection"],
+    selfie: ["(handheld smartphone selfie taken by herself:1.35), one arm stretched out toward the camera holding the phone (phone out of frame), front camera seen slightly from above, head and upper body close-up, looking straight into the lens, natural candid selfie, slight wide-angle"],
     assise: ["sitting on the edge of the bed, legs crossed high, leaning back on her hands, chest pushed forward, teasing smile, full body"],
     mur: ["leaning back against the wall, both arms raised above her head, one knee bent, back slightly arched, sultry gaze, full body"],
   };
@@ -2505,9 +2507,11 @@
       usedOwn = true;
     }
     if (tg === "bold" && at >= 30 && !/choker|garter|lace|sheer|heels|stockings/i.test(outfitEn)) outfitEn += ", sexy fitted cut";
+    const cap = moodObj.cap[at] || base.caption;
     return {
       outfitEn,
-      pose: (POSES[tg] && POSES[tg][at]) || base.pose,
+      // Légende « selfie » = vrai selfie (bras tendu, caméra frontale) ; avant : pose debout en pied, photo posée
+      pose: /selfie/i.test(String(cap)) ? "selfie" : (POSES[tg] && POSES[tg][at]) || base.pose,
       moodEn: moodObj.photo,
       placeEn: fallbackPlace,
       caption: moodObj.cap[at] || base.caption,
@@ -3874,7 +3878,9 @@
             const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
             // Silhouette GRISE pour FLUX : coloriée avec la tenue de la fiche (bordeaux pour Apolline), elle était recopiée
             // telle quelle (même couleur, même posture, quelle que soit la récompense)
-            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
+            // Visage envoyé À PART (2e image) : pas de médaillon dans la toile — FLUX le recopiait tel quel (rond avec la
+            // photo de profil entière, mer comprise) en haut de la récompense
+            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: faceOnlyB64.length > 500 });
           } catch (_) { layout = null; }
           // La SCÈNE en tête : derrière le long verrou de morphologie et la description physique, elle était coupée à
           // 2 048 caractères — FLUX recopiait alors la toile (debout, fond uni de studio, tenue par défaut).
@@ -4321,7 +4327,7 @@
     }
     // Lieu : dernier déplacement mentionné (joueur puis réponse)
     let lieu = "", owner = "";
-    [String(userText || ""), String(reply || "")].forEach((src, si) => {
+    [String(userText || ""), String(reply || "")].map((t) => t.replace(/(?:table|porte|hall|meuble|console) d'entrée/gi, "meuble")).forEach((src, si) => {
       const re = new RegExp(MOVE_RE.source, "gi"); let m;
       while ((m = re.exec(src))) {
         lieu = (m[1] + (m[2] || "")).replace(/\s+/g, " ").trim().toLowerCase();
@@ -4334,7 +4340,10 @@
     // Entrée dans une pièce sans verbe de déplacement (« je passe le seuil… la porte se referme derrière moi », « je
     // t'appelle dans mon bureau ») : le lieu restait celui du départ (kitchenette) et le modèle y revenait
     if (!lieu) {
-      const U = String(userText || ""), R = String(reply || "");
+      const strip = (t) => t.replace(/(?:table|porte|hall|meuble|console) d'entrée/gi, "meuble");
+      const U = strip(String(userText || "")), R = strip(String(reply || ""));
+      // « J'entre chez toi » (elle) / « entre chez moi » (lui) : chez le joueur
+      if (/(?:j'entre|je rentre|je pénètre) chez toi|(?:entre|entrez|viens) chez moi/i.test(R + " " + U) && !/chez (?:le joueur|toi)/i.test(String(e.lieu || ""))) { lieu = "chez toi (logement du joueur)"; }
       const NOUN = new RegExp("(?:dans|à|au|vers|de|du|d') ?(?:(mon|ma|ton|ta|son|sa|le|la|l'|un|une) )?(" + LIEU_NOUNS + ")(?![a-zà-ÿ])", "gi");
       const DESK = /(?:bord|coin|plateau|dessus|sur|contre|sous|derrière) (?:du|de (?:mon|ton|son)|le|mon|ton|son) bureau$/i;
       const pick = (txt, from) => { let m, got = null; const re = new RegExp(NOUN.source, "gi");
@@ -4400,7 +4409,7 @@
       ];
       e.tenue_etat = (e.tenue_etat && typeof e.tenue_etat === "object") ? e.tenue_etat : {};
       for (const [k, re, label] of ST) if (re.test(txt) && e.tenue_etat[k] !== label) { e.tenue_etat[k] = label; ev.push(label); }
-      if (/(?:se rhabill|me rhabill|te rhabill|on se rhabille|(?:remet|rajust|lisse|reboutonn|referm|redescend)\w* (?:sa|ma|ta|son|mon|ton) (?:jupe|robe|culotte|chemisier|chemise|blouse|braguette|pantalon|ceinture)|(?:ma|ta) jupe retombe)/i.test(txt)) {
+      if (/(?:se rhabill|me rhabill|te rhabill|on se rhabille|je rhabille|rhabillée?s?|(?:remet|rajust|lisse|reboutonn|referm|redescend|tir\w*|glisse)\w* (?:sa|ma|ta|son|mon|ton) (?:jupe|robe|culotte|chemisier|chemise|blouse|braguette|pantalon|ceinture)(?: (?:en place|sur mes hanches|vers le bas))?|(?:ma|ta) (?:jupe|robe) retombe)/i.test(txt)) {
         if (/jupe|robe/i.test(txt)) delete e.tenue_etat.jupe;
         if (/chemisier|blouse|reboutonn/i.test(txt)) delete e.tenue_etat.chemisier;
         if (/culotte/i.test(txt)) delete e.tenue_etat.culotte;
@@ -4411,8 +4420,12 @@
     // Vêtements retirés (et remis)
     let c;
     const rr = new RegExp(CLOTH_RE.source, "gi");
-    while ((c = rr.exec(txt))) { const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
-    if (/(?:se rhabill|me rhabill|te rhabill|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
+    while ((c = rr.exec(txt))) {
+      // Ses vêtements à LUI (« je retire mon pantalon et mon boxer ») : notés comme siens, pas comme ceux d'elle
+      const his = /\b(?:mon|mes)\s/i.test(c[0]) && String(userText || "").indexOf(c[0]) >= 0 || /\b(?:ton|tes)\s/i.test(c[0]) && String(reply || "").indexOf(c[0]) >= 0 || /^(boxer|caleçon|slip)$/i.test(c[1]);
+      if (his) { const w = "lui : " + c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); continue; }
+      const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
+    if (/(?:se rhabill|me rhabill|te rhabill|je rhabille|rhabillée?s?|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
     // Positions faites
     try {
       const p = positionNow([{ role: "user", content: userText }, { role: "assistant", content: reply }]);
@@ -4424,7 +4437,10 @@
         e.acte = a;
       } else if (p && p[0]) {
         let n = String(p[0]);
-        if (n === "table") { const mb = txt.match(/(comptoir|plan de travail|bureau|table|commode|lavabo)/i); n = "assise au bord du " + (mb ? mb[1].toLowerCase() : "meuble") + ", jambes autour de toi, toi debout entre ses cuisses"; }
+        if (n === "table") {
+          const mb = txt.match(/(?:au bord|sur le bord|assise?) (?:du |de la |de l'|sur le |sur la )(comptoir|plan de travail|bureau|table|commode|lavabo|lit|canapé|fauteuil)/i) || txt.match(/(comptoir|plan de travail|bureau|commode|lavabo)/i);
+          const f = mb ? mb[1].toLowerCase() : "meuble";
+          n = "assise au bord " + (/^(table|commode)$/.test(f) ? "de la " : "du ") + f + ", jambes autour de toi, toi debout entre ses cuisses"; }
         if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; e.acte = "pénétration"; }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
@@ -4438,12 +4454,22 @@
     // Refus / frein de sa part (réplique)
     const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
     const rf = said.match(/(?:pas si vite|non[,!.]? (?:pas (?:ça|ici|maintenant|comme ça)|arrête)|je ne veux pas[^.!?»]{0,40}|pas (?:ici|maintenant|ce soir)[,!.]|on ne peut pas[^.!?»]{0,30}|arrête[,!.])/i);
-    if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); }
+    if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); const known = (Array.isArray(e.refus) ? e.refus : []).some((x) => String(x).toLowerCase() === r0.toLowerCase());
+      if (!known) { e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); } }
+    // Elle est PARTIE (« je sors sans me retourner », « je ferme la porte derrière elle ») : avant, elle continuait de
+    // répondre comme si elle était encore là pendant que le joueur pensait seul
+    {
+      const R0 = String(reply || ""), U0 = String(userText || "");
+      const left = /(?:je sors|je pars|je m'en vais|je quitte (?:la pièce|l'appartement|ton appartement|la maison|chez toi)|je disparais|je franchis la porte|la porte se referme (?:derrière moi|sur moi))/i.test(R0) || /(?:je (?:ferme|referme) la porte(?: derrière (?:elle|toi))?|elle (?:part|est partie|s'en va|sort)|je te laisse partir|je la laisse partir)/i.test(U0);
+      const back = /(?:je reviens|je frappe à (?:ta|la) porte|je sonne|on se retrouve|je te rejoins|tu reviens|elle revient|j'ouvre la porte (?:à|sur) (?:elle|toi)|reviens)/i.test(R0 + " " + U0) && !/ne reviens pas|pas revenir/i.test(R0);
+      if (left && !back) { if (!e.absente) ev.push("elle est partie"); e.absente = 1; delete e.position; e.acte = "elle est partie, il est seul"; }
+      else if (back) { if (e.absente) ev.push("elle est revenue"); delete e.absente; }
+    }
     // Actes intimes déjà vécus (sodomie, fellation…) : une position ne les disait pas, et le lendemain elle répondait
     // « pas par là, je n'ai jamais fait ça ». Notés seulement s'ils ont lieu (pas une question, pas un refus).
     if (!rf) {
       const ACTS = [
-        ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) queue (?:dans|entre) (?:ton|mon) cul|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
+        ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) (?:grosse |grande )?(?:queue|bite) (?:dans|entre) (?:ton|mon) cul|(?:queue|bite)[^.!?«»]{0,12}(?:dans|en) (?:ton|mon) (?:cul|anus)|(?:glisser|glisse|glissant|continue de glisser) dans (?:ton|mon) cul|(?:serrant|serre) mes fesses autour de (?:toi|ta queue|ta bite)|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
         ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
         ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
         ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) ma (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|(?:glisse|glissant|enfonce|enfonçant|plonge|plongeant|rentre|rentrant)[^.!?«»]{0,40}(?:queue|bite) (?:dans|en) (?:ta|ma) chatte|(?:ta|sa) queue me (?:fend|remplit|emplit|pénètre|fouille|laboure)\w*|(?:va-et-vient|vas et viens|coups?)[^.!?«»]{0,30}(?:au fond de|dans) (?:ta|ma) chatte|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
@@ -4462,7 +4488,7 @@
       if (now.length) e.acte = now[now.length - 1];
       if (now.includes("éjaculation en elle") || /(?:l'orgasme m'|je jouis|tu jouis|on jouit|nous jouissons|orgasme simultané)/i.test(String(reply || ""))) e.acte = "juste après l'orgasme" + (now.includes("éjaculation en elle") ? " (il a joui en elle)" : "");
     }
-    if (ev.length) e.chrono = (Array.isArray(e.chrono) ? e.chrono : []).concat(ev).slice(-16);
+    if (ev.length) { const ch = Array.isArray(e.chrono) ? e.chrono : []; ev.forEach((x) => { if (String(ch[ch.length - 1] || "").toLowerCase() !== String(x).toLowerCase()) ch.push(x); }); e.chrono = ch.slice(-16); }
     e.maj = Date.now();
     try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
     return e;
@@ -4477,6 +4503,7 @@
     if (e.lieu) parts.push("Lieu ACTUEL : " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (e.chez ? " (chez " + (/^(elle|toi|moi)$/i.test(e.chez) ? first : /^(lui|joueur|le joueur)$/i.test(e.chez) ? "le joueur" : e.chez) + ")" : ""));
     if (Array.isArray(e.lieux) && e.lieux.length > 1) parts.push("Lieux déjà quittés (n'y retourne pas sans qu'on y aille) : " + e.lieux.slice(0, -1).slice(-4).join(" → "));
     if (Array.isArray(e.retires) && e.retires.length) parts.push("Vêtements déjà retirés : " + e.retires.slice(-8).join(", "));
+    if (e.absente) parts.push("ELLE EST PARTIE : tu n'es plus avec lui. S'il pense seul ou parle tout seul, ne réponds pas comme si tu étais là : écris 1 à 3 lignes de TON côté (ailleurs, seule, tes pensées), sans lui parler ; s'il t'écrit un message, réponds par un court SMS");
     if (e.elle_porte) parts.push(first + " porte : " + e.elle_porte);
     if (e.tenue_etat && typeof e.tenue_etat === "object" && Object.keys(e.tenue_etat).length) parts.push("Tenue en ce moment : " + Object.values(e.tenue_etat).join(", "));
     if (e.il_porte) parts.push("Le joueur porte : " + e.il_porte);
@@ -4493,11 +4520,58 @@
     if (!parts.length) return "";
     return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
   }
+  /** Caractère et lien familial rappelés en fin de dernier message : en mode économe la fiche est compactée et le modèle
+   *  oubliait le tempérament (une « timide curieuse » qui balance d'emblée « ta compagne ne mesure pas ta valeur »)
+   *  et le lien (« ta compagne » au lieu de « ma fille »). ~50 jetons. */
+  function charTail(c, all) {
+    try {
+      if (!c || window.leaIsDuo(c)) return "";
+      const pers = String(c.personality || "");
+      const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,160})/i) || [])[1] || "";
+      const bullets = (pers.match(/^- [^\n]{8,120}/gm) || []).slice(0, 3).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
+      const temp = String(c.temperament || "").replace(/_/g, " ");
+      const role = String(c.role_hint || (pers.match(/Rôle\s*:\s*([a-z-]+)/i) || [])[1] || "").toLowerCase();
+      const KIN = { "mere-de-ma-compagne": "La compagne du joueur est TA FILLE : dis « ma fille » (jamais « ta compagne »), tu restes sa mère",
+        "mere-d-un-ami": "L'ami du joueur est TON FILS : dis « mon fils »",
+        "meilleure-amie-de-ta-fille": "La fille du joueur est TA MEILLEURE AMIE : dis « ma meilleure amie »" };
+      const kin = KIN[role] || "";
+      const parts = [];
+      if (temp || nature) parts.push("Ton caractère : " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — "));
+      if (bullets.length) parts.push(bullets.join(" ; "));
+      if (kin) parts.push(kin);
+      // Début d'histoire avec un tempérament réservé : pas d'initiative physique intime de sa part tant que le joueur
+      // n'en a pas pris (avant : « je m'assois sur le bureau et je t'attire entre mes cuisses » au 2e message)
+      const msgs = Array.isArray(all) ? all : [];
+      const nU = msgs.filter((m) => m && m.role === "user").length;
+      const userTouch = msgs.some((m) => m && m.role === "user" && /(?:embrass|caress|touch|serr\w* contre|prends? (?:ta|sa) main|ma main sur|mes mains sur|enlac|bais|lèvres|cuisse|seins|fesses|cul\b)/i.test(String(m.content || "")));
+      if (nU <= 6 && !userTouch && /timide|réserv|pudique|discr|douce|sage|hésit|curieuse/i.test(temp + " " + nature)) parts.push("Début de l'histoire : tu ne fais AUCUN geste intime ou sensuel (pas t'asseoir sur lui, pas l'attirer contre toi, pas de baiser) tant qu'il n'a pas fait le premier pas ; regards, gêne, questions, petits gestes nerveux seulement");
+      return parts.length ? "\n[" + parts.join(". ") + ". Reste fidèle à ce caractère : il guide le rythme et le ton.]" : "";
+    } catch (_) { return ""; }
+  }
+  /** Phrases et tics déjà répétés dans ses dernières réponses, interdits pour la suivante (« Mon Dieu, quel imprudence… »,
+   *  « je penche la tête sur le côté » à chaque message) : on ne peut pas régénérer sans dépenser de quota. */
+  function repeatTail(msgs) {
+    try {
+      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-5).map((m) => String(m.content || ""));
+      if (last.length < 2) return "";
+      const norm = (x) => x.toLowerCase().replace(/[«»*()"“”.…!?,;:]/g, " ").replace(/\s+/g, " ").trim();
+      const cnt = new Map();
+      last.forEach((t) => {
+        const seen = new Set();
+        t.split(/(?<=[.!?…»)*])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length > 8 && x.length < 120).forEach((x) => { const k = norm(x); if (k.length > 6 && !seen.has(k)) { seen.add(k); cnt.set(k, (cnt.get(k) || { n: 0, raw: x })); cnt.get(k).n++; } });
+        // Gestes-tics (« je penche la tête sur le côté ») même au milieu d'une phrase
+        (t.match(/je (?:penche la tête sur le côté|mordille ma lèvre(?: inférieure)?|halète|ne bouge pas,? mais je ne recule pas(?: non plus)?|rougis)/gi) || []).forEach((g) => { const k = "g:" + g.toLowerCase(); if (!seen.has(k)) { seen.add(k); cnt.set(k, cnt.get(k) || { n: 0, raw: g }); cnt.get(k).n++; } });
+      });
+      const rep = Array.from(cnt.values()).filter((v) => v.n >= 2).map((v) => "« " + v.raw.replace(/[«»*]/g, "").trim().slice(0, 70) + " »").slice(0, 5);
+      return rep.length ? "\n[Déjà dit plusieurs fois, NE LE RÉPÈTE PAS (ni mot pour mot ni presque) : " + rep.join(", ") + ". Écris une réaction nouvelle qui fait avancer la scène.]" : "";
+    } catch (_) { return ""; }
+  }
   /** Position du moment (avec ce qui est possible ou non) à la fin du dernier message : dans les consignes système
    *  (compactées en mode économe) elle était perdue → « je te plaque contre moi, mes seins sur ton torse » en levrette. */
-  function posTail(msgs) {
+  function posTail(msgs, charId) {
     try {
       if (playerIsWoman()) return "";
+      try { if (charId && loadEtat(charId).absente) return ""; } catch (_) {}
       const p = positionNow(msgs);
       if (!p || !p[2]) return "";
       return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
@@ -4520,8 +4594,9 @@
       const m = JSON.parse(localStorage.getItem(mk) || "{}") || {};
       const scene = [e.lieu ? "Lieu : " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") : "", e.position ? "Position : " + e.position : "", e.acte ? "En cours : " + e.acte : ""].filter(Boolean).join(" · ");
       if (scene) m.scene = scene;
-      const off = Array.isArray(e.retires) ? e.retires : [];
-      if (off.length) m.clothesLocation = off.join(", ");
+      const allOff = Array.isArray(e.retires) ? e.retires : [];
+      const off = allOff.filter((x) => !/^lui : /.test(String(x)));
+      if (allOff.length) m.clothesLocation = off.concat(allOff.filter((x) => /^lui : /.test(String(x)))).join(", ");
       if (e.elle_porte) {
         const still = String(e.elle_porte).split(/\s*,\s*/).filter((w) => w && !off.some((o) => w.toLowerCase().indexOf(String(o).toLowerCase()) === 0));
         m.wardrobe = still.length ? still.join(", ") : "sans " + off.join(", sans ");
@@ -4530,8 +4605,10 @@
       // Vêtement dans un état particulier : l'état remplace le mot (« chemisier » → « chemisier défait, seins dégagés »)
       const KEYOF = (w) => /^(chemisier|blouse|chemise)/.test(w) ? "chemisier" : /^(jupe|robe)/.test(w) ? "jupe" : /^(culotte|string)/.test(w) ? "culotte" : /^soutien/.test(w) ? "soutien-gorge" : w;
       const used = new Set();
-      const items = String(m.wardrobe || "").split(/\s*,\s*/).filter(Boolean).map((w) => { const k = KEYOF(w.toLowerCase()); if (teo[k] && k !== "braguette") { if (used.has(k)) return ""; used.add(k); return teo[k]; } return w; }).filter(Boolean);
-      Object.keys(teo).filter((k) => k !== "braguette" && !used.has(k)).forEach((k) => items.push(teo[k]));
+      const robe = /robe/i.test(String(e.elle_porte || "")) && !/jupe/i.test(String(e.elle_porte || ""));
+      const lab = (k) => k === "jupe" && robe ? String(teo[k]).replace(/^jupe/, "robe") : teo[k];
+      const items = String(m.wardrobe || "").split(/\s*,\s*/).filter(Boolean).filter((w) => !/^lui : /.test(w)).map((w) => { const k = KEYOF(w.toLowerCase()); if (teo[k] && k !== "braguette") { if (used.has(k)) return ""; used.add(k); return lab(k); } return w; }).filter(Boolean);
+      Object.keys(teo).filter((k) => k !== "braguette" && !used.has(k)).forEach((k) => items.push(lab(k)));
       if (items.length) m.wardrobe = Array.from(new Set(items)).join(", ");
       if (teo.braguette) m.wardrobe = (m.wardrobe ? m.wardrobe + " · " : "") + teo.braguette;
       const suivi = [
@@ -4829,7 +4906,7 @@
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
-      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT ACTUEL (noté à la fin de son dernier message) et les derniers messages qui font foi — ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
+      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT ACTUEL (noté à la fin de son dernier message) et les derniers messages qui font foi — les secrets, aveux et confidences annoncés ici se révèlent PEU À PEU, à la manière de ton tempérament, jamais dès les premiers échanges ; ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
       "Personnalité: " + String(c.personality || "").slice(0, 700),
       c.reactions ? "RÉACTIONS PROPRES À " + charName.toUpperCase() + " (à respecter, c'est ce qui la rend unique ; ne les récite pas, incarne-les) :\n" + String(c.reactions).slice(0, 1400) : "",
       "Apparence: " + String(c.appearance || "").slice(0, 280),
@@ -6649,13 +6726,14 @@
     ["cuillère", /(?<![\wÀ-ÿ])(?:(?<=(?:cuillère|sur le côté)[^.!?]{0,60})(?:par derrière|derrière (?:moi|toi))|en cuillère|cuillère|allongés? sur le côté|(?:lovée|blottie|collée) dos contre toi|ton torse contre mon dos|mon torse contre ton dos)(?![\wÀ-ÿ])/i,
       "en cuillère : vous êtes allongés sur le côté, toi devant, dos à lui, lui derrière toi, son torse contre ton dos. Sa main peut caresser tes seins, ton ventre ou ton clito ; tu peux tourner la tête par-dessus ton épaule pour l'embrasser, reculer tes fesses contre lui. Tu n'es ni face à lui, ni sur lui, ni à quatre pattes.",
       /(?<![\wÀ-ÿ])(?:face à face|je te chevauche|à quatre pattes|mes seins contre ton torse|je te regarde dans les yeux|tes yeux dans les miens|allongée sous toi|tu es au-dessus de moi|sous ton poids)(?![\wÀ-ÿ])/i],
-    ["table", /(?<![\wÀ-ÿ])(?:(?:sur|au bord de) (?:la table|le bureau|le plan de travail|le comptoir|la commode)|assise sur (?:la table|le bureau|le plan de travail|le comptoir))(?![\wÀ-ÿ])/i,
+    // Un CORPS sur le meuble (avant : « je pose mon sac sur la table d'entrée » = position « table » + pénétration)
+    ["table", /(?<![\wÀ-ÿ])(?:(?:assise?|allongée?|installée?|perchée?|je m'assois|je m'assieds|je m'installe|je t'assois|tu m'assois|je te pose|tu me poses|je te soulève|tu me soulèves|soulevée?|mes fesses|tes fesses)[^.!?«»]{0,30}(?:sur|au bord (?:de|du)) (?:la table|le bureau|le plan de travail|le comptoir|la commode|bureau|comptoir)|au bord (?:de la table|du bureau|du comptoir|du plan de travail))(?![\wÀ-ÿ'])/i,
       "au bord d'un meuble (table, bureau, plan de travail) : tu es assise ou allongée sur le meuble, jambes écartées autour de lui, il est debout entre tes jambes, face à toi. Tu peux l'embrasser, l'enlacer, croiser les jambes autour de sa taille, t'appuyer sur tes mains. Pas de lit, pas de draps.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|sur le lit|les draps|l'oreiller|je te chevauche|allongée sous toi sur le lit|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["assise sur son visage", /(?<![\wÀ-ÿ])(?:assise sur ton visage|assise sur mon visage|je m'assois sur ton visage|tu t'assois sur mon visage|sur ton visage,? je|à califourchon sur ton visage)(?![\wÀ-ÿ])/i,
       "assise sur son visage : tu es à califourchon sur son visage, sa langue sur ta chatte ; c'est toi qui bouges des hanches. Tes mains sont sur sa tête, ses cheveux, son torse ou la tête de lit. Tu ne peux ni l'embrasser ni le sucer (ce serait un 69), et il n'est pas en toi.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|je te suce|ta queue dans ma bouche|tu es en moi|chaque poussée|tes coups de reins|à quatre pattes|allongée sous toi)(?![\wÀ-ÿ])/i],
-    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien)(?![\wÀ-ÿ])/i,
+    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien|(?:je te retourne|tu me retournes|retourne-toi|je me retourne)[^.!?«»]{0,40}(?:fauteuil|canapé|lit|chaise|accoudoir|dossier|banquette|matelas)|à genoux sur (?:le|la) (?:fauteuil|canapé|lit|chaise|banquette))(?![\wÀ-ÿ])/i,
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
       // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
       /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux|mes seins[^.!?*]{0,30}(?:tes épaules|ta poitrine|contre toi|ton visage)|mes bras autour de (?:ton cou|tes épaules)|mes yeux (?:dans|accrochés? (?:aux|à)) (?:les tiens|tes yeux)|mes lèvres (?:sur|contre) (?:les tiennes|tes lèvres|ta bouche)|mes doigts[^.!?*]{0,25}autour de tes cuisses)(?![\wÀ-ÿ])/i],
@@ -7809,7 +7887,7 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
