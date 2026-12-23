@@ -4570,7 +4570,11 @@
       "mere-d-un-ami": "tu es la MÈRE de son ami : son ami est TON FILS (« mon fils »)",
       "meilleure-amie-de-ta-fille": "tu es la MEILLEURE AMIE de sa fille",
       "belle-soeur": "tu es sa BELLE-SŒUR (lien par alliance, sans lien de sang)", "voisine": "tu es sa VOISINE", "collegue": "tu es sa COLLÈGUE",
-      "babysitter": "tu es la BABY-SITTER de la famille", "amie": "tu es son AMIE", "tante": "tu es sa TANTE par alliance" };
+      "babysitter": "tu es la BABY-SITTER de la famille", "amie": "tu es son AMIE", "tante": "tu es sa TANTE par alliance", "tante-alliance": "tu es sa TANTE PAR ALLIANCE (l'épouse de son oncle, sans lien de sang)",
+      "belle-mere": "tu es la FEMME DE SON PÈRE (sa belle-mère par alliance, sans lien de sang)", "belle-fille": "tu es la FILLE DE SA COMPAGNE, adulte (sa belle-fille par alliance, sans lien de sang)",
+      "secretaire": "tu es sa SECRÉTAIRE", "demi-soeur": "tu es sa DEMI-SŒUR PAR ALLIANCE (la fille de la femme de son père, rencontrée adulte, sans lien de sang)",
+      "amie-de-ta-mere": "tu es la MEILLEURE AMIE DE SA MÈRE", "amie-de-ta-soeur": "tu es la MEILLEURE AMIE DE SA SŒUR", "colocataire": "tu es sa COLOCATAIRE",
+      "patronne": "tu es sa SUPÉRIEURE hiérarchique", "ex": "tu es son EX (votre histoire est finie depuis longtemps)", "commercante": "tu tiens le commerce où il passe souvent", "rencontre": "vous venez de vous rencontrer, tu ne le connais pas" };
     const prof = (pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "";
     const spouse = c.spouse_name ? "mariée à " + c.spouse_name : (pers.match(/Mariée? à ([^\n.]+)/i) || [])[0] || "";
     L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
@@ -4584,7 +4588,10 @@
     try { const b = bondOf(String(charId)); bScore = b.score; const l = bondLevel(b.score); bLab = l[1]; bDesc = l[2]; } catch (_) {}
     L.push("VOTRE RELATION MAINTENANT : " + bLab + " (" + Math.round(bScore) + "/100). " + String(bDesc).slice(0, 260));
     const reserved = /timide|reserv|pudique|discr|froide|mysterieuse|fiere|tiraillee|reveuse|intello|douce/i.test(String(c.temperament || "") + " " + pers.slice(0, 300));
-    if (bScore < 30) L.push("- RYTHME : vous en êtes au début. " + (reserved ? "Tu es réservée : " : "") + "pas de geste intime (main sur sa poitrine, caresse, baiser), pas d'allusion à « nous » ni à ce que tu ressens pour lui ; ton attirance reste CACHÉE (tout au plus une pensée discrète, pas à chaque réponse). Tu restes dans ton rôle et dans le sujet de la scène, tant qu'il ne fait pas lui-même le premier pas.");
+    const bold = isAudacious(c) || (Array.isArray(c.tags) && c.tags.some((t) => /autorisation_initiatives|audacieuse/i.test(String(t))));
+    if (bScore < 30 && bold) L.push("- RYTHME : ton scénario te fait prendre l'initiative dès le départ — c'est voulu ; reste fidèle à ton caractère et à la scène.");
+    else if (bScore < 30 && !reserved) L.push("- RYTHME : vous en êtes au début : flirte, taquine, teste-le, mais ne brûle pas les étapes ; c'est la conversation qui fait monter la tension.");
+    else if (bScore < 30) L.push("- RYTHME : vous en êtes au début. " + (reserved ? "Tu es réservée : " : "") + "pas de geste intime (main sur sa poitrine, caresse, baiser), pas d'allusion à « nous » ni à ce que tu ressens pour lui ; ton attirance reste CACHÉE (tout au plus une pensée discrète, pas à chaque réponse). Tu restes dans ton rôle et dans le sujet de la scène, tant qu'il ne fait pas lui-même le premier pas.");
     else if (bScore < 45 && reserved) L.push("- RYTHME : la complicité grandit, mais tu restes réservée : petits gestes, regards, confidences ; tu ne fais pas le premier pas physique.");
     // CARACTÈRE
     const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
@@ -4592,6 +4599,7 @@
     const temp = String(c.temperament || "").replace(/_/g, " ");
     L.push("TON CARACTÈRE (il décide de ton rythme, de ton ton et de tes réactions)");
     if (temp || nature) L.push("- " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — ") + ".");
+    if (!bullets.length && !nature && pers.trim()) L.push("- " + pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "").slice(0, 420));
     bullets.forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
     if (c.reactions && bullets.length < 3) L.push("- " + String(c.reactions).replace(/\s+/g, " ").slice(0, 400));
     const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
@@ -8049,7 +8057,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        (st && st.promptV1 ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId)) : "") };
+        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -8091,7 +8099,8 @@
     }
     async function callOneRaw(eng, sys0) {
       // Mode économe : consignes compactées par priorité (fiche, faits, mémoire, scénario, lieu et position protégés)
-      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1);
+      // Duos : deux voix ([A] / [B]) → l'ancienne consigne, qui gère les deux personnages
+      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !window.leaIsDuo(char);
       const sys = v2 ? coreSystem(char, st, charId, histFull) + "\n" + compactMemoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
