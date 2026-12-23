@@ -5661,7 +5661,10 @@
         // Nemotron « réfléchit » avant d'écrire : la réflexion mangeait les 900 jetons et la réponse revenait VIDE
         // (« {"id":"chatcmpl-…" » sans texte). Réflexion coupée (consigne NVIDIA + option du modèle) et marge de jetons.
         const nemo = /nemotron/i.test(model);
-        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs) : msgs, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
+        // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
+        const shortish = /super|lightning|nano/i.test(model);
+        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 130 mots, en 2 ou 3 paragraphes (un geste détaillé, ta parole, ton ressenti) ; jamais une ou deux phrases seules." } : mm) : msgs;
+        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
           { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 48000 - (Date.now() - t0))) });

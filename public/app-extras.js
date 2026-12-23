@@ -1830,7 +1830,9 @@ async function runKeyTest() {
         const stats = prev.at && Date.now() - prev.at < 3600e3 && prev.stats && typeof prev.stats === "object" ? prev.stats : {};
         good.forEach((x) => { const o = stats[x.id] || { a: null, s: 1e9 }; o.a = o.a === true || x.adult === true ? true : (x.adult === false && o.a !== true ? false : o.a); o.s = Math.min(o.s, x.s || 1e9); stats[x.id] = o; });
         const ids = Object.keys(stats);
-        const list = ids.filter((id) => stats[id].a !== false).sort((p, q) => ((stats[p].s > 40) - (stats[q].s > 40)) || ((stats[q].a === true) - (stats[p].a === true)) || stats[p].s - stats[q].s);
+        // Ordre : l'Ultra (550B, réponses plus riches) avant le Super (120B, plus court) tant qu'il répond en moins de 25 s
+        const rank = (id) => /ultra/i.test(id) ? 0 : /super/i.test(id) ? 1 : 2;
+        const list = ids.filter((id) => stats[id].a !== false).sort((p, q) => ((stats[p].s > 25) - (stats[q].s > 25)) || ((stats[q].a === true) - (stats[p].a === true)) || rank(p) - rank(q) || stats[p].s - stats[q].s);
         localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list, refuse: ids.filter((id) => stats[id].a === false), stats })); } } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
