@@ -4548,6 +4548,131 @@
       return parts.length ? "\n[" + parts.join(". ") + ". Reste fidèle à ce caractère : il guide le rythme et le ton.]" : "";
     } catch (_) { return ""; }
   }
+
+  /**
+   * CONSIGNE UNIQUE (refonte) — la même pour NVIDIA, Groq et Gemini, ~1 200 jetons, au lieu de l'ancienne consigne
+   * de plusieurs milliers de jetons compactée différemment selon le moteur, plus 5 rappels collés au message du joueur.
+   * Sections : qui est qui, ton caractère, ton corps, départ de l'histoire, MÉMOIRE séparée par catégorie (relation,
+   * lieu, position, tenues, actes, positions, refus, secrets, promesses, faits, personnes, histoire, derniers
+   * événements), écriture. Les dernières informations sont en fin de consigne, au plus près de la réponse.
+   */
+  function coreSystem(c, st, charId, histMsgs) {
+    c = c || LEA; st = st || {};
+    const name = String(c.name || "elle"), first = name.split(" ")[0];
+    const userName = String(st.userName || "toi").trim() || "toi";
+    const pw = playerIsWoman(st);
+    const bio = String(st.userBio || "").trim();
+    const pers = String(c.personality || "");
+    const L = [];
+    // QUI EST QUI
+    const role = String(c.role_hint || (pers.match(/Rôle\s*:\s*([a-z-]+)/i) || [])[1] || "").toLowerCase();
+    const KIN = { "mere-de-ma-compagne": "tu es la MÈRE de sa compagne : sa compagne est TA FILLE (« ma fille »)",
+      "mere-d-un-ami": "tu es la MÈRE de son ami : son ami est TON FILS (« mon fils »)",
+      "meilleure-amie-de-ta-fille": "tu es la MEILLEURE AMIE de sa fille",
+      "belle-soeur": "tu es sa BELLE-SŒUR (lien par alliance, sans lien de sang)", "voisine": "tu es sa VOISINE", "collegue": "tu es sa COLLÈGUE",
+      "babysitter": "tu es la BABY-SITTER de la famille", "amie": "tu es son AMIE", "tante": "tu es sa TANTE par alliance" };
+    const prof = (pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "";
+    const spouse = c.spouse_name ? "mariée à " + c.spouse_name : (pers.match(/Mariée? à ([^\n.]+)/i) || [])[0] || "";
+    L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
+    L.push("QUI EST QUI");
+    L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
+    L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
+    L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
+    L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
+    // CARACTÈRE
+    const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
+    const bullets = (pers.match(/^- [^\n]{8,140}/gm) || []).slice(0, 6).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
+    const temp = String(c.temperament || "").replace(/_/g, " ");
+    L.push("TON CARACTÈRE (il décide de ton rythme, de ton ton et de tes réactions)");
+    if (temp || nature) L.push("- " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — ") + ".");
+    bullets.forEach((b) => L.push("- " + b + "."));
+    if (c.reactions && bullets.length < 3) L.push("- " + String(c.reactions).replace(/\s+/g, " ").slice(0, 400));
+    const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
+    if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + secret.replace(/\s+/g, " ").slice(0, 260));
+    // CORPS
+    const ph = c.physique || {};
+    const body = [ph.morphologie || c.body, ph.poitrine ? "poitrine " + ph.poitrine : (c.breast_size ? "poitrine " + c.breast_size : ""), ph.cheveux ? "cheveux " + ph.cheveux : "", ph.yeux ? "yeux " + ph.yeux : "", ph.peau || ""].filter(Boolean).join(", ");
+    if (body) L.push("TON CORPS : " + body + ".");
+    // DÉPART
+    const scen = scenarioForPrompt(c).split(/🤫|Élément personnel|Secret\s*:/)[0].replace(/Rôle\s*:[^\n]*\n?|Conjoint\s*:[^\n]*\n?|🔗 Lien avec toi[\s\S]*?(?=🏠|$)/g, "").replace(/🏠\s*Scénario de départ\s*/, "").replace(/\s+/g, " ").trim();
+    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques) : " + scen.slice(0, 520));
+    // MÉMOIRE PAR CATÉGORIE
+    let e = {}, m = {};
+    try { e = loadEtat(charId) || {}; } catch (_) {}
+    try { m = loadLongTermMemory(charId) || {}; } catch (_) {}
+    const M = [];
+    const add = (k, v) => { const t = String(v || "").replace(/\s+/g, " ").trim(); if (t && t !== "—") M.push("- " + k + " : " + t.slice(0, 320)); };
+    add("Relation et son évolution", m.relationship);
+    if (e.absente) add("Présence", "ELLE EST PARTIE — tu n'es plus avec lui ; s'il pense seul, écris 1 à 3 lignes de ton côté (ailleurs, seule) sans lui parler ; s'il t'écrit, réponds par un court SMS");
+    add("Lieu actuel", e.lieu ? e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (Array.isArray(e.lieux) && e.lieux.length > 1 ? " — lieux quittés : " + e.lieux.filter((x) => x !== e.lieu).slice(-3).join(", ") + " (n'y reviens pas sans qu'il le dise)" : "") : (e.maj ? "" : m.scene));
+    let posTxt = e.position || "";
+    try { const p = !e.absente && !playerIsWoman(st) ? positionNow(histMsgs || []) : null; if (p && p[2]) posTxt = String(p[2]).slice(0, 380); } catch (_) {}
+    add("Position actuelle (seuls les gestes possibles dans cette position)", posTxt);
+    add("En cours", e.acte);
+    const te = e.tenue_etat && typeof e.tenue_etat === "object" ? e.tenue_etat : {};
+    const offAll = Array.isArray(e.retires) ? e.retires : [];
+    add("Ta tenue", [e.elle_porte, Object.keys(te).filter((k) => k !== "braguette").map((k) => te[k]).join(", "), offAll.filter((x) => !/^lui : /.test(x)).length ? "retiré : " + offAll.filter((x) => !/^lui : /.test(x)).join(", ") : ""].filter(Boolean).join(" — ") || (e.maj ? "" : m.wardrobe));
+    add("Sa tenue à lui", [te.braguette ? te.braguette.replace(/^lui : /, "") : "", offAll.filter((x) => /^lui : /.test(x)).map((x) => x.replace(/^lui : /, "")).join(", ") ? "retiré : " + offAll.filter((x) => /^lui : /.test(x)).map((x) => x.replace(/^lui : /, "")).join(", ") : ""].filter(Boolean).join(" — "));
+    add("Actes déjà faits ensemble (ne dis jamais « jamais fait »)", Array.isArray(e.actes) ? e.actes.join(", ") : "");
+    add("Positions déjà faites", Array.isArray(e.positions) ? e.positions.slice(-6).join(" ; ") : "");
+    add("Refus et limites (à respecter tant que tu ne changes pas d'avis)", Array.isArray(e.refus) ? e.refus.slice(-4).join(" ; ") : "");
+    add("Moments intimes", String(m.intimacy || "").replace(/\[Suivi\][^\n]*\n?/g, ""));
+    add("Promesses", m.promises);
+    add("Faits et secrets partagés", m.facts);
+    add("Moments marquants", m.moments);
+    const pers2 = e.personnes && typeof e.personnes === "object" ? Object.keys(e.personnes).map((k) => k + " = " + e.personnes[k]).join(" ; ") : "";
+    add("Personnes", pers2);
+    add("Premières fois", Array.isArray(e.premieres) ? e.premieres.slice(-6).join(", ") : "");
+    add("Histoire jusqu'ici", String(m.story || "").slice(0, 600));
+    add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
+    if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (fait foi ; ne la récite pas)"); L.push(...M); }
+    // ÉCRITURE
+    L.push("ÉCRITURE");
+    L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
+    L.push("- Gestes entre *astérisques*, paroles entre « guillemets », au plus UNE courte pensée entre ( ) et seulement si elle apporte du nouveau (pas à chaque réponse).");
+    L.push("- 60 à 120 mots en 2 ou 3 petits paragraphes, langage parlé naturel. Mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
+    L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts.");
+    L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
+    return L.join("\n");
+  }
+  window.leaCoreSystem = coreSystem;
+  /** Bloc mémoire du modèle, version courte : ce que le code ne peut pas deviner (affinité, relation, secrets,
+   *  promesses, moments, personnes) — lieu, tenue, positions et actes sont suivis par l'appli elle-même. */
+  function compactMemoryRule() {
+    return "APRÈS ta réponse, tout à la fin, ajoute un bloc invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue) avec : " +
+      "\"affinite\" (entier -10 à +5 : ce que son dernier message te fait ressentir selon ton caractère), \"reaction\" (\"accepte\" | \"refuse\" | \"hesite\" | \"neutre\"), \"raison\" (3 à 8 mots), " +
+      "\"suggestions\" (3 répliques courtes, moins de 60 caractères, que LUI pourrait t'écrire ensuite, à sa 1re personne, variées), " +
+      "et seulement si c'est nouveau dans ce tour : \"relationship\" (où en est votre relation, 1 phrase), \"promises\", \"facts\" (prénoms, secrets, infos durables), \"moments\" (premier baiser, première fois…), " +
+      "\"etat\": {\"personnes\": {\"Prénom\": \"qui c'est\"}, \"premiere_fois\": \"…\"}. Phrases courtes séparées par « · ».";
+  }
+
+  /** Fin de réplique : relance coupée retirée (« Et ma fille… »), question finale retirée si la réponse précédente
+   *  finissait déjà par une question, pensée retirée si elle reprend une pensée récente (« Il est beau quand… »). */
+  function endFix(t, earlier) {
+    let out = String(t || "").trim();
+    if (!out) return out;
+    const prev = (earlier || []).slice(-3);
+    const lines = out.split(/\n+/);
+    const isCut = (ln) => /^\s*«[^»]{0,40}(?:…|\.\.\.)\s*»\s*$/.test(ln) && ln.replace(/[«»….]/g, "").trim().split(/\s+/).length <= 6;
+    while (lines.length > 1 && isCut(lines[lines.length - 1])) lines.pop();
+    const lastQ = (x) => /\?\s*»?\s*$/.test(String(x || "").trim());
+    if (lines.length > 1 && lastQ(lines[lines.length - 1]) && prev.length && lastQ(prev[prev.length - 1])) {
+      const ln = lines[lines.length - 1];
+      const kept = ln.replace(/(?:«[^»]*\?\s*»|[^.!?«»]*\?)\s*$/, "").trim();
+      if (kept.replace(/[«»*\s]/g, "").length > 3) lines[lines.length - 1] = kept; else lines.pop();
+    }
+    const key = (x) => String(x).toLowerCase().replace(/[^a-zà-ÿ ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+    const prevThoughts = new Set();
+    prev.forEach((p) => (String(p).match(/\([^()]{6,200}\)/g) || []).forEach((q) => prevThoughts.add(key(q))));
+    prev.forEach((p) => String(p).split(/\n+/).forEach((ln) => { if (!/[«*]/.test(ln) && ln.trim().length > 6) prevThoughts.add(key(ln)); }));
+    out = lines.filter((ln) => {
+      const k = key(ln);
+      const thought = /^\s*\([^()]+\)\s*$/.test(ln) || (!/[«*]/.test(ln) && ln.trim().length < 140);
+      return !(thought && k && prevThoughts.has(k) && lines.length > 1);
+    }).join("\n\n").trim();
+    return out || String(t || "").trim();
+  }
   /** Phrases et tics déjà répétés dans ses dernières réponses, interdits pour la suivante (« Mon Dieu, quel imprudence… »,
    *  « je penche la tête sur le côté » à chaque message) : on ne peut pas régénérer sans dépenser de quota. */
   function repeatTail(msgs) {
@@ -7887,7 +8012,10 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
+        // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
+        // position du moment et les phrases à ne pas répéter
+        (st && st.promptV1 ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -7929,8 +8057,9 @@
     }
     async function callOneRaw(eng, sys0) {
       // Mode économe : consignes compactées par priorité (fiche, faits, mémoire, scénario, lieu et position protégés)
-      const sys = eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
-      const ts = eco ? "" : turnStyle;
+      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1);
+      const sys = v2 ? coreSystem(char, st, charId, histFull) + "\n" + compactMemoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
       // de l'histoire disparaissait justement quand le message du joueur était long
       const hist = eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 4 ? 800 : 350) })) : histFull;
@@ -8014,7 +8143,7 @@
           .replace(/(^\s*|\*)Fait le tour\b/g, "$1Fais le tour")
           .replace(/\bIl me\b/g, "Tu me");
       })).join(""); };
-      const unify = (t) => { const e = playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))); const n0 = normalizeRpFormat(e); return normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0); };
+      const unify = (t) => { const e = playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
