@@ -4409,7 +4409,7 @@
       ];
       e.tenue_etat = (e.tenue_etat && typeof e.tenue_etat === "object") ? e.tenue_etat : {};
       for (const [k, re, label] of ST) if (re.test(txt) && e.tenue_etat[k] !== label) { e.tenue_etat[k] = label; ev.push(label); }
-      if (/(?:se rhabill|me rhabill|te rhabill|on se rhabille|(?:remet|rajust|lisse|reboutonn|referm|redescend)\w* (?:sa|ma|ta|son|mon|ton) (?:jupe|robe|culotte|chemisier|chemise|blouse|braguette|pantalon|ceinture)|(?:ma|ta) jupe retombe)/i.test(txt)) {
+      if (/(?:se rhabill|me rhabill|te rhabill|on se rhabille|je rhabille|rhabillée?s?|(?:remet|rajust|lisse|reboutonn|referm|redescend|tir\w*|glisse)\w* (?:sa|ma|ta|son|mon|ton) (?:jupe|robe|culotte|chemisier|chemise|blouse|braguette|pantalon|ceinture)(?: (?:en place|sur mes hanches|vers le bas))?|(?:ma|ta) (?:jupe|robe) retombe)/i.test(txt)) {
         if (/jupe|robe/i.test(txt)) delete e.tenue_etat.jupe;
         if (/chemisier|blouse|reboutonn/i.test(txt)) delete e.tenue_etat.chemisier;
         if (/culotte/i.test(txt)) delete e.tenue_etat.culotte;
@@ -4425,7 +4425,7 @@
       const his = /\b(?:mon|mes)\s/i.test(c[0]) && String(userText || "").indexOf(c[0]) >= 0 || /\b(?:ton|tes)\s/i.test(c[0]) && String(reply || "").indexOf(c[0]) >= 0 || /^(boxer|caleçon|slip)$/i.test(c[1]);
       if (his) { const w = "lui : " + c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); continue; }
       const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
-    if (/(?:se rhabill|me rhabill|te rhabill|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
+    if (/(?:se rhabill|me rhabill|te rhabill|je rhabille|rhabillée?s?|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
     // Positions faites
     try {
       const p = positionNow([{ role: "user", content: userText }, { role: "assistant", content: reply }]);
@@ -4454,7 +4454,17 @@
     // Refus / frein de sa part (réplique)
     const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
     const rf = said.match(/(?:pas si vite|non[,!.]? (?:pas (?:ça|ici|maintenant|comme ça)|arrête)|je ne veux pas[^.!?»]{0,40}|pas (?:ici|maintenant|ce soir)[,!.]|on ne peut pas[^.!?»]{0,30}|arrête[,!.])/i);
-    if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); }
+    if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); const known = (Array.isArray(e.refus) ? e.refus : []).some((x) => String(x).toLowerCase() === r0.toLowerCase());
+      if (!known) { e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); } }
+    // Elle est PARTIE (« je sors sans me retourner », « je ferme la porte derrière elle ») : avant, elle continuait de
+    // répondre comme si elle était encore là pendant que le joueur pensait seul
+    {
+      const R0 = String(reply || ""), U0 = String(userText || "");
+      const left = /(?:je sors|je pars|je m'en vais|je quitte (?:la pièce|l'appartement|ton appartement|la maison|chez toi)|je disparais|je franchis la porte|la porte se referme (?:derrière moi|sur moi))/i.test(R0) || /(?:je (?:ferme|referme) la porte(?: derrière (?:elle|toi))?|elle (?:part|est partie|s'en va|sort)|je te laisse partir|je la laisse partir)/i.test(U0);
+      const back = /(?:je reviens|je frappe à (?:ta|la) porte|je sonne|on se retrouve|je te rejoins|tu reviens|elle revient|j'ouvre la porte (?:à|sur) (?:elle|toi)|reviens)/i.test(R0 + " " + U0) && !/ne reviens pas|pas revenir/i.test(R0);
+      if (left && !back) { if (!e.absente) ev.push("elle est partie"); e.absente = 1; delete e.position; e.acte = "elle est partie, il est seul"; }
+      else if (back) { if (e.absente) ev.push("elle est revenue"); delete e.absente; }
+    }
     // Actes intimes déjà vécus (sodomie, fellation…) : une position ne les disait pas, et le lendemain elle répondait
     // « pas par là, je n'ai jamais fait ça ». Notés seulement s'ils ont lieu (pas une question, pas un refus).
     if (!rf) {
@@ -4478,7 +4488,7 @@
       if (now.length) e.acte = now[now.length - 1];
       if (now.includes("éjaculation en elle") || /(?:l'orgasme m'|je jouis|tu jouis|on jouit|nous jouissons|orgasme simultané)/i.test(String(reply || ""))) e.acte = "juste après l'orgasme" + (now.includes("éjaculation en elle") ? " (il a joui en elle)" : "");
     }
-    if (ev.length) e.chrono = (Array.isArray(e.chrono) ? e.chrono : []).concat(ev).slice(-16);
+    if (ev.length) { const ch = Array.isArray(e.chrono) ? e.chrono : []; ev.forEach((x) => { if (String(ch[ch.length - 1] || "").toLowerCase() !== String(x).toLowerCase()) ch.push(x); }); e.chrono = ch.slice(-16); }
     e.maj = Date.now();
     try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
     return e;
@@ -4493,6 +4503,7 @@
     if (e.lieu) parts.push("Lieu ACTUEL : " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (e.chez ? " (chez " + (/^(elle|toi|moi)$/i.test(e.chez) ? first : /^(lui|joueur|le joueur)$/i.test(e.chez) ? "le joueur" : e.chez) + ")" : ""));
     if (Array.isArray(e.lieux) && e.lieux.length > 1) parts.push("Lieux déjà quittés (n'y retourne pas sans qu'on y aille) : " + e.lieux.slice(0, -1).slice(-4).join(" → "));
     if (Array.isArray(e.retires) && e.retires.length) parts.push("Vêtements déjà retirés : " + e.retires.slice(-8).join(", "));
+    if (e.absente) parts.push("ELLE EST PARTIE : tu n'es plus avec lui. S'il pense seul ou parle tout seul, ne réponds pas comme si tu étais là : écris 1 à 3 lignes de TON côté (ailleurs, seule, tes pensées), sans lui parler ; s'il t'écrit un message, réponds par un court SMS");
     if (e.elle_porte) parts.push(first + " porte : " + e.elle_porte);
     if (e.tenue_etat && typeof e.tenue_etat === "object" && Object.keys(e.tenue_etat).length) parts.push("Tenue en ce moment : " + Object.values(e.tenue_etat).join(", "));
     if (e.il_porte) parts.push("Le joueur porte : " + e.il_porte);
@@ -4537,11 +4548,30 @@
       return parts.length ? "\n[" + parts.join(". ") + ". Reste fidèle à ce caractère : il guide le rythme et le ton.]" : "";
     } catch (_) { return ""; }
   }
+  /** Phrases et tics déjà répétés dans ses dernières réponses, interdits pour la suivante (« Mon Dieu, quel imprudence… »,
+   *  « je penche la tête sur le côté » à chaque message) : on ne peut pas régénérer sans dépenser de quota. */
+  function repeatTail(msgs) {
+    try {
+      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-5).map((m) => String(m.content || ""));
+      if (last.length < 2) return "";
+      const norm = (x) => x.toLowerCase().replace(/[«»*()"“”.…!?,;:]/g, " ").replace(/\s+/g, " ").trim();
+      const cnt = new Map();
+      last.forEach((t) => {
+        const seen = new Set();
+        t.split(/(?<=[.!?…»)*])\s+|\n+/).map((x) => x.trim()).filter((x) => x.length > 8 && x.length < 120).forEach((x) => { const k = norm(x); if (k.length > 6 && !seen.has(k)) { seen.add(k); cnt.set(k, (cnt.get(k) || { n: 0, raw: x })); cnt.get(k).n++; } });
+        // Gestes-tics (« je penche la tête sur le côté ») même au milieu d'une phrase
+        (t.match(/je (?:penche la tête sur le côté|mordille ma lèvre(?: inférieure)?|halète|ne bouge pas,? mais je ne recule pas(?: non plus)?|rougis)/gi) || []).forEach((g) => { const k = "g:" + g.toLowerCase(); if (!seen.has(k)) { seen.add(k); cnt.set(k, cnt.get(k) || { n: 0, raw: g }); cnt.get(k).n++; } });
+      });
+      const rep = Array.from(cnt.values()).filter((v) => v.n >= 2).map((v) => "« " + v.raw.replace(/[«»*]/g, "").trim().slice(0, 70) + " »").slice(0, 5);
+      return rep.length ? "\n[Déjà dit plusieurs fois, NE LE RÉPÈTE PAS (ni mot pour mot ni presque) : " + rep.join(", ") + ". Écris une réaction nouvelle qui fait avancer la scène.]" : "";
+    } catch (_) { return ""; }
+  }
   /** Position du moment (avec ce qui est possible ou non) à la fin du dernier message : dans les consignes système
    *  (compactées en mode économe) elle était perdue → « je te plaque contre moi, mes seins sur ton torse » en levrette. */
-  function posTail(msgs) {
+  function posTail(msgs, charId) {
     try {
       if (playerIsWoman()) return "";
+      try { if (charId && loadEtat(charId).absente) return ""; } catch (_) {}
       const p = positionNow(msgs);
       if (!p || !p[2]) return "";
       return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
@@ -7857,7 +7887,7 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
