@@ -4493,6 +4493,28 @@
     if (!parts.length) return "";
     return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
   }
+  /** Caractère et lien familial rappelés en fin de dernier message : en mode économe la fiche est compactée et le modèle
+   *  oubliait le tempérament (une « timide curieuse » qui balance d'emblée « ta compagne ne mesure pas ta valeur »)
+   *  et le lien (« ta compagne » au lieu de « ma fille »). ~50 jetons. */
+  function charTail(c) {
+    try {
+      if (!c || window.leaIsDuo(c)) return "";
+      const pers = String(c.personality || "");
+      const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,160})/i) || [])[1] || "";
+      const bullets = (pers.match(/^- [^\n]{8,120}/gm) || []).slice(0, 3).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
+      const temp = String(c.temperament || "").replace(/_/g, " ");
+      const role = String(c.role_hint || (pers.match(/Rôle\s*:\s*([a-z-]+)/i) || [])[1] || "").toLowerCase();
+      const KIN = { "mere-de-ma-compagne": "La compagne du joueur est TA FILLE : dis « ma fille » (jamais « ta compagne »), tu restes sa mère",
+        "mere-d-un-ami": "L'ami du joueur est TON FILS : dis « mon fils »",
+        "meilleure-amie-de-ta-fille": "La fille du joueur est TA MEILLEURE AMIE : dis « ma meilleure amie »" };
+      const kin = KIN[role] || "";
+      const parts = [];
+      if (temp || nature) parts.push("Ton caractère : " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — "));
+      if (bullets.length) parts.push(bullets.join(" ; "));
+      if (kin) parts.push(kin);
+      return parts.length ? "\n[" + parts.join(". ") + ". Reste fidèle à ce caractère : il guide le rythme et le ton.]" : "";
+    } catch (_) { return ""; }
+  }
   /** Position du moment (avec ce qui est possible ou non) à la fin du dernier message : dans les consignes système
    *  (compactées en mode économe) elle était perdue → « je te plaque contre moi, mes seins sur ton torse » en levrette. */
   function posTail(msgs) {
@@ -4829,7 +4851,7 @@
       "Nom: " + charName,
       "Âge: " + (Number(c.age) >= 18 ? (c.age + " ans (adulte majeure et consentante)") : "non confirmé"),
       "Rôle / lien avec le joueur: " + (c.title || "") + " — conserve ce lien (belle-mère, amie, secrétaire…). Ne confonds jamais avec un autre rôle.",
-      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT ACTUEL (noté à la fin de son dernier message) et les derniers messages qui font foi — ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
+      "SCÉNARIO DE DÉPART (garde le rôle et les liens ; le lieu et la situation ne valent qu'AU DÉBUT : dès que vous changez d'endroit ou que la scène avance, c'est l'ÉTAT ACTUEL (noté à la fin de son dernier message) et les derniers messages qui font foi — les secrets, aveux et confidences annoncés ici se révèlent PEU À PEU, à la manière de ton tempérament, jamais dès les premiers échanges ; ne reviens jamais au lieu de départ sans qu'on y retourne) :\n" + scenarioForPrompt(c),
       "Personnalité: " + String(c.personality || "").slice(0, 700),
       c.reactions ? "RÉACTIONS PROPRES À " + charName.toUpperCase() + " (à respecter, c'est ce qui la rend unique ; ne les récite pas, incarne-les) :\n" + String(c.reactions).slice(0, 1400) : "",
       "Apparence: " + String(c.appearance || "").slice(0, 280),
@@ -7809,7 +7831,7 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
