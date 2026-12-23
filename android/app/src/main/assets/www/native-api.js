@@ -5443,12 +5443,22 @@
         if (calls >= 2 || Date.now() - t0 > 46000) break outer;
         calls++;
         const ta = Date.now();
-        const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions",
-          { model, messages: msgs, temperature: 0.9, top_p: 0.95, max_tokens: 900, stream: false },
+        // Nemotron « réfléchit » avant d'écrire : la réflexion mangeait les 900 jetons et la réponse revenait VIDE
+        // (« {"id":"chatcmpl-…" » sans texte). Réflexion coupée (consigne NVIDIA + option du modèle) et marge de jetons.
+        const nemo = /nemotron/i.test(model);
+        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs) : msgs, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
+        if (nemo) body.chat_template_kwargs = { enable_thinking: false };
+        const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
           { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 48000 - (Date.now() - t0))) });
         const d = r.json || {};
         const msg = d.choices && d.choices[0] && d.choices[0].message;
-        const text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
+        let text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
+        // Réponse rangée dans le champ de réflexion (certains Nemotron) : on prend la partie qui ressemble à la réplique
+        if (!text && msg && typeof msg.reasoning_content === "string" && /[*«]/.test(msg.reasoning_content)) {
+          const rc = msg.reasoning_content; const at = Math.max(rc.lastIndexOf("\n\n*"), rc.lastIndexOf("\n\n«"));
+          if (at > 0) text = rc.slice(at).trim();
+        }
+        if (!text && d.choices && d.choices[0]) d.error = d.error || ("réponse vide (" + String(d.choices[0].finish_reason || "?") + ")");
         const short = model.split("/").pop();
         if (r.ok && text && !d.error) {
           tries.push(short + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
