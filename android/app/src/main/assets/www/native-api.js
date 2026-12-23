@@ -4444,6 +4444,56 @@
     // Rappel court lu juste avant d'écrire : le joueur est « tu » (les modèles le racontaient en « il / ses mains »)
     return "\n[Écris à la 1re personne pour toi ; le joueur est TOUJOURS « tu » (tes mains, ton sexe, tu te lèves), jamais « il / lui / ses mains / son »." + (b ? " " + b.replace(/^ÉTAT DE L'HISTOIRE \([^)]*\) : /, "ÉTAT ACTUEL — à respecter, ne pas le citer : ") : "") + "]";
   }
+  /** Onglet Mémoire des Réglages = reflet de l'état suivi (lieu, position, tenue, vêtements retirés, positions, actes,
+   *  refus). Avant, seul le bloc mémoire renvoyé par le modèle remplissait ces champs : avec NVIDIA/Groq en mode économe
+   *  il manque souvent, et l'onglet restait vide alors que l'état était bien suivi. */
+  function mirrorEtatToMemory(charId) {
+    if (!charId) return;
+    try {
+      const e = loadEtat(charId);
+      const mk = memoryKey(charId);
+      const m = JSON.parse(localStorage.getItem(mk) || "{}") || {};
+      const scene = [e.lieu ? "Lieu : " + e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") : "", e.position ? "Position : " + e.position : "", e.acte ? "En cours : " + e.acte : ""].filter(Boolean).join(" · ");
+      if (scene) m.scene = scene;
+      const off = Array.isArray(e.retires) ? e.retires : [];
+      if (off.length) m.clothesLocation = off.join(", ");
+      if (e.elle_porte) {
+        const still = String(e.elle_porte).split(/\s*,\s*/).filter((w) => w && !off.some((o) => w.toLowerCase().indexOf(String(o).toLowerCase()) === 0));
+        m.wardrobe = still.length ? still.join(", ") : "sans " + off.join(", sans ");
+      }
+      const suivi = [
+        Array.isArray(e.lieux) && e.lieux.length > 1 ? "Lieux : " + e.lieux.slice(-5).join(" → ") : "",
+        Array.isArray(e.positions) && e.positions.length ? "Positions faites : " + e.positions.slice(-8).join(", ") : "",
+        Array.isArray(e.actes) && e.actes.length ? "Actes faits : " + e.actes.join(", ") : "",
+        Array.isArray(e.refus) && e.refus.length ? "Refus : " + e.refus.slice(-4).join(" ; ") : "",
+      ].filter(Boolean).join(" · ");
+      if (suivi) {
+        const rest = String(m.intimacy || "").replace(/(?:^|\s*·?\s*)\[Suivi\][^\n]*/g, "").trim();
+        m.intimacy = ("[Suivi] " + suivi + (rest ? "\n" + rest : "")).slice(0, 900);
+      }
+      localStorage.setItem(mk, JSON.stringify(m));
+    } catch (_) {}
+  }
+  window.leaMirrorEtat = mirrorEtatToMemory;
+  /** Correction faite à la main dans l'onglet Mémoire : reportée dans l'état suivi (sinon il l'écrasait au tour suivant). */
+  window.leaEtatFromMemory = (charId, mem) => {
+    try {
+      const e = loadEtat(String(charId));
+      const sc = String(mem && mem.scene || "");
+      const lm = sc.match(/Lieu\s*:\s*([^·(\n]+)/i);
+      const pm = sc.match(/Position\s*:\s*([^·\n]+)/i);
+      if (lm) e.lieu = lm[1].trim(); else if (sc && !/:/.test(sc)) e.lieu = sc.split(/[,.·]/)[0].trim();
+      if (pm) e.position = pm[1].trim();
+      if (!sc.trim()) { delete e.lieu; delete e.position; }
+      const cl = String(mem && mem.clothesLocation || "").trim();
+      e.retires = cl ? cl.split(/\s*[,;]\s*/).filter(Boolean).slice(-12) : [];
+      const wd = String(mem && mem.wardrobe || "").trim();
+      if (wd && !/^sans /.test(wd)) e.elle_porte = wd;
+      e.maj = Date.now();
+      localStorage.setItem(etatKey(String(charId)), JSON.stringify(e));
+    } catch (_) {}
+  };
+  window.leaEtatClear = (charId) => { try { const e = loadEtat(String(charId)); localStorage.setItem(etatKey(String(charId)), JSON.stringify({ conv: e.conv, personnes: e.personnes || {}, premieres: [] })); } catch (_) {} };
   function loadLongTermMemory(charId) {
     try {
       return normalizeLongTermMemory(JSON.parse(localStorage.getItem(memoryKey(charId)) || "{}"));
@@ -8201,6 +8251,8 @@
         delete memPatch.storyUpTo;
         updateLongTermMemory(memPatch, charId);
       }
+      // Après la mémoire du modèle : l'état suivi (écrit noir sur blanc dans les messages) a le dernier mot sur la scène
+      try { mirrorEtatToMemory(charId); } catch (_) {}
       const asst = { role: "assistant", content: reply, ts: Date.now() };
       if (generated.suggestions && generated.suggestions.length) asst.suggest = generated.suggestions;
       messages.push(asst);
