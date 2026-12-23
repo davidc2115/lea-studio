@@ -6518,7 +6518,8 @@
       if (/merci|belle|magnifique|jolie|adorable|tu me plais|douce|câlin|calin|bisou|tendre|pardon|désolé|je suis là|rassure|confiance/.test(t)) d += 1.5;
       if (/haha|mdr|lol|😂|😄|😉|rire|drôle/.test(t)) d += 0.6;
     }
-    const insult = /connasse|salope|pute|ta gueule|ferme-la|ferme la|dégage|idiote|conne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0);
+    // « ferme la porte », « je dégage tes cheveux » ne sont pas des insultes : seulement l'injonction seule
+    const insult = /connasse|salope|\bpute\b|ta gueule|\bferme[- ]la\s*(?:[.!?,…]|$)|\bdégage\s*(?:[.!?,…]|$)|dégage d'ici|\bidiote\b|\bconne\b|grosse vache|je m'en fous/.test(t) && !(modelAff && modelAff.delta > 0);
     if (insult) d = Math.min(d, -6);
     // Baisses trop sévères (Hélène redescendait sans cesse) : une hausse était divisée par 2 à 4 (rythme, niveau)
     // alors qu'une petite baisse comptait en entier. Elle accepte → pas de baisse ; petite réserve → moitié.
