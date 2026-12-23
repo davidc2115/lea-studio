@@ -4303,6 +4303,7 @@
     if (e.position) p.push("current sexual position / posture: " + e.position);
     if (e.acte) p.push("act in progress: " + e.acte);
     if (e.elle_porte) p.push("her outfit: " + e.elle_porte);
+    if (e.tenue_etat && typeof e.tenue_etat === "object" && Object.keys(e.tenue_etat).length) p.push("outfit state now: " + Object.values(e.tenue_etat).join(", "));
     if (Array.isArray(e.retires) && e.retires.length) p.push("already removed: " + e.retires.slice(-8).join(", "));
     if (Array.isArray(e.chrono) && e.chrono.length) p.push("recent events: " + e.chrono.slice(-5).join(" → "));
     return p.length ? "TRACKED STORY STATE (French notes, reliable; the latest messages win only if they clearly change it): " + p.join(" | ") + "\n\n" : "";
@@ -4371,20 +4372,41 @@
     {
       // Vêtements cités plus tard (« ma jupe », « le décolleté de ton chemisier ») ajoutés à sa tenue, sauf s'ils sont retirés
       const later = []; let gm;
-      const G = "(jupe|robe|chemisier|chemise|blazer|pull|jean|pantalon|tailleur|top|débardeur|nuisette|collants|bas|culotte|string|soutien-gorge|talons|escarpins)";
+      const G = "(jupe|robe|chemisier|blouse|chemise|blazer|pull|jean|pantalon|tailleur|top|débardeur|nuisette|collants|bas|culotte|string|soutien-gorge|talons|escarpins)";
       const reMine = new RegExp("(?<![\\wÀ-ÿ])(?:mon|ma|mes) " + G + "(?![\\wÀ-ÿ])", "gi"), reYours = new RegExp("(?<![\\wÀ-ÿ])(?:ton|ta|tes) " + G + "(?![\\wÀ-ÿ])", "gi");
       while ((gm = reMine.exec(String(reply || "")))) later.push(gm[1].toLowerCase());
       while ((gm = reYours.exec(String(userText || "")))) later.push(gm[1].toLowerCase());
       if (e.elle_porte && later.length) {
         const have = String(e.elle_porte).toLowerCase().split(/\s*,\s*/);
         const add = later.filter((g) => !have.some((h) => h.indexOf(g) === 0) && !/^(culotte|string|soutien-gorge)$/.test(g));
-        if (add.length) e.elle_porte = have.concat(Array.from(new Set(add))).slice(0, 8).join(", ");
+        const canon = (g) => /^(blouse|chemise)$/.test(g) ? "chemisier" : g;
+        const add2 = Array.from(new Set(add.map(canon))).filter((g) => !have.some((h) => canon(h.split(" ")[0]) === g));
+        if (add2.length) e.elle_porte = have.concat(add2).slice(0, 8).join(", ");
       }
     }
     if (!e.elle_porte) {
       const wear = (String(reply || "").match(/(?<![\wÀ-ÿ])(?:mon|ma|mes) ((?:pantalon|tailleur|jupe|robe|chemisier|chemise|blazer|pull|jean|top|débardeur|nuisette|collants|bas)(?: (?:de travail|crayon|moulante?|ajustée?|fluide|en soie|en lin|noire?|blanche?|rouge|bleue?|courte?|longue?))?)/gi) || [])
         .map((x) => x.replace(/^(?:mon|ma|mes) /i, "").toLowerCase());
       if (wear.length) e.elle_porte = Array.from(new Set(wear)).slice(0, 3).join(", ");
+    }
+    // État des vêtements encore portés (« chemisier défait », « jupe relevée », « culotte écartée », « braguette ouverte »)
+    {
+      const ST = [
+        ["chemisier", /(?:(?:ma|ta|sa|mon|ton|son) (?:chemisier|blouse|chemise)[^.!?«»]{0,25}?(?:défait|ouvert|déboutonné|baissé|descendu|écarté)e?s?|(?:défai\w*|ouvr\w*|déboutonn\w*|écart\w*|baiss\w*|descend\w*|tir\w*) (?:ma|ta|mon|ton|sa|son) (?:chemisier|blouse|chemise)|seins (?:qui )?débord\w* (?:de|du) (?:mon|ton|ma|ta) (?:chemisier|blouse))/i, "chemisier défait, seins dégagés"],
+        ["jupe", /(?:(?:ma|ta|sa) (?:jupe|robe)[^.!?«»]{0,20}?(?:relevée|retroussée|remontée|troussée)|(?:relèv\w*|relev\w*|retrouss\w*|remont\w*|trouss\w*) (?:ma|ta|sa) (?:jupe|robe)|(?:sous|dans) (?:ma|ta) jupe relevée|jupe relevée)/i, "jupe relevée sur les hanches"],
+        ["culotte", /(?:(?:ma|ta|sa) (?:culotte|string)[^.!?«»]{0,20}?(?:écartée|sur le côté|de côté|poussée)|(?:écart\w*|pouss\w*|tir\w*) (?:ma|ta|sa|l'élastique de (?:ma|ta)) (?:culotte|string)|en écartant (?:ta|ma) culotte|l'élastique de (?:ma|ta) culotte)/i, "culotte écartée sur le côté"],
+        ["soutien-gorge", /(?:(?:mon|ton) soutien-gorge[^.!?«»]{0,20}?(?:baissé|remonté|dégrafé)|(?:dégraf\w*|baiss\w*) (?:mon|ton) soutien-gorge)/i, "soutien-gorge dégrafé"],
+        ["braguette", /(?:(?:défai\w*|ouvr\w*|baiss\w*|tir\w*) (?:ta|ma|sa|la) braguette|(?:te|me) libèr\w* (?:de|du) (?:ton|mon) boxer|(?:ta|ma) braguette (?:ouverte|baissée)|libèr\w* (?:ta|ma) queue|(?:je |tu )?sor\w* (?:la|ma|ta) (?:queue|bite))/i, "lui : braguette ouverte, queue sortie"],
+      ];
+      e.tenue_etat = (e.tenue_etat && typeof e.tenue_etat === "object") ? e.tenue_etat : {};
+      for (const [k, re, label] of ST) if (re.test(txt) && e.tenue_etat[k] !== label) { e.tenue_etat[k] = label; ev.push(label); }
+      if (/(?:se rhabill|me rhabill|te rhabill|on se rhabille|(?:remet|rajust|lisse|reboutonn|referm|redescend)\w* (?:sa|ma|ta|son|mon|ton) (?:jupe|robe|culotte|chemisier|chemise|blouse|braguette|pantalon|ceinture)|(?:ma|ta) jupe retombe)/i.test(txt)) {
+        if (/jupe|robe/i.test(txt)) delete e.tenue_etat.jupe;
+        if (/chemisier|blouse|reboutonn/i.test(txt)) delete e.tenue_etat.chemisier;
+        if (/culotte/i.test(txt)) delete e.tenue_etat.culotte;
+        if (/braguette|pantalon|ceinture/i.test(txt)) delete e.tenue_etat.braguette;
+        if (/rhabill/i.test(txt)) e.tenue_etat = {};
+      }
     }
     // Vêtements retirés (et remis)
     let c;
@@ -4424,10 +4446,10 @@
         ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) queue (?:dans|entre) (?:ton|mon) cul|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
         ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
         ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
-        ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) ma (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
-        ["branlette", /(?:je te branle|tu me branles|ma main (?:nue )?autour de ta queue|ta main autour de ma queue)/i],
-        ["doigtage", /(?:(?:mes|tes) doigts (?:dans|en) (?:ta|ma) chatte|je glisse mes doigts (?:dans|en)|tes doigts (?:en moi|me fouillent)|deux doigts)/i],
-        ["éjaculation en elle", /(?:ton sperme (?:m'inonde|me inonde|me remplit|en moi|jaillit)|tu jouis (?:en|au fond de) moi|je jouis en toi|je jaillis en toi|(?:je te sens|tu) jaillir au fond de moi)/i],
+        ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) ma (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|(?:glisse|glissant|enfonce|enfonçant|plonge|plongeant|rentre|rentrant)[^.!?«»]{0,40}(?:queue|bite) (?:dans|en) (?:ta|ma) chatte|(?:ta|sa) queue me (?:fend|remplit|emplit|pénètre|fouille|laboure)\w*|(?:va-et-vient|vas et viens|coups?)[^.!?«»]{0,30}(?:au fond de|dans) (?:ta|ma) chatte|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
+        ["branlette", /(?:(?:je|tu) (?:commence à |continue à |continue de )?(?:te|me) branl\w*|je te branle|tu me branles|en (?:te|me) branlant|ma main (?:nue )?autour de ta queue|ta main autour de ma queue)/i],
+        ["doigtage", /(?:(?:mes|tes) doigts (?:dans|en) (?:ta|ma) chatte|(?:mes|tes) doigts s'enfoncent en (?:toi|moi)|je glisse mes doigts (?:dans|en)|tes doigts (?:en moi|me fouillent)|deux doigts)/i],
+        ["éjaculation en elle", /(?:ton sperme (?:m'inonde|me inonde|me rempl\w*|en moi|jaillit)|tu jouis (?:en|au fond de) moi|je jouis en toi|je jaillis en toi|(?:je te sens|tu) jaillir au fond de moi)/i],
       ];
       const neg = (src, at) => /(?:\bne\b[^.!?]{0,30}$|\bpas\b[^.!?]{0,15}$|\bsi\b[^.!?]{0,20}$|\btu veux\b[^.!?]{0,30}$|\?)/i.test(src.slice(Math.max(0, at - 40), at));
       const found = (src) => ACTS.filter(([name, re]) => { const m = re.exec(src); return m && !neg(src, m.index) && !/\?/.test(src.slice(m.index, m.index + m[0].length + 40).split(/[.!»]/)[0]); }).map((x) => x[0]);
@@ -4456,6 +4478,7 @@
     if (Array.isArray(e.lieux) && e.lieux.length > 1) parts.push("Lieux déjà quittés (n'y retourne pas sans qu'on y aille) : " + e.lieux.slice(0, -1).slice(-4).join(" → "));
     if (Array.isArray(e.retires) && e.retires.length) parts.push("Vêtements déjà retirés : " + e.retires.slice(-8).join(", "));
     if (e.elle_porte) parts.push(first + " porte : " + e.elle_porte);
+    if (e.tenue_etat && typeof e.tenue_etat === "object" && Object.keys(e.tenue_etat).length) parts.push("Tenue en ce moment : " + Object.values(e.tenue_etat).join(", "));
     if (e.il_porte) parts.push("Le joueur porte : " + e.il_porte);
     if (e.position) parts.push("Position : " + e.position);
     if (e.acte) parts.push("En cours : " + e.acte);
@@ -4503,6 +4526,14 @@
         const still = String(e.elle_porte).split(/\s*,\s*/).filter((w) => w && !off.some((o) => w.toLowerCase().indexOf(String(o).toLowerCase()) === 0));
         m.wardrobe = still.length ? still.join(", ") : "sans " + off.join(", sans ");
       }
+      const teo = e.tenue_etat && typeof e.tenue_etat === "object" ? e.tenue_etat : {};
+      // Vêtement dans un état particulier : l'état remplace le mot (« chemisier » → « chemisier défait, seins dégagés »)
+      const KEYOF = (w) => /^(chemisier|blouse|chemise)/.test(w) ? "chemisier" : /^(jupe|robe)/.test(w) ? "jupe" : /^(culotte|string)/.test(w) ? "culotte" : /^soutien/.test(w) ? "soutien-gorge" : w;
+      const used = new Set();
+      const items = String(m.wardrobe || "").split(/\s*,\s*/).filter(Boolean).map((w) => { const k = KEYOF(w.toLowerCase()); if (teo[k] && k !== "braguette") { if (used.has(k)) return ""; used.add(k); return teo[k]; } return w; }).filter(Boolean);
+      Object.keys(teo).filter((k) => k !== "braguette" && !used.has(k)).forEach((k) => items.push(teo[k]));
+      if (items.length) m.wardrobe = Array.from(new Set(items)).join(", ");
+      if (teo.braguette) m.wardrobe = (m.wardrobe ? m.wardrobe + " · " : "") + teo.braguette;
       const suivi = [
         Array.isArray(e.lieux) && e.lieux.length > 1 ? "Lieux : " + e.lieux.slice(-5).join(" → ") : "",
         Array.isArray(e.positions) && e.positions.length ? "Positions faites : " + e.positions.slice(-8).join(", ") : "",
