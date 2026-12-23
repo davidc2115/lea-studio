@@ -4725,6 +4725,20 @@
       return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
     } catch (_) { return ""; }
   }
+  /** Formules de ses 3 dernières réponses interdites pour la suivante (« je ris tout bas », « collée à toi au rythme de
+   *  la musique », « tu sais exactement comment me faire perdre la tête » revenaient à chaque message) et débuts à varier.
+   *  Prévenir coûte moins que filtrer : le filtre anti-copie retirait les lignes recopiées et la réponse restait à 2 lignes. */
+  function freshTail(msgs) {
+    try {
+      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-3).reverse().map((m) => String(m.content || ""));
+      if (!last.length) return "";
+      const seen = new Set(), bits = [];
+      last.forEach((t) => t.replace(/[*«»()]/g, "\n").split(/[\n.!?…;,]+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 3 && x.length < 70).forEach((x) => {
+        const k = x.toLowerCase(); if (!seen.has(k) && bits.length < 10) { seen.add(k); bits.push("« " + x + " »"); } }));
+      const starts = Array.from(new Set(last.map((t) => (t.replace(/^[\s*«(]+/, "").match(/^([^\s,.;!?…]+\s+[^\s,.;!?…]+)/) || [])[1]).filter(Boolean)));
+      return "\n[Écris une réponse NEUVE : n'emploie aucune de ces formules de tes dernières réponses, ni presque : " + bits.join(", ") + (starts.length ? ". Ne commence pas par « " + starts.join(" », « ") + " »" : "") + ". Réagis précisément à ce qu'il vient de dire ou faire, avec des gestes et des mots différents.]";
+    } catch (_) { return ""; }
+  }
   /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
   function authorNote(char, charId) {
     try {
@@ -5693,7 +5707,7 @@
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
         const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 120 mots, en 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*) ; jamais une ou deux phrases seules." } : mm) : msgs;
-        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
+        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, frequency_penalty: 0.5, presence_penalty: 0.4, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
         if (thinker) body.chat_template_kwargs = { thinking: false, enable_thinking: false };
@@ -8080,7 +8094,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId)) : "") };
+        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
