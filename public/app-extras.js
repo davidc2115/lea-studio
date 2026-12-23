@@ -1798,8 +1798,10 @@ async function runKeyTest() {
       const ids = ((lm && lm.data) || []).map((m) => String(m.id || ""));
       if (!ids.length && lm && lm.error) { set("❌ NVIDIA " + mask(k) + " · liste des modèles : " + errText(lm)); continue; }
       // Plusieurs modèles essayés EN MÊME TEMPS (45 s max) : les points d'accès gratuits ont parfois une file d'attente
-      const pref = ["minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro"];
-      const cands = (ids.length ? pref.filter((m) => ids.indexOf(m) >= 0) : pref).slice(0, 7);
+      // Gros modèles seulement (qualité proche de Nemotron Ultra) : Ultra, Super, puis GLM 5.3, Kimi K3, DeepSeek V4 Pro,
+      // Mistral Large 4 ; les petits rapides (Lightning 30B, Flash) écrivaient des répliques plates
+      const pref = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "moonshotai/kimi-k3", "deepseek-ai/deepseek-v4-pro", "deepseek-ai/deepseek-v4.1-pro", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1", "minimaxai/minimax-m3.1-flash"];
+      const cands = (ids.length ? pref.filter((m) => ids.indexOf(m) >= 0) : pref).slice(0, 8);
       set("⏳ NVIDIA " + mask(k) + " · " + ids.length + " modèles · essai de " + cands.length + " modèles…");
       const results = await Promise.all(cands.map(async (model) => {
         const ta = Date.now();
@@ -1831,8 +1833,9 @@ async function runKeyTest() {
         good.forEach((x) => { const o = stats[x.id] || { a: null, s: 1e9 }; o.a = o.a === true || x.adult === true ? true : (x.adult === false && o.a !== true ? false : o.a); o.s = Math.min(o.s, x.s || 1e9); stats[x.id] = o; });
         const ids = Object.keys(stats);
         // Ordre : l'Ultra (550B, réponses plus riches) avant le Super (120B, plus court) tant qu'il répond en moins de 25 s
-        const rank = (id) => /ultra/i.test(id) ? 0 : /super/i.test(id) ? 1 : 2;
-        const list = ids.filter((id) => stats[id].a !== false).sort((p, q) => ((stats[p].s > 25) - (stats[q].s > 25)) || ((stats[q].a === true) - (stats[p].a === true)) || rank(p) - rank(q) || stats[p].s - stats[q].s);
+        // Priorité FIXE : Nemotron Ultra, puis Super (même s'ils sont plus lents), puis les autres gros modèles, puis les petits
+        const rank = (id) => /nemotron-3-ultra/i.test(id) ? 0 : /nemotron-3\.5-super/i.test(id) ? 1 : /lightning|nano|flash|-30b|-35b/i.test(id) ? 3 : 2;
+        const list = ids.filter((id) => stats[id].a !== false).sort((p, q) => rank(p) - rank(q) || ((stats[p].s > 30) - (stats[q].s > 30)) || ((stats[q].a === true) - (stats[p].a === true)) || stats[p].s - stats[q].s);
         localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list, refuse: ids.filter((id) => stats[id].a === false), stats })); } } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));

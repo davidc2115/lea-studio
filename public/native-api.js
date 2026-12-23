@@ -5630,7 +5630,7 @@
   // Modèles qui répondent vraiment sur les points d'accès gratuits (tests publics de novembre 2026) : MiniMax M3.1 Flash,
   // Nemotron 3 Ultra 550B, Nemotron 3.5 Super, Qwen 4… ; GLM 5.3 Flash / DeepSeek V4.1 Flash / Gemma 4 31B restent
   // bloqués 90 s en file d'attente : en dernier
-  const NV_PREFER = ["minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
+  const NV_PREFER = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "deepseek-ai/deepseek-v4-pro", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
   async function nvidiaModels(key) {
     // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
     // Seuls les modèles ÉPROUVÉS (ont répondu ET accepté le registre adulte au test) servent aux conversations :
@@ -5644,9 +5644,9 @@
     if (!fast.length) fast = PROVEN.slice();
     // Ultra 550B et Super 120B TOUJOURS en premier (dans l'ordre du test : Ultra d'abord s'il répond en moins de 25 s) ;
     // les petits modèles rapides (Lightning 30B…) n'écrivaient que 3 phrases plates : seulement en tout dernier secours
-    const big = (m) => /nemotron-3-ultra|nemotron-3\.5-super/i.test(m);
-    const small = (m) => /lightning|nano|-30b|-3b\b|flash/i.test(m);
-    return fast.filter(big).concat(fast.filter((m) => !big(m) && !small(m)), fast.filter((m) => !big(m) && small(m)));
+    // Ordre FIXE : Nemotron Ultra, puis Super, puis les autres gros modèles éprouvés (GLM 5.3, Kimi K3, DeepSeek V4 Pro…)
+    const rk = (m) => /nemotron-3-ultra/i.test(m) ? 0 : /nemotron-3\.5-super/i.test(m) ? 1 : /lightning|nano|-30b|-35b|-3b\b|flash/i.test(m) ? 3 : 2;
+    return fast.map((m, i) => [m, i]).sort((a, b) => rk(a[0]) - rk(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
   async function nvidiaModelsRaw(key) {
     try {
@@ -5683,19 +5683,22 @@
     outer: for (const model of models) {
       for (const key0 of ks) {
         const key = ks.length ? ks[(ki++) % ks.length] : key0;
-        if (calls >= 2 || Date.now() - t0 > 46000) break outer;
+        if (calls >= 2 || Date.now() - t0 > 54000) break outer;
         calls++;
         const ta = Date.now();
         // Nemotron « réfléchit » avant d'écrire : la réflexion mangeait les 900 jetons et la réponse revenait VIDE
         // (« {"id":"chatcmpl-…" » sans texte). Réflexion coupée (consigne NVIDIA + option du modèle) et marge de jetons.
         const nemo = /nemotron/i.test(model);
+        const thinker = !nemo && /glm-5|kimi-k3|deepseek-v4/i.test(model);
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
         const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 130 mots, en 2 ou 3 paragraphes (un geste détaillé, ta parole, ton ressenti) ; jamais une ou deux phrases seules." } : mm) : msgs;
-        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
+        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
+        // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
+        if (thinker) body.chat_template_kwargs = { thinking: false, enable_thinking: false };
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
-          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 48000 - (Date.now() - t0))) });
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(/nemotron-3-ultra/i.test(model) ? 34000 : 28000, 56000 - (Date.now() - t0))) });
         const d = r.json || {};
         const msg = d.choices && d.choices[0] && d.choices[0].message;
         let text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
