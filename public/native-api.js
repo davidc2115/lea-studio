@@ -6342,6 +6342,24 @@
     [92, "Fusion", "Complicité totale : vous vous comprenez sans mots, elle partage ses fantasmes les plus secrets et les réalise avec toi. Initiatives : elle invente, ose tout ce qui lui ressemble, et le revendique."],
   ];
   window.leaBondLevels = BOND_LEVELS.map((x) => ({ at: x[0], label: x[1] }));
+  /** Points de complicité donnés par l'appli (cadeau, tâche du jour) : journalisés comme un échange. */
+  window.leaBondAdd = (charId, d, why) => {
+    try {
+      const id = String(charId || ""); if (!id) return null;
+      const b = bondOf(id); const before = b.score;
+      b.score = Math.max(0, Math.min(100, b.score + Number(d || 0)));
+      const log = Array.isArray(b.log) ? b.log : [];
+      log.push({ at: Date.now(), d: Math.round(Number(d || 0) * 10) / 10, why: String(why || ""), reaction: "", msg: "" });
+      b.log = log.slice(-40);
+      const lvB = bondLevel(before)[1], lvA = bondLevel(b.score)[1];
+      b.levelChange = lvB !== lvA ? (b.score > before ? "up:" : "down:") + lvA : "";
+      b.levelAt = lvB !== lvA && b.score > before ? bondLevel(b.score)[0] : 0;
+      const hist = Array.isArray(b.hist) ? b.hist : []; hist.push([Date.now(), Math.round(b.score)]); b.hist = hist.slice(-60);
+      b.at = b.at || Date.now();
+      localStorage.setItem("lea.bond." + id, JSON.stringify(b));
+      return { before, after: b.score, levelChange: b.levelChange };
+    } catch (_) { return null; }
+  };
   function bondOf(charId) {
     let b = null;
     try { b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); } catch (_) {}

@@ -1379,3 +1379,38 @@ button:disabled { opacity: .6; cursor: wait; }
 /* Fiche duo : une ligne de repères par femme */
 .prof-chips--duo { margin-bottom: 6px; }
 .prof-chip--name { font-weight: 700; background: rgba(236, 72, 153, 0.22); }
+
+/* Niveaux, tâches du jour, cadeaux, intro */
+.lv-card .lv-top { display: flex; align-items: baseline; gap: 10px; }
+.lv-card .lv-n { font-size: 1.5rem; font-weight: 800; background: linear-gradient(90deg,#ec4899,#a855f7); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lv-card .lv-top strong { font-size: 1.3rem; color: #f0abfc; }
+.lv-steps { display: flex; justify-content: space-between; margin: 10px 0; }
+.lv-steps span { display: flex; flex-direction: column; align-items: center; font-size: 1.3rem; opacity: .45; }
+.lv-steps span.on { opacity: 1; }
+.lv-steps small { font-size: .7rem; }
+.lv-intro { width: 100%; margin-top: 4px; }
+.task-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.task-row:first-of-type { border-top: 0; }
+.task-row p { margin: 0; font-size: .92rem; }
+.task-row small { color: #c4b5fd; }
+.task-e { font-size: 1.4rem; }
+.task-row > div { flex: 1; }
+.task-st { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(168,85,247,.25); color: #fff; font-weight: 700; }
+.task-row.ok { opacity: .6; }
+.task-row.ok .task-st { background: #22c55e; }
+.gift-head { display: flex; justify-content: space-between; align-items: center; }
+.coin-pill { background: linear-gradient(90deg,#fde68a,#fbcfe8); color: #6b21a8; border-radius: 999px; padding: 2px 10px; font-weight: 700; }
+.gift-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.gift-item { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: #fff; }
+.gift-item.off { opacity: .45; }
+.gift-e { font-size: 1.8rem; }
+.gift-item strong { font-size: .75rem; text-align: center; }
+.gift-item small { color: #f0abfc; font-size: .7rem; }
+.gift-item em { font-style: normal; font-size: .72rem; color: #fde68a; }
+.gift-uniq { position: absolute; top: -6px; right: -4px; background: #a855f7; color: #fff; font-style: normal; font-size: .6rem; padding: 1px 6px; border-radius: 999px; }
+.intro-page { position: relative; padding: 6px 4px; }
+.intro-page::before { content: ""; position: absolute; inset: -16px; background: var(--intro-bg) center/cover; opacity: .18; border-radius: 16px; z-index: -1; filter: blur(1px); }
+.intro-page h2 span { color: #c4b5fd; font-weight: 500; }
+.intro-diff small { color: #c4b5fd; margin-left: 6px; }
+.intro-free { font-style: italic; color: #ddd6fe; }
+.intro-page .btn { width: 100%; margin-top: 8px; }

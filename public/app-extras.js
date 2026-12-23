@@ -1938,7 +1938,7 @@ function setFaceRef(key) {
 let handsFree = false;
 function setHandsFree(on) {
   handsFree = !!on;
-  if (handsFree) { const v = voicePrefs(); v.auto = true; xSave("lea.voice", v); toast("🎧 Mains libres : parle après chaque réponse. Annule la dictée pour arrêter.", 4000); startDictation(); }
+  if (handsFree) { try { taskDone("voice"); } catch (_) {} const v = voicePrefs(); v.auto = true; xSave("lea.voice", v); toast("🎧 Mains libres : parle après chaque réponse. Annule la dictée pour arrêter.", 4000); startDictation(); }
 }
 function afterSpeechThenListen() {
   if (!handsFree) return;
@@ -2083,6 +2083,109 @@ function tastesHtml() {
     <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="tastes-reset">Oublier mes goûts</button></div></div>`;
 }
 
+
+// ===================== Niveaux, cadeaux, tâches du jour, intro =====================
+// Cœurs (monnaie de l'appli, gagnée en jouant — aucun achat réel), niveaux nommés Lv.1 à 5, cadeaux qui font monter la
+// complicité et que le personnage remarque, tâches quotidiennes par personnage, fiche « Intro » avec difficulté.
+const LOVE_LEVELS = [[0, "Étincelle", "Elle te découvre."], [20, "Complicité", "Rires, confidences, premiers sous-entendus."], [40, "Tendresse", "Gestes tendres, baisers volés, confiance."], [60, "Passion", "Le désir est assumé, vous êtes amants."], [80, "Âme sœur", "Un lien total, sans retenue."]];
+function loveLevel(score) { let i = 0; LOVE_LEVELS.forEach((l, k) => { if (score >= l[0]) i = k; }); return { n: i + 1, name: LOVE_LEVELS[i][1], desc: LOVE_LEVELS[i][2], next: LOVE_LEVELS[i + 1] ? LOVE_LEVELS[i + 1][0] : 100, at: LOVE_LEVELS[i][0] }; }
+window.leaLoveLevel = loveLevel;
+const GIFTS = [
+  { k: "cafe", e: "☕", n: "Café", fr: "un café", cost: 5, pts: 0.8 },
+  { k: "bubble", e: "🧋", n: "Bubble tea", fr: "un bubble tea", cost: 10, pts: 1.2 },
+  { k: "gateau", e: "🍰", n: "Gâteau", fr: "une part de gâteau", cost: 20, pts: 2 },
+  { k: "rose", e: "🌹", n: "Rose", fr: "une rose", cost: 35, pts: 3 },
+  { k: "chocolats", e: "🍫", n: "Chocolats", fr: "une boîte de chocolats", cost: 50, pts: 4 },
+  { k: "parfum", e: "🌸", n: "Parfum", fr: "un flacon de parfum", cost: 90, pts: 6 },
+  { k: "sac", e: "👜", n: "Sac de luxe", fr: "un sac de luxe", cost: 160, pts: 9 },
+  { k: "bague", e: "💍", n: "Bague", fr: "une bague", cost: 400, pts: 16, unique: true },
+];
+function coins() { const n = Number(localStorage.getItem("lea.coins")); return Number.isFinite(n) && localStorage.getItem("lea.coins") !== null ? n : 60; }
+function addCoins(d) { const n = Math.max(0, coins() + d); try { localStorage.setItem("lea.coins", String(n)); } catch (_) {} return n; }
+window.leaCoins = coins;
+const TASKS = [
+  { k: "msg", e: "💬", n: "Envoie-lui ton premier message du jour", coins: 10, max: 1 },
+  { k: "photo", e: "📷", n: "Demande une photo de la scène", coins: 5, max: 3 },
+  { k: "gift", e: "🎁", n: "Offre-lui un cadeau", coins: 10, max: 1 },
+  { k: "sugg", e: "💡", n: "Réponds avec une réplique suggérée", coins: 5, max: 1 },
+  { k: "voice", e: "🎧", n: "Parle-lui en mode mains libres", coins: 15, max: 1 },
+];
+function dailyKey(id) { return "lea.daily." + new Date().toISOString().slice(0, 10) + "." + id; }
+function daily(id) { try { return JSON.parse(localStorage.getItem(dailyKey(id)) || "{}") || {}; } catch (_) { return {}; } }
+/** Une tâche du jour avance : cœurs et un peu de complicité, une fois par palier. */
+function taskDone(kind, charId) {
+  try {
+    const c = state.character; const id = String(charId || (c && c.id) || ""); if (!id) return;
+    const t = TASKS.find((x) => x.k === kind); if (!t) return;
+    const d = daily(id); const n = Number(d[kind] || 0);
+    if (n >= t.max) return;
+    d[kind] = n + 1; localStorage.setItem(dailyKey(id), JSON.stringify(d));
+    addCoins(t.coins);
+    if (window.leaBondAdd) window.leaBondAdd(id, 0.5, "tâche du jour : " + t.n.toLowerCase());
+    toast(t.e + " Tâche du jour : +" + t.coins + " 💗" + (t.max > 1 ? " (" + (n + 1) + "/" + t.max + ")" : ""), 2600);
+    // Ménage : les tâches des jours passés ne servent plus
+    for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.indexOf("lea.daily.") === 0 && k.indexOf(new Date().toISOString().slice(0, 10)) < 0) localStorage.removeItem(k); }
+  } catch (_) {}
+}
+window.leaTaskDone = taskDone;
+function giftsSection(c) {
+  const id = String(c.id); const owned = (() => { try { return JSON.parse(localStorage.getItem("lea.gifts." + id) || "{}") || {}; } catch (_) { return {}; } })();
+  const bal = coins();
+  return `<section class="rel-card gift-card"><div class="gift-head"><h3>🎁 Galerie de cadeaux</h3><span class="coin-pill">💗 ${bal}</span></div>
+    <div class="gift-grid">${GIFTS.map((g) => { const done = g.unique && owned[g.k]; const can = !done && bal >= g.cost;
+      return `<button type="button" class="gift-item${can ? "" : " off"}" data-x="gift-send" data-k="${g.k}"${can ? "" : " disabled"}><span class="gift-e">${g.e}</span><strong>${escapeHtml(g.n)}</strong><small>+${g.pts} 💞</small><em>${done ? "Offert" : "💗 " + g.cost}</em>${g.unique ? '<i class="gift-uniq">Unique</i>' : ""}</button>`; }).join("")}</div>
+    <small class="hint">Gagne des 💗 avec les tâches du jour. ${escapeHtml(String(c.name || "Elle").split(" ")[0])} remarque ton cadeau et y réagit dans sa réponse.</small></section>`;
+}
+function tasksSection(c) {
+  const d = daily(String(c.id));
+  return `<section class="rel-card task-card"><h3>☀️ Tâches du jour</h3>${TASKS.map((t) => { const n = Number(d[t.k] || 0), ok = n >= t.max;
+    return `<div class="task-row${ok ? " ok" : ""}"><span class="task-e">${t.e}</span><div><p>${escapeHtml(t.n)}${t.max > 1 ? " (" + Math.min(n, t.max) + "/" + t.max + ")" : ""}</p><small>+${t.coins} 💗${t.max > 1 ? " chaque fois" : ""}</small></div><span class="task-st">${ok ? "✓" : ""}</span></div>`; }).join("")}</section>`;
+}
+function levelSection(c, b) {
+  const L = loveLevel(b.score);
+  return `<section class="rel-card lv-card"><div class="lv-top"><span class="lv-n">Lv.${L.n}</span><strong>${escapeHtml(L.name)}</strong></div>
+    <p>${escapeHtml(L.desc)} ${L.n < 5 ? "Plus que " + Math.max(1, Math.ceil(L.next - b.score)) + " points pour le Lv." + (L.n + 1) + " « " + escapeHtml(LOVE_LEVELS[L.n][1]) + " »." : "Niveau maximal atteint."}</p>
+    <div class="lv-steps">${LOVE_LEVELS.map((l, i) => `<span class="${i < L.n ? "on" : ""}">${i < L.n ? "💗" : "🔒"}<small>Lv.${i + 1}</small></span>`).join("")}</div>
+    <button type="button" class="btn btn-secondary lv-intro" data-x="intro-open">📖 Intro de l'histoire</button></section>`;
+}
+/** Difficulté de l'histoire d'après le tempérament (rythme de la complicité). */
+function introDifficulty(c) {
+  const t = String(c.temperament || "");
+  if (/timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(t)) return 3;
+  if (/coquine|provocatrice|directe_assuree|dominante|rebelle|taquine_joueuse|petillante|bavarde|sportive/.test(t) || (window.leaIsAudacious && window.leaIsAudacious(c))) return 1;
+  return 2;
+}
+function openIntro(c, auto) {
+  c = c || state.character; if (!c) return;
+  const sc = String(c.scenario || "").replace(/^💜[^\n]*\n+/, "").replace(/^Personnage\s*:[^\n]*\n?/m, "");
+  const parts = sc.split(/\n(?=[🔗🏠📖👗💬🤫🎬])/u).map((p) => p.trim()).filter(Boolean).filter((p) => !/^Rôle\s*:|^Conjoint\s*:|^Style\s*:/.test(p)).slice(0, 5);
+  const stars = introDifficulty(c);
+  const cover = c.cover || (c.gallery && c.gallery[0]) || "";
+  openSheet("xs-intro", `<div class="intro-page"${cover ? ` style="--intro-bg:url('${escapeHtml(resolveImgSrc(cover))}')"` : ""}>
+    <h2><span>Intro de</span> ${escapeHtml(c.name || "")}</h2>
+    <p class="intro-diff">Difficulté : ${"⭐".repeat(stars)}${"☆".repeat(3 - stars)} <small>${stars === 3 ? "elle se livre lentement" : stars === 1 ? "elle ose vite" : "rythme moyen"}</small></p>
+    ${parts.map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`).join("")}
+    <p class="intro-free">Tu peux rester léger, dire la vérité ou lui demander ce qu'elle veut vraiment. Rien n'arrive sans votre accord à tous les deux, et chacun peut faire marche arrière.</p>
+    <button type="button" class="btn btn-primary" data-x="intro-close">${auto ? "Commencer" : "Fermer"}</button></div>`);
+}
+window.leaOpenIntro = openIntro;
+/** Cadeau offert : cœurs dépensés, complicité, et un message envoyé à sa place (elle y réagit). */
+function sendGift(k) {
+  const c = state.character; if (!c) return;
+  const g = GIFTS.find((x) => x.k === k); if (!g) return;
+  const id = String(c.id);
+  const owned = (() => { try { return JSON.parse(localStorage.getItem("lea.gifts." + id) || "{}") || {}; } catch (_) { return {}; } })();
+  if (g.unique && owned[g.k]) return;
+  if (coins() < g.cost) { toast("Pas assez de 💗 — fais les tâches du jour."); return; }
+  addCoins(-g.cost);
+  owned[g.k] = (owned[g.k] || 0) + 1; try { localStorage.setItem("lea.gifts." + id, JSON.stringify(owned)); } catch (_) {}
+  if (window.leaBondAdd) window.leaBondAdd(id, g.pts, "cadeau : " + g.n.toLowerCase());
+  closeSheet("xs-bond"); const el = document.getElementById("xs-bond"); if (el) el.remove();
+  taskDone("gift", id);
+  const input = $("chat-input");
+  if (input && typeof sendMessage === "function") { input.value = "*Je t'offre " + g.fr + " " + g.e + "*"; sendMessage(); }
+  toast(g.e + " " + g.n + " offert(e) : +" + g.pts + " 💞", 2600);
+}
 function openBondInfo() {
   const c = state.character;
   if (!c || !window.leaBond) return;
@@ -2131,6 +2234,10 @@ function openBondInfo() {
     </header>
 
     <section class="rel-card rel-desc"><p>${escapeHtml(b.desc || "")}</p></section>
+
+    ${levelSection(c, b)}
+    ${tasksSection(c)}
+    ${giftsSection(c)}
 
     ${mood ? `<section class="rel-card rel-mood">
       <div class="rel-card-icon">${mood.emoji}</div>
@@ -2472,6 +2579,9 @@ document.addEventListener("click", (e) => {
   if (x === "reward-again") { const at = Number(b.dataset.at || 0); if (state.character && at) levelReward(state.character, at, true); return; }
   if (x === "recover-backups") { recoverFromBackups(true); return; }
   if (x === "bond-info") { openBondInfo(); return; }
+  if (x === "gift-send") { sendGift(b.dataset.k); return; }
+  if (x === "intro-open") { openIntro(state.character, false); return; }
+  if (x === "intro-close") { closeSheet("xs-intro"); return; }
   if (x === "tastes-reset") { xSave("lea.tastes", { outfit: {}, pose: {}, place: {}, on: tastes().on }); toast("Goûts oubliés."); if (state.view === "settings") renderSettings(); return; }
   if (x === "gal-keepfav") { keepFavoritesOnly(); return; }
   if (x === "open-url") { const u = b.dataset.url; const a = LA(); if (a && a.openUrl) a.openUrl(u); else window.open(u, "_blank"); return; }
