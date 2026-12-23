@@ -4344,8 +4344,11 @@
       const invite = /(?:viens?|venez|t'appel\w*|je t'attends|rejoins-moi|entre[sz]?\b|à ton tour|je te fais (?:entrer|venir)|je t'emmène|suis-moi)/i;
       const enter = /(?:je passe (?:le seuil|la porte)|je franchis|j'entre|je rentre|la porte se referme derrière (?:moi|nous)|tu me fais entrer|il me fait entrer|je te suis|m'avale)/i;
       let g = null;
-      if (invite.test(U)) g = pick(U, 0);
-      if (!g && enter.test(R)) g = pick(R.slice(Math.max(0, R.search(enter) - 200), R.search(enter) + 200), 1) || pick(U, 0);
+      // Invitation seule (« viens dans mon bureau ») : rien tant qu'elle n'y va pas — elle peut refuser et rester
+      // (« Ton bureau… t'as même pas fini ici ») ; le lieu change quand sa réponse montre l'entrée
+      const stays = /(?:\bici\b|pas fini|on reste|je reste|plus tard|après\.\.\.|on verra)/i.test(R);
+      if (invite.test(U) && enter.test(R) && !stays) g = pick(U, 0);
+      if (!g && enter.test(R) && !stays) g = pick(R.slice(Math.max(0, R.search(enter) - 200), R.search(enter) + 200), 1) || pick(U, 0);
       if (g && g.n !== String(e.lieu || "").toLowerCase().split(" ")[0]) {
         lieu = g.n;
         owner = /^(mon|ma)$/.test(g.det) ? (g.from === 0 ? "joueur" : "elle") : /^(ton|ta)$/.test(g.det) ? (g.from === 0 ? "elle" : "joueur") : /^(son|sa)$/.test(g.det) && g.from === 1 ? "joueur" : "";
@@ -4466,6 +4469,16 @@
     if (e.relation) parts.push("Entre vous : " + e.relation);
     if (!parts.length) return "";
     return "ÉTAT DE L'HISTOIRE (tenu à jour à chaque réponse ; il fait foi, sauf si les derniers messages le changent) : " + parts.join(" · ");
+  }
+  /** Position du moment (avec ce qui est possible ou non) à la fin du dernier message : dans les consignes système
+   *  (compactées en mode économe) elle était perdue → « je te plaque contre moi, mes seins sur ton torse » en levrette. */
+  function posTail(msgs) {
+    try {
+      if (playerIsWoman()) return "";
+      const p = positionNow(msgs);
+      if (!p || !p[2]) return "";
+      return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
+    } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
   function etatTail(char, charId) {
@@ -6584,7 +6597,7 @@
       "69 (tête-bêche) : ta bouche est sur sa queue, la sienne sur ta chatte. Tes mains ne peuvent atteindre que ses cuisses, ses hanches, ses fesses, sa queue et ses couilles ; ton visage est entre ses jambes. Impossible : ses épaules, son torse, son visage, son cou, l'embrasser, le regarder dans les yeux.",
       /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
     // Positions ajoutées : placées AVANT la levrette (« par derrière » est lu au même endroit, la première de la liste gagne)
-    ["debout par derrière", /(?:(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))|(?:je te retourne|tu me retournes|retournée?|je me retourne) (?:contre|face (?:au|à la)|vers) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|porte|lavabo|évier|meuble|fenêtre)|penchée? (?:sur|contre) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|lavabo|évier|meuble))(?![\wÀ-ÿ])/i,
+    ["debout par derrière", /(?:(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))|(?:je te retourne|tu me retournes|retournée?|je me retourne) (?:contre|face (?:au|à la)|vers) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|porte|lavabo|évier|meuble|fenêtre)|penchée? (?:sur|contre) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|lavabo|évier|meuble)|(?:je te retourne|tu me retournes)(?=[^.!?]{0,80}(?:mains|paumes|fesses|cul|comptoir|bureau|mur|table|lavabo))|(?:tes|mes) (?:mains|paumes) (?:à plat )?(?:contre|sur) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|lavabo|évier)(?=[^.!?]{0,60}(?:fesses|cul|derrière|reins))|(?:tes|mes) fesses (?:tendues? |offertes? )?(?:vers|à|contre) (?:moi|toi)|dos à (?:moi|toi)(?=[^.!?]{0,60}(?:queue|bite|pénètr|glisse|enfonce)))(?![\wÀ-ÿ])/i,
       "debout par derrière : vous êtes debout ; tu es penchée en avant (appuyée sur un meuble, contre le mur, sous la douche…), dos à lui, il est debout derrière toi et te tient par les hanches. Tu ne vois pas son visage ; tu peux tourner la tête par-dessus ton épaule, te cambrer, t'agripper au meuble. Pas de lit, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|face à face|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|je te regarde dans les yeux|mes seins contre ton torse|je te chevauche|allongée sous toi)(?![\wÀ-ÿ])/i],
     ["sur le ventre", /(?<![\wÀ-ÿ])(?:allongée sur le ventre|à plat ventre|sur le ventre,? (?:tu|il|je)|étendue sur le ventre)(?![\wÀ-ÿ])/i,
@@ -6609,7 +6622,7 @@
     ["chevauchée", /(?<![\wÀ-ÿ])(?:je te chevauche|tu me chevauches|à califourchon sur (?:toi|moi)|je m'empale|tu t'empales|je monte sur toi|tu montes sur moi|assise sur (?:toi|moi)|sur (?:tes|mes) genoux)(?![\wÀ-ÿ])/i,
       "chevauchée : tu es assise sur lui (sur ses genoux ou sur lui allongé), c'est TOI qui montes et descends, ondules ; il est sous toi ou assis. Tu n'es pas sous lui, pas à quatre pattes, pas plaquée sur le lit.",
       /(?<![\wÀ-ÿ])(?:sous ton poids|tu es (?:sur|au-dessus de) moi|tu me plaques (?:sur|contre) le lit|allongée sous toi|à quatre pattes|tu me prends par derrière|tu me retournes|tu m'écrases)(?![\wÀ-ÿ])/i],
-    ["mur", /(?<![\wÀ-ÿ])(?:contre le mur|plaquée? contre (?:le mur|la porte|la paroi)|dos au mur)(?![\wÀ-ÿ])/i,
+    ["mur", /(?<![\wÀ-ÿ])(?:(?:me|te|m'|t'|la|nous)\s?(?:plaqu\w*|pouss\w*|coll\w*|adoss\w*|soulev\w*)[^.!?]{0,20}contre le mur|plaquée? contre (?:le mur|la porte|la paroi)|dos au mur)(?![\wÀ-ÿ])/i,
       "debout contre le mur : vous êtes debout, toi plaquée contre le mur (ou la porte), il te tient ; pas de lit, pas de draps, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["fellation", POS_FELLATIO,
@@ -7753,7 +7766,7 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + etatTail(char, charId) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
