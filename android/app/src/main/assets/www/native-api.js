@@ -4579,13 +4579,20 @@
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
+    // NIVEAU DE RELATION (complicité) : il fixe le rythme — sans lui, une timide déclarait sa flamme au 6e message
+    let bScore = 8, bLab = "Inconnue", bDesc = "";
+    try { const b = bondOf(String(charId)); bScore = b.score; const l = bondLevel(b.score); bLab = l[1]; bDesc = l[2]; } catch (_) {}
+    L.push("VOTRE RELATION MAINTENANT : " + bLab + " (" + Math.round(bScore) + "/100). " + String(bDesc).slice(0, 260));
+    const reserved = /timide|reserv|pudique|discr|froide|mysterieuse|fiere|tiraillee|reveuse|intello|douce/i.test(String(c.temperament || "") + " " + pers.slice(0, 300));
+    if (bScore < 30) L.push("- RYTHME : vous en êtes au début. " + (reserved ? "Tu es réservée : " : "") + "pas de geste intime (main sur sa poitrine, caresse, baiser), pas d'allusion à « nous » ni à ce que tu ressens pour lui ; ton attirance reste CACHÉE (tout au plus une pensée discrète, pas à chaque réponse). Tu restes dans ton rôle et dans le sujet de la scène, tant qu'il ne fait pas lui-même le premier pas.");
+    else if (bScore < 45 && reserved) L.push("- RYTHME : la complicité grandit, mais tu restes réservée : petits gestes, regards, confidences ; tu ne fais pas le premier pas physique.");
     // CARACTÈRE
     const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
     const bullets = (pers.match(/^- [^\n]{8,140}/gm) || []).slice(0, 6).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
     const temp = String(c.temperament || "").replace(/_/g, " ");
     L.push("TON CARACTÈRE (il décide de ton rythme, de ton ton et de tes réactions)");
     if (temp || nature) L.push("- " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — ") + ".");
-    bullets.forEach((b) => L.push("- " + b + "."));
+    bullets.forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
     if (c.reactions && bullets.length < 3) L.push("- " + String(c.reactions).replace(/\s+/g, " ").slice(0, 400));
     const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
     if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + secret.replace(/\s+/g, " ").slice(0, 260));
@@ -4632,7 +4639,7 @@
     L.push("- Gestes entre *astérisques*, paroles entre « guillemets », au plus UNE courte pensée entre ( ) et seulement si elle apporte du nouveau (pas à chaque réponse).");
     L.push("- 60 à 120 mots en 2 ou 3 petits paragraphes, langage parlé naturel. Mots crus et directs pendant les moments intimes, langage normal sinon.");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
-    L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts.");
+    L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
     return L.join("\n");
   }
@@ -4657,6 +4664,12 @@
     const isCut = (ln) => /^\s*«[^»]{0,40}(?:…|\.\.\.)\s*»\s*$/.test(ln) && ln.replace(/[«»….]/g, "").trim().split(/\s+/).length <= 6;
     while (lines.length > 1 && isCut(lines[lines.length - 1])) lines.pop();
     const lastQ = (x) => /\?\s*»?\s*$/.test(String(x || "").trim());
+    // Dernière ligne de PAROLE (une pensée peut suivre la question) : question finale à chaque réponse = retirée
+    const lastSaid = (arr) => { for (let k = arr.length - 1; k >= 0; k--) if (/«/.test(arr[k])) return k; return -1; };
+    const prevLines = prev.length ? String(prev[prev.length - 1]).split(/\n+/) : [];
+    const pk = lastSaid(prevLines), ck = lastSaid(lines);
+    const saidCount = lines.filter((x) => /«/.test(x)).length;
+    if (ck >= 0 && saidCount > 1 && lastQ(lines[ck]) && pk >= 0 && lastQ(prevLines[pk])) lines.splice(ck, 1);
     if (lines.length > 1 && lastQ(lines[lines.length - 1]) && prev.length && lastQ(prev[prev.length - 1])) {
       const ln = lines[lines.length - 1];
       const kept = ln.replace(/(?:«[^»]*\?\s*»|[^.!?«»]*\?)\s*$/, "").trim();
@@ -5648,7 +5661,10 @@
         // Nemotron « réfléchit » avant d'écrire : la réflexion mangeait les 900 jetons et la réponse revenait VIDE
         // (« {"id":"chatcmpl-…" » sans texte). Réflexion coupée (consigne NVIDIA + option du modèle) et marge de jetons.
         const nemo = /nemotron/i.test(model);
-        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs) : msgs, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
+        // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
+        const shortish = /super|lightning|nano/i.test(model);
+        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 130 mots, en 2 ou 3 paragraphes (un geste détaillé, ta parole, ton ressenti) ; jamais une ou deux phrases seules." } : mm) : msgs;
+        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
           { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 48000 - (Date.now() - t0))) });
@@ -8161,7 +8177,9 @@
           .replace(/(^\s*|\*)Fait le tour\b/g, "$1Fais le tour")
           .replace(/\bIl me\b/g, "Tu me");
       })).join(""); };
-      const unify = (t) => { const e = playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      // Gestes qu'on ne fait qu'à soi-même (« je croise tes bras », « je baisse tes yeux ») → mes / mon / ma
+      const selfBodyFix = (t) => String(t).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
+      const unify = (t) => { const e = selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
