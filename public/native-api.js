@@ -4141,6 +4141,41 @@
     return { prompt: String(prompt || ""), referenceB64 };
   }
 
+  /** Images NVIDIA Build (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image seulement (les points d'accès
+   *  gratuits n'acceptent pas de photo de référence), toujours habillée (filtre NVIDIA). Modèle qui a marché en premier. */
+  const NV_IMG_MODELS = [
+    ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
+    ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
+    ["stabilityai/stable-diffusion-3_5-large", (p) => ({ prompt: p.slice(0, 4000), aspect_ratio: "2:3", steps: 35, cfg_scale: 5, seed: 0, negative_prompt: "nude, naked, nsfw, deformed, extra fingers, blurry" })],
+    ["black-forest-labs/flux.1-schnell", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 1024, height: 1024, steps: 4, cfg_scale: 0, seed: 0, samples: 1 })],
+  ];
+  async function generateNvidiaImage(prompt, st, character) {
+    const keys = String((st && st.nvidiaKeys) || "").split(/[\n,;]+/).map((k) => k.trim()).filter((k) => k && !k.startsWith("#"));
+    if (!keys.length) throw new Error("Ajoute une clé NVIDIA dans Réglages › Clés IA");
+    const clean = String(prompt || "").replace(/\[\[[^\]]*\]\]\s*/g, "").replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*|Do NOT copy[^.]*\.\s*|input_image_\d[^.]*\.\s*/gi, "").replace(/\s+/g, " ").trim();
+    const p = clean + ", fully clothed adult woman, photorealistic, natural skin, detailed face";
+    let order = NV_IMG_MODELS.slice();
+    try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
+    let lastErr = "";
+    for (const [model, mk] of order) {
+      for (const key of keys.slice(0, 2)) {
+        const r = await httpPostJson("https://ai.api.nvidia.com/v1/genai/" + model, mk(p), { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 120000 });
+        const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : null;
+        if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
+          try { localStorage.setItem("lea.nvImgModel", model); } catch (_) {}
+          const dataUrl = "data:image/jpeg;base64," + a.base64;
+          try { if (window.LeaAndroid && typeof window.LeaAndroid.saveGalleryImage === "function") { const k = window.LeaAndroid.saveGalleryImage(String((character && character.id) || "lea"), dataUrl); if (k && String(k).indexOf("gallery:") === 0) return { image: String(k), model }; } } catch (_) {}
+          return { image: dataUrl, model };
+        }
+        const err = a && a.finishReason === "CONTENT_FILTERED" ? "filtre NVIDIA" : String(r.error || (r.json && (r.json.detail && JSON.stringify(r.json.detail).slice(0, 120) || r.json.title)) || r.text || "").slice(0, 160);
+        lastErr = model.split("/").pop() + " : " + err;
+        if (/filtre/.test(err)) break; // même prompt refusé : modèle suivant
+        if (/403|401|forbidden|authoriz|not found for account|404/i.test(err)) break; // modèle non ouvert à ce compte
+      }
+    }
+    throw new Error("NVIDIA images : " + (lastErr || "aucun modèle disponible") + (/403|authoriz|not found/i.test(lastErr) ? " (les modèles d'images ne sont pas ouverts à tous les comptes gratuits NVIDIA)" : ""));
+  }
+  window.leaNvidiaImage = generateNvidiaImage;
   async function generateCloudflareImage(prompt, st, character, options) {
     try { await resolveCloudflareAccounts(st); } catch (_) {}
     const creds = parseCloudflareCreds(st);
@@ -4669,6 +4704,7 @@
     L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Tu n'as aucune idée de l'effet que tu me fais… ou peut-être que si.)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
+    L.push("- Suis la direction qu'il donne : s'il ralentit, change de sujet ou propose une pause, tu suis ; après un orgasme vient la redescente (tendresse, conversation, humour), pas une relance sexuelle immédiate de ta part. La scène peut aussi redevenir non sexuelle et continuer l'histoire.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
     return L.join("\n");
   }
@@ -4759,8 +4795,21 @@
     } catch (_) { return ""; }
   }
   /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
-  function authorNote(char, charId) {
+  function authorNote(char, charId, msgs) {
     try {
+      // Après un orgasme, ou quand il ralentit : redescente, pas de relance sexuelle de sa part (elle restait bloquée en
+      // mode sexe : « je récupère plus vite que tu ne crois » alors qu'il proposait de souffler)
+      let phase = "";
+      try {
+        const arr = Array.isArray(msgs) ? msgs : [];
+        const lastU = String(((arr.filter((m) => m && m.role === "user").slice(-1)[0]) || {}).content || "").toLowerCase();
+        const recent = arr.slice(-6).map((m) => String((m && m.content) || "")).join("\n").toLowerCase();
+        const climax = /(?:orgasme|je jouis|tu jouis|je viens\b|jouir|je te remplis|tu me remplis|sperme|éjacul|épuisée?|comblée?)/.test(recent);
+        const slow = /(?:récupér|une pause|faire une pause|reposer|souffler|on se calme|reprendre (?:ton|mon|notre) souffle|plus tard|tout à l'heure|manger|dîner|douche|dormir|discuter|parler un peu|câlin)/.test(lastU);
+        const newAct = /(?:je (?:te |t')?(?:pénètre|baise|prends|encule|lèche|suce|doigte)|ma queue|ta chatte|ton cul|à genoux|à quatre pattes)/.test(lastU);
+        if (slow) phase = " Il ralentit / propose une pause : suis-le vraiment (tendresse, humour, conversation, vous reprenez votre souffle) ; ne relance PAS le sexe toi-même.";
+        else if (climax && !newAct) phase = " Vous venez de jouir : c'est la redescente (souffle, tendresse, complicité, humour, se rhabiller ou parler) ; pas de nouvelle relance sexuelle de ta part tant qu'il ne la demande pas clairement.";
+      } catch (_) {}
       const e = loadEtat(charId) || {};
       const first = String((char && char.name) || "Elle").split(" ")[0];
       const bits = [];
@@ -4769,7 +4818,7 @@
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + "Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -8135,7 +8184,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId)) : "") };
+        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId, all.slice(0, i + 1))) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -8800,7 +8849,7 @@
       const r = await waitHordeJob(jobId);
       return { ok: true, image: r.galleryKey, engine: "horde", meta: r.meta, background: true };
     }
-    if ((path === "/api/image/cloudflare" || path === "/api/image/horde" || path === "/api/image/mnn") && method === "POST") {
+    if ((path === "/api/image/cloudflare" || path === "/api/image/horde" || path === "/api/image/mnn" || path === "/api/image/nvidia") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});
       const char = body.character || LEA;
@@ -9115,6 +9164,15 @@
             }
           }
           throw new Error("AI Horde: " + he.slice(0, 220));
+        }
+      }
+      // NVIDIA (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image, habillée ; Cloudflare en relais
+      if (path === "/api/image/nvidia") {
+        try {
+          const nv = await generateNvidiaImage(prompt, st, char);
+          return { ok: true, image: nv.image, prompt: String(prompt).slice(0, 400), engine: "nvidia", model: nv.model };
+        } catch (nvErr) {
+          if (!parseCloudflareCreds(st).length) throw nvErr;
         }
       }
       // Cloudflare: jusqu'à 3 essais si « output flagged »
