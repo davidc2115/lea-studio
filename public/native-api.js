@@ -5626,7 +5626,11 @@
     // Toujours 2 candidats : si le test n'en a gardé qu'un (l'autre lent ce jour-là), l'autre Nemotron sert de secours
     fast = fast.concat(PROVEN.filter((m) => fast.indexOf(m) < 0 && refuse.indexOf(m) < 0));
     if (!fast.length) fast = PROVEN.slice();
-    return fast;
+    // Ultra 550B et Super 120B TOUJOURS en premier (dans l'ordre du test : Ultra d'abord s'il répond en moins de 25 s) ;
+    // les petits modèles rapides (Lightning 30B…) n'écrivaient que 3 phrases plates : seulement en tout dernier secours
+    const big = (m) => /nemotron-3-ultra|nemotron-3\.5-super/i.test(m);
+    const small = (m) => /lightning|nano|-30b|-3b\b|flash/i.test(m);
+    return fast.filter(big).concat(fast.filter((m) => !big(m) && !small(m)), fast.filter((m) => !big(m) && small(m)));
   }
   async function nvidiaModelsRaw(key) {
     try {
