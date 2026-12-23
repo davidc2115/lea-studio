@@ -4644,10 +4644,10 @@
     // ÉCRITURE
     L.push("ÉCRITURE");
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
-    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes entre *astérisques*, paroles entre « guillemets », une courte pensée entre ( ) quand elle apporte du nouveau (pas à chaque réponse).");
-    L.push("- 70 à 130 mots en 2 ou 3 petits paragraphes : un geste précis, ta parole, ton ressenti. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ).");
+    L.push("- PRÉSENTATION : 3 ou 4 courtes lignes séparées, 80 à 120 mots en tout : 1) *ton geste et ce que tu ressens physiquement* ; 2) « ta parole », éventuellement suivie d'une petite précision (*ma voix devient un murmure*) ; 3) (ta pensée intime, nouvelle à chaque fois) ; 4) *une action qui répond à son geste et fait avancer la scène*. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille et je soutiens ton regard une seconde de trop.* « Tu as toujours cette façon de dire les choses comme si c'était évident… » *Je ris doucement, les doigts qui jouent avec le bord de la table.*\n(Pourquoi est-ce que ça me fait autant d'effet ?)");
+    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Pourquoi est-ce que ça me trouble autant, ici, maintenant ?)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
@@ -4725,6 +4725,20 @@
       return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
     } catch (_) { return ""; }
   }
+  /** Formules de ses 3 dernières réponses interdites pour la suivante (« je ris tout bas », « collée à toi au rythme de
+   *  la musique », « tu sais exactement comment me faire perdre la tête » revenaient à chaque message) et débuts à varier.
+   *  Prévenir coûte moins que filtrer : le filtre anti-copie retirait les lignes recopiées et la réponse restait à 2 lignes. */
+  function freshTail(msgs) {
+    try {
+      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-3).reverse().map((m) => String(m.content || ""));
+      if (!last.length) return "";
+      const seen = new Set(), bits = [];
+      last.forEach((t) => t.replace(/[*«»()]/g, "\n").split(/[\n.!?…;,]+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 3 && x.length < 70).forEach((x) => {
+        const k = x.toLowerCase(); if (!seen.has(k) && bits.length < 10) { seen.add(k); bits.push("« " + x + " »"); } }));
+      const starts = Array.from(new Set(last.map((t) => (t.replace(/^[\s*«(]+/, "").match(/^([^\s,.;!?…]+\s+[^\s,.;!?…]+)/) || [])[1]).filter(Boolean)));
+      return "\n[Écris une réponse NEUVE : n'emploie aucune de ces formules de tes dernières réponses, ni presque : " + bits.join(", ") + (starts.length ? ". Ne commence pas par « " + starts.join(" », « ") + " »" : "") + ". Réagis précisément à ce qu'il vient de dire ou faire, avec des gestes et des mots différents.]";
+    } catch (_) { return ""; }
+  }
   /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
   function authorNote(char, charId) {
     try {
@@ -4736,7 +4750,7 @@
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + "Réponds à ce qu'il vient d'écrire, en restant toi-même, 70 à 130 mots.]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + "Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -5630,7 +5644,7 @@
   // Modèles qui répondent vraiment sur les points d'accès gratuits (tests publics de novembre 2026) : MiniMax M3.1 Flash,
   // Nemotron 3 Ultra 550B, Nemotron 3.5 Super, Qwen 4… ; GLM 5.3 Flash / DeepSeek V4.1 Flash / Gemma 4 31B restent
   // bloqués 90 s en file d'attente : en dernier
-  const NV_PREFER = ["minimaxai/minimax-m3.1-flash", "nvidia/nemotron-3-ultra-550b-a55b", "mistralai/mistral-large-4-1t-a52b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
+  const NV_PREFER = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "deepseek-ai/deepseek-v4-pro", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
   async function nvidiaModels(key) {
     // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
     // Seuls les modèles ÉPROUVÉS (ont répondu ET accepté le registre adulte au test) servent aux conversations :
@@ -5644,9 +5658,9 @@
     if (!fast.length) fast = PROVEN.slice();
     // Ultra 550B et Super 120B TOUJOURS en premier (dans l'ordre du test : Ultra d'abord s'il répond en moins de 25 s) ;
     // les petits modèles rapides (Lightning 30B…) n'écrivaient que 3 phrases plates : seulement en tout dernier secours
-    const big = (m) => /nemotron-3-ultra|nemotron-3\.5-super/i.test(m);
-    const small = (m) => /lightning|nano|-30b|-3b\b|flash/i.test(m);
-    return fast.filter(big).concat(fast.filter((m) => !big(m) && !small(m)), fast.filter((m) => !big(m) && small(m)));
+    // Ordre FIXE : Nemotron Ultra, puis Super, puis les autres gros modèles éprouvés (GLM 5.3, Kimi K3, DeepSeek V4 Pro…)
+    const rk = (m) => /nemotron-3-ultra/i.test(m) ? 0 : /nemotron-3\.5-super/i.test(m) ? 1 : /lightning|nano|-30b|-35b|-3b\b|flash/i.test(m) ? 3 : 2;
+    return fast.map((m, i) => [m, i]).sort((a, b) => rk(a[0]) - rk(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
   async function nvidiaModelsRaw(key) {
     try {
@@ -5683,19 +5697,22 @@
     outer: for (const model of models) {
       for (const key0 of ks) {
         const key = ks.length ? ks[(ki++) % ks.length] : key0;
-        if (calls >= 2 || Date.now() - t0 > 46000) break outer;
+        if (calls >= 2 || Date.now() - t0 > 54000) break outer;
         calls++;
         const ta = Date.now();
         // Nemotron « réfléchit » avant d'écrire : la réflexion mangeait les 900 jetons et la réponse revenait VIDE
         // (« {"id":"chatcmpl-…" » sans texte). Réflexion coupée (consigne NVIDIA + option du modèle) et marge de jetons.
         const nemo = /nemotron/i.test(model);
+        const thinker = !nemo && /glm-5|kimi-k3|deepseek-v4/i.test(model);
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
-        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 130 mots, en 2 ou 3 paragraphes (un geste détaillé, ta parole, ton ressenti) ; jamais une ou deux phrases seules." } : mm) : msgs;
-        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo ? 1500 : 900, stream: false };
+        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 120 mots, en 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*) ; jamais une ou deux phrases seules." } : mm) : msgs;
+        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, frequency_penalty: 0.5, presence_penalty: 0.4, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
+        // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
+        if (thinker) body.chat_template_kwargs = { thinking: false, enable_thinking: false };
         const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
-          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 48000 - (Date.now() - t0))) });
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(/nemotron-3-ultra/i.test(model) ? 34000 : 28000, 56000 - (Date.now() - t0))) });
         const d = r.json || {};
         const msg = d.choices && d.choices[0] && d.choices[0].message;
         let text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
@@ -8077,7 +8094,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId)) : "") };
+        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
