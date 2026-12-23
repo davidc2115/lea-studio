@@ -3167,6 +3167,8 @@ function bgGenerationHint() {
 function renderSettings() {
   const root = $("view-settings");
   const s = loadSettings();
+  // Conversations commencées avant : l'onglet Mémoire reprend tout de suite l'état suivi
+  try { if (state.character && state.character.id && window.leaMirrorEtat) window.leaMirrorEtat(state.character.id); } catch (_) {}
   const memory = loadRoleplayMemory();
   const origin = (state.character && state.character.scenario) ||
     "Léa est surprise par un orage, vient frapper à la porte et est la meilleure amie de ta fille.";
@@ -3674,11 +3676,14 @@ function renderSettings() {
       facts: $("memory-facts").value,
       story: ($("memory-story") && $("memory-story").value) || "",
     });
+    // La correction vaut aussi pour l'état suivi (lieu, position, vêtements retirés), lu par tous les moteurs
+    try { const id = state.character && state.character.id; if (id && window.leaEtatFromMemory) window.leaEtatFromMemory(id, { scene: $("memory-scene").value, wardrobe: $("memory-wardrobe").value, clothesLocation: ($("memory-clothesLocation") && $("memory-clothesLocation").value) || "" }); } catch (_) {}
     $("memory-status").innerHTML = '<span class="status-pill ok">✓ Mémoire enregistrée sur cet appareil</span>';
   };
   $("clear-memory").onclick = () => {
     if (!confirm("Effacer la scène, la tenue, la relation et les souvenirs mémorisés ? Le scénario d'origine et l'historique du chat resteront inchangés.")) return;
     saveRoleplayMemory({ scene: "", wardrobe: "", clothesLocation: "", relationship: "", intimacy: "", promises: "", facts: "", story: "" });
+    try { const id = state.character && state.character.id; if (id && window.leaEtatClear) window.leaEtatClear(id); } catch (_) {}
     try { const raw = JSON.parse(localStorage.getItem(roleplayMemoryKey()) || "{}"); delete raw.storyUpTo; localStorage.setItem(roleplayMemoryKey(), JSON.stringify(raw)); } catch (_) {}
     ["memory-scene", "memory-wardrobe", "memory-clothesLocation", "memory-relationship", "memory-intimacy", "memory-promises", "memory-facts", "memory-story"].forEach((id) => { $(id).value = ""; });
     $("memory-status").innerHTML = '<span class="status-pill ok">✓ Souvenirs évolutifs effacés</span>';
