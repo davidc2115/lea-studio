@@ -4365,6 +4365,19 @@
     if (det.length) e.lieu_detail = Array.from(new Set(String(e.lieu_detail || "").split(", ").filter(Boolean).concat(det))).join(", ");
     // Sa tenue, la première fois qu'elle la décrit (« mon pantalon de travail », « ma robe ») : sinon le modèle la
     // changeait d'un message à l'autre (pantalon puis « pas ma robe »)
+    {
+      // Vêtements cités plus tard (« ma jupe », « le décolleté de ton chemisier ») ajoutés à sa tenue, sauf s'ils sont retirés
+      const later = []; let gm;
+      const G = "(jupe|robe|chemisier|chemise|blazer|pull|jean|pantalon|tailleur|top|débardeur|nuisette|collants|bas|culotte|string|soutien-gorge|talons|escarpins)";
+      const reMine = new RegExp("(?<![\\wÀ-ÿ])(?:mon|ma|mes) " + G + "(?![\\wÀ-ÿ])", "gi"), reYours = new RegExp("(?<![\\wÀ-ÿ])(?:ton|ta|tes) " + G + "(?![\\wÀ-ÿ])", "gi");
+      while ((gm = reMine.exec(String(reply || "")))) later.push(gm[1].toLowerCase());
+      while ((gm = reYours.exec(String(userText || "")))) later.push(gm[1].toLowerCase());
+      if (e.elle_porte && later.length) {
+        const have = String(e.elle_porte).toLowerCase().split(/\s*,\s*/);
+        const add = later.filter((g) => !have.some((h) => h.indexOf(g) === 0) && !/^(culotte|string|soutien-gorge)$/.test(g));
+        if (add.length) e.elle_porte = have.concat(Array.from(new Set(add))).slice(0, 8).join(", ");
+      }
+    }
     if (!e.elle_porte) {
       const wear = (String(reply || "").match(/(?<![\wÀ-ÿ])(?:mon|ma|mes) ((?:pantalon|tailleur|jupe|robe|chemisier|chemise|blazer|pull|jean|top|débardeur|nuisette|collants|bas)(?: (?:de travail|crayon|moulante?|ajustée?|fluide|en soie|en lin|noire?|blanche?|rouge|bleue?|courte?|longue?))?)/gi) || [])
         .map((x) => x.replace(/^(?:mon|ma|mes) /i, "").toLowerCase());
@@ -4378,7 +4391,16 @@
     // Positions faites
     try {
       const p = positionNow([{ role: "user", content: userText }, { role: "assistant", content: reply }]);
-      if (p && p[0]) { const n = String(p[0]); if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; }
+      // Fellation, branlette, doigtage… sont des ACTES, pas des positions ; « table » = au bord du meuble cité
+      const ACT_POS = { fellation: "fellation", cunnilingus: "cunnilingus", branlette: "branlette", "branlette espagnole": "branlette espagnole", doigtage: "doigtage" };
+      if (p && p[0] && ACT_POS[String(p[0])]) {
+        const a = ACT_POS[String(p[0])]; e.actes = Array.isArray(e.actes) ? e.actes : [];
+        if (!e.actes.includes(a)) { e.actes = e.actes.concat([a]).slice(-12); ev.push(a); }
+        e.acte = a;
+      } else if (p && p[0]) {
+        let n = String(p[0]);
+        if (n === "table") { const mb = txt.match(/(comptoir|plan de travail|bureau|table|commode|lavabo)/i); n = "assise au bord du " + (mb ? mb[1].toLowerCase() : "meuble") + ", jambes autour de toi, toi debout entre ses cuisses"; }
+        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; e.acte = "pénétration"; }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
         const lean = txt.match(/(?:penchée?|courbée?|cambrée?|(?:paumes|mains) (?:à plat )?(?:sur|contre) (?:le |la |son |mon |ton )?)(?:[^.!?]{0,40}?)(bureau|comptoir|table|plan de travail|lavabo|mur|porte)/i);
@@ -4399,14 +4421,21 @@
         ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) queue (?:dans|entre) (?:ton|mon) cul|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
         ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
         ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
-        ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi)/i],
+        ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) ma (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
+        ["branlette", /(?:je te branle|tu me branles|ma main (?:nue )?autour de ta queue|ta main autour de ma queue)/i],
+        ["doigtage", /(?:(?:mes|tes) doigts (?:dans|en) (?:ta|ma) chatte|je glisse mes doigts (?:dans|en)|tes doigts (?:en moi|me fouillent)|deux doigts)/i],
+        ["éjaculation en elle", /(?:ton sperme (?:m'inonde|me inonde|me remplit|en moi|jaillit)|tu jouis (?:en|au fond de) moi|je jouis en toi|je jaillis en toi|(?:je te sens|tu) jaillir au fond de moi)/i],
       ];
       const neg = (src, at) => /(?:\bne\b[^.!?]{0,30}$|\bpas\b[^.!?]{0,15}$|\bsi\b[^.!?]{0,20}$|\btu veux\b[^.!?]{0,30}$|\?)/i.test(src.slice(Math.max(0, at - 40), at));
       const found = (src) => ACTS.filter(([name, re]) => { const m = re.exec(src); return m && !neg(src, m.index) && !/\?/.test(src.slice(m.index, m.index + m[0].length + 40).split(/[.!»]/)[0]); }).map((x) => x[0]);
-      const add = (name, silent) => { e.actes = Array.isArray(e.actes) ? e.actes : []; if (e.actes.includes(name)) return; e.actes = e.actes.concat([name]).slice(-10); if (!silent) ev.push("1re " + name); };
+      const add = (name, silent) => { e.actes = Array.isArray(e.actes) ? e.actes : []; if (e.actes.includes(name)) return; e.actes = e.actes.concat([name]).slice(-12); if (!silent) ev.push("1re " + name); };
       // Une fois par conversation : relecture des messages déjà échangés (histoires commencées avant cette version)
       if (!e.actesScan && Array.isArray(messages)) { messages.forEach((m) => found(String(m && m.content || "")).forEach((n) => add(n, true))); e.actesScan = 1; }
-      found(txt).forEach((n) => add(n, false));
+      const now = found(txt);
+      now.forEach((n) => add(n, false));
+      // Acte EN COURS = le dernier de ce tour ; après l'orgasme, la scène est « juste après »
+      if (now.length) e.acte = now[now.length - 1];
+      if (now.includes("éjaculation en elle") || /(?:l'orgasme m'|je jouis|tu jouis|on jouit|nous jouissons|orgasme simultané)/i.test(String(reply || ""))) e.acte = "juste après l'orgasme" + (now.includes("éjaculation en elle") ? " (il a joui en elle)" : "");
     }
     if (ev.length) e.chrono = (Array.isArray(e.chrono) ? e.chrono : []).concat(ev).slice(-16);
     e.maj = Date.now();
