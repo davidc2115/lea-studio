@@ -4392,6 +4392,22 @@
     const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
     const rf = said.match(/(?:pas si vite|non[,!.]? (?:pas (?:ça|ici|maintenant|comme ça)|arrête)|je ne veux pas[^.!?»]{0,40}|pas (?:ici|maintenant|ce soir)[,!.]|on ne peut pas[^.!?»]{0,30}|arrête[,!.])/i);
     if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); }
+    // Actes intimes déjà vécus (sodomie, fellation…) : une position ne les disait pas, et le lendemain elle répondait
+    // « pas par là, je n'ai jamais fait ça ». Notés seulement s'ils ont lieu (pas une question, pas un refus).
+    if (!rf) {
+      const ACTS = [
+        ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) queue (?:dans|entre) (?:ton|mon) cul|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
+        ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
+        ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
+        ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi)/i],
+      ];
+      const neg = (src, at) => /(?:\bne\b[^.!?]{0,30}$|\bpas\b[^.!?]{0,15}$|\bsi\b[^.!?]{0,20}$|\btu veux\b[^.!?]{0,30}$|\?)/i.test(src.slice(Math.max(0, at - 40), at));
+      const found = (src) => ACTS.filter(([name, re]) => { const m = re.exec(src); return m && !neg(src, m.index) && !/\?/.test(src.slice(m.index, m.index + m[0].length + 40).split(/[.!»]/)[0]); }).map((x) => x[0]);
+      const add = (name, silent) => { e.actes = Array.isArray(e.actes) ? e.actes : []; if (e.actes.includes(name)) return; e.actes = e.actes.concat([name]).slice(-10); if (!silent) ev.push("1re " + name); };
+      // Une fois par conversation : relecture des messages déjà échangés (histoires commencées avant cette version)
+      if (!e.actesScan && Array.isArray(messages)) { messages.forEach((m) => found(String(m && m.content || "")).forEach((n) => add(n, true))); e.actesScan = 1; }
+      found(txt).forEach((n) => add(n, false));
+    }
     if (ev.length) e.chrono = (Array.isArray(e.chrono) ? e.chrono : []).concat(ev).slice(-16);
     e.maj = Date.now();
     try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
@@ -4415,6 +4431,7 @@
     if (pn.length) parts.push("Personnes : " + pn.map((n) => n + " = " + e.personnes[n]).join(" ; "));
     if (e.premieres && e.premieres.length) parts.push("Premières fois déjà vécues : " + e.premieres.slice(-8).join(" · "));
     if (Array.isArray(e.positions) && e.positions.length) parts.push("Positions déjà faites : " + e.positions.slice(-8).join(", "));
+    if (Array.isArray(e.actes) && e.actes.length) parts.push("Actes DÉJÀ faits ensemble (ne dis jamais « jamais fait », tu peux y faire allusion) : " + e.actes.join(", "));
     if (Array.isArray(e.refus) && e.refus.length) parts.push(first + " a refusé / freiné : " + e.refus.slice(-4).join(" · "));
     if (Array.isArray(e.chrono) && e.chrono.length) parts.push("Déroulé : " + e.chrono.slice(-8).join(" → "));
     if (e.relation) parts.push("Entre vous : " + e.relation);
