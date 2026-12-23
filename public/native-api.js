@@ -8057,7 +8057,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId)) : "") };
+        (!(st && st.promptV2) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -8100,7 +8100,9 @@
     async function callOneRaw(eng, sys0) {
       // Mode économe : consignes compactées par priorité (fiche, faits, mémoire, scénario, lieu et position protégés)
       // Duos : deux voix ([A] / [B]) → l'ancienne consigne, qui gère les deux personnages
-      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !window.leaIsDuo(char);
+      // Retour à la consigne complète (avant la refonte #290), qui donnait des dialogues plus justes ; la consigne courte
+      // reste disponible (st.promptV2). Toutes les mémoires (état, tenue, actes, positions…) restent actives.
+      const v2 = eng !== "nano" && eng !== "local" && !!(st && st.promptV2) && !window.leaIsDuo(char);
       const sys = v2 ? coreSystem(char, st, charId, histFull) + "\n" + compactMemoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
@@ -8188,7 +8190,21 @@
       })).join(""); };
       // Gestes qu'on ne fait qu'à soi-même (« je croise tes bras », « je baisse tes yeux ») → mes / mon / ma
       const selfBodyFix = (t) => String(t).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
-      const unify = (t) => { const e = selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      // Elle se raconte à la 3e personne (« Elle tape dans tes mains », « ses cheveux virevoltant ») : remis à la 1re
+      // personne, seulement quand la réplique est clairement écrite ainsi (2 phrases ou plus commencent par « Elle »)
+      const V1 = { est: "suis", a: "ai", fait: "fais", dit: "dis", met: "mets", prend: "prends", sent: "sens", part: "pars", sort: "sors", peut: "peux", veut: "veux", va: "vais", vient: "viens", tient: "tiens", rit: "ris", sourit: "souris", voit: "vois", sait: "sais", doit: "dois", boit: "bois", lit: "lis", dort: "dors", court: "cours", attend: "attends", répond: "réponds", descend: "descends", perd: "perds", entend: "entends", rejoint: "rejoins", éteint: "éteins" };
+      const v1 = (v) => V1[v] || (/it$/.test(v) ? v.replace(/it$/, "is") : v);
+      const selfThirdFix = (t) => {
+        const txt = String(t);
+        const outside = txt.replace(/«[^»]*»/g, " ");
+        if (window.leaIsDuo(char) || (outside.match(/(?:^|[.!?*\n]\s*)Elle\s/g) || []).length < 2) return txt;
+        return txt.split(/(«[^»]*»|\([^()]*\))/).map((seg) => /^[«(]/.test(seg) ? seg : seg.replace(/(^\s*|[.!?\n]\s*|\*\s*)Elle (ne |n')?(se |s'|me |m'|te |t'|lui |l'|le |la |les |y |en )?([a-zàâçéèêëîïôûùüÿœ-]+)/g, (m, pre, neg, pr, v) => {
+          const P2 = { "se ": "me ", "s'": "m'" }[pr] || pr || "";
+          return pre + "Je " + (neg || "") + P2 + v1(v);
+        }).replace(/\b(de|pour|sans|à|avant de) (se|s')(?=\s?[a-zàâçéèêëîïôûùüÿœ])/g, (m, p, r) => p + (r === "s'" ? " m'" : " me")).replace(/\b(ses|son|sa) ((?:[a-zàâçéèêëîïôûùüÿœ]+ ){0,2}?)(cheveux|yeux|lèvres|mains|doigts|robe|jupe|chemisier|rire|sourire|regard|souffle|tête|joues|épaules|hanches|bras|jambes|cœur|voix|sac|verre|pieds|talons|corps|front|nuque|cou|dos|taille|poitrine|seins|ventre|cuisses|fesses)\b/g, (m, p, adj, w) => ({ ses: "mes", son: "mon", sa: "ma" }[p]) + " " + adj + w)
+          .replace(/\bsur elle-même\b/g, "sur moi-même").replace(/\belle-même\b/g, "moi-même")).join("");
+      };
+      const unify = (t) => { const e = selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
