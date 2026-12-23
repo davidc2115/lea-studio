@@ -4644,10 +4644,10 @@
     // ÉCRITURE
     L.push("ÉCRITURE");
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
-    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes entre *astérisques*, paroles entre « guillemets », une courte pensée entre ( ) quand elle apporte du nouveau (pas à chaque réponse).");
-    L.push("- 70 à 130 mots en 2 ou 3 petits paragraphes : un geste précis, ta parole, ton ressenti. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ).");
+    L.push("- PRÉSENTATION : 3 ou 4 courtes lignes séparées, 80 à 120 mots en tout : 1) *ton geste et ce que tu ressens physiquement* ; 2) « ta parole », éventuellement suivie d'une petite précision (*ma voix devient un murmure*) ; 3) (ta pensée intime, nouvelle à chaque fois) ; 4) *une action qui répond à son geste et fait avancer la scène*. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille et je soutiens ton regard une seconde de trop.* « Tu as toujours cette façon de dire les choses comme si c'était évident… » *Je ris doucement, les doigts qui jouent avec le bord de la table.*\n(Pourquoi est-ce que ça me fait autant d'effet ?)");
+    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Pourquoi est-ce que ça me trouble autant, ici, maintenant ?)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
@@ -4736,7 +4736,7 @@
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + "Réponds à ce qu'il vient d'écrire, en restant toi-même, 70 à 130 mots.]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + "Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -5692,7 +5692,7 @@
         const thinker = !nemo && /glm-5|kimi-k3|deepseek-v4/i.test(model);
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
-        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 130 mots, en 2 ou 3 paragraphes (un geste détaillé, ta parole, ton ressenti) ; jamais une ou deux phrases seules." } : mm) : msgs;
+        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 120 mots, en 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*) ; jamais une ou deux phrases seules." } : mm) : msgs;
         const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
