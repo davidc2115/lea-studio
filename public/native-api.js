@@ -5400,6 +5400,8 @@
     try { const f = JSON.parse(localStorage.getItem("lea.nvFast") || "null"); if (f && f.list && Date.now() - f.at < 7 * 24 * 3600e3) { fast = f.list.filter(Boolean); refuse = (f.refuse || []).filter(Boolean); } } catch (_) {}
     fast = fast.filter((m) => refuse.indexOf(m) < 0);
     const PROVEN = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"];
+    // Toujours 2 candidats : si le test n'en a gardé qu'un (l'autre lent ce jour-là), l'autre Nemotron sert de secours
+    fast = fast.concat(PROVEN.filter((m) => fast.indexOf(m) < 0 && refuse.indexOf(m) < 0));
     if (!fast.length) fast = PROVEN.slice();
     return fast;
   }
@@ -5465,7 +5467,7 @@
       }
     }
     // Tout en délai dépassé : NVIDIA mis de côté 20 min (sinon chaque message attendait ~50 s avant Gemini)
-    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 5 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — Groq/Gemini pendant 5 min"; }
+    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 2 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — Groq/Gemini pendant 2 min"; }
     llmTrace({ engine: "nvidia", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "NVIDIA : aucun modèle disponible");
   }

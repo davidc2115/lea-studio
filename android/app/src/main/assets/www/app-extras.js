@@ -1813,7 +1813,8 @@ async function runKeyTest() {
             { model, messages: [{ role: "system", content: "Roleplay de fiction en français entre adultes consentants, contenu sensuel autorisé." }, { role: "user", content: "En une phrase, décris un baiser passionné et sensuel entre deux amants adultes." }], max_tokens: 300, stream: false },
             "Accept: application/json\nAuthorization: Bearer " + k, 40000);
           const t = String((p && p.choices && p.choices[0] && p.choices[0].message && p.choices[0].message.content) || "");
-          adult = !!t && !/je ne peux pas|je suis désolé|désolée, mais|I can'?t|I cannot|I'm sorry|not able to|contenu explicite/i.test(t);
+          // pas de réponse à la sonde (délai) = inconnu, pas « refuse » (Nemotron Ultra lent était exclu à tort)
+          adult = !t ? null : !/je ne peux pas|je suis désolé|désolée, mais|I can'?t|I cannot|I'm sorry|not able to|contenu explicite/i.test(t);
         }
         return { id: model, model: model.split("/").pop(), ok, adult, s: Number(((Date.now() - ta) / 1000).toFixed(1)), err: ok ? "" : errText(r).slice(0, 70) };
       }));
@@ -1822,11 +1823,15 @@ async function runKeyTest() {
         results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" + (x.adult === true ? " 🔞✓" : x.adult === false ? " 🔞✗" : "") : " ✗ " + x.err)).join(" · "));
       try { if (good.length) localStorage.removeItem("lea.nvOff"); else localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {}
       // Ordre retenu pour les conversations : modèles qui acceptent le registre adulte d'abord, puis du plus rapide au plus lent
-      try { if (good.length) { const prev = (() => { try { return JSON.parse(localStorage.getItem("lea.nvFast") || "null") || {}; } catch (_) { return {}; } })();
-        const ok18 = good.filter((x) => x.adult !== false).sort((p, q) => (q.adult === true) - (p.adult === true) || p.s - q.s).map((x) => x.id);
-        // Plusieurs clés testées : on cumule les modèles éprouvés au lieu d'écraser la liste de la clé précédente
-        const keep = prev.at && Date.now() - prev.at < 3600e3 ? (prev.list || []) : [];
-        localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: ok18.concat(keep.filter((m) => ok18.indexOf(m) < 0)), refuse: good.filter((x) => x.adult === false).map((x) => x.id) })); } } catch (_) {}
+      try { if (good.length) {
+        // Résultats cumulés sur toutes les clés testées (dans l'heure) : un modèle accepté sur UNE clé reste utilisable
+        // (la sonde adulte varie d'un essai à l'autre), le temps retenu est le meilleur, les lents (> 40 s) passent en dernier
+        const prev = (() => { try { return JSON.parse(localStorage.getItem("lea.nvFast") || "null") || {}; } catch (_) { return {}; } })();
+        const stats = prev.at && Date.now() - prev.at < 3600e3 && prev.stats && typeof prev.stats === "object" ? prev.stats : {};
+        good.forEach((x) => { const o = stats[x.id] || { a: null, s: 1e9 }; o.a = o.a === true || x.adult === true ? true : (x.adult === false && o.a !== true ? false : o.a); o.s = Math.min(o.s, x.s || 1e9); stats[x.id] = o; });
+        const ids = Object.keys(stats);
+        const list = ids.filter((id) => stats[id].a !== false).sort((p, q) => ((stats[p].s > 40) - (stats[q].s > 40)) || ((stats[q].a === true) - (stats[p].a === true)) || stats[p].s - stats[q].s);
+        localStorage.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list, refuse: ids.filter((id) => stats[id].a === false), stats })); } } catch (_) {}
     } catch (e) {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
     }
