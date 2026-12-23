@@ -4644,10 +4644,10 @@
     // ÉCRITURE
     L.push("ÉCRITURE");
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
-    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ).");
+    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ). Partout, même dans tes pensées, lui c'est « tu / te / tes » (« Tu ne t'attendais pas à ça »), jamais « il » mélangé avec « te ».");
     L.push("- PRÉSENTATION : 3 ou 4 courtes lignes séparées, 80 à 120 mots en tout : 1) *ton geste et ce que tu ressens physiquement* ; 2) « ta parole », éventuellement suivie d'une petite précision (*ma voix devient un murmure*) ; 3) (ta pensée intime, nouvelle à chaque fois) ; 4) *une action qui répond à son geste et fait avancer la scène*. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Pourquoi est-ce que ça me trouble autant, ici, maintenant ?)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
+    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Tu n'as aucune idée de l'effet que tu me fais… ou peut-être que si.)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
@@ -8212,7 +8212,7 @@
       const P3 = { Ses: "Tes", ses: "tes", Son: "Ton", son: "ton", Sa: "Ta", sa: "ta" };
       const V3 = { "se lève": "te lèves", "se rapproche": "te rapproches", "se penche": "te penches", "se colle": "te colles", "se plaque": "te plaques", "se redresse": "te redresses", "se recule": "te recules", "se tient": "te tiens",
         sait: "sais", fait: "fais", est: "es", a: "as", va: "vas", veut: "veux", peut: "peux", apparaît: "apparais", sort: "sors", tient: "tiens", prend: "prends", vient: "viens", attend: "attends", entend: "entends", sent: "sens", voit: "vois", dit: "dis" };
-      const playerThirdFix = (t) => { let named = false; return window.leaIsDuo(char) ? t : String(t).split(/(«[^»]*»|\([^()]*\))/).map((seg) => /^[«(]/.test(seg) ? seg : seg.replace(/[^.!?\n]+[.!?\n]*/g, (sent) => {
+      const playerThirdFix = (t) => { let named = false; return window.leaIsDuo(char) ? t : String(t).split(/(«[^»]*»)/).map((seg) => /^«/.test(seg) ? seg : seg.replace(/[^.!?\n()]+[.!?\n()]*/g, (sent) => {
         const names = (sent.match(/\b[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).filter((n) => n !== "David" && n !== firstName && !/^(Il|Ils|Elle|Ses|Son|Sa|Je|Mes|Mon|Ma|Tu|Tes|Ton|Ta|Un|Une|Le|La|Les|Et|Mais|Puis|Alors|Fait|Chaudes?|Lourdes?|Lents?|Offerte|Putain|Clic|Mes|Mon|Une|Deux|Trois|Quatre|Cette|Ce|Cet|Ces|Dans|Sur|Sous|Contre|Avec|Sans|Pour|Non|Oui|Juste|Encore|Toujours|Jamais|Rien|Tout|Plus|Moins|Si|Quand|Comme|Où|Qui|Que|Quoi|Mmm|Oh|Ah|Hm|Hmm)$/.test(n));
         if (names.length) { named = true; return sent; }
         // phrase juste après une autre personne nommée : « il / sa » peut la désigner, on n'y touche pas
@@ -8227,7 +8227,11 @@
           .replace(/(^|[*\s])Il (le|la|me|m') ?(sait|fait|voit|dit|tient|prend|sent|veut|regarde|force|guide|tient)\b/g, (m, b, pr, v) => b + "Tu " + pr + (pr.endsWith("'") ? "" : " ") + (V3[v] || v + "s"))
           .replace(/ et il (me|m') ?([a-zà-ÿ]+e)\b(?![a-zà-ÿ])/g, (m, pr, v) => " et tu " + pr + (pr.endsWith("'") ? "" : " ") + v + "s")
           .replace(/(^\s*|\*)Fait le tour\b/g, "$1Fais le tour")
-          .replace(/\bIl me\b/g, "Tu me");
+          .replace(/\bIl me\b/g, "Tu me")
+          // pensées : « Il ne s'attendait pas à ça », « Il croit déjà avoir gagné », « et il adore ça »
+          .replace(/(^|[*(\s])Il (ne |n')?(s'|se )?([a-zà-ÿ]{2,}ait)\b/g, (m, b, ng, se, v) => b + "Tu " + (ng || "") + (se ? (se === "s'" ? "t'" : "te ") : "") + v.replace(/ait$/, "ais"))
+          .replace(/(^|[*(\s])Il (croit|sait|voit|doit|peut|veut|joue|adore|aime|ose|cherche|devine|comprend|attend)\b/g, (m, b, v) => b + "Tu " + ({ croit: "crois", sait: "sais", voit: "vois", doit: "dois", peut: "peux", veut: "veux", comprend: "comprends", attend: "attends" }[v] || v + "s"))
+          .replace(/ et il (joue|adore|aime|ose|croit|sait)\b/g, (m, v) => " et tu " + ({ croit: "crois", sait: "sais" }[v] || v + "s"));
       })).join(""); };
       // Gestes qu'on ne fait qu'à soi-même (« je croise tes bras », « je baisse tes yeux ») → mes / mon / ma
       const selfBodyFix = (t) => String(t).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
