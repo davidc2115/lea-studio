@@ -579,6 +579,7 @@
   const STAND = [[256,120],[256,175],[206,180],[188,265],[182,345],[306,180],[324,265],[330,345],[226,370],[222,520],[220,680],[286,370],[290,520],[292,680],[244,110],[268,110],[230,118],[282,118]];
   const OPENPOSE = {
     bretelle: STAND.map((p, i) => i === 6 ? [332, 250] : i === 7 ? [300, 192] : p),
+    selfie: STAND.map((p, i) => i === 3 ? [150, 200] : i === 4 ? [110, 120] : p),
     miroir: STAND.map((p, i) => i === 3 ? [160, 232] : i === 4 ? [204, 150] : p),
     mur: STAND.map((p, i) => i === 12 ? [312, 512] : i === 13 ? [284, 664] : i === 3 ? [196, 100] : i === 4 ? [236, 48] : i === 6 ? [316, 100] : i === 7 ? [276, 48] : p),
     // Penchée en avant, de trois quarts : buste incliné vers l'avant, hanches en arrière, mains sur les genoux, regard vers l'objectif
@@ -628,7 +629,7 @@
   }
 
   // Silhouette de départ selon la pose choisie (la 1re passe img2img suit cette composition)
-  const LAYOUT_POSE = { lit: "lying", assise: "sitting", penchee: "leaning", cambree: "back", bretelle: "standing",
+  const LAYOUT_POSE = { selfie: "standing", lit: "lying", assise: "sitting", penchee: "leaning", cambree: "back", bretelle: "standing",
     miroir: "standing", mur: "standing" };
   // Fond selon la pièce choisie (haut, bas) : donne la lumière et l'ambiance du lieu
   const LAYOUT_PLACE = {
@@ -1288,6 +1289,7 @@
     cambree: ["rear three-quarter view from behind, extremely arched lower back, hips pushed back and up, round firm buttocks emphasized, looking back over her shoulder with a seductive smile, full body"],
     lit: ["lying on her side on the bed, head propped on her hand, hip raised, curves emphasized, legs slightly bent, sultry gaze at the camera, full body"],
     miroir: ["mirror selfie holding a smartphone, hip cocked to the side, other hand on her waist, seductive pout, full body reflection"],
+    selfie: ["(handheld smartphone selfie taken by herself:1.35), one arm stretched out toward the camera holding the phone (phone out of frame), front camera seen slightly from above, head and upper body close-up, looking straight into the lens, natural candid selfie, slight wide-angle"],
     assise: ["sitting on the edge of the bed, legs crossed high, leaning back on her hands, chest pushed forward, teasing smile, full body"],
     mur: ["leaning back against the wall, both arms raised above her head, one knee bent, back slightly arched, sultry gaze, full body"],
   };
@@ -2505,9 +2507,11 @@
       usedOwn = true;
     }
     if (tg === "bold" && at >= 30 && !/choker|garter|lace|sheer|heels|stockings/i.test(outfitEn)) outfitEn += ", sexy fitted cut";
+    const cap = moodObj.cap[at] || base.caption;
     return {
       outfitEn,
-      pose: (POSES[tg] && POSES[tg][at]) || base.pose,
+      // Légende « selfie » = vrai selfie (bras tendu, caméra frontale) ; avant : pose debout en pied, photo posée
+      pose: /selfie/i.test(String(cap)) ? "selfie" : (POSES[tg] && POSES[tg][at]) || base.pose,
       moodEn: moodObj.photo,
       placeEn: fallbackPlace,
       caption: moodObj.cap[at] || base.caption,
@@ -3874,7 +3878,9 @@
             const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
             // Silhouette GRISE pour FLUX : coloriée avec la tenue de la fiche (bordeaux pour Apolline), elle était recopiée
             // telle quelle (même couleur, même posture, quelle que soit la récompense)
-            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: false });
+            // Visage envoyé À PART (2e image) : pas de médaillon dans la toile — FLUX le recopiait tel quel (rond avec la
+            // photo de profil entière, mer comprise) en haut de la récompense
+            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: faceOnlyB64.length > 500 });
           } catch (_) { layout = null; }
           // La SCÈNE en tête : derrière le long verrou de morphologie et la description physique, elle était coupée à
           // 2 048 caractères — FLUX recopiait alors la toile (debout, fond uni de studio, tenue par défaut).
