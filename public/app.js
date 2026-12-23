@@ -1689,6 +1689,7 @@ function renderProfile() {
         <option value="cloudflare" ${!resolveHordeApiKey() && localStorage.getItem("lea.imgEngine") !== "mnn" ? "selected" : ""}>Cloudflare · ${escapeHtml(shortCfModelLabel(resolveCfModel(loadSettings())))}</option>
         <option value="horde" ${resolveHordeApiKey() && localStorage.getItem("lea.imgEngine") !== "mnn" ? "selected" : ""}>AI Horde · img2img${resolveHordeApiKey() ? "" : " (clé recommandée)"}</option>
          <option value="mnn" ${localStorage.getItem("lea.imgEngine") === "mnn" ? "selected" : ""}>📱 Local SD.cpp · img2img (pack requis)</option>
+         ${String(loadSettings().nvidiaKeys || "").trim() ? `<option value="nvidia" ${localStorage.getItem("lea.imgEngine") === "nvidia" ? "selected" : ""}>🟩 NVIDIA · FLUX (habillée, sans photo de référence)</option>` : ""}
       </select>
       <div class="dsc-label">Tenue</div>
       <div class="dsc-chips dsc-wrap gen-chips" data-gen="outfit">
@@ -2563,7 +2564,7 @@ async function generatePortraitChoices(c) {
     if (status) status.textContent = "⏳ Proposition " + (i + 1) + "/3…" + (provider === "horde" ? " " + BG_HINT : "");
     try {
       if (queued[i] && queued[i].enqueueError) throw queued[i].enqueueError;
-      const res = provider === "horde" ? await hordeAwait(queued[i]) : await api(provider === "mnn" ? "/api/image/mnn" : "/api/image/cloudflare", {
+      const res = provider === "horde" ? await hordeAwait(queued[i]) : await api(provider === "mnn" ? "/api/image/mnn" : provider === "nvidia" ? "/api/image/nvidia" : "/api/image/cloudflare", {
         method: "POST",
         body: JSON.stringify(bodyFor(i)),
       });
@@ -2992,13 +2993,14 @@ async function generateProfileImage() {
   // Ne pas forcer 0000000000 ici : generateHordeImage gère anonyme + message clair
   const extra = ($("gen-extra") && $("gen-extra").value.trim()) || "";
   const selectedProvider = $("gen-provider")?.value || localStorage.getItem("lea.imgEngine") || "cloudflare";
-  const provider = selectedProvider === "horde" || selectedProvider === "mnn" ? selectedProvider : "cloudflare";
+  const provider = selectedProvider === "horde" || selectedProvider === "mnn" || selectedProvider === "nvidia" ? selectedProvider : "cloudflare";
   const btn = $("btn-gen-img");
   if (btn) { btn.disabled = true; btn.textContent = "⏳ Génération…"; }
   state.genRunning = true;
   const startMsg = provider === "horde"
     ? (hordeKey ? "⏳ Horde… file en cours" : "⏳ Horde anonyme… file en cours")
     : provider === "mnn" ? "📱 Génération locale SD.cpp img2img…"
+    : provider === "nvidia" ? "⏳ NVIDIA FLUX…"
     : "⏳ Cloudflare…";
   setGenBanner(startMsg, "");
   const statusEl = $("gen-status");
@@ -3049,7 +3051,7 @@ async function generateProfileImage() {
     if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…" + (provider === "horde" ? " " + BG_HINT : ""), "");
     try {
       if (queued[n] && queued[n].enqueueError) throw queued[n].enqueueError;
-      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : "/api/image/cloudflare", {
+      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : provider === "nvidia" ? "/api/image/nvidia" : "/api/image/cloudflare", {
         method: "POST",
         body: JSON.stringify(genBody(n)),
       });

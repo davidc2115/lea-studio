@@ -1841,6 +1841,17 @@ async function runKeyTest() {
       set("❌ NVIDIA " + mask(k) + " · " + escapeHtml(String((e && e.message) || e).slice(0, 160)));
     }
   }
+  // Images NVIDIA (FLUX) : ouvertes ou non à ce compte (beaucoup de comptes gratuits reçoivent « 403 »)
+  if (keyList(s.nvidiaKeys).length) {
+    const k = keyList(s.nvidiaKeys)[0];
+    const idx = lines.length; line("⏳ Images NVIDIA · essai FLUX…");
+    try {
+      const t0 = Date.now();
+      const r = await xPost("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.1-schnell", { prompt: "a cup of coffee on a wooden table, photo", mode: "base", width: 1024, height: 1024, steps: 4, cfg_scale: 0, seed: 0, samples: 1 }, "Accept: application/json\nAuthorization: Bearer " + k, 60000);
+      const okI = !!(r && r.artifacts && r.artifacts[0] && r.artifacts[0].base64);
+      lines[idx] = (okI ? "✅ Images NVIDIA · FLUX disponible · " + ((Date.now() - t0) / 1000).toFixed(1) + " s (moteur « NVIDIA » dans Images)" : "➖ Images NVIDIA · non ouvertes à ce compte (" + escapeHtml(errText(r).slice(0, 80)) + ") — Cloudflare / Horde restent utilisés"); show();
+    } catch (e) { lines[idx] = "➖ Images NVIDIA · " + escapeHtml(String((e && e.message) || e).slice(0, 100)); show(); }
+  }
   for (const k of keyList(s.openaiKeys).slice(0, 2)) {
     const r = await xGet("https://api.openai.com/v1/models", "Accept: application/json\nAuthorization: Bearer " + k);
     line((r && r.data ? "✅" : "❌") + " OpenAI " + mask(k) + (r && r.data ? " · clé valide" : " · " + errText(r)));
@@ -2387,6 +2398,7 @@ function imageSpeedHtml() {
       <div class="xs-chips" id="img-engine">
         <button type="button" class="dsc-chip${eng === "cloudflare" ? " is-on" : ""}" data-imgengine="cloudflare">☁️ Cloudflare (FLUX)</button>
         <button type="button" class="dsc-chip${eng === "horde" ? " is-on" : ""}" data-imgengine="horde">🐎 AI Horde</button>
+        ${String(st.nvidiaKeys || "").trim() ? `<button type="button" class="dsc-chip${eng === "nvidia" ? " is-on" : ""}" data-imgengine="nvidia">🟩 NVIDIA (FLUX)</button>` : ""}
       </div>
       <label class="hint gen-check"><input type="checkbox" id="horde-hd"${(localStorage.getItem("lea.hordeHd") || "1") === "1" ? " checked" : ""} /> AI Horde en HD (modèles SDXL, 832×1216 : rendu proche de Cloudflare ; plus de kudos, repli automatique en standard si refusé)</label>
       <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="cf-add">➕ Ajouter un compte Cloudflare</button></div>
