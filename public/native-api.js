@@ -4496,7 +4496,7 @@
   /** Caractère et lien familial rappelés en fin de dernier message : en mode économe la fiche est compactée et le modèle
    *  oubliait le tempérament (une « timide curieuse » qui balance d'emblée « ta compagne ne mesure pas ta valeur »)
    *  et le lien (« ta compagne » au lieu de « ma fille »). ~50 jetons. */
-  function charTail(c) {
+  function charTail(c, all) {
     try {
       if (!c || window.leaIsDuo(c)) return "";
       const pers = String(c.personality || "");
@@ -4512,6 +4512,12 @@
       if (temp || nature) parts.push("Ton caractère : " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — "));
       if (bullets.length) parts.push(bullets.join(" ; "));
       if (kin) parts.push(kin);
+      // Début d'histoire avec un tempérament réservé : pas d'initiative physique intime de sa part tant que le joueur
+      // n'en a pas pris (avant : « je m'assois sur le bureau et je t'attire entre mes cuisses » au 2e message)
+      const msgs = Array.isArray(all) ? all : [];
+      const nU = msgs.filter((m) => m && m.role === "user").length;
+      const userTouch = msgs.some((m) => m && m.role === "user" && /(?:embrass|caress|touch|serr\w* contre|prends? (?:ta|sa) main|ma main sur|mes mains sur|enlac|bais|lèvres|cuisse|seins|fesses|cul\b)/i.test(String(m.content || "")));
+      if (nU <= 6 && !userTouch && /timide|réserv|pudique|discr|douce|sage|hésit|curieuse/i.test(temp + " " + nature)) parts.push("Début de l'histoire : tu ne fais AUCUN geste intime ou sensuel (pas t'asseoir sur lui, pas l'attirer contre toi, pas de baiser) tant qu'il n'a pas fait le premier pas ; regards, gêne, questions, petits gestes nerveux seulement");
       return parts.length ? "\n[" + parts.join(". ") + ". Reste fidèle à ce caractère : il guide le rythme et le ton.]" : "";
     } catch (_) { return ""; }
   }
@@ -7831,7 +7837,7 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + posTail(all.slice(0, i + 1)) + etatTail(char, charId) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
