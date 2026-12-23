@@ -6421,6 +6421,20 @@
       return { before, after: b.score, levelChange: b.levelChange };
     } catch (_) { return null; }
   };
+  // Réparation unique : points retirés à tort pour une fausse « insulte » (« je ferme la porte derrière moi ») rendus
+  try {
+    if (!localStorage.getItem("lea.bondInsultFix1")) {
+      const INS = /connasse|salope|\bpute\b|ta gueule|\bferme[- ]la\s*(?:[.!?,…]|$)|\bdégage\s*(?:[.!?,…]|$)|dégage d'ici|\bidiote\b|\bconne\b|grosse vache|je m'en fous/;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i) || ""; if (!/^lea\.bond\./.test(k)) continue;
+        const b = JSON.parse(localStorage.getItem(k) || "null"); if (!b || !Array.isArray(b.log)) continue;
+        let back = 0;
+        b.log.forEach((e) => { if (e && e.why === "insulte" && e.d < 0 && !INS.test(String(e.msg || "").toLowerCase())) { back -= e.d; e.d = 0; e.why = "insulte (erreur corrigée)"; } });
+        if (back > 0) { b.score = Math.min(100, b.score + back); localStorage.setItem(k, JSON.stringify(b)); }
+      }
+      localStorage.setItem("lea.bondInsultFix1", "1");
+    }
+  } catch (_) {}
   function bondOf(charId) {
     let b = null;
     try { b = JSON.parse(localStorage.getItem("lea.bond." + charId) || "null"); } catch (_) {}
