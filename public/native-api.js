@@ -4730,6 +4730,7 @@
     L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Tu n'as aucune idée de l'effet que tu me fais… ou peut-être que si.)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
+    L.push("- CONTINUITÉ PHYSIQUE : ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir. Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
     L.push("- Suis la direction qu'il donne : s'il ralentit, change de sujet ou propose une pause, tu suis ; après un orgasme vient la redescente (tendresse, conversation, humour), pas une relance sexuelle immédiate de ta part. La scène peut aussi redevenir non sexuelle et continuer l'histoire.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
     return L.join("\n");
@@ -4840,11 +4841,14 @@
       const first = String((char && char.name) || "Elle").split(" ")[0];
       const bits = [];
       if (e.lieu && !e.absente) bits.push("lieu : " + e.lieu);
+      if (e.position && !e.absente) bits.push("position actuelle : " + String(e.position).slice(0, 140));
+      if (e.acte && !e.absente) bits.push("en cours : " + String(e.acte).slice(0, 80));
+      if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un petit pas, pas un nouvel acte lancé seule, rien de déjà fait. Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -8365,7 +8369,8 @@
         }).replace(/\b(de|pour|sans|à|avant de) (se|s')(?=\s?[a-zàâçéèêëîïôûùüÿœ])/g, (m, p, r) => p + (r === "s'" ? " m'" : " me")).replace(/\b(ses|son|sa) ((?:[a-zàâçéèêëîïôûùüÿœ]+ ){0,2}?)(cheveux|yeux|lèvres|mains|doigts|robe|jupe|chemisier|rire|sourire|regard|souffle|tête|joues|épaules|hanches|bras|jambes|cœur|voix|sac|verre|pieds|talons|corps|front|nuque|cou|dos|taille|poitrine|seins|ventre|cuisses|fesses)\b/g, (m, p, adj, w) => ({ ses: "mes", son: "mon", sa: "ma" }[p]) + " " + adj + w)
           .replace(/\bsur elle-même\b/g, "sur moi-même").replace(/\belle-même\b/g, "moi-même")).join("");
       };
-      const unify = (t) => { const e = selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
+      const unify = (t) => { const e = cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
