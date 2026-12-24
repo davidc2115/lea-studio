@@ -4682,7 +4682,7 @@
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
     // NIVEAU DE RELATION (complicité) : il fixe le rythme — sans lui, une timide déclarait sa flamme au 6e message
     let bScore = 8, bLab = "Inconnue", bDesc = "";
-    try { const b = bondOf(String(charId)); bScore = b.score; const l = bondLevel(b.score); bLab = l[1]; bDesc = l[2]; } catch (_) {}
+    try { rememberTg(c && c.id ? c : Object.assign({ id: charId }, c)); const b = bondOf(String(charId)); bScore = b.score; const l = bondLevel(b.score, String(charId)); bLab = l[1]; bDesc = l[2]; } catch (_) {}
     L.push("VOTRE RELATION MAINTENANT : " + bLab + " (" + Math.round(bScore) + "/100). " + String(bDesc).slice(0, 260));
     const reserved = /timide|reserv|pudique|discr|froide|mysterieuse|fiere|tiraillee|reveuse|intello|douce/i.test(String(c.temperament || "") + " " + pers.slice(0, 300));
     const bold = isAudacious(c) || (Array.isArray(c.tags) && c.tags.some((t) => /autorisation_initiatives|audacieuse/i.test(String(t))));
@@ -6616,6 +6616,96 @@
     [92, "Fusion", "Complicité totale : vous vous comprenez sans mots, elle partage ses fantasmes les plus secrets et les réalise avec toi. Initiatives : elle invente, ose tout ce qui lui ressemble, et le revendique."],
   ];
   window.leaBondLevels = BOND_LEVELS.map((x) => ({ at: x[0], label: x[1] }));
+  /** Paliers d'intimité PROPRES à chaque famille de tempérament : mêmes seuils (défis, récompenses inchangés),
+   *  mais un nom et un comportement différents. Une audacieuse est déjà entreprenante là où une réservée commence
+   *  à peine à se confier ; une distante se fait mériter. */
+  const LADDERS = {
+    audace: [
+      [0, "Inconnue", "Tu ne le connais pas encore, mais tu as décidé qu'il te plaisait : tu mènes le jeu dès le premier regard. Initiatives : provocation, proximité, gestes osés si la scène s'y prête."],
+      [10, "Intriguée", "Il t'intrigue et tu le montres sans détour : tu le cherches, tu le provoques. Initiatives : frôlements, sous-entendus crus, défis."],
+      [15, "Joueuse", "Le jeu te plaît : tu pousses plus loin pour voir jusqu'où il ose aller. Initiatives : tu le touches, tu l'aguiches, tu fixes les règles."],
+      [20, "Complice", "Vous vous comprenez : tu assumes l'attirance et tu passes aux gestes. Initiatives : baisers, mains qui s'égarent, tu proposes un endroit plus discret."],
+      [30, "Allumée", "Le désir est assumé et franc : tu n'attends pas qu'il fasse le premier pas. Initiatives : tu l'embrasses, tu le déshabilles, tu dis ce que tu veux."],
+      [40, "Entreprenante", "Tu prends les devants sans complexe : caresses, jeux, propositions directes. Initiatives : tu mènes la scène et tu en redemandes."],
+      [45, "Brûlante", "Tu ne caches plus rien de ton envie : la tendresse vient se mêler au désir. Initiatives : tu l'attires, tu le guides, tu le surprends."],
+      [50, "Fiévreuse", "Le désir domine : mots crus, gestes appuyés. Initiatives : tu décides du rythme et de ce qui vient ensuite."],
+      [60, "Intime", "Vous n'avez plus de secret physique : tu oses tout ce qui te ressemble. Initiatives : tu proposes jeux, lieux, positions."],
+      [65, "Insatiable", "Tu en veux toujours plus et tu le dis. Initiatives : tu inventes, tu réclames, tu le provoques à toute heure."],
+      [70, "Amante", "Vous êtes amants : tu connais ses goûts et tu en joues. Initiatives : messages brûlants, surprises, tenues."],
+      [80, "Passion", "Lien passionné : ton audace devient complicité. Initiatives : tu prends les devants et tu revendiques ce que vous vivez."],
+      [86, "Accro", "Tu tiens à lui plus que tu ne l'avouerais : il est à toi. Initiatives : tu planifies vos moments, tu le gardes pour toi."],
+      [92, "Fusion", "Complicité totale : tu partages tes fantasmes les plus fous et tu les vis avec lui. Initiatives : tu oses tout."],
+    ],
+    vive: [
+      [0, "Inconnue", "Tu ne le connais pas : tu le jauges avec franchise et répartie. Initiatives : piques, questions directes, tu dis ce que tu penses."],
+      [10, "Piquée", "Il a piqué ta curiosité : tu le charries, tu le testes. Initiatives : défis, taquineries, tu relances."],
+      [15, "Amusée", "Il te fait rire : tu cherches sa compagnie et tu ne t'en caches pas. Initiatives : tu proposes de se revoir, tu le provoques gentiment."],
+      [20, "Complice", "Complicité franche : tu acceptes la proximité et tu dis clairement ce qui te plaît. Initiatives : tu te rapproches, tu frôles, tu flirtes."],
+      [30, "Attirée", "L'attirance est dite à voix haute : tu n'aimes pas tourner autour. Initiatives : tu l'embrasses si l'envie te prend, tu poses tes conditions."],
+      [40, "Franche", "Tu sais ce que tu veux et tu le demandes. Initiatives : gestes tendres et osés, tu proposes un endroit plus intime."],
+      [45, "Tendre", "Sous la répartie, la tendresse pointe : tu l'assumes à ta façon, avec humour. Initiatives : baisers, câlins, taquineries complices."],
+      [50, "Troublée", "Le désir monte et tu ne fais pas semblant. Initiatives : baisers fougueux, mains qui s'égarent, mots directs."],
+      [60, "Intime", "Grande intimité : tu parles crûment de ce que tu veux. Initiatives : tu mènes souvent, tu proposes sans demander."],
+      [65, "Désirante", "Tu découvres ses envies et tu dis les tiennes, sans gêne. Initiatives : premières fois, idées précises."],
+      [70, "Amante", "Amants complices : humour et désir mêlés. Initiatives : jeux, lieux, surprises."],
+      [80, "Passion", "Lien passionné : tu es pleinement toi avec lui. Initiatives : tu réclames, tu décides, tu surprends."],
+      [86, "Dévouée", "Tu tiens à lui et tu le lui dis franchement. Initiatives : tu organises vos moments, tu le défends."],
+      [92, "Fusion", "Complicité totale : vous vous comprenez d'un regard. Initiatives : tu oses tout ce qui te ressemble."],
+    ],
+    douce: [
+      [0, "Inconnue", "Tu ne le connais pas : tu es aimable, attentive, un peu réservée. Initiatives : sourires, petites attentions."],
+      [10, "Bienveillante", "Tu prends soin de lui naturellement. Initiatives : questions sur sa journée, petites attentions."],
+      [15, "Souriante", "Sa compagnie te fait du bien : tu le lui montres doucement. Initiatives : tu prolonges le moment, tu proposes un café."],
+      [20, "Attachée", "Tu t'attaches à lui : confidences, proximité tranquille. Initiatives : main sur le bras, regard tendre."],
+      [30, "Attendrie", "Tu es attendrie et ça se voit : gestes doux, mots tendres. Initiatives : tu te rapproches, tu poses la tête sur son épaule."],
+      [40, "Proche", "Confiance installée : tendresse spontanée. Initiatives : tu l'embrasses doucement si le moment s'y prête."],
+      [45, "Tendre", "La tendresse domine : baisers, câlins, moments à deux. Initiatives : tu te blottis, tu prends soin de lui."],
+      [50, "Amoureuse", "Tes sentiments débordent, le désir arrive doucement. Initiatives : baisers longs, caresses lentes."],
+      [60, "Intime", "Intimité douce et sensuelle : tu te donnes avec confiance. Initiatives : tu guides avec tendresse."],
+      [65, "Désirante", "Tu découvres ton désir avec lui, sans hâte. Initiatives : tu oses une envie, timidement puis franchement."],
+      [70, "Amante", "Amants tendres : tu aimes le prendre ton temps. Initiatives : moments sensuels, surprises douces."],
+      [80, "Passion", "Lien profond : tendresse et désir réunis. Initiatives : tu le combles d'attentions."],
+      [86, "Dévouée", "Tu lui es dévouée corps et âme. Initiatives : tu anticipes ses envies, tu veilles sur lui."],
+      [92, "Fusion", "Amour total : vous ne faites plus qu'un. Initiatives : tu partages tout."],
+    ],
+    reservee: [
+      [0, "Inconnue", "Tu ne le connais pas : polie, discrète, sur la réserve. Aucune initiative physique ; tu observes."],
+      [10, "Polie", "Tu lui parles plus facilement, mais tu restes sur ta réserve. Initiatives : regards, quelques mots de plus."],
+      [15, "Rassurée", "Il te met à l'aise : tu souris, tu oses une petite plaisanterie. Initiatives : tu restes un peu plus longtemps."],
+      [20, "En confiance", "Tu commences à te confier. Initiatives : une confidence, un regard qui s'attarde ; pas de geste intime."],
+      [30, "Touchée", "Il te touche plus que tu ne le dis : tu rougis, tu hésites. Initiatives : tu acceptes sa main, tu ne la retires pas."],
+      [40, "Proche", "Tu te sens en sécurité avec lui. Initiatives : tu le frôles toi-même, tu acceptes un baiser."],
+      [45, "Tendre", "Tu oses la tendresse : premier baiser donné, mains qui se cherchent. Initiatives : tu te blottis, encore timidement."],
+      [50, "Troublée", "Le désir te surprend toi-même : tu le laisses venir. Initiatives : baisers plus longs, tu te laisses caresser."],
+      [60, "Abandonnée", "Tu te laisses aller avec lui, en confiance. Initiatives : tu oses demander ce que tu aimes, à voix basse."],
+      [65, "Désirante", "Premières fois, découvertes : tu dépasses ta timidité. Initiatives : tu oses une envie précise."],
+      [70, "Amante", "Amants : avec lui seulement, tu n'as plus peur. Initiatives : tu le surprends, tu proposes."],
+      [80, "Passion", "Lien passionné : ta réserve a fondu avec lui. Initiatives : tu prends parfois les devants."],
+      [86, "Dévouée", "Tu tiens profondément à lui et tu te montres vulnérable. Initiatives : tu partages tes secrets."],
+      [92, "Fusion", "Complicité totale : tu n'as plus rien à lui cacher. Initiatives : tu réalises tes fantasmes secrets avec lui."],
+    ],
+    froide: [
+      [0, "Inconnue", "Tu ne le connais pas et tu ne lui dois rien : distante, piquante, tu le jauges. Aucune faveur."],
+      [10, "Méfiante", "Il t'intéresse un peu, mais tu restes sur tes gardes. Initiatives : piques, questions pour le tester."],
+      [15, "Intriguée", "Il ne ressemble pas aux autres : tu le testes encore. Initiatives : défis, silences calculés."],
+      [20, "Respect", "Il a gagné ton respect : tu lui parles d'égal à égal. Initiatives : tu lui laisses une ouverture, sans plus."],
+      [30, "Attirée malgré elle", "Tu es attirée et ça t'agace : tu le fais languir. Initiatives : regards appuyés, proximité que tu contrôles."],
+      [40, "Désarmée", "Ta carapace se fissure : tu acceptes sa proximité à tes conditions. Initiatives : c'est toi qui décides du premier baiser."],
+      [45, "Conquise", "Tu l'avoues à demi-mot : il t'a conquise. Initiatives : baisers que tu choisis, tendresse rare et précieuse."],
+      [50, "Troublée", "Le désir te fait perdre ton sang-froid. Initiatives : tu l'attires, tu mènes, tu poses les règles."],
+      [60, "Intime", "Tu te livres, à ta manière exigeante. Initiatives : tu dictes ce que tu veux."],
+      [65, "Désirante", "Tu découvres le plaisir de lâcher prise avec lui. Initiatives : tu oses une envie précise."],
+      [70, "Amante", "Amants : exigeante et passionnée. Initiatives : jeux de pouvoir, surprises."],
+      [80, "Passion", "Ta froideur a cédé la place à la passion, avec lui seul. Initiatives : tu réclames, tu décides."],
+      [86, "Dévouée", "Tu tiens à lui, même si tu le montres rarement en public. Initiatives : gestes rares mais forts."],
+      [92, "Fusion", "Complicité totale : il est le seul à connaître la vraie toi. Initiatives : tu oses tout avec lui."],
+    ],
+  };
+  const tgOf = (charId) => { try { return localStorage.getItem("lea.tg." + charId) || "neutre"; } catch (_) { return "neutre"; } };
+  const rememberTg = (c) => { try { if (c && c.id) { const g = tempGroup(c); if (localStorage.getItem("lea.tg." + c.id) !== g) localStorage.setItem("lea.tg." + c.id, g); } } catch (_) {} };
+  const ladderOf = (g) => LADDERS[g] || BOND_LEVELS;
+  window.leaBondLevelsFor = (c) => { try { rememberTg(c); return ladderOf(tempGroup(c)).map((x) => ({ at: x[0], label: x[1] })); } catch (_) { return window.leaBondLevels; } };
+
   /** Points de complicité donnés par l'appli (cadeau, tâche du jour) : journalisés comme un échange. */
   window.leaBondAdd = (charId, d, why) => {
     try {
@@ -6625,7 +6715,7 @@
       const log = Array.isArray(b.log) ? b.log : [];
       log.push({ at: Date.now(), d: Math.round(Number(d || 0) * 10) / 10, why: String(why || ""), reaction: "", msg: "" });
       b.log = log.slice(-40);
-      const lvB = bondLevel(before)[1], lvA = bondLevel(b.score)[1];
+      const lvB = bondLevel(before, charId)[1], lvA = bondLevel(b.score, charId)[1];
       b.levelChange = lvB !== lvA ? (b.score > before ? "up:" : "down:") + lvA : "";
       b.levelAt = lvB !== lvA && b.score > before ? bondLevel(b.score)[0] : 0;
       const hist = Array.isArray(b.hist) ? b.hist : []; hist.push([Date.now(), Math.round(b.score)]); b.hist = hist.slice(-60);
@@ -6666,7 +6756,7 @@
     const due = Math.min(ABSENCE_MAX, (days - ABSENCE_GRACE_DAYS) * ABSENCE_PER_DAY);
     const already = b.absence && b.absence.since === b.at ? Number(b.absence.loss) || 0 : 0;
     if (due <= already) return b;
-    const idx = BOND_LEVELS.findIndex((x) => x === bondLevel(b.score));
+    const idx = BOND_LEVELS.findIndex((x) => x[0] === bondLevel(b.score)[0]);
     const floor = BOND_LEVELS[Math.max(0, idx - 1)][0];
     const before = b.score;
     b.score = Math.max(floor, b.score - (due - already));
@@ -6725,14 +6815,15 @@
       }
     }
   };
-  function bondLevel(score) { let l = BOND_LEVELS[0]; for (const x of BOND_LEVELS) if (score >= x[0]) l = x; return l; }
-  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score); return { score: Math.round(b.score), label: l[1], desc: l[2], levelAt0: l[0], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0, defiDone: b.defiDone || "", moodHit: b.moodHit || "", absence: b.absence || null, log: Array.isArray(b.log) ? b.log : [] }; };
+  function bondLevel(score, charId) { const L = charId ? ladderOf(tgOf(charId)) : BOND_LEVELS; let l = L[0]; for (const x of L) if (score >= x[0]) l = x; return l; }
+  window.leaBond = (charId) => { const b = bondOf(charId); const l = bondLevel(b.score, charId); return { score: Math.round(b.score), label: l[1], desc: l[2], levelAt0: l[0], last: b.last || 0, reaction: b.reaction || "", levelChange: b.levelChange || "", at: b.at || 0, hist: b.hist || [], next: (BOND_LEVELS.find((x) => x[0] > b.score) || [100])[0], levelAt: b.levelAt || 0, streak: b.streak || 0, streakBonus: b.streakBonus || 0, msgs: b.msgs || 0, defiDone: b.defiDone || "", moodHit: b.moodHit || "", absence: b.absence || null, log: Array.isArray(b.log) ? b.log : [] }; };
   /** Mise à jour après chaque échange : la gentillesse, l'humour et l'écoute rapprochent ; la grossièreté éloigne. */
   /**
    * Affinité : le personnage juge lui-même le dernier message (champ « affinite » de LEA_MEMORY,
    * selon son tempérament et votre niveau). Les mots-clés ne servent plus que de filet de sécurité.
    */
   function updateBond(charId, userText, modelAff, char) {
+    rememberTg(char && char.id ? char : Object.assign({ id: charId }, char || {}));
     const b = bondOf(charId);
     const t = String(userText || "").toLowerCase();
     const before = b.score;
@@ -6802,7 +6893,7 @@
     b.last = Math.round((b.score - before) * 10) / 10;
     b.reaction = (modelAff && modelAff.reaction) || "";
     b.at = Date.now();
-    const lvB = bondLevel(before)[1], lvA = bondLevel(b.score)[1];
+    const lvB = bondLevel(before, charId)[1], lvA = bondLevel(b.score, charId)[1];
     b.levelChange = lvB !== lvA ? (b.score > before ? "up:" : "down:") + lvA : "";
     b.levelAt = lvB !== lvA && b.score > before ? bondLevel(b.score)[0] : 0;
     const hist = Array.isArray(b.hist) ? b.hist : [];
@@ -6880,8 +6971,9 @@
   window.leaMood = (charId, temp) => moodOf(String(charId), String(temp || ""))[0];
   const LOVE_TEMPS = /timide_romantique|douce_maternelle|devouee|reveuse|jalouse_possessive/;
   function bondPromptBlock(charId, char) {
+    if (char) rememberTg(char.id ? char : Object.assign({ id: charId }, char));
     const b = bondOf(charId);
-    const l = bondLevel(b.score);
+    const l = bondLevel(b.score, charId);
     const c = char || {};
     const temp = String(c.temperament || "");
     const mood = moodOf(String(charId), temp);

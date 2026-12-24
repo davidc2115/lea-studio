@@ -1981,6 +1981,7 @@ window.leaOnDictation = function (text, error) {
 function refreshBondPill(c) {
   const el = document.querySelector(".bond-pill");
   if (!el || !c || !window.leaBond) return;
+  try { window.leaBondLevelsFor && window.leaBondLevelsFor(c); } catch (_) {}
   const b = window.leaBond(String(c.id));
   // Retour après une absence : prévenir une fois
   if (b.absence && b.absence.loss > 0) {
@@ -2210,10 +2211,11 @@ function openBondInfo() {
   const c = state.character;
   if (!c || !window.leaBond) return;
   const id = String(c.id);
+  try { window.leaBondLevelsFor && window.leaBondLevelsFor(c); } catch (_) {}
   const b = window.leaBond(id);
   const first = String(c.name || "Elle").split(" ")[0];
   const cover = c.cover || (c.gallery && c.gallery[0]) || "";
-  const levels = (window.leaBondLevels || []).map((x) => [x.at, x.label]);
+  const levels = ((window.leaBondLevelsFor && window.leaBondLevelsFor(c)) || window.leaBondLevels || []).map((x) => [x.at, x.label]);
   const mood = window.leaMoodInfo ? window.leaMoodInfo(id, c.temperament || "") : null;
   const ch = window.leaChallenge ? window.leaChallenge(id) : { current: null, done: [], total: 0 };
   const reac = { accepte: "a accepté ta dernière proposition", refuse: "a refusé ta dernière proposition", hesite: "hésite encore" }[b.reaction] || "";
