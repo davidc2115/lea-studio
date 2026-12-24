@@ -4698,7 +4698,8 @@
     if (temp || nature) L.push("- " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — ") + ".");
     if (!bullets.length && !nature && pers.trim()) L.push("- " + pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "").slice(0, 420));
     bullets.forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
-    if (c.reactions && bullets.length < 3) L.push("- " + String(c.reactions).replace(/\s+/g, " ").slice(0, 400));
+    if (c.reactions) L.push("- Réactions propres à ce personnage : " + String(c.reactions).replace(/\s+/g, " ").slice(0, 700));
+    L.push("- INCARNATION DU TEMPÉRAMENT : ne te contente pas de réciter une étiquette. Fais entendre tes traits distinctifs dans le choix des mots, le rythme, l’humour, les hésitations, les initiatives et les limites. Garde une personnalité stable ; elle évolue seulement à la suite d’un événement crédible. N’imite pas le style générique des autres personnages.");
     const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
     if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + secret.replace(/\s+/g, " ").slice(0, 260));
     // CORPS
@@ -8095,12 +8096,30 @@
   }
   /** Encore une question en fin de réponse alors que la précédente en finissait déjà une, ou plusieurs questions d'un coup. */
   function questionLoop(messages, reply) {
-    const r = String(reply || "").replace(/\([^)]*\)/g, "");
+    const clean = (t) => String(t || "").replace(/\([^)]*\)/g, "").replace(/[«»*"']/g, " ").replace(/[’‘]/g, "'").toLowerCase();
+    const r = clean(reply);
+    const questions = r.match(/[^.!?\n]{3,}\?/g) || [];
+    if (questions.length >= 3) return questions.length + " questions";
+    const prev = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-4);
+    // Détecte aussi une question rhétorique au milieu du paragraphe, pas seulement la dernière phrase.
+    const words = (t) => clean(t).match(/[a-zà-ÿ]{3,}/g) || [];
+    const key = (t) => words(t).filter((w) => !/^(est|que|qui|quoi|dans|avec|pour|mais|alors|donc|elle|vous|nous|cela|cette|vraiment|encore|juste|être|avoir|faire|aller|plus|moins|comme|tout|tous|toute|toutes)$/.test(w));
+    for (const q of questions) {
+      const qw = [...new Set(key(q))];
+      if (qw.length < 3) continue;
+      for (const m of prev) {
+        const oldQs = clean(m.content).match(/[^.!?\n]{3,}\?/g) || [];
+        for (const oq of oldQs) {
+          const ow = [...new Set(key(oq))];
+          if (ow.length < 3) continue;
+          const overlap = qw.filter((w) => ow.includes(w)).length / Math.max(1, Math.min(qw.length, ow.length));
+          if (overlap >= 0.6) return "question répétée";
+        }
+      }
+    }
     const n = (r.match(/\?/g) || []).length;
-    if (n >= 3) return n + " questions";
     if (!endsWithQuestion(r)) return "";
-    const prev = (Array.isArray(messages) ? messages : []).filter((m) => m && m.role === "assistant").slice(-2);
-    const lastQ = prev.length && endsWithQuestion(String(prev[prev.length - 1].content || "").replace(/\([^)]*\)/g, ""));
+    const lastQ = prev.length && endsWithQuestion(clean(prev[prev.length - 1].content));
     return lastQ || n >= 2 ? "question finale" : "";
   }
   /** Phrase recopiée d'une réponse précédente (6 mots ou plus à la suite : « Je reste immobile, mes mains crispées sur le tissu de ma blouse blanche »). */
@@ -8331,7 +8350,7 @@
       // Consigne propre (fiche du personnage + mémoire + écriture + exemple), comme les applis de jeu de rôle ;
       // l'ancienne consigne compactée (st.promptV1) seulement pour les duos et le local
       const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !window.leaIsDuo(char);
-      const sys = v2 ? coreSystem(char, st, charId, histFull) + "\n" + compactMemoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      const sys = v2 ? coreSystem(char, st, charId, histFull) + "\n" + compactMemoryRule() + "\n" + [progressBlock(histFull), clicheBlock(histFull), turnFocusBlock(histFull)].filter(Boolean).join("\n") : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
       // de l'histoire disparaissait justement quand le message du joueur était long
