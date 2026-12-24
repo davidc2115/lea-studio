@@ -4126,7 +4126,12 @@
       const rawPrompt = String(prompt || "");
       const hasLock = /FACE(?: IDENTITY)? LOCK|input_image_0 IDENTITY/i.test(rawPrompt);
       if (!hasLock) {
-        prompt = "FACE IDENTITY LOCK from input_image_0: same adult woman face eyes nose lips hair skin as reference. " +
+        // Scène (pose, lieu, tenue) EN TÊTE : sinon FLUX recopiait le portrait de référence (même cadrage studio, fond gris)
+        const pick = (re) => { const m = rawPrompt.match(re); return m ? m[1].trim().replace(/\.$/, "") : ""; };
+        const sPose = pick(/PRIORITY POSE:\s*([^.]+)/i), sPlace = pick(/PRIORITY LOCATION:\s*([^.]+)/i), sWear = pick(/PRIORITY OUTFIT:\s*([^.]+)/i);
+        const sceneHead = (sPose || sPlace || sWear) ? "NEW PHOTO, NEW COMPOSITION: " + [sPose, sPlace ? "in " + sPlace : "", sWear ? "wearing " + sWear : ""].filter(Boolean).join(", ") +
+          ". Different framing, background, clothing and pose from input_image_0 (not a studio headshot, not a grey backdrop). " : "";
+        prompt = sceneHead + "FACE IDENTITY LOCK from input_image_0: same adult woman face eyes nose lips hair skin as reference. " +
           "Do NOT copy clothing pose or background from input_image_0. " +
           (canonicalCup ? ("Profile bust size " + canonicalCup + ". ") : "") +
           rawPrompt;
@@ -4162,7 +4167,7 @@
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
     // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
     try { if (Number(localStorage.getItem("lea.nvImgOff") || 0) > Date.now()) throw new Error("NVIDIA images : non ouvertes à ce compte (410/403 au dernier essai) — réessai automatique dans quelques heures"); } catch (e) { if (/NVIDIA images/.test(String(e.message))) throw e; }
-    let lastErr = "";
+    let lastErr = "", lastDetail = "";
     const errs = [];
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
@@ -4174,6 +4179,9 @@
           r = await httpPostJson(url, body, { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
           const raw = String((r && (r.text || r.error)) || "");
           let det = r && r.json && Array.isArray(r.json.detail) ? r.json.detail : null;
+          // le pont Android renvoie { error: "http 422", body: "{\"detail\":[…]}" } : le détail est dans body
+          if (!det && r && r.json && r.json.body) { try { const b = JSON.parse(String(r.json.body)); if (b && Array.isArray(b.detail)) det = b.detail; } catch (_) {} }
+          if (det && det.length) lastDetail = det.map((d) => (Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "") + " " + String(d.msg || d.type || "")).join(" ; ").slice(0, 160);
           if (!det) { try { const m = raw.match(/\{"detail":\s*\[[\s\S]*\]\s*\}/); if (m) det = JSON.parse(m[0]).detail; } catch (_) {} }
           if (!det || !det.length) break;
           const extra = det.filter((d) => /extra_forbidden/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k && k in body);
@@ -4199,7 +4207,7 @@
     }
     const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
     if (closed) { try { localStorage.setItem("lea.nvImgOff", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
-    throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
+    throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (lastDetail ? " — détail 422 : " + lastDetail : "") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
   async function generateCloudflareImage(prompt, st, character, options) {
@@ -4521,7 +4529,7 @@
         if (n === "portée") {
           const mb = txt.match(/(?:contre|sur) (?:le |la |l'|un |une )?(lavabo|mur|porte|comptoir|plan de travail|bureau|meuble|carrelage|vitre|paroi de (?:la )?douche)/i);
           n = "debout, portée par toi, jambes autour de ta taille" + (mb ? ", dos contre " + (/^(porte|vitre|paroi)/.test(mb[1].toLowerCase()) ? "la " : "le ") + mb[1].toLowerCase() : ""); }
-        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; e.acte = "pénétration"; }
+        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; if (!/^à genoux|^portée/.test(String(p[0]))) e.acte = "pénétration"; }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
         const lean = txt.match(/(?:penchée?|courbée?|cambrée?|(?:paumes|mains) (?:à plat )?(?:sur|contre) (?:le |la |son |mon |ton )?)(?:[^.!?]{0,40}?)(bureau|comptoir|table|plan de travail|lavabo|mur|porte)/i);
@@ -4550,7 +4558,7 @@
     if (!rf) {
       const ACTS = [
         ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) (?:grosse |grande )?(?:queue|bite) (?:dans|entre) (?:ton|mon) cul|(?:queue|bite)[^.!?«»]{0,12}(?:dans|en) (?:ton|mon) (?:cul|anus)|(?:glisser|glisse|glissant|continue de glisser) dans (?:ton|mon) cul|(?:serrant|serre) mes fesses autour de (?:toi|ta queue|ta bite)|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
-        ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
+        ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche|(?:je )?prends? (?:ton sexe|ta queue|ta bite|ton gland) (?:en|dans ma) bouche|(?:ton sexe|ta bite) dans ma bouche|à te sucer)/i],
         ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
         ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) (?:lentement |doucement )?(?:ma|la) (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|(?:ton sexe|ta queue|ta bite) (?:qui )?s'enfonce (?:lentement |doucement )?en moi|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|(?:glisse|glissant|enfonce|enfonçant|plonge|plongeant|rentre|rentrant)[^.!?«»]{0,40}(?:queue|bite) (?:dans|en) (?:ta|ma) chatte|(?:ta|sa) queue me (?:fend|remplit|emplit|pénètre|fouille|laboure)\w*|(?:va-et-vient|vas et viens|coups?)[^.!?«»]{0,30}(?:au fond de|dans) (?:ta|ma) chatte|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
         ["branlette", /(?:(?:je|tu) (?:commence à |continue à |continue de )?(?:te|me) branl\w*|je te branle|tu me branles|en (?:te|me) branlant|ma main (?:nue )?autour de ta queue|ta main autour de ma queue)/i],
@@ -4730,6 +4738,7 @@
     L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Tu n'as aucune idée de l'effet que tu me fais… ou peut-être que si.)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
+    L.push("- CONTINUITÉ PHYSIQUE : ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir. Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
     L.push("- Suis la direction qu'il donne : s'il ralentit, change de sujet ou propose une pause, tu suis ; après un orgasme vient la redescente (tendresse, conversation, humour), pas une relance sexuelle immédiate de ta part. La scène peut aussi redevenir non sexuelle et continuer l'histoire.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
     return L.join("\n");
@@ -4840,11 +4849,14 @@
       const first = String((char && char.name) || "Elle").split(" ")[0];
       const bits = [];
       if (e.lieu && !e.absente) bits.push("lieu : " + e.lieu);
+      if (e.position && !e.absente) bits.push("position actuelle : " + String(e.position).slice(0, 140));
+      if (e.acte && !e.absente) bits.push("en cours : " + String(e.acte).slice(0, 80));
+      if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un petit pas, pas un nouvel acte lancé seule, rien de déjà fait. Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -7057,6 +7069,9 @@
     ["missionnaire", /(?<![\wÀ-ÿ])(?:missionnaire|allongée sous (?:toi|lui)|sur le dos,? (?:les )?jambes écartées|(?:tu es|tu te mets|il est) (?:sur|au-dessus de) moi|allongé sur moi)(?![\wÀ-ÿ])/i,
       "missionnaire : tu es allongée sur le dos, il est sur toi, face à face. Tu peux l'embrasser, l'enlacer, croiser les jambes dans son dos, griffer son dos ; tu n'es ni à quatre pattes, ni sur lui, ni dos à lui.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|par-dessus mon épaule|je te tourne le dos|dos à toi|je te chevauche|sur toi,? je (?:bouge|ondule|remue|monte)|je m'assois sur toi|mes genoux de chaque côté|tu es sous moi)(?![\wÀ-ÿ])/i],
+    ["à genoux devant toi", /(?<![\wÀ-ÿ])(?:je me mets à genoux|je m'agenouille|je tombe à genoux|à genoux devant toi|agenouillée devant toi)(?![\wÀ-ÿ])/i,
+      "à genoux devant toi : tu es à genoux, lui debout ; tes mains et ta bouche sont à hauteur de son bassin. Il ne peut pas atteindre tes cuisses ou tes fesses sans que tu te relèves.",
+      /(?<![\wÀ-ÿ])(?:debout contre|allongée|à quatre pattes|sur toi|en moi)(?![\wÀ-ÿ])/i],
     ["portée", /(?<![\wÀ-ÿ])(?:soulevant (?:tes|mes) (?:jambes|cuisses)|tu me soulèves|je te soulève|qui me soulèvent|(?:mes|tes) jambes (?:autour de|serrant|enroulées autour de) (?:ta|ma) taille)(?![\wÀ-ÿ])/i,
       "portée : debout face à face, il te soulève, tes jambes autour de sa taille, ton dos contre un meuble ou un mur ; vous êtes face à face (baisers, regards, mains sur ses épaules possibles). Pas à genoux, pas allongée, pas de dos.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|allongée|à genoux|tu me prends par derrière|dos à toi)(?![\wÀ-ÿ])/i],
@@ -8365,7 +8380,8 @@
         }).replace(/\b(de|pour|sans|à|avant de) (se|s')(?=\s?[a-zàâçéèêëîïôûùüÿœ])/g, (m, p, r) => p + (r === "s'" ? " m'" : " me")).replace(/\b(ses|son|sa) ((?:[a-zàâçéèêëîïôûùüÿœ]+ ){0,2}?)(cheveux|yeux|lèvres|mains|doigts|robe|jupe|chemisier|rire|sourire|regard|souffle|tête|joues|épaules|hanches|bras|jambes|cœur|voix|sac|verre|pieds|talons|corps|front|nuque|cou|dos|taille|poitrine|seins|ventre|cuisses|fesses)\b/g, (m, p, adj, w) => ({ ses: "mes", son: "mon", sa: "ma" }[p]) + " " + adj + w)
           .replace(/\bsur elle-même\b/g, "sur moi-même").replace(/\belle-même\b/g, "moi-même")).join("");
       };
-      const unify = (t) => { const e = selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
+      const unify = (t) => { const e = cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
