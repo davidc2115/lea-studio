@@ -4144,6 +4144,8 @@
   /** Images NVIDIA Build (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image seulement (les points d'accès
    *  gratuits n'acceptent pas de photo de référence), toujours habillée (filtre NVIDIA). Modèle qui a marché en premier. */
   const NV_IMG_MODELS = [
+    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 4, seed: 0 })],
+    ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
     ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
     ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
     ["stabilityai/stable-diffusion-3_5-large", (p) => ({ prompt: p.slice(0, 4000), aspect_ratio: "2:3", steps: 35, cfg_scale: 5, seed: 0, negative_prompt: "nude, naked, nsfw, deformed, extra fingers, blurry" })],
@@ -4156,7 +4158,10 @@
     const p = clean + ", fully clothed adult woman, photorealistic, natural skin, detailed face";
     let order = NV_IMG_MODELS.slice();
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
+    // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
+    try { if (Number(localStorage.getItem("lea.nvImgOff") || 0) > Date.now()) throw new Error("NVIDIA images : non ouvertes à ce compte (410/403 au dernier essai) — réessai automatique dans quelques heures"); } catch (e) { if (/NVIDIA images/.test(String(e.message))) throw e; }
     let lastErr = "";
+    const errs = [];
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
         const r = await httpPostJson("https://ai.api.nvidia.com/v1/genai/" + model, mk(p), { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 120000 });
@@ -4169,11 +4174,14 @@
         }
         const err = a && a.finishReason === "CONTENT_FILTERED" ? "filtre NVIDIA" : String(r.error || (r.json && (r.json.detail && JSON.stringify(r.json.detail).slice(0, 120) || r.json.title)) || r.text || "").slice(0, 160);
         lastErr = model.split("/").pop() + " : " + err;
+        errs.push(model.split("/").pop() + " " + ((String(err).match(/\b(4\d\d|5\d\d)\b/) || [])[1] || (/filtre/.test(err) ? "filtre" : "erreur")));
         if (/filtre/.test(err)) break; // même prompt refusé : modèle suivant
-        if (/403|401|forbidden|authoriz|not found for account|404/i.test(err)) break; // modèle non ouvert à ce compte
+        if (/410|403|401|gone|forbidden|authoriz|not found for account|404/i.test(err)) break; // modèle non ouvert à ce compte
       }
     }
-    throw new Error("NVIDIA images : " + (lastErr || "aucun modèle disponible") + (/403|authoriz|not found/i.test(lastErr) ? " (les modèles d'images ne sont pas ouverts à tous les comptes gratuits NVIDIA)" : ""));
+    const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
+    if (closed) { try { localStorage.setItem("lea.nvImgOff", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
+    throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
   async function generateCloudflareImage(prompt, st, character, options) {
@@ -9174,7 +9182,7 @@
         } catch (nvErr) {
           // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
           if (!parseCloudflareCreds(st).length) throw nvErr;
-          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 160);
+          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 260);
         }
       }
       // Cloudflare: jusqu'à 3 essais si « output flagged »
