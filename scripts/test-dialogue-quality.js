@@ -7,6 +7,16 @@ const native = readFileSync(new URL("../public/native-api.js", import.meta.url),
 const android = readFileSync(new URL("../android/app/src/main/assets/www/native-api.js", import.meta.url), "utf8");
 test("Web and Android use the exact same dialogue engine", () => assert.equal(android, native));
 
+test("family identities and scenario continuity are explicit, canonical prompt constraints", () => {
+  assert.match(native, /IDENTITÉS ET ARBRE FAMILIAL — VERROUILLAGE/);
+  assert.match(native, /Les liens familiaux sont des faits stables/);
+  assert.match(native, /Pour chaque personne secondaire, conserve séparément son identité/);
+  assert.match(native, /le rôle explicite de la fiche et les faits confirmés dans la conversation priment/);
+  assert.match(native, /Le scénario de départ fixe les relations et la situation initiale/);
+  assert.match(native, /CONTINUITÉ DU SCÉNARIO : conserve le motif de la rencontre/);
+  assert.match(native, /Ne répète pas en boucle le même obstacle ou la même question/);
+});
+
 const start = native.indexOf("  function replySpoken(t)");
 const end = native.indexOf("  window.__leaReplyQuality", start);
 assert.ok(start >= 0 && end > start, "dialogue quality helpers must remain present");
