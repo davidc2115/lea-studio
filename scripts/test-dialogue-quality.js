@@ -57,3 +57,21 @@ test("Gemini timeout budget is reduced for faster fallback", () => {
   // Flash : jusqu'à 16 s par essai (10 s coupait le meilleur modèle), les autres 10 s, toujours dans le budget de 22 s
   assert.match(native, /Math\.max\(1000, Math\.min\(\/flash\/\.test\(model\) && !\/lite\/\.test\(model\) \? 16000 : 10000, 22000 - \(Date\.now\(\) - geminiT0\)\)\)/);
 });
+
+test("character reactions are always included independently of personality bullet count", () => {
+  assert.match(native, /if \(c\.reactions\) L\.push\("- Réactions propres à ce personnage/);
+  assert.doesNotMatch(native, /c\.reactions && bullets\.length < 3/);
+  assert.match(native, /INCARNATION DU TEMPÉRAMENT/);
+});
+test("v2 prompt receives progression, cliché and turn-focus guidance", () => {
+  assert.match(native, /compactMemoryRule\(\) \+ "\\n" \+ \[progressBlock\(histFull\), clicheBlock\(histFull\), turnFocusBlock\(histFull\)\]/);
+});
+test("repeated rhetorical questions inside a paragraph are detected", () => {
+  const start = native.indexOf("  function endsWithQuestion(t)");
+  const end = native.indexOf("  /** Phrase recopiée", start);
+  assert.ok(start >= 0 && end > start);
+  const context = { window: {} };
+  vm.runInNewContext(native.slice(start, end) + "\nwindow.questionLoop = questionLoop;", context);
+  const previous = [{ role: "assistant", content: "Je te plais vraiment ? Tu es certain de vouloir continuer ?" }];
+  assert.equal(context.window.questionLoop(previous, "*Je souris.* Tu es vraiment certain de vouloir continuer ?"), "question répétée");
+});
