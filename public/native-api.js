@@ -4679,7 +4679,7 @@
       const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,160})/i) || [])[1] || "";
       const bullets = (pers.match(/^- [^\n]{8,120}/gm) || []).slice(0, 3).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
       const temp = String(c.temperament || "").replace(/_/g, " ");
-      const role = String(c.role_hint || (pers.match(/Rôle\s*:\s*([a-z-]+)/i) || [])[1] || "").toLowerCase();
+      const role = roleKeyOf(c, pers);
       const KIN = { "mere-de-ma-compagne": "La compagne du joueur est TA FILLE : dis « ma fille » (jamais « ta compagne »), tu restes sa mère",
         "mere-d-un-ami": "L'ami du joueur est TON FILS : dis « mon fils »",
         "meilleure-amie-de-ta-fille": "La fille du joueur est TA MEILLEURE AMIE : dis « ma meilleure amie »" };
@@ -4714,7 +4714,7 @@
     const pers = String(c.personality || "");
     const L = [];
     // QUI EST QUI
-    const role = String(c.role_hint || (pers.match(/Rôle\s*:\s*([a-z-]+)/i) || [])[1] || "").toLowerCase();
+    const role = roleKeyOf(c, pers);
     const KIN = { "mere-de-ma-compagne": "tu es la MÈRE de sa compagne : sa compagne est TA FILLE (« ma fille »)",
       "mere-d-un-ami": "tu es la MÈRE de son ami : son ami est TON FILS (« mon fils »)",
       "meilleure-amie-de-ta-fille": "tu es la MEILLEURE AMIE de sa fille",
@@ -4729,6 +4729,8 @@
     L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
     L.push("QUI EST QUI");
     L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
+    const lien = (String(c.scenario || "").match(/Lien avec toi\s*\n+([^\n]{10,300})/i) || [])[1];
+    if (lien) L.push("- Ton lien avec lui (fait établi) : " + lien.trim());
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
@@ -4799,25 +4801,12 @@
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
     if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (fait foi ; ne la récite pas)"); L.push(...M); }
     // Suivi narratif : priorité à l'intention et au sujet en cours, pas seulement au dernier mot-clé.
-    L.push("SUIVI COMPLET DE LA CONVERSATION — PRIORITÉ");
-    L.push("- Garde le fil du sujet principal et les raisons pour lesquelles tu es venue / ce que tu cherches à comprendre. Un sujet important reste actif tant qu'il n'a pas reçu de réponse ou de résolution explicite ; ne l'abandonne pas au profit d'un flirt, d'une caresse ou d'un changement de sujet spontané.");
-    L.push("- Réponds d'abord au sens exact du dernier message. Si le joueur pose une question, réponds clairement à cette question avec les faits déjà établis ; ne remplace pas la réponse par une question, un geste ou une phrase vague. Si tu ignores réellement quelque chose, dis-le sans inventer.");
-    L.push("- Distingue strictement les personnes et leurs liens : ce qu'une tierce personne reproche au joueur ne devient pas ce qu'elle te reproche à toi. Ne transforme pas un conseil ou une confidence en déclaration d'amour, attirance ou permission.");
-    // Identité relationnelle canonique : les métadonnées de la fiche priment sur toute déduction improvisée.
-    const identityCanon = [
-      c.role_hint ? "rôle : " + String(c.role_hint).trim() : "",
-      c.title ? "titre de la fiche : " + String(c.title).trim() : "",
-      c.style ? "catégorie : " + String(c.style).trim() : ""
-    ].filter(Boolean).join(" ; ");
-    L.push("IDENTITÉS ET ARBRE FAMILIAL — VERROUILLAGE : " + (identityCanon || "respecte strictement les liens explicitement établis dans le scénario et la mémoire.") + ".");
-    L.push("- Les liens familiaux sont des faits stables, pas des impressions : distingue fille biologique, belle-fille, mère, belle-mère, compagne, épouse, ex-compagne, mère de la compagne et fille de la compagne. Ne les intervertis jamais et ne déduis jamais une filiation à partir du seul mot « ma fille » ou « ta fille ».");
-    L.push("- Pour chaque personne secondaire, conserve séparément son identité, son lien avec le joueur et son lien avec toi. Un lien avec une personne ne se transfère jamais à une autre. Si la fiche ou l'histoire ne permet pas de savoir à qui appartient un lien, reste neutre ou demande une précision au lieu d'inventer.");
-    L.push("- En cas de contradiction entre une supposition de ta réponse précédente et la fiche du personnage, le rôle explicite de la fiche et les faits confirmés dans la conversation priment. Ne transforme pas une erreur antérieure en nouveau fait mémorisé.");
-    L.push("- Avant chaque réponse, vérifie mentalement qui est présent, qui est parent de qui, qui est en couple avec qui, et qui parle de quelle personne. Utilise des formulations non ambiguës (« ta fille », « ma fille », « la fille de Marc ») uniquement si le lien correspondant est établi.");
-    L.push("- Le scénario de départ fixe les relations et la situation initiale ; la chronologie récente fait évoluer les événements, jamais les identités ou la parenté. Une relation ne change que si un événement explicite et cohérent l'établit.");
-    L.push("- CONTINUITÉ DU SCÉNARIO : conserve le motif de la rencontre, le conflit initial, les personnes concernées et les questions encore sans réponse. Fais évoluer ces fils par étapes ; ne remplace pas le scénario par une romance ou une autre intrigue simplement parce que le dernier message est affectueux.");
-    L.push("- Ne répète pas en boucle le même obstacle ou la même question. Si une inquiétude a déjà été formulée, apporte une réaction nouvelle, une décision, une information ou une conséquence concrète, sans effacer l'inquiétude tant qu'elle n'est pas résolue.");
-    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu guides ses mains, tu en redemandes, tu prends l'initiative du pas suivant) ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non.");
+    // SUIVI (version condensée : 11 règles longues et redondantes noyaient le personnage et freinaient les audacieuses)
+    L.push("SUIVI DE LA CONVERSATION");
+    L.push("- Réponds d'abord au sens exact de son dernier message (une question → une vraie réponse, avec les faits établis ; si tu ne sais pas, dis-le). Garde le fil des sujets encore ouverts sans les répéter en boucle.");
+    L.push("- Les liens entre les personnes sont des faits stables (qui est marié à qui, parent de qui, la fille de qui) : ne les intervertis jamais, ne transfère pas un lien d'une personne à une autre ; la fiche et les faits confirmés priment sur tes suppositions.");
+    if (!bold) L.push("- Ne transforme pas un conseil ou une confidence en déclaration d'amour ou en permission ; garde le motif et le conflit de départ, fais-les évoluer par étapes.");
+    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu guides ses mains, tu en redemandes, tu prends l'initiative du pas suivant) ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement.");
     else L.push("- Une action du joueur décrit uniquement ce que le joueur fait. Elle ne t'autorise pas à inventer un geste de ta part, un contact physique, un déplacement ou une escalade. Fais évoluer la scène par un seul pas crédible, compatible avec ton caractère et les actions déjà établies.");
     L.push("- Conserve les hésitations, intentions, émotions et engagements déjà exprimés jusqu'à ce qu'un événement les fasse réellement évoluer. Ne change pas d'avis d'un message à l'autre sans cause visible.");
     L.push("- Les photos, messages spéciaux et événements visuels font partie de la chronologie : si leur contenu visuel n'est pas disponible, ne prétends pas l'avoir vu ; utilise seulement le fait qu'une photo a été envoyée et demande une précision si nécessaire.");
@@ -4874,6 +4863,11 @@
       }
     }
     const lastQ = (x) => /\?\s*»?\s*$/.test(String(x || "").trim());
+    // Ordre en dernière ligne à chaque réponse (« Continue. Ne t'arrête pas. », « Viens m'embrasser… », « Mets-toi à genoux. ») :
+    // retiré si l'une des 2 réponses précédentes finissait déjà par un ordre
+    const IMP = /^\s*«\s*(?:(?:Maintenant|Alors|Allez|Et),?\s+)?(?:continue|ne t'arrête|ne t’arrête|viens|dis|répète|mets|montre|prouve|embrasse|touche|prends|enlève|déshabille|regarde|fais|vas-y|approche|lèche|baise|caresse)\b[^»]{0,90}»\s*$/i;
+    const lastLine = (x) => { const a = String(x || "").split(/\n+/).map((y) => y.trim()).filter(Boolean); return a[a.length - 1] || ""; };
+    if (lines.length > 2 && IMP.test(lines[lines.length - 1]) && prev.slice(-2).some((p) => IMP.test(lastLine(p)))) lines.pop();
     // Petite question isolée en fin de réponse (« Alors ? », « Et toi ? ») : retirée, elle sonne comme une relance automatique
     if (lines.length > 1 && /^\s*«?\s*[^«»]{0,18}\?\s*»?\s*$/.test(lines[lines.length - 1]) && lines[lines.length - 1].replace(/[«»?\s]/g, "").split(/\s+/).length <= 3) lines.pop();
     // Dernière ligne de PAROLE (une pensée peut suivre la question) : question finale à chaque réponse = retirée
@@ -4954,9 +4948,10 @@
         const arr = Array.isArray(msgs) ? msgs : [];
         const lastU = String(((arr.filter((m) => m && m.role === "user").slice(-1)[0]) || {}).content || "").toLowerCase();
         const recent = arr.slice(-6).map((m) => String((m && m.content) || "")).join("\n").toLowerCase();
-        const climax = /(?:orgasme|je jouis|tu jouis|je viens\b|jouir|je te remplis|tu me remplis|sperme|éjacul|épuisée?|comblée?)/.test(recent);
+        // Orgasme EXPLICITE seulement (« tu me remplis » décrivait la pénétration et coupait la scène en plein acte)
+        const climax = /(?:orgasme|je jouis|tu jouis|j'ai joui|tu as joui|on a joui|je viens\b(?! de| te| juste)|jouir (?:en|dans|sur)|je me vide|tu te vides|sperme|éjacul)/.test(recent);
         const slow = /(?:récupér|une pause|faire une pause|reposer|souffler|on se calme|reprendre (?:ton|mon|notre) souffle|plus tard|tout à l'heure|manger|dîner|douche|dormir|discuter|parler un peu|câlin)/.test(lastU);
-        const newAct = /(?:je (?:te |t')?(?:pénètre|baise|prends|encule|lèche|suce|doigte)|ma queue|ta chatte|ton cul|à genoux|à quatre pattes)/.test(lastU);
+        const newAct = /(?:je (?:te |t')?(?:pénètre|baise|prends|encule|lèche|suce|doigte)|je continue|plus (?:fort|vite|profond)|va-et-vient|vas et viens|ma queue|ta chatte|ton cul|à genoux|à quatre pattes)/.test(lastU);
         if (slow) phase = " Il ralentit / propose une pause : suis-le vraiment (tendresse, humour, conversation, vous reprenez votre souffle) ; ne relance PAS le sexe toi-même.";
         else if (climax && !newAct) phase = " Vous venez de jouir : c'est la redescente (souffle, tendresse, complicité, humour, se rhabiller ou parler) ; pas de nouvelle relance sexuelle de ta part tant qu'il ne la demande pas clairement.";
       } catch (_) {}
@@ -5288,6 +5283,15 @@
     return t.slice(0, 1600);
   }
   /** Profil « audacieuse » : catalogue Audacieuses, tag audacieuse, ou autorisation d'initiatives explicite. */
+  /** Rôle du personnage en clé (« Ta collègue », « Femme de ton père », « La mère d’un ami » → collegue, belle-mere,
+   *  mere-d-un-ami). Avant : seul le 1er mot était lu (« ta », « femme », « la ») et le lien se perdait. */
+  function roleKeyOf(c, pers) {
+    const raw = String((c && c.role_hint) || (String(pers || (c && c.personality) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || (String((c && c.scenario) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || "");
+    const slug = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[’']/g, "-").replace(/[^a-z-]+/g, "-").replace(/^-+|-+$/g, "").replace(/^(?:ta|ton|la|le|sa|son|une|un)-/, "");
+    const ALIAS = [[/femme-de-ton-pere|epouse-de-ton-pere|compagne-de-ton-pere|^belle-mere/, "belle-mere"], [/meilleure-amie-de-ta-fille/, "meilleure-amie-de-ta-fille"], [/mere-d-un-ami|mere-de-ton-ami/, "mere-d-un-ami"], [/mere-de-(?:ma|ta)-compagne/, "mere-de-ma-compagne"], [/belle-soeur/, "belle-soeur"], [/belle-fille|fille-de-ta-compagne/, "belle-fille"], [/demi-soeur/, "demi-soeur"], [/tante-par-alliance|tante-alliance/, "tante-alliance"], [/^tante/, "tante"], [/baby-?sitter/, "babysitter"], [/secretaire/, "secretaire"], [/collegue/, "collegue"], [/voisine/, "voisine"], [/amie-de-ta-mere/, "amie-de-ta-mere"], [/amie-de-ta-soeur/, "amie-de-ta-soeur"], [/colocataire/, "colocataire"], [/patronne|superieure/, "patronne"], [/commercante/, "commercante"], [/^ex(?:-|$)/, "ex"], [/rencontre/, "rencontre"], [/^amie/, "amie"]];
+    const hit = ALIAS.find((x) => x[0].test(slug));
+    return hit ? hit[1] : slug;
+  }
   /** Famille de tempérament : décide du rythme, de ce qui la touche et de la vitesse de l'intimité.
    *  audace (mène le jeu) · vive (directe, taquine) · neutre · douce · reservee · froide */
   function tempGroup(c) {
@@ -8645,6 +8649,7 @@
           // pensées : « Il ne s'attendait pas à ça », « Il croit déjà avoir gagné », « et il adore ça »
           .replace(/(^|[*(\s])Il (ne |n')?(s'|se )?([a-zà-ÿ]{2,}ait)\b/g, (m, b, ng, se, v) => b + "Tu " + (ng || "") + (se ? (se === "s'" ? "t'" : "te ") : "") + v.replace(/ait$/, "ais"))
           .replace(/(^|[*(\s])Il (croit|sait|voit|doit|peut|veut|joue|adore|aime|ose|cherche|devine|comprend|attend)\b/g, (m, b, v) => b + "Tu " + ({ croit: "crois", sait: "sais", voit: "vois", doit: "dois", peut: "peux", veut: "veux", comprend: "comprends", attend: "attends" }[v] || v + "s"))
+          .replace(/(^|[*(\s])Il ne ([a-zà-ÿ]{2,}e) (pas|plus|rien|jamais)\b/g, (m, b, v, n) => b + "Tu ne " + v + "s " + n)
           .replace(/(^|[*(\s])Il se ([a-zà-ÿ]{2,}e)\b/g, (m, b, v) => b + "Tu te " + v + "s").replace(/(^|[*(\s])Il s'([a-zà-ÿ]{2,}e)\b/g, (m, b, v) => b + "Tu t'" + v + "s")
           .replace(/\bce qu'il (fait|dit|veut|cherche|attend|me fait)\b/g, (m, v) => "ce que tu " + ({ fait: "fais", dit: "dis", veut: "veux", cherche: "cherches", attend: "attends", "me fait": "me fais" }[v]))
           .replace(/,\s*ce [A-ZÀ-Ý][a-zà-ÿ]+(?=\s*[.!…)])/g, "")
