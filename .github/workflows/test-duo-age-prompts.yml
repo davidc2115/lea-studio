@@ -23,3 +23,5 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm test
+      - name: Tester les moteurs photo et la parité Android
+        run: node scripts/test-photo-provider-fallbacks.js

@@ -3983,8 +3983,9 @@
 
 
   const CLOUDFLARE_IMAGE_MODELS = [
-    "@cf/black-forest-labs/flux-2-klein-9b",
+    // Klein 4B est le choix par défaut : beaucoup moins de neurones que Klein 9B.
     "@cf/black-forest-labs/flux-2-klein-4b",
+    "@cf/black-forest-labs/flux-2-klein-9b",
     "@cf/black-forest-labs/flux-2-dev",
     "@cf/leonardo/lucid-origin",
     "@cf/leonardo/phoenix-1.0",
