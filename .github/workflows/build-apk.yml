@@ -8,7 +8,7 @@ on:
         required: true
         default: "1.0.1"
   push:
-    branches: [main]
+    branches: [main, "fix/one-pass-conversation-continuity-2026-12-24"]
     paths:
       - "android/**"
       - "public/**"
