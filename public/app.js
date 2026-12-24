@@ -3065,6 +3065,8 @@ async function generateProfileImage() {
       const via = res.engine === "mnn_opencl" ? " · MNN local (GPU OpenCL)" + (res.faceFixed ? " · visage de référence appliqué" : " · visage non corrigé")
         : res.engine === "mnn_cpu" ? " · MNN local (CPU)" + (res.faceFixed ? " · visage de référence appliqué" : " · visage non corrigé")
         : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
+        : res.fallbackFrom === "nvidia" ? " · ⚠ NVIDIA indisponible (" + String(res.nvidiaError || "").slice(0, 110) + ") → Cloudflare"
+        : res.engine === "nvidia" ? " via NVIDIA " + String(res.model || "").split("/").pop()
         : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
