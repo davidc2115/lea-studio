@@ -4738,6 +4738,14 @@
     add("Histoire jusqu'ici", String(m.story || "").slice(0, 600));
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
     if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (fait foi ; ne la récite pas)"); L.push(...M); }
+    // Suivi narratif : priorité à l'intention et au sujet en cours, pas seulement au dernier mot-clé.
+    L.push("SUIVI COMPLET DE LA CONVERSATION — PRIORITÉ");
+    L.push("- Garde le fil du sujet principal et les raisons pour lesquelles tu es venue / ce que tu cherches à comprendre. Un sujet important reste actif tant qu'il n'a pas reçu de réponse ou de résolution explicite ; ne l'abandonne pas au profit d'un flirt, d'une caresse ou d'un changement de sujet spontané.");
+    L.push("- Réponds d'abord au sens exact du dernier message. Si le joueur pose une question, réponds clairement à cette question avec les faits déjà établis ; ne remplace pas la réponse par une question, un geste ou une phrase vague. Si tu ignores réellement quelque chose, dis-le sans inventer.");
+    L.push("- Distingue strictement les personnes et leurs liens : ce qu'une tierce personne reproche au joueur ne devient pas ce qu'elle te reproche à toi. Ne transforme pas un conseil ou une confidence en déclaration d'amour, attirance ou permission.");
+    L.push("- Une action du joueur décrit uniquement ce que le joueur fait. Elle ne t'autorise pas à inventer un geste de ta part, un contact physique, un déplacement ou une escalade. Fais évoluer la scène par un seul pas crédible, compatible avec ton caractère et les actions déjà établies.");
+    L.push("- Conserve les hésitations, intentions, émotions et engagements déjà exprimés jusqu'à ce qu'un événement les fasse réellement évoluer. Ne change pas d'avis d'un message à l'autre sans cause visible.");
+    L.push("- Les photos, messages spéciaux et événements visuels font partie de la chronologie : si leur contenu visuel n'est pas disponible, ne prétends pas l'avoir vu ; utilise seulement le fait qu'une photo a été envoyée et demande une précision si nécessaire.");
     // ÉCRITURE
     L.push("ÉCRITURE");
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
@@ -8214,13 +8222,25 @@
     // Les refus déjà affichés sont retirés de l'historique : sinon le modèle « se cale » dessus et continue de refuser
     // Historique envoyé : tous les messages pas encore couverts par le résumé de l'histoire (rien ne tombe entre
     // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
+    const rawMsgs = Array.isArray(messages) ? messages : [];
     const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
-    const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
-    // Les photos et leurs légendes (« Hélène t'envoie une photo… ») restent hors de l'échange : placées juste avant son
-    // message, le modèle répondait à la photo au lieu de répondre à ce qu'il venait d'écrire
-    const realMsgs = (messages || []).filter((m) => m && !m.image && !PHOTO_CAPTION.test(String(m.content || "")) && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) && cleanText(m.content));
-    const winStart = upToStory > 0 && upToStory < realMsgs.length ? Math.min(upToStory, Math.max(0, realMsgs.length - 8)) : 0;
-    const all = realMsgs.slice(winStart).slice(-24);
+    const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\\s\\S]*?<\\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\\s\\S]*$/gi, "").trim();
+    // storyUpTo est un curseur dans le tableau original utilisé par maybeSummarizeStory.
+    // On applique ce curseur AVANT tout filtrage (photos/refus), sinon les index dérivent
+    // et des messages encore non résumés peuvent disparaître du contexte.
+    const winStart = upToStory > 0 && upToStory < rawMsgs.length ? Math.min(upToStory, Math.max(0, rawMsgs.length - 8)) : 0;
+    const realMsgs = rawMsgs.slice(winStart).filter((m) =>
+      m && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) &&
+      (cleanText(m.content) || m.image)
+    ).map((m) => {
+      const content = cleanText(m.content);
+      // L'image binaire reste hors du prompt, mais son événement et sa légende restent dans la chronologie.
+      // Ainsi « tu en penses quoi ? » garde son référent même si le modèle ne reçoit pas les pixels.
+      return Object.assign({}, m, {
+        content: content || (m.image ? "[ÉVÉNEMENT VISUEL : une photo a été envoyée dans cette conversation.]" : "")
+      });
+    });
+    const all = realMsgs.slice(-24);
     const hist = all.map((m, i) => {
       const content = cleanText(m.content);
       const fromEnd = all.length - 1 - i;
@@ -8288,7 +8308,11 @@
       // de l'histoire disparaissait justement quand le message du joueur était long
       // Historique : NVIDIA et Gemini (pas de plafond serré) voient les 20 derniers messages presque entiers ; Groq 12.
       // Avant : 8 messages, les plus anciens coupés à 350 caractères → elle oubliait ce qui s'était passé 5 messages plus tôt
-      const hist = v2 ? histFull.slice(eng === "groq" ? -12 : -20).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 8 ? 1200 : 600) })) : eco ? histFull.slice(-8).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 4 ? 800 : 350) })) : histFull;
+      const hist = v2 ? histFull.slice(eng === "groq" ? -12 : -20).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 4000 : a.length - i <= 8 ? 1200 : 600) })) : eco ? histFull.slice(-20).map((m, i, a) => {
+        const fromEnd = a.length - 1 - i;
+        const maxLen = fromEnd < 6 ? 1200 : fromEnd < 12 ? 700 : 450;
+        return { role: m.role, content: String(m.content || "").slice(0, maxLen) };
+      }) : histFull;
       // Même consigne de forme pour tous les moteurs (Groq comme Gemini) : gestes, paroles, pensée, longueur
       const lastUserTxt = (histFull.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "";
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
