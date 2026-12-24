@@ -4162,7 +4162,12 @@
     const keys = String((st && st.nvidiaKeys) || "").split(/[\n,;]+/).map((k) => k.trim()).filter((k) => k && !k.startsWith("#"));
     if (!keys.length) throw new Error("Ajoute une clé NVIDIA dans Réglages › Clés IA");
     const clean = String(prompt || "").replace(/\[\[[^\]]*\]\]\s*/g, "").replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*|Do NOT copy[^.]*\.\s*|input_image_\d[^.]*\.\s*/gi, "").replace(/\s+/g, " ").trim();
-    const p = clean + ", fully clothed adult woman, photorealistic, natural skin, detailed face";
+    const sober = clean
+      .replace(/BUST:[^.]*\.(?:\s*Realistic natural shape[^.]*\.)?/i, "")
+      .replace(/[^.]*(?:cleavage|nipples?|straining|dominates|nudity)[^.]*\./gi, "")
+      .replace(/\b(?:sensual|provocative|seductive|sexy|teasing|sultry|flirty)\b,?\s*/gi, "")
+      .replace(/\b(?:gigantic|enormous|massive|huge|very heavy|heavy)\s+/gi, "").replace(/\s+/g, " ").trim();
+    const p = sober + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
     let order = NV_IMG_MODELS.slice();
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
     // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
@@ -4185,7 +4190,11 @@
           if (!det) { try { const m = raw.match(/\{"detail":\s*\[[\s\S]*\]\s*\}/); if (m) det = JSON.parse(m[0]).detail; } catch (_) {} }
           if (!det || !det.length) break;
           const extra = det.filter((d) => /extra_forbidden/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k && k in body);
-          const size = det.some((d) => Array.isArray(d.loc) && /^(width|height)$/.test(String(d.loc[d.loc.length - 1])));
+          const size = det.some((d) => Array.isArray(d.loc) && /^(width|height)$/.test(String(d.loc[d.loc.length - 1])) && !/missing/.test(String(d.type)));
+          // champ OBLIGATOIRE manquant (« seed : Field required ») : valeur par défaut ajoutée
+          const DEF = { seed: 0, steps: 4, width: 1024, height: 1024, samples: 1, cfg_scale: 0, mode: "base" };
+          const missing = det.filter((d) => /missing/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k in DEF && !(k in body));
+          if (missing.length) { body = Object.assign({}, body); missing.forEach((k) => { body[k] = DEF[k]; }); continue; }
           // champ refusé sans nom lisible : on ne garde que le prompt
           if (!extra.length && det.some((d) => /extra_forbidden/.test(String(d.type))) && Object.keys(body).length > 1) { body = { prompt: body.prompt }; continue; }
           if (!extra.length && !(size && body.width !== 1024)) break;
