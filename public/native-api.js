@@ -8224,7 +8224,7 @@
     // les deux), au plus 22 ; le résumé et la mémoire longue portent le reste. Moins de jetons par message.
     const rawMsgs = Array.isArray(messages) ? messages : [];
     const upToStory = Math.max(0, parseInt(loadLongTermMemory(charId).storyUpTo, 10) || 0);
-    const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\\s\\S]*?<\\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\\s\\S]*$/gi, "").trim();
+    const cleanText = (s) => String(s || "").replace(/<LEA_MEMORY>[\s\S]*?<\/LEA_MEMORY>/gi, "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").trim();
     // storyUpTo est un curseur dans le tableau original utilisé par maybeSummarizeStory.
     // On applique ce curseur AVANT tout filtrage (photos/refus), sinon les index dérivent
     // et des messages encore non résumés peuvent disparaître du contexte.
