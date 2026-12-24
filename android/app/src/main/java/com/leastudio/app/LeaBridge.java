@@ -612,9 +612,11 @@ public class LeaBridge {
                         int seed = (int) ((System.nanoTime() ^ System.currentTimeMillis() ^ (long) (Math.random() * 1e12)) & 0x7fffffff);
                         // [[wide]] : duo, image en paysage pour que les deux tiennent côte à côte
                         final boolean cfWide = promptSafe.contains("[[wide]]");
-                        String promptClean = promptSafe.replace("[[wide]]", "").replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "").trim();
+                        final boolean editMode = promptSafe.contains("[[edit]]");
+                        String promptClean = promptSafe.replace("[[wide]]", "").replace("[[edit]]", "").replaceAll("\\[\\[cf_strength:[0-9.]+\\]\\]\\s*", "").trim();
                         if (isFlux2) {
-                            String p2 = faceBytes != null
+                            // [[edit]] : input_image_0 est une vraie photo à retoucher (pas une toile de mise en page)
+                            String p2 = editMode ? promptClean : faceBytes != null
                                 ? "input_image_1 is a close-up of HER FACE: the woman must have exactly this face, hair colour and skin tone. input_image_0 is only a rough layout: the blurred grey shape shows where and how big her body is, it is NOT her clothing and NOT a grey garment. " + promptClean
                                 : promptClean;
                             String flux2Prompt = p2.length() > 1600 ? p2.substring(0, 1600) : p2;

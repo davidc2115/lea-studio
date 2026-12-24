@@ -4117,7 +4117,7 @@
       // Référence = visage seul (sauf silhouettes rondes) : la photo entière transmettait aussi sa
       // poitrine et sa silhouette (une photo de profil à petite poitrine donnait toujours une petite poitrine)
       const useFaceOnly = plusSizeChar ? false : !(options && options.faceOnlyRef === false);
-      referenceB64 = await profileReferenceJpegB64(character, useFaceOnly, !plusSizeChar);
+      referenceB64 = options && options.noRef ? null : await profileReferenceJpegB64(character, useFaceOnly, !plusSizeChar);
     } catch (e) {
       referenceB64 = null;
     }
@@ -4219,16 +4219,57 @@
     throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (lastDetail ? " — détail 422 : " + lastDetail : "") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
+  /** Un appel Cloudflare natif avec 2 images (scène + visage), en essayant les comptes ; renvoie la clé de galerie ou "". */
+  async function cfRunX(st, model, prompt, charId, imgB64, faceB64) {
+    const creds = parseCloudflareCreds(st);
+    let start = 0;
+    try { start = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+    for (let offset = 0; offset < creds.length; offset++) {
+      const cred = creds[(start + offset) % creds.length];
+      const jobId = String(window.LeaAndroid.cloudflareImageStartX(cred.account, cred.token, model, String(prompt).slice(0, 2048), charId, imgB64, faceB64) || "");
+      if (!jobId) continue;
+      const t0 = Date.now();
+      let auth = false;
+      while (Date.now() - t0 < 180000) {
+        await new Promise((r) => setTimeout(r, 500));
+        const stt = String(window.LeaAndroid.httpPostJsonPoll(jobId) || "");
+        if (stt === "pending") continue;
+        if (stt.indexOf("error:") === 0) { auth = /401|403|429|quota|limit|unauthori[sz]ed|forbidden/i.test(stt); break; }
+        let data = null; try { data = JSON.parse(stt.indexOf("done:") === 0 ? stt.slice(5) : stt); } catch (_) {}
+        if (data && data.galleryKey) return String(data.galleryKey);
+        break;
+      }
+      if (!auth) break;
+    }
+    return "";
+  }
   async function generateCloudflareImage(prompt, st, character, options) {
     try { await resolveCloudflareAccounts(st); } catch (_) {}
     const creds = parseCloudflareCreds(st);
     if (!creds.length) throw new Error("Configure Cloudflare (Account ID + token) dans Réglages");
     let start = 0;
     try { start = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
+    const rawPrompt0 = String(prompt || "");
     const prepared = await cloudflarePromptAndRef(prompt, character, options);
     prompt = prepared.prompt;
     const referenceB64 = prepared.referenceB64;
     const model = sanitizeCloudflareModel(st && st.cfModel);
+    // En 2 étapes quand la référence est le visage seul : FLUX.2 recopiait le cadrage de ce gros plan (toujours un
+    // portrait studio). 1) la scène en texte seul (pose, lieu, tenue, corps justes) ; 2) retouche de CETTE image avec
+    // le visage de la photo de profil (input_image_1), le cadrage restant celui de la scène.
+    const A = window.LeaAndroid;
+    if (referenceB64 && !(options && options._step) && !(options && options.faceOnlyRef === false) && A && typeof A.cloudflareImageStartX === "function" && typeof A.loadGalleryImage === "function" && /flux-2/i.test(String(model || "@cf/black-forest-labs/flux-2-klein-9b"))) {
+      const textOnly = "Photorealistic full-body photo matching the character description exactly. Follow age, hair, body type and proportions from the description. " + rawPrompt0.replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*/gi, "");
+      const sceneKey = await generateCloudflareImage(textOnly, st, character, Object.assign({}, options || {}, { _step: 1, noRef: true }));
+      try {
+        const sceneB64 = String(A.loadGalleryImage(String(sceneKey)) || "");
+        if (sceneB64.length < 1000) return sceneKey;
+        const edit = "[[edit]] Edit image 0: keep image 0 exactly as it is — same framing, pose, clothes, background, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.";
+        const key2 = await cfRunX(st, model, edit, String(character && character.id || "lea"), sceneB64, referenceB64);
+        if (key2) { try { A.deleteGalleryImage(String(sceneKey)); } catch (_) {} return key2; }
+      } catch (_) {}
+      return sceneKey; // la scène est juste même si la retouche du visage a échoué
+    }
 
     if (window.LeaAndroid && typeof window.LeaAndroid.cloudflareImageStart === "function"
         && typeof window.LeaAndroid.httpPostJsonPoll === "function") {
