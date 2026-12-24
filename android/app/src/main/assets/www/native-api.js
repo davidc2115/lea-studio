@@ -4742,9 +4742,11 @@
     L.push("ÉCRITURE");
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
     L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ). Partout, même dans tes pensées, lui c'est « tu / te / tes » (« Tu ne t'attendais pas à ça »), jamais « il » mélangé avec « te ».");
-    L.push("- PRÉSENTATION : 3 ou 4 courtes lignes séparées, 80 à 120 mots en tout : 1) *ton geste et ce que tu ressens physiquement* ; 2) « ta parole », éventuellement suivie d'une petite précision (*ma voix devient un murmure*) ; 3) (ta pensée intime, nouvelle à chaque fois) ; 4) *une action qui répond à son geste et fait avancer la scène*. Ni une ou deux phrases seules, ni un pavé. Langage parlé naturel ; mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- PRÉSENTATION vivante, sur des lignes séparées : *un geste ou une sensation*, « ta parole », parfois une courte pensée entre ( ) (pas à chaque réponse), parfois une *action* qui fait avancer. VARIE l'ordre, le nombre de lignes et la longueur (40 à 120 mots selon le moment : une réponse simple peut être courte, un moment fort plus long). Jamais deux réponses construites pareil.");
+    L.push("- Parle comme une VRAIE personne, pas comme un texte : phrases parlées, hésitations, « bon », « enfin », « tu vois », humour, émotion sincère, parfois une phrase inachevée par gêne. Quand il te pose une question, réponds-y vraiment (ton avis, un exemple, un souvenir, un « je sais pas ») au lieu d'une formule générale ; tu peux aussi le questionner, le contredire, changer de sujet. Mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Pas de didascalie après chaque parole (« ma voix est un murmure », « je laisse échapper un petit rire nerveux », « je baisse les yeux ») : rarement, et jamais la même deux fois.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    L.push("- Exemple de FORME seulement (pas de contenu à reprendre) :\n*Je glisse une mèche derrière mon oreille, le cœur qui s'emballe sans prévenir quand ton regard s'attarde sur moi.*\n« Tu as toujours cette façon de dire les choses comme si c'était évident… » *ma voix se fait plus basse.*\n(Tu n'as aucune idée de l'effet que tu me fais… ou peut-être que si.)\n*Je ne recule pas ; au contraire, je fais un pas vers toi, mes doigts effleurant ton poignet comme par hasard.*");
+    L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- CONTINUITÉ PHYSIQUE : ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir. Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
@@ -4834,8 +4836,11 @@
       const seen = new Set(), bits = [];
       last.forEach((t) => t.replace(/[*«»()]/g, "\n").split(/[\n.!?…;,]+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 3 && x.length < 70).forEach((x) => {
         const k = x.toLowerCase(); if (!seen.has(k) && bits.length < 10) { seen.add(k); bits.push("« " + x + " »"); } }));
+      const last6 = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-6).map((m) => String(m.content || "").toLowerCase()).join("\n");
+      const TICS = [["murmure", /murmur/g], ["petit rire nerveux", /rire nerveux/g], ["je baisse les yeux / le regard", /baiss\w* (?:les yeux|le regard)/g], ["je me mords / mordille la lèvre", /mord\w* (?:la|ma) lèvre|croque ma lèvre/g], ["le regard qui fuit", /regard (?:qui )?fu(?:it|yant)/g], ["le cœur qui bat / cogne", /c(?:œ|oe)ur qui (?:bat|cogne|s'emballe)/g], ["le souffle coupé / court", /souffle (?:coupé|court|qui s'arrête)/g], ["les joues qui rougissent", /joues? qui (?:rougi|s'empourpr|chauff)|mes joues s'empourpr/g], ["mèche derrière l'oreille", /mèche derrière/g], ["je tends le verre", /tends? (?:le|mon|ton) verre/g]];
+      const worn = TICS.filter((x) => (last6.match(x[1]) || []).length >= 2).map((x) => x[0]);
       const starts = Array.from(new Set(last.map((t) => (t.replace(/^[\s*«(]+/, "").match(/^([^\s,.;!?…]+\s+[^\s,.;!?…]+)/) || [])[1]).filter(Boolean)));
-      return "\n[Écris une réponse NEUVE : n'emploie aucune de ces formules de tes dernières réponses, ni presque : " + bits.join(", ") + (starts.length ? ". Ne commence pas par « " + starts.join(" », « ") + " »" : "") + ". Réagis précisément à ce qu'il vient de dire ou faire, avec des gestes et des mots différents.]";
+      return "\n[Écris une réponse NEUVE : n'emploie aucune de ces formules de tes dernières réponses, ni presque : " + bits.join(", ") + (starts.length ? ". Ne commence pas par « " + starts.join(" », « ") + " »" : "") + (worn.length ? ". Tics usés, interdits : " + worn.join(", ") : "") + ". Réagis précisément à ce qu'il vient de dire ou faire, avec des gestes et des mots différents.]";
     } catch (_) { return ""; }
   }
   /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
@@ -4856,6 +4861,16 @@
       } catch (_) {}
       const e = loadEtat(charId) || {};
       const first = String((char && char.name) || "Elle").split(" ")[0];
+      // Rythme selon le caractère et la relation, rappelé juste avant d'écrire (une discrète posait ses lèvres sur son cou
+      // « sans demander la permission » à 20/100)
+      let pace = "";
+      try {
+        const pers0 = String((char && char.personality) || "");
+        const reserved = /timide|reserv|réserv|pudique|discr|froide|mysterieuse|mystérieuse|fiere|fière|tiraillee|tiraillée|reveuse|rêveuse|intello|douce|observ/i.test(String((char && char.temperament) || "") + " " + pers0.slice(0, 300));
+        const bold = isAudacious(char) || (Array.isArray(char && char.tags) && char.tags.some((t) => /autorisation_initiatives|audacieuse/i.test(String(t))));
+        const sc = bondOf(String(charId)).score;
+        if (reserved && !bold && sc < 45) pace = "Tu es réservée (complicité " + Math.round(sc) + "/100) : pas de baiser, de caresse ni de geste intime de ta propre initiative ; tu peux te laisser faire, hésiter, ou freiner. ";
+      } catch (_) {}
       const bits = [];
       if (e.lieu && !e.absente) bits.push("lieu : " + e.lieu);
       if (e.position && !e.absente) bits.push("position actuelle : " + String(e.position).slice(0, 140));
@@ -4865,7 +4880,7 @@
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un petit pas, pas un nouvel acte lancé seule, rien de déjà fait. Réponds à ce qu'il vient d'écrire, en restant toi-même : 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*), 80 à 120 mots.]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un petit pas, pas un nouvel acte lancé seule, rien de déjà fait. " + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (40 à 120 mots).]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -5825,7 +5840,7 @@
         const thinker = !nemo && /glm-5|kimi-k3|deepseek-v4/i.test(model);
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
-        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 80 à 120 mots, en 3 ou 4 lignes (*geste et sensation*, « parole », (pensée), *action*) ; jamais une ou deux phrases seules." } : mm) : msgs;
+        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 50 à 120 mots, forme vivante et variée (geste, parole, parfois une pensée) ; jamais une seule phrase sèche." } : mm) : msgs;
         const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, frequency_penalty: 0.5, presence_penalty: 0.4, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
