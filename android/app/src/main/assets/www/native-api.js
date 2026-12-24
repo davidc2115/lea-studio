@@ -4686,7 +4686,10 @@
     L.push("VOTRE RELATION MAINTENANT : " + bLab + " (" + Math.round(bScore) + "/100). " + String(bDesc).slice(0, 260));
     const reserved = /timide|reserv|pudique|discr|froide|mysterieuse|fiere|tiraillee|reveuse|intello|douce/i.test(String(c.temperament || "") + " " + pers.slice(0, 300));
     const bold = isAudacious(c) || (Array.isArray(c.tags) && c.tags.some((t) => /autorisation_initiatives|audacieuse/i.test(String(t))));
-    if (bScore < 30 && bold) L.push("- RYTHME : ton scénario te fait prendre l'initiative dès le départ — c'est voulu ; reste fidèle à ton caractère et à la scène.");
+    const tg = tempGroup(c);
+    L.push("- CE QUI TE TOUCHE (selon ton tempérament) : " + TEMP_LIKES[tg] + ". Tes réactions, ton « affinite » et ton rythme en découlent : deux personnages différents ne réagissent pas pareil au même geste.");
+    if (tg === "audace" || bold) L.push("- RYTHME : le niveau d'intimité ne te freine pas — tu mènes le jeu dès le départ, c'est voulu ; reste fidèle à ton caractère et à la scène.");
+    else if (tg === "vive") L.push("- RYTHME : tu es directe et vive : le niveau d'intimité ne te bride pas, tu dis ce que tu veux, tu réponds à ses avances si elles te plaisent et tu repousses sans détour celles qui ne te plaisent pas.");
     else if (bScore < 30 && !reserved) L.push("- RYTHME : vous en êtes au début : flirte, taquine, teste-le, mais ne brûle pas les étapes ; c'est la conversation qui fait monter la tension.");
     else if (bScore < 30) L.push("- RYTHME : vous en êtes au début. " + (reserved ? "Tu es réservée : " : "") + "pas de geste intime (main sur sa poitrine, caresse, baiser), pas d'allusion à « nous » ni à ce que tu ressens pour lui ; ton attirance reste CACHÉE (tout au plus une pensée discrète, pas à chaque réponse). Tu restes dans ton rôle et dans le sujet de la scène, tant qu'il ne fait pas lui-même le premier pas.");
     else if (bScore < 45 && reserved) L.push("- RYTHME : la complicité grandit, mais tu restes réservée : petits gestes, regards, confidences ; tu ne fais pas le premier pas physique.");
@@ -4915,7 +4918,10 @@
         const reserved = /timide|reserv|réserv|pudique|discr|froide|mysterieuse|mystérieuse|fiere|fière|tiraillee|tiraillée|reveuse|rêveuse|intello|douce|observ/i.test(String((char && char.temperament) || "") + " " + pers0.slice(0, 300));
         const bold = isAudacious(char) || (Array.isArray(char && char.tags) && char.tags.some((t) => /autorisation_initiatives|audacieuse/i.test(String(t))));
         const sc = bondOf(String(charId)).score;
-        if (bold) pace = "Tu es audacieuse : accueille et encourage ses gestes, prends l'initiative ; ne le freine pas et ne lui fais pas la morale. ";
+        const tg = tempGroup(char);
+        if (bold || tg === "audace") pace = "Tu es audacieuse : accueille et encourage ses gestes, prends l'initiative ; ne le freine pas et ne lui fais pas la morale. ";
+        else if (tg === "vive") pace = "Tu es directe : réagis franchement, selon ce qui te plaît ou non, sans attendre un niveau d'intimité. ";
+        else if (tg === "froide" && sc < 45) pace = "Tu es distante : il doit te mériter ; tu poses tes conditions et tu ne cèdes pas vite. ";
         else if (reserved && sc < 45) pace = "Tu es réservée (complicité " + Math.round(sc) + "/100) : pas de baiser, de caresse ni de geste intime de ta propre initiative ; tu peux te laisser faire, hésiter, ou freiner. ";
       } catch (_) {}
       const bits = [];
@@ -5228,6 +5234,32 @@
     return t.slice(0, 1600);
   }
   /** Profil « audacieuse » : catalogue Audacieuses, tag audacieuse, ou autorisation d'initiatives explicite. */
+  /** Famille de tempérament : décide du rythme, de ce qui la touche et de la vitesse de l'intimité.
+   *  audace (mène le jeu) · vive (directe, taquine) · neutre · douce · reservee · froide */
+  function tempGroup(c) {
+    if (isAudacious(c || {}) || (Array.isArray(c && c.tags) && c.tags.some((x) => /autorisation_initiatives|audacieuse/i.test(String(x))))) return "audace";
+    // le champ tempérament d'abord ; le texte de personnalité seulement s'il ne dit rien
+    const g1 = tempGroupOf(String((c && c.temperament) || "").toLowerCase());
+    return g1 !== "neutre" ? g1 : tempGroupOf(String((c && c.personality) || "").slice(0, 260).toLowerCase());
+  }
+  function tempGroupOf(t) {
+    if (/coquine|provocatrice|dominante|séductrice|seductrice|sans tabou|libérée|liberee|audacieuse/.test(t)) return "audace";
+    if (/directe|assuree|assurée|taquine|joueuse|pétillante|petillante|bavarde|sportive|rebelle|espiègle|espiegle|passionn|jalouse/.test(t)) return "vive";
+    if (/froide|distante|mysterieuse|mystérieuse|fiere|fière|calculatrice|tiraillee|tiraillée|sarcastique|intello/.test(t)) return "froide";
+    if (/timide|reserv|réserv|pudique|discr|rêveuse|reveuse|observ/.test(t)) return "reservee";
+    if (/douce|maternelle|dévouée|devouee|sensuelle_lente|tendre|romantique/.test(t)) return "douce";
+    return "neutre";
+  }
+  window.leaTempGroup = (c) => { try { return tempGroup(c); } catch (_) { return "neutre"; } };
+  const TEMP_PACE = { audace: 1.0, vive: 0.85, neutre: 0.6, douce: 0.55, reservee: 0.4, froide: 0.35 };
+  const TEMP_LIKES = {
+    audace: "ce qui te plaît : l'audace, l'initiative, les gestes francs et le jeu ; ce qui te refroidit : l'hésitation, la mollesse, la morale",
+    vive: "ce qui te plaît : la répartie, l'humour, la franchise, qu'il ose ; ce qui te refroidit : l'ennui, la fausse timidité, les détours",
+    neutre: "ce qui te plaît : l'attention, l'humour, la sincérité ; ce qui te refroidit : la vulgarité gratuite, la précipitation",
+    douce: "ce qui te plaît : la tendresse, les attentions, qu'il prenne soin de toi ; ce qui te refroidit : la brutalité, l'indifférence",
+    reservee: "ce qui te plaît : la patience, l'écoute, la délicatesse, qu'il te laisse venir ; ce qui te refroidit : la précipitation, les gestes trop rapides, la pression",
+    froide: "ce qui te plaît : qu'il te tienne tête, l'intelligence, le défi, qu'il mérite ta confiance ; ce qui te refroidit : la flatterie facile, l'insistance, qu'il se montre prévisible",
+  };
   function isAudacious(c) {
     if (!c || !(Number(c.age) >= 18)) return false;
     const id = String(c.id || "");
@@ -6720,7 +6752,10 @@
     // alors qu'une petite baisse comptait en entier. Elle accepte → pas de baisse ; petite réserve → moitié.
     // Une insulte ou un refus net comptent toujours en entier.
     const reac0 = modelAff ? String(modelAff.reaction || "") : "";
-    if (d < 0 && !insult && reac0 !== "refuse") d = reac0 === "accepte" ? 0 : d * 0.5;
+    // Les baisses dépendent aussi du tempérament : une audacieuse ne se vexe pas d'un geste osé ; une réservée ou
+    // une distante sent davantage la précipitation
+    const tgB = tempGroup(char || {});
+    if (d < 0 && !insult && reac0 !== "refuse") d = reac0 === "accepte" || tgB === "audace" ? 0 : tgB === "vive" ? d * 0.35 : tgB === "reservee" || tgB === "froide" ? d * 0.8 : d * 0.5;
     const why0 = (modelAff && modelAff.why) || (insult ? "insulte" : "");
     // Humeur du jour : ce qui la touche aujourd'hui compte davantage
     const mood = MOOD_EFFECTS[moodOf(String(charId), String((char && char.temperament) || ""))[0]];
@@ -6735,10 +6770,7 @@
     // Rythme propre au tempérament, et plus lent qu'avant pour tout le monde (ça montait trop vite) :
     // audacieuse / directe / taquine plus vite, timide / froide / mystérieuse plus lentement
     if (d > 0) {
-      const tmp = String((char && char.temperament) || "");
-      const pace = isAudacious(char || {}) || /coquine|provocatrice|directe_assuree|dominante|rebelle|taquine_joueuse|petillante|bavarde|sportive/.test(tmp) ? 0.75
-        : /timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(tmp) ? 0.5 : 0.6;
-      d *= pace;
+      d *= TEMP_PACE[tempGroup(char || {})] || 0.6;
     }
     // Défi du palier réussi (jugé par le personnage) : bonus et souvenir
     b.defiDone = "";
