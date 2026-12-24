@@ -4146,7 +4146,7 @@
   const NV_IMG_MODELS = [
     // Cosmos3 Nano : autre route (/v1/cosmos/…), mode text2image, réponse { b64_image } ; refus = 422
     ["cosmos:nvidia/cosmos3-nano", (p) => ({ model_mode: "text2image", prompt: p.slice(0, 4000), negative_prompt: "nude, naked, deformed, extra fingers, blurry, cartoon", num_inference_steps: 35, guidance_scale: 4, flow_shift: 3, resolution: "720_3_4", num_frames: 1, fps: 24 })],
-    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 4, seed: 0 })],
+    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216 })],
     ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
     ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
     ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
@@ -4167,7 +4167,22 @@
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
         const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
-        const r = await httpPostJson(url, mk(p), { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
+        // 422 « extra_forbidden » : le point d'accès refuse un champ (schéma réel ≠ documentation) → on le retire et on
+        // renvoie, jusqu'à 3 fois ; taille refusée → 1024×1024
+        let body = mk(p), r = null;
+        for (let fix = 0; fix < 4; fix++) {
+          r = await httpPostJson(url, body, { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
+          const raw = String((r && (r.text || r.error)) || "");
+          let det = r && r.json && Array.isArray(r.json.detail) ? r.json.detail : null;
+          if (!det) { try { const m = raw.match(/\{"detail":\s*\[[\s\S]*\]\s*\}/); if (m) det = JSON.parse(m[0]).detail; } catch (_) {} }
+          if (!det || !det.length) break;
+          const extra = det.filter((d) => /extra_forbidden/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k && k in body);
+          const size = det.some((d) => Array.isArray(d.loc) && /^(width|height)$/.test(String(d.loc[d.loc.length - 1])));
+          // champ refusé sans nom lisible : on ne garde que le prompt
+          if (!extra.length && det.some((d) => /extra_forbidden/.test(String(d.type))) && Object.keys(body).length > 1) { body = { prompt: body.prompt }; continue; }
+          if (!extra.length && !(size && body.width !== 1024)) break;
+          body = Object.assign({}, body); extra.forEach((k) => { delete body[k]; }); if (size) { body.width = 1024; body.height = 1024; }
+        }
         const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json && r.json.b64_image ? { base64: r.json.b64_image, finishReason: "SUCCESS" } : null;
         if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
           try { localStorage.setItem("lea.nvImgModel", model); } catch (_) {}
