@@ -4126,7 +4126,12 @@
       const rawPrompt = String(prompt || "");
       const hasLock = /FACE(?: IDENTITY)? LOCK|input_image_0 IDENTITY/i.test(rawPrompt);
       if (!hasLock) {
-        prompt = "FACE IDENTITY LOCK from input_image_0: same adult woman face eyes nose lips hair skin as reference. " +
+        // Scène (pose, lieu, tenue) EN TÊTE : sinon FLUX recopiait le portrait de référence (même cadrage studio, fond gris)
+        const pick = (re) => { const m = rawPrompt.match(re); return m ? m[1].trim().replace(/\.$/, "") : ""; };
+        const sPose = pick(/PRIORITY POSE:\s*([^.]+)/i), sPlace = pick(/PRIORITY LOCATION:\s*([^.]+)/i), sWear = pick(/PRIORITY OUTFIT:\s*([^.]+)/i);
+        const sceneHead = (sPose || sPlace || sWear) ? "NEW PHOTO, NEW COMPOSITION: " + [sPose, sPlace ? "in " + sPlace : "", sWear ? "wearing " + sWear : ""].filter(Boolean).join(", ") +
+          ". Different framing, background, clothing and pose from input_image_0 (not a studio headshot, not a grey backdrop). " : "";
+        prompt = sceneHead + "FACE IDENTITY LOCK from input_image_0: same adult woman face eyes nose lips hair skin as reference. " +
           "Do NOT copy clothing pose or background from input_image_0. " +
           (canonicalCup ? ("Profile bust size " + canonicalCup + ". ") : "") +
           rawPrompt;
@@ -4162,7 +4167,7 @@
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
     // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
     try { if (Number(localStorage.getItem("lea.nvImgOff") || 0) > Date.now()) throw new Error("NVIDIA images : non ouvertes à ce compte (410/403 au dernier essai) — réessai automatique dans quelques heures"); } catch (e) { if (/NVIDIA images/.test(String(e.message))) throw e; }
-    let lastErr = "";
+    let lastErr = "", lastDetail = "";
     const errs = [];
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
@@ -4174,6 +4179,9 @@
           r = await httpPostJson(url, body, { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
           const raw = String((r && (r.text || r.error)) || "");
           let det = r && r.json && Array.isArray(r.json.detail) ? r.json.detail : null;
+          // le pont Android renvoie { error: "http 422", body: "{\"detail\":[…]}" } : le détail est dans body
+          if (!det && r && r.json && r.json.body) { try { const b = JSON.parse(String(r.json.body)); if (b && Array.isArray(b.detail)) det = b.detail; } catch (_) {} }
+          if (det && det.length) lastDetail = det.map((d) => (Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "") + " " + String(d.msg || d.type || "")).join(" ; ").slice(0, 160);
           if (!det) { try { const m = raw.match(/\{"detail":\s*\[[\s\S]*\]\s*\}/); if (m) det = JSON.parse(m[0]).detail; } catch (_) {} }
           if (!det || !det.length) break;
           const extra = det.filter((d) => /extra_forbidden/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k && k in body);
@@ -4199,7 +4207,7 @@
     }
     const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
     if (closed) { try { localStorage.setItem("lea.nvImgOff", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
-    throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
+    throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (lastDetail ? " — détail 422 : " + lastDetail : "") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
   async function generateCloudflareImage(prompt, st, character, options) {
