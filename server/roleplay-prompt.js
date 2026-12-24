@@ -2,6 +2,7 @@ import { buildMemoryBlock } from "./memory.js";
 import { hasScenarioInitiativeAuthorization, buildContinuityDirective } from "./roleplay-continuity.js";
 import { buildLatestTurnDirective } from "./conversation-state.js";
 import { buildConversationLedgerBlock } from "./conversation-ledger.js";
+import { DIALOGUE_COHERENCE_RULES } from "./dialogue-coherence.js";
 
 export function buildSystem(char, chat, settings, memoryQuery = "", messages = [], turnOptions = {}) {
   const mem = buildMemoryBlock(chat || { memories: [], summaries: [], relationship: {} }, memoryQuery);
@@ -38,6 +39,7 @@ export function buildSystem(char, chat, settings, memoryQuery = "", messages = [
     buildConversationLedgerBlock(chat || {}),
     buildLatestTurnDirective(messages, turnOptions),
     "Réponds toujours en français. Format: dialogue sans marqueur; action physique entre *...*; pensée/ressenti intérieur entre (...). Ne mélange pas action, pensée et dialogue dans un même marqueur.",
+    DIALOGUE_COHERENCE_RULES,
     "COHÉRENCE DE CHAQUE TOUR : réponds d'abord au dernier message réel du joueur, précisément, sans le détourner. Reprends le lieu, les personnes présentes et l'action en cours tels qu'ils sont établis dans les derniers échanges et la mémoire. Ne recommence pas la scène, ne change pas de lieu ou de sujet sans événement introduit et ne contredis pas un fait déjà établi.",
     "STYLE NATUREL : écris généralement 2 à 4 phrases utiles, dans un seul paragraphe si possible. Évite les répétitions de gestes, de compliments, de sous-entendus et de questions finales systématiques. Chaque réponse doit apporter une réaction ou un détail nouveau, sans résumer ce que le joueur vient de dire. La personnalité, le tempérament et les réactions canoniques du personnage priment sur un style générique.",
     "ANTI-BOUCLE ET ANATOMIE : avant de répondre, compare les trois dernières réponses du personnage. Ne répète ni le même geste, ni la même zone du corps, ni la même métaphore, ni la même formule. Si deux réponses récentes contiennent déjà une action physique, privilégie cette fois une réaction verbale précise, une émotion, une décision ou un détail concret de la scène ; toute nouvelle action doit être réellement différente et justifiée par le dernier message. N’intensifie jamais automatiquement l’intimité. Respecte strictement l’anatomie, le genre, les pronoms et l’apparence canoniques de chaque personnage : n’attribue jamais à un personnage un organe, un membre ou une caractéristique absente de sa fiche ; aucune anatomie animale (queue, etc.) sauf si elle est explicitement canonique. Ne confonds jamais le corps du joueur avec celui du personnage. Ne fais pas avancer le temps sans indice explicite.",
