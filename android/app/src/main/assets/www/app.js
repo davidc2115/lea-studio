@@ -3248,6 +3248,13 @@ function renderSettings() {
           <p class="hint">Les personnages s'adressent à toi au masculin ou au féminin.</p>
         </div>
         <div class="settings-block">
+          <label>Style de dialogue</label>
+          <div class="set-seg" id="set-dstyle-seg">
+            ${[["actuel", "✨ Actuel"], ["classique", "📜 Classique (avant NVIDIA)"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.promptV1 ? "classique" : "actuel") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+          </div>
+          <p class="hint">Classique : l'ancienne consigne complète du personnage (celle d'avant l'arrivée de NVIDIA), avec la mémoire actuelle. À comparer sur une nouvelle conversation.</p>
+        </div>
+        <div class="settings-block">
           <label for="set-bio">Biographie</label>
           <textarea class="edit-area" id="set-bio" rows="3" placeholder="Homme, 38 ans, …">${escapeHtml(s.userBio || "")}</textarea>
         </div>
@@ -3501,6 +3508,7 @@ function renderSettings() {
         userBio: ($("set-bio") && $("set-bio").value.trim()) || "",
         userGender: (() => { const b = document.querySelector("#set-gender-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.userGender || "homme"); })(),
         chatEngine: ($("set-model") && $("set-model").value) || "gemini",
+        promptV1: (() => { const b = document.querySelector("#set-dstyle-seg .set-seg-btn.is-on"); return b ? b.dataset.value === "classique" : !!s.promptV1; })(),
       });
       saveSettings(next);
       if (hordeApiKey && hordeApiKey !== "0000000000") {
@@ -3562,6 +3570,13 @@ function renderSettings() {
       root.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
       try { saveSettings(Object.assign({}, loadSettings(), { userGender: b.dataset.value })); } catch (_) {}
       try { toast(b.dataset.value === "femme" ? "👩 Les personnages s'adresseront à toi au féminin." : "👨 Les personnages s'adresseront à toi au masculin."); } catch (_) {}
+    };
+  });
+  root.querySelectorAll("#set-dstyle-seg .set-seg-btn").forEach((b) => {
+    b.onclick = () => {
+      root.querySelectorAll("#set-dstyle-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+      try { saveSettings(Object.assign({}, loadSettings(), { promptV1: b.dataset.value === "classique" })); } catch (_) {}
+      try { toast(b.dataset.value === "classique" ? "📜 Dialogue classique (consigne d'avant NVIDIA)." : "✨ Dialogue actuel."); } catch (_) {}
     };
   });
   root.querySelectorAll("#set-model-seg .set-seg-btn").forEach((b) => {

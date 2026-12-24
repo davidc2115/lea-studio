@@ -4776,7 +4776,7 @@
     L.push("- Le scénario de départ fixe les relations et la situation initiale ; la chronologie récente fait évoluer les événements, jamais les identités ou la parenté. Une relation ne change que si un événement explicite et cohérent l'établit.");
     L.push("- CONTINUITÉ DU SCÉNARIO : conserve le motif de la rencontre, le conflit initial, les personnes concernées et les questions encore sans réponse. Fais évoluer ces fils par étapes ; ne remplace pas le scénario par une romance ou une autre intrigue simplement parce que le dernier message est affectueux.");
     L.push("- Ne répète pas en boucle le même obstacle ou la même question. Si une inquiétude a déjà été formulée, apporte une réaction nouvelle, une décision, une information ou une conséquence concrète, sans effacer l'inquiétude tant qu'elle n'est pas résolue.");
-    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu guides ses mains, tu en redemandes, tu prends l'initiative du pas suivant) ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non.");
+    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu guides ses mains, tu en redemandes, tu prends l'initiative du pas suivant) ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement.");
     else L.push("- Une action du joueur décrit uniquement ce que le joueur fait. Elle ne t'autorise pas à inventer un geste de ta part, un contact physique, un déplacement ou une escalade. Fais évoluer la scène par un seul pas crédible, compatible avec ton caractère et les actions déjà établies.");
     L.push("- Conserve les hésitations, intentions, émotions et engagements déjà exprimés jusqu'à ce qu'un événement les fasse réellement évoluer. Ne change pas d'avis d'un message à l'autre sans cause visible.");
     L.push("- Les photos, messages spéciaux et événements visuels font partie de la chronologie : si leur contenu visuel n'est pas disponible, ne prétends pas l'avoir vu ; utilise seulement le fait qu'une photo a été envoyée et demande une précision si nécessaire.");
@@ -4833,6 +4833,11 @@
       }
     }
     const lastQ = (x) => /\?\s*»?\s*$/.test(String(x || "").trim());
+    // Ordre en dernière ligne à chaque réponse (« Continue. Ne t'arrête pas. », « Viens m'embrasser… », « Mets-toi à genoux. ») :
+    // retiré si l'une des 2 réponses précédentes finissait déjà par un ordre
+    const IMP = /^\s*«\s*(?:(?:Maintenant|Alors|Allez|Et),?\s+)?(?:continue|ne t'arrête|ne t’arrête|viens|dis|répète|mets|montre|prouve|embrasse|touche|prends|enlève|déshabille|regarde|fais|vas-y|approche|lèche|baise|caresse)\b[^»]{0,90}»\s*$/i;
+    const lastLine = (x) => { const a = String(x || "").split(/\n+/).map((y) => y.trim()).filter(Boolean); return a[a.length - 1] || ""; };
+    if (lines.length > 2 && IMP.test(lines[lines.length - 1]) && prev.slice(-2).some((p) => IMP.test(lastLine(p)))) lines.pop();
     // Petite question isolée en fin de réponse (« Alors ? », « Et toi ? ») : retirée, elle sonne comme une relance automatique
     if (lines.length > 1 && /^\s*«?\s*[^«»]{0,18}\?\s*»?\s*$/.test(lines[lines.length - 1]) && lines[lines.length - 1].replace(/[«»?\s]/g, "").split(/\s+/).length <= 3) lines.pop();
     // Dernière ligne de PAROLE (une pensée peut suivre la question) : question finale à chaque réponse = retirée
@@ -8604,6 +8609,7 @@
           // pensées : « Il ne s'attendait pas à ça », « Il croit déjà avoir gagné », « et il adore ça »
           .replace(/(^|[*(\s])Il (ne |n')?(s'|se )?([a-zà-ÿ]{2,}ait)\b/g, (m, b, ng, se, v) => b + "Tu " + (ng || "") + (se ? (se === "s'" ? "t'" : "te ") : "") + v.replace(/ait$/, "ais"))
           .replace(/(^|[*(\s])Il (croit|sait|voit|doit|peut|veut|joue|adore|aime|ose|cherche|devine|comprend|attend)\b/g, (m, b, v) => b + "Tu " + ({ croit: "crois", sait: "sais", voit: "vois", doit: "dois", peut: "peux", veut: "veux", comprend: "comprends", attend: "attends" }[v] || v + "s"))
+          .replace(/(^|[*(\s])Il ne ([a-zà-ÿ]{2,}e) (pas|plus|rien|jamais)\b/g, (m, b, v, n) => b + "Tu ne " + v + "s " + n)
           .replace(/(^|[*(\s])Il se ([a-zà-ÿ]{2,}e)\b/g, (m, b, v) => b + "Tu te " + v + "s").replace(/(^|[*(\s])Il s'([a-zà-ÿ]{2,}e)\b/g, (m, b, v) => b + "Tu t'" + v + "s")
           .replace(/\bce qu'il (fait|dit|veut|cherche|attend|me fait)\b/g, (m, v) => "ce que tu " + ({ fait: "fais", dit: "dis", veut: "veux", cherche: "cherches", attend: "attends", "me fait": "me fais" }[v]))
           .replace(/,\s*ce [A-ZÀ-Ý][a-zà-ÿ]+(?=\s*[.!…)])/g, "")
