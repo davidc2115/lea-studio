@@ -2299,8 +2299,8 @@ function openBondInfo() {
       (b.log || []).forEach((x) => { const k = String(x.why || "").toLowerCase(); if (!k) return; if (x.d < 0) downs[k] = (downs[k] || 0) + 1; else if (x.d > 0.4) ups[k] = (ups[k] || 0) + 1; });
       const top = (o) => Object.entries(o).sort((a2, b2) => b2[1] - a2[1]).slice(0, 3).map(([k2, n2]) => escapeHtml(k2) + (n2 > 1 ? " ×" + n2 : "")).join(" · ");
       const tmpC = String(c.temperament || "");
-      const pace = /timide|froide_distante|mysterieuse|fiere|tiraillee|reveuse|intello/.test(tmpC) ? "lent" : /coquine|provocatrice|directe_assuree|dominante|rebelle|taquine_joueuse|petillante|bavarde|sportive/.test(tmpC) ? "rapide" : "normal";
-      const paceTxt = pace === "lent" ? "Son caractère la fait avancer lentement (≈ ×0,5) : il faut de la patience et de la constance." : pace === "rapide" ? "Son caractère la fait avancer vite." : "";
+      const grp = typeof window.leaTempGroup === "function" ? window.leaTempGroup(c) : "neutre";
+      const paceTxt = { audace: "Audacieuse : l'intimité monte vite (×1) ; elle aime qu'on ose, l'hésitation la refroidit.", vive: "Directe et vive : l'intimité monte vite (×0,85) ; humour et franchise la touchent.", neutre: "L'intimité monte à un rythme normal (×0,6).", douce: "Douce : l'intimité monte doucement (×0,55) ; la tendresse et les attentions comptent le plus.", reservee: "Réservée : l'intimité monte lentement (×0,4) ; patience et délicatesse, la précipitation la fait reculer.", froide: "Distante : l'intimité monte très lentement (×0,35) ; il faut lui tenir tête et la mériter." }[grp] || "";
       return `<section class="rel-card">
         <h3>🔍 Ce qui fait monter ou baisser</h3>
         ${top(downs) ? `<p><strong>▼ La fait reculer :</strong> ${top(downs)}</p>` : ""}
