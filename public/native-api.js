@@ -4521,7 +4521,7 @@
         if (n === "portée") {
           const mb = txt.match(/(?:contre|sur) (?:le |la |l'|un |une )?(lavabo|mur|porte|comptoir|plan de travail|bureau|meuble|carrelage|vitre|paroi de (?:la )?douche)/i);
           n = "debout, portée par toi, jambes autour de ta taille" + (mb ? ", dos contre " + (/^(porte|vitre|paroi)/.test(mb[1].toLowerCase()) ? "la " : "le ") + mb[1].toLowerCase() : ""); }
-        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; e.acte = "pénétration"; }
+        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; if (!/^à genoux|^portée/.test(String(p[0]))) e.acte = "pénétration"; }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
         const lean = txt.match(/(?:penchée?|courbée?|cambrée?|(?:paumes|mains) (?:à plat )?(?:sur|contre) (?:le |la |son |mon |ton )?)(?:[^.!?]{0,40}?)(bureau|comptoir|table|plan de travail|lavabo|mur|porte)/i);
@@ -4550,7 +4550,7 @@
     if (!rf) {
       const ACTS = [
         ["sodomie", /(?:je t'encul\w*|je l'ai encul\w*|tu m'encul\w*|tu m'as encul\w*|(?:je te|tu me|il me) sodomis\w*|(?:ma|ta|sa) (?:grosse |grande )?(?:queue|bite) (?:dans|entre) (?:ton|mon) cul|(?:queue|bite)[^.!?«»]{0,12}(?:dans|en) (?:ton|mon) (?:cul|anus)|(?:glisser|glisse|glissant|continue de glisser) dans (?:ton|mon) cul|(?:serrant|serre) mes fesses autour de (?:toi|ta queue|ta bite)|(?:je m'enfonce|tu t'enfonces|j'entre|tu entres|je rentre|tu rentres|je glisse|tu glisses|je pousse|tu pousses)[^.!?«»]{0,25}(?:dans|en) (?:ton|mon) (?:cul|anus|petit trou)|(?:mon|ton) cul (?:t'avale|s'ouvre autour)|(?:ton|mon) (?:anus|petit trou) (?:se dilate|s'ouvre))/i],
-        ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche)/i],
+        ["fellation", /(?:je te suce|je l'ai sucé|tu me suces|ta queue dans ma bouche|ma queue dans ta bouche|je te prends dans ma bouche|(?:je )?prends? (?:ton sexe|ta queue|ta bite|ton gland) (?:en|dans ma) bouche|(?:ton sexe|ta bite) dans ma bouche|à te sucer)/i],
         ["cunnilingus", /(?:ta langue sur (?:mon clito|ma chatte)|ma langue sur (?:ton clito|ta chatte)|tu me lèches|je te lèche (?:la chatte|le clito))/i],
         ["pénétration", /(?:tu es en moi|je suis en toi|tu entres en moi|j'entre en toi|tu me pénètres|je te pénètre|tu t'enfonces en moi|je m'enfonce en toi|(?:ma|ta) (?:queue|bite) (?:dans|en) (?:ta|ma) chatte|je (?:glisse|plonge|enfonce|rentre) (?:lentement |doucement )?(?:ma|la) (?:queue|bite) (?:dans|en) (?:toi|ta chatte)|(?:ton sexe|ta queue|ta bite) (?:qui )?s'enfonce (?:lentement |doucement )?en moi|tu m'emplis|je t'emplis|tu me baises|je te baise|ma chatte t'avale|(?:glisse|glissant|enfonce|enfonçant|plonge|plongeant|rentre|rentrant)[^.!?«»]{0,40}(?:queue|bite) (?:dans|en) (?:ta|ma) chatte|(?:ta|sa) queue me (?:fend|remplit|emplit|pénètre|fouille|laboure)\w*|(?:va-et-vient|vas et viens|coups?)[^.!?«»]{0,30}(?:au fond de|dans) (?:ta|ma) chatte|tes coups de reins (?:dans|en) (?:moi|ma chatte)|ta queue me laboure)/i],
         ["branlette", /(?:(?:je|tu) (?:commence à |continue à |continue de )?(?:te|me) branl\w*|je te branle|tu me branles|en (?:te|me) branlant|ma main (?:nue )?autour de ta queue|ta main autour de ma queue)/i],
@@ -7061,6 +7061,9 @@
     ["missionnaire", /(?<![\wÀ-ÿ])(?:missionnaire|allongée sous (?:toi|lui)|sur le dos,? (?:les )?jambes écartées|(?:tu es|tu te mets|il est) (?:sur|au-dessus de) moi|allongé sur moi)(?![\wÀ-ÿ])/i,
       "missionnaire : tu es allongée sur le dos, il est sur toi, face à face. Tu peux l'embrasser, l'enlacer, croiser les jambes dans son dos, griffer son dos ; tu n'es ni à quatre pattes, ni sur lui, ni dos à lui.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|par-dessus mon épaule|je te tourne le dos|dos à toi|je te chevauche|sur toi,? je (?:bouge|ondule|remue|monte)|je m'assois sur toi|mes genoux de chaque côté|tu es sous moi)(?![\wÀ-ÿ])/i],
+    ["à genoux devant toi", /(?<![\wÀ-ÿ])(?:je me mets à genoux|je m'agenouille|je tombe à genoux|à genoux devant toi|agenouillée devant toi)(?![\wÀ-ÿ])/i,
+      "à genoux devant toi : tu es à genoux, lui debout ; tes mains et ta bouche sont à hauteur de son bassin. Il ne peut pas atteindre tes cuisses ou tes fesses sans que tu te relèves.",
+      /(?<![\wÀ-ÿ])(?:debout contre|allongée|à quatre pattes|sur toi|en moi)(?![\wÀ-ÿ])/i],
     ["portée", /(?<![\wÀ-ÿ])(?:soulevant (?:tes|mes) (?:jambes|cuisses)|tu me soulèves|je te soulève|qui me soulèvent|(?:mes|tes) jambes (?:autour de|serrant|enroulées autour de) (?:ta|ma) taille)(?![\wÀ-ÿ])/i,
       "portée : debout face à face, il te soulève, tes jambes autour de sa taille, ton dos contre un meuble ou un mur ; vous êtes face à face (baisers, regards, mains sur ses épaules possibles). Pas à genoux, pas allongée, pas de dos.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|allongée|à genoux|tu me prends par derrière|dos à toi)(?![\wÀ-ÿ])/i],
