@@ -71,7 +71,7 @@ test("repeated rhetorical questions inside a paragraph are detected", () => {
   const end = native.indexOf("  /** Phrase recopiée", start);
   assert.ok(start >= 0 && end > start);
   const context = { window: {} };
-  vm.runInNewContext(native.slice(start, end) + "\\nwindow.questionLoop = questionLoop;", context);
+  vm.runInNewContext(native.slice(start, end) + "\nwindow.questionLoop = questionLoop;", context);
   const previous = [{ role: "assistant", content: "Je te plais vraiment ? Tu es certain de vouloir continuer ?" }];
   assert.equal(context.window.questionLoop(previous, "*Je souris.* Tu es vraiment certain de vouloir continuer ?"), "question répétée");
 });
