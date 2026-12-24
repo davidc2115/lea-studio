@@ -2220,6 +2220,7 @@ function renderChatHistory() {
       const storyId = button.dataset.deleteStory || "s1";
       if (!id) return;
       if (!confirm("Supprimer cette conversation ?")) return;
+      try { window.LeaConv && window.LeaConv.removeAllFor(String(id), String(storyId)); } catch (_) {}
       const activeStory = getChatStoryState(id).active;
       if (String(storyId) !== String(activeStory)) {
         // Mettre à jour l'index avant de supprimer l'archive : un échec de stockage
@@ -2384,6 +2385,8 @@ function renderChat() {
   const resetChat = async () => {
        if (!confirm("Recommencer la conversation avec " + c.name + " depuis le début ? L’ancienne conversation, ses souvenirs (mémoire) et l’intimité seront effacés.")) return;
     const oldStory = state.chat && state.chat.storyId;
+    // Effacement demandé : retiré aussi du registre des conversations (sinon gardé comme « copie »)
+    try { window.LeaConv && window.LeaConv.removeAllFor(String(c.id), String(oldStory || window.LeaConv.activeStory(String(c.id)))); } catch (_) {}
     state.chat = { messages: [] };
        localStorage.removeItem("lea.chat." + c.id);
     // Tout ce qui appartient à l'ancienne conversation part avec elle : avant, la mémoire (résumé, moments, scène…)
@@ -2420,6 +2423,7 @@ function renderChat() {
   $("chat-update-btn") && ($("chat-update-btn").onclick = resetChat);
   $("chat-delete") && ($("chat-delete").onclick = async () => {
     if (!confirm("Supprimer définitivement la conversation avec " + c.name + " ?")) return;
+    try { window.LeaConv && window.LeaConv.removeAllFor(String(c.id), String((state.chat && state.chat.storyId) || window.LeaConv.activeStory(String(c.id)))); } catch (_) {}
     state.chat = { messages: [] };
     try { localStorage.removeItem("lea.chat." + c.id); } catch (_) {}
     try { localStorage.removeItem("lea.memory." + c.id); localStorage.removeItem("lea.memory." + c.id + ".etat"); } catch (_) {}
