@@ -4349,7 +4349,7 @@
   // kitchenette du départ alors qu'on s'était enfermés dans un bureau aux rideaux tirés).
   const LIEU_NOUNS = "bureau|salle de réunion|salle de pause|kitchenette|cuisine|salon|chambre(?: d'hôtel)?|salle de bains?|douche|toilettes|couloir|ascenseur|voiture|parking|cave|grenier|jardin|terrasse|balcon|restaurant|bar|hôtel|appartement|maison|cinéma|plage|piscine|local|archives|réserve|entrepôt|open space|vestiaire|sauna|escalier|cage d'escalier|entrée|garage|bibliothèque|bureau du patron|salle de bain|jacuzzi|spa|forêt|parc|taxi|train|avion|bateau|plateau|studio|atelier|labo|laboratoire|infirmerie|salle de sport|loge|cabine";
   const MOVE_RE = new RegExp("(?:on (?:va|file|monte|descend|part|se rend|entre|passe|s'enferme|s'isole)|allons|entrons|montons|je (?:t'entraîne|t'emmène|te conduis|te pousse|t'attire)|tu (?:m'entraînes|m'emmènes|me conduis|me pousses|m'attires)|(?:elle|il) (?:m'entraîne|t'entraîne)|nous (?:entrons|arrivons|sommes|voilà)|on (?:est|arrive)|(?:je|tu) (?:m'enferme|t'enfermes?|entre|entres|rentre|rentres|file|files|me glisse|te glisses?|retourne|retournes)|direction|(?:je|tu) (?:t'|m')installe|arrivés?|réfugiés?|enfermés?)[^.!?\\n]{0,30}?(?:dans|vers|jusqu'(?:à|au)|au|à la|à l'|en|sur)\\s+(?:le |la |l'|les |mon |ma |ton |ta |son |sa |un |une |notre |votre )?(" + LIEU_NOUNS + ")((?:\\s+(?:de|du|des|d')\\s*[a-zà-ÿ'-]+){0,2}(?:\\s+(?:fermée?|vide|privée?|du fond|d'à côté|voisine?|isolée?))?)", "i");
-  const CLOTH_RE = /(?:enl[eè]v\w*|retir\w*|[ôo]t\w*|d[ée]grafe\w*|fai[st] (?:tomber|glisser)|baiss\w*|descend\w*|arrach\w*|d[ée]boutonn\w*|d[ée]fai[st]|fais sauter|laisse (?:tomber|glisser))\s+(?:lentement |doucement |vite )?(?:ta|ma|sa|ton|mon|son|tes|mes|ses|le|la|les)\s+(jupe|robe|culotte|string|chemisier|chemise|soutien-gorge|collants|bas|pantalon|jean|veste|blazer|t-shirt|tee-shirt|pull|top|nuisette|tanga|shorty|talons|chaussures|escarpins|lunettes|cravate|boxer|caleçon|slip|ceinture|serviette|peignoir)/gi;
+  const CLOTH_RE = /(?:enl[eè]v\w*|retir\w*|[ôo]t\w*|d[ée]grafe\w*|d[ée]tach\w*|fai[st] (?:tomber|glisser)|baiss\w*|descend\w*|arrach\w*|d[ée]boutonn\w*|d[ée]fai[st]|fais sauter|laisse (?:tomber|glisser))\s+(?:lentement |doucement |vite )?(?:ta|ma|sa|ton|mon|son|tes|mes|ses|le|la|les)\s+(jupe|robe|culotte|string|chemisier|chemise|soutien-gorge|collants|bas|pantalon|jean|veste|blazer|t-shirt|tee-shirt|pull|top|nuisette|tanga|shorty|talons|chaussures|escarpins|lunettes|cravate|boxer|caleçon|slip|ceinture|serviette|peignoir)/gi;
   /**
    * L'état appartient à UNE conversation : si la conversation a été recommencée (messages supprimés jusqu'au début,
    * nouvelle histoire…), l'ancien état (« bureau du joueur ») ne doit pas suivre — la scène de la kitchenette était
@@ -4768,6 +4768,7 @@
     L.push("- PRÉSENTATION vivante, sur des lignes séparées : *un geste ou une sensation*, « ta parole », parfois une courte pensée entre ( ) (pas à chaque réponse), parfois une *action* qui fait avancer. VARIE l'ordre, le nombre de lignes et la longueur (40 à 120 mots selon le moment : une réponse simple peut être courte, un moment fort plus long). Jamais deux réponses construites pareil.");
     L.push("- Parle comme une VRAIE personne, pas comme un texte : phrases parlées, hésitations, « bon », « enfin », « tu vois », humour, émotion sincère, parfois une phrase inachevée par gêne. Quand il te pose une question, réponds-y vraiment (ton avis, un exemple, un souvenir, un « je sais pas ») au lieu d'une formule générale ; tu peux aussi le questionner, le contredire, changer de sujet. Mots crus et directs pendant les moments intimes, langage normal sinon.");
     L.push("- Pas de didascalie après chaque parole (« ma voix est un murmure », « je laisse échapper un petit rire nerveux », « je baisse les yeux ») : rarement, et jamais la même deux fois.");
+    L.push("- Une réponse courte de sa part répond à TA dernière question ou proposition (« celle-ci ou rien du tout ? » → « sans rien » = toi sans la robe, pas lui nu). Ce qu'il vient de faire est FAIT : ne le lui redemande pas, ne le refais pas toi-même, réagis-y.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
     L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
@@ -4797,6 +4798,21 @@
     const lines = out.split(/\n+/);
     const isCut = (ln) => /^\s*«[^»]{0,40}(?:…|\.\.\.)\s*»\s*$/.test(ln) && ln.replace(/[«»….]/g, "").trim().split(/\s+/).length <= 6;
     while (lines.length > 1 && isCut(lines[lines.length - 1])) lines.pop();
+    // Réplique coupée en plein milieu (« … Allez, dégrafe-moi ça maintenant ») : guillemet refermé, ou bout trop court retiré
+    {
+      const L = lines[lines.length - 1] || "";
+      const open = L.lastIndexOf("«"), close = L.lastIndexOf("»");
+      if (open > close) {
+        const tail = L.slice(open + 1).trim();
+        const lastW = (tail.match(/([a-zà-ÿ']+)\W*$/i) || [])[1] || "";
+        const dangling = /^(?:que|qu'|je|j'|tu|il|elle|on|de|d'|le|la|les|l'|un|une|des|du|et|mais|ou|à|au|en|pour|avec|qui|ne|n'|me|te|se|ma|mon|ta|ton|sa|son|si|comme|plus|très)$/i.test(lastW);
+        let keep = tail;
+        if (dangling && !/[.!?…]$/.test(tail)) { const p = Math.max(tail.lastIndexOf("."), tail.lastIndexOf("!"), tail.lastIndexOf("?"), tail.lastIndexOf("…")); keep = p >= 0 ? tail.slice(0, p + 1) : ""; }
+        if (keep.split(/\s+/).filter(Boolean).length <= 2) lines[lines.length - 1] = L.slice(0, open).trim();
+        else lines[lines.length - 1] = L.slice(0, open + 1) + " " + keep + (/[.!?…]$/.test(keep) ? "" : ".") + " »";
+        if (!lines[lines.length - 1] && lines.length > 1) lines.pop();
+      }
+    }
     const lastQ = (x) => /\?\s*»?\s*$/.test(String(x || "").trim());
     // Dernière ligne de PAROLE (une pensée peut suivre la question) : question finale à chaque réponse = retirée
     const lastSaid = (arr) => { for (let k = arr.length - 1; k >= 0; k--) if (/«/.test(arr[k])) return k; return -1; };
@@ -8461,8 +8477,11 @@
         }).replace(/\b(de|pour|sans|à|avant de) (se|s')(?=\s?[a-zàâçéèêëîïôûùüÿœ])/g, (m, p, r) => p + (r === "s'" ? " m'" : " me")).replace(/\b(ses|son|sa) ((?:[a-zàâçéèêëîïôûùüÿœ]+ ){0,2}?)(cheveux|yeux|lèvres|mains|doigts|robe|jupe|chemisier|rire|sourire|regard|souffle|tête|joues|épaules|hanches|bras|jambes|cœur|voix|sac|verre|pieds|talons|corps|front|nuque|cou|dos|taille|poitrine|seins|ventre|cuisses|fesses)\b/g, (m, p, adj, w) => ({ ses: "mes", son: "mon", sa: "ma" }[p]) + " " + adj + w)
           .replace(/\bsur elle-même\b/g, "sur moi-même").replace(/\belle-même\b/g, "moi-même")).join("");
       };
+      const selfLookFix = (t) => String(t).split(/(«[^»]*»)/).map((seg) => /^«/.test(seg) ? seg : seg
+        .replace(/\b((?:mes|les) yeux) (?:bleus?|verts?|marron|noisette|gris|noirs?|clairs|sombres|bleu [a-zé]+|vert [a-zé]+)\b/gi, "$1")
+        .replace(/\b((?:mes|les) cheveux) (?:blonds?|bruns?|roux|châtains?|noirs?|auburn|platine|dorés?)\b/gi, "$1")).join("");
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
-      const unify = (t) => { const e = cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      const unify = (t) => { const e = selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
