@@ -4519,7 +4519,18 @@
       const his = /\b(?:mon|ma|mes)\s/i.test(c[0]) && String(userText || "").indexOf(c[0]) >= 0 || /\b(?:ton|ta|tes)\s/i.test(c[0]) && String(reply || "").indexOf(c[0]) >= 0 || /^(boxer|caleçon|slip)$/i.test(c[1]);
       if (his) { const w = "lui : " + c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); continue; }
       const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
-    if (/(?:se rhabill|me rhabill|te rhabill|je rhabille|rhabillée?s?|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; ev.push("rhabillés"); }
+    if (/(?:se rhabill|me rhabill|te rhabill|je rhabille|rhabillée?s?|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; e.contact_elle = ""; e.contact_lui = ""; ev.push("rhabillés"); }
+    // Contacts à même la peau : une fois sa main DANS son pantalon (ou la sienne dans ta culotte), elle ne
+    // « caresse plus à travers le tissu » quelques messages plus tard
+    {
+      const R = String(reply || ""), U = String(userText || "");
+      const IN_HIM = /(?:je (?:glisse|plonge|passe|faufile|enfonce)|je laisse (?:glisser|filer))\s+(?:lentement\s+|doucement\s+)?(?:ma main|mes doigts|la main|une main)[^.!?]{0,40}?\b(?:dans|sous) (?:ton|le) (?:pantalon|jean|boxer|caleçon|slip|sous-vêtement)|je te trouve déjà dur|(?:ta queue|ton sexe) (?:nue?|libérée?) dans ma main|je (?:sors|libère) (?:ta queue|ton sexe)/i;
+      const IN_HER = /(?:je (?:glisse|plonge|passe|faufile|enfonce)|glissant|en glissant)\s+(?:lentement\s+|doucement\s+)?(?:ma main|mes doigts|la main|une main)[^.!?]{0,40}?\b(?:dans|sous) ta culotte|(?:ta main|tes doigts)[^.!?]{0,30}?\b(?:dans|sous) ma culotte/i;
+      if (IN_HIM.test(R)) e.contact_elle = "ta main est DANS son pantalon / sous-vêtement, sur sa peau (pas par-dessus le tissu)";
+      if (IN_HER.test(U) || IN_HER.test(R)) e.contact_lui = "sa main est DANS ta culotte, sur ta peau (pas par-dessus le tissu)";
+      if (/(?:je retire|j'enlève|ôte)\w* (?:ma|la) main|je me (?:recule|dégage)/i.test(R)) e.contact_elle = "";
+      if (/(?:je retire|j'enlève) ma main|je recule/i.test(U)) e.contact_lui = "";
+    }
     // Positions faites
     try {
       const p = positionNow([{ role: "user", content: userText }, { role: "assistant", content: reply }]);
@@ -4830,7 +4841,7 @@
     const pk = lastSaid(prevLines), ck = lastSaid(lines);
     const saidCount = lines.filter((x) => /«/.test(x)).length;
     if (ck >= 0 && saidCount > 1 && lastQ(lines[ck]) && pk >= 0 && lastQ(prevLines[pk])) lines.splice(ck, 1);
-    if (lines.length > 1 && lastQ(lines[lines.length - 1]) && prev.length && lastQ(prev[prev.length - 1])) {
+    if (lines.length > 1 && lastQ(lines[lines.length - 1]) && prev.length && prev.slice(-2).some((p) => lastQ(String(p).replace(/\([^)]*\)\s*$/, "").trim()))) {
       const ln = lines[lines.length - 1];
       const kept = ln.replace(/(?:«[^»]*\?\s*»|[^.!?«»]*\?)\s*$/, "").trim();
       if (kept.replace(/[«»*\s]/g, "").length > 3) lines[lines.length - 1] = kept; else lines.pop();
@@ -4880,11 +4891,11 @@
    *  Prévenir coûte moins que filtrer : le filtre anti-copie retirait les lignes recopiées et la réponse restait à 2 lignes. */
   function freshTail(msgs) {
     try {
-      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-3).reverse().map((m) => String(m.content || ""));
+      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-5).reverse().map((m) => String(m.content || ""));
       if (!last.length) return "";
       const seen = new Set(), bits = [];
       last.forEach((t) => t.replace(/[*«»()]/g, "\n").split(/[\n.!?…;,]+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 3 && x.length < 70).forEach((x) => {
-        const k = x.toLowerCase(); if (!seen.has(k) && bits.length < 10) { seen.add(k); bits.push("« " + x + " »"); } }));
+        const k = x.toLowerCase(); if (!seen.has(k) && bits.length < 14) { seen.add(k); bits.push("« " + x + " »"); } }));
       const last6 = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-6).map((m) => String(m.content || "").toLowerCase()).join("\n");
       const TICS = [["murmure", /murmur/g], ["petit rire nerveux", /rire nerveux/g], ["je baisse les yeux / le regard", /baiss\w* (?:les yeux|le regard)/g], ["je me mords / mordille la lèvre", /mord\w* (?:la|ma) lèvre|croque ma lèvre/g], ["le regard qui fuit", /regard (?:qui )?fu(?:it|yant)/g], ["le cœur qui bat / cogne", /c(?:œ|oe)ur qui (?:bat|cogne|s'emballe)/g], ["le souffle coupé / court", /souffle (?:coupé|court|qui s'arrête)/g], ["les joues qui rougissent", /joues? qui (?:rougi|s'empourpr|chauff)|mes joues s'empourpr/g], ["mèche derrière l'oreille", /mèche derrière/g], ["je tends le verre", /tends? (?:le|mon|ton) verre/g]];
       const worn = TICS.filter((x) => (last6.match(x[1]) || []).length >= 2).map((x) => x[0]);
@@ -4929,11 +4940,13 @@
       if (e.position && !e.absente) bits.push("position actuelle : " + String(e.position).slice(0, 140));
       if (e.acte && !e.absente) bits.push("en cours : " + String(e.acte).slice(0, 80));
       if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
+      if (e.contact_elle && !e.absente) bits.push(e.contact_elle);
+      if (e.contact_lui && !e.absente) bits.push(e.contact_lui);
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un seul pas, rien de déjà fait. " + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (40 à 120 mots).]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un seul pas, rien de déjà fait. " + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question en fin de réponse).]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -8615,8 +8628,16 @@
       const selfLookFix = (t) => String(t).split(/(«[^»]*»)/).map((seg) => /^«/.test(seg) ? seg : seg
         .replace(/\b((?:mes|les) yeux) (?:bleus?|verts?|marron|noisette|gris|noirs?|clairs|sombres|bleu [a-zé]+|vert [a-zé]+)\b/gi, "$1")
         .replace(/\b((?:mes|les) cheveux) (?:blonds?|bruns?|roux|châtains?|noirs?|auburn|platine|dorés?)\b/gi, "$1")).join("");
+      // Contact déjà à même la peau : « à travers ton sous-vêtement / le tissu » retiré (retour en arrière impossible)
+      const skinFix = (t) => {
+        let e0 = {}; try { e0 = loadEtat(charId) || {}; } catch (_) {}
+        let out = String(t);
+        if (e0.contact_elle) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de) (?:ton|le|son|ce) (?:sous-vêtement|boxer|caleçon|slip|tissu|pantalon|jean)\b/gi, "");
+        if (e0.contact_lui) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de) (?:ma|la) culotte\b/gi, "");
+        return out;
+      };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
-      const unify = (t) => { const e = selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt)))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserTxt);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
