@@ -4144,6 +4144,8 @@
   /** Images NVIDIA Build (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image seulement (les points d'accès
    *  gratuits n'acceptent pas de photo de référence), toujours habillée (filtre NVIDIA). Modèle qui a marché en premier. */
   const NV_IMG_MODELS = [
+    // Cosmos3 Nano : autre route (/v1/cosmos/…), mode text2image, réponse { b64_image } ; refus = 422
+    ["cosmos:nvidia/cosmos3-nano", (p) => ({ model_mode: "text2image", prompt: p.slice(0, 4000), negative_prompt: "nude, naked, deformed, extra fingers, blurry, cartoon", num_inference_steps: 35, guidance_scale: 4, flow_shift: 3, resolution: "720_3_4", num_frames: 1, fps: 24 })],
     ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 4, seed: 0 })],
     ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
     ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
@@ -4164,8 +4166,9 @@
     const errs = [];
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
-        const r = await httpPostJson("https://ai.api.nvidia.com/v1/genai/" + model, mk(p), { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 120000 });
-        const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : null;
+        const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
+        const r = await httpPostJson(url, mk(p), { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
+        const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json && r.json.b64_image ? { base64: r.json.b64_image, finishReason: "SUCCESS" } : null;
         if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
           try { localStorage.setItem("lea.nvImgModel", model); } catch (_) {}
           const dataUrl = "data:image/jpeg;base64," + a.base64;
