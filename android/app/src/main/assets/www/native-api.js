@@ -3890,7 +3890,16 @@
             o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
             o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
           ].filter(Boolean).join(". ");
-          if (layout) prepared = {
+          // En 2 étapes quand on a son visage : 1) la scène en texte seul (la toile grise était recopiée : femme en
+          // lingerie grise sur fond gris, jambes coupées) ; 2) retouche de cette image avec son visage (côté Java)
+          if (layout && faceOnlyB64 && faceOnlyB64.length > 500) {
+            const m = rewardMorphologyProfile(char);
+            prepared = {
+              referenceB64: "",
+              twoStep: true,
+              prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " + m.prompt + " " + String(o.cfPrompt || "")).replace(/[^.]*input_image_\d[^.]*\.\s*/gi, "").slice(0, 2040),
+            };
+          } else if (layout) prepared = {
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
               // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
@@ -3911,7 +3920,7 @@
         try { localStorage.setItem("lea.cfKeyIndex", String((idx + 1) % creds.length)); } catch (_) {}
         spec.cf = {
           account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
-          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "",
+          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "", twoStep: !!prepared.twoStep,
           faceRef: faceOnlyB64 && faceOnlyB64 !== String(prepared.referenceB64 || "") && faceOnlyB64.length < 1500000 ? faceOnlyB64 : "",
           creds: ordered.map((x) => ({ account: x.account, token: x.token })),
         };
@@ -4590,7 +4599,7 @@
         if (n === "portée") {
           const mb = txt.match(/(?:contre|sur) (?:le |la |l'|un |une )?(lavabo|mur|porte|comptoir|plan de travail|bureau|meuble|carrelage|vitre|paroi de (?:la )?douche)/i);
           n = "debout, portée par toi, jambes autour de ta taille" + (mb ? ", dos contre " + (/^(porte|vitre|paroi)/.test(mb[1].toLowerCase()) ? "la " : "le ") + mb[1].toLowerCase() : ""); }
-        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; if (!/^à genoux|^portée/.test(String(p[0]))) e.acte = "pénétration"; }
+        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; if (!/^à genoux|^portée|^assise sur tes cuisses/.test(String(p[0]))) e.acte = "pénétration"; }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
         const lean = txt.match(/(?:penchée?|courbée?|cambrée?|(?:paumes|mains) (?:à plat )?(?:sur|contre) (?:le |la |son |mon |ton )?)(?:[^.!?]{0,40}?)(bureau|comptoir|table|plan de travail|lavabo|mur|porte)/i);
@@ -4731,6 +4740,8 @@
     L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
     const lien = (String(c.scenario || "").match(/Lien avec toi\s*\n+([^\n]{10,300})/i) || [])[1];
     if (lien) L.push("- Ton lien avec lui (fait établi) : " + lien.trim());
+    // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
+    if (role && !/^(?:rencontre|autre|duo|commercante|)$/.test(role)) L.push("- Vous vous CONNAISSEZ DÉJÀ par ce lien : tu sais qui il est et tu connais son prénom ; ne fais pas comme si tu le découvrais ou si on t'avait seulement parlé de lui.");
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
@@ -4976,6 +4987,8 @@
       if (e.position && !e.absente) bits.push("position actuelle : " + String(e.position).slice(0, 140));
       if (e.acte && !e.absente) bits.push("en cours : " + String(e.acte).slice(0, 80));
       if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
+      const hisOff = (Array.isArray(e.retires) ? e.retires : []).filter((x) => /^lui : /.test(String(x))).map((x) => String(x).slice(6));
+      if (hisOff.length) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
       if (e.contact_elle && !e.absente) bits.push(e.contact_elle);
       if (e.contact_lui && !e.absente) bits.push(e.contact_lui);
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
@@ -7322,6 +7335,9 @@
     ["missionnaire", /(?<![\wÀ-ÿ])(?:missionnaire|allongée sous (?:toi|lui)|sur le dos,? (?:les )?jambes écartées|(?:tu es|tu te mets|il est) (?:sur|au-dessus de) moi|allongé sur moi)(?![\wÀ-ÿ])/i,
       "missionnaire : tu es allongée sur le dos, il est sur toi, face à face. Tu peux l'embrasser, l'enlacer, croiser les jambes dans son dos, griffer son dos ; tu n'es ni à quatre pattes, ni sur lui, ni dos à lui.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|par-dessus mon épaule|je te tourne le dos|dos à toi|je te chevauche|sur toi,? je (?:bouge|ondule|remue|monte)|je m'assois sur toi|mes genoux de chaque côté|tu es sous moi)(?![\wÀ-ÿ])/i],
+    ["assise sur tes cuisses", /(?<![\wÀ-ÿ])(?:(?:je )?m'assois|(?:je )?m'installe|assise|à califourchon) sur tes (?:cuisses|genoux)(?![\wÀ-ÿ])/i,
+      "assise sur tes cuisses : tu es assise sur lui, face à lui, à califourchon ou de côté ; vos visages et vos mains sont proches. Pas de pénétration tant qu'elle n'est pas écrite.",
+      /(?<![\wÀ-ÿ])(?:à genoux|à quatre pattes|allongée sur le dos|debout contre)(?![\wÀ-ÿ])/i],
     ["à genoux devant toi", /(?<![\wÀ-ÿ])(?:je me mets à genoux|je m'agenouille|je tombe à genoux|à genoux devant toi|agenouillée devant toi)(?![\wÀ-ÿ])/i,
       "à genoux devant toi : tu es à genoux, lui debout ; tes mains et ta bouche sont à hauteur de son bassin. Il ne peut pas atteindre tes cuisses ou tes fesses sans que tu te relèves.",
       /(?<![\wÀ-ÿ])(?:debout contre|allongée|à quatre pattes|sur toi|en moi)(?![\wÀ-ÿ])/i],

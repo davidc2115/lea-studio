@@ -1432,6 +1432,27 @@ public class LeaBridge {
     }
 
     private String cloudflareBlockingOne(JSONObject cf, String charId, String account, String token) throws Exception {
+        // 2 étapes : scène en texte seul, puis retouche de CETTE image avec son visage (input_image_1) — la toile grise
+        // de mise en page était recopiée (lingerie grise sur fond gris, jambes coupées)
+        String face0 = cf.optString("faceRef");
+        if (cf.optBoolean("twoStep") && face0.length() > 500) {
+            JSONObject c1 = new JSONObject(cf.toString());
+            c1.put("faceRef", "");
+            String k1 = cloudflareBlockingRef(c1, charId, account, token, "");
+            try {
+                String scene = loadGalleryImage(k1);
+                if (scene != null && scene.length() > 1000) {
+                    JSONObject c2 = new JSONObject(cf.toString());
+                    c2.put("prompt", "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.");
+                    String k2 = cloudflareBlockingRef(c2, charId, account, token, scene);
+                    if (k2 != null && !k2.isEmpty()) {
+                        try { deleteGalleryImage(k1); } catch (Exception ignored) {}
+                        return k2;
+                    }
+                }
+            } catch (Exception ignored) {}
+            return k1;
+        }
         String key = cloudflareBlockingRef(cf, charId, account, token, cf.optString("ref"));
         // FLUX a parfois renvoyé la toile de référence telle quelle (ovale du visage + silhouette grise floue), enregistrée
         // comme récompense : on la jette et on refait une fois sans toile (le texte décrit la scène et le corps).
