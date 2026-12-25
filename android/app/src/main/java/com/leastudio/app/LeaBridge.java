@@ -354,7 +354,7 @@ public class LeaBridge {
                 fis.close();
                 String resp = new String(bytes, 0, Math.max(0, read), StandardCharsets.UTF_8);
                 if (code >= 400) {
-                    return "{\"error\":\"http " + code + "\",\"body\":" + JSONObject.quote(resp.substring(0, Math.min(800, resp.length()))) + "}";
+                    return "{\"error\":\"http " + code + "\",\"body\":" + JSONObject.quote(resp.substring(0, Math.min(url.contains("ai.api.nvidia.com") ? 12000 : 800, resp.length()))) + "}";
                 }
                 return resp;
             } catch (Exception e) {
@@ -528,7 +528,7 @@ public class LeaBridge {
         final String rawModel = (model != null && model.length() > 5) ? model.trim() : "@cf/black-forest-labs/flux-2-klein-9b";
         final String selectedModel = isRetiredCloudflareModel(rawModel) ? "@cf/black-forest-labs/flux-2-klein-9b" : rawModel;
         final String refRaw = referenceImageB64 == null ? "" : referenceImageB64.replaceFirst("^data:image/[^;]+;base64,", "").trim();
-        final boolean hasReference = refRaw.length() > 80 && refRaw.length() <= 900000;
+        final boolean hasReference = refRaw.length() > 80 && refRaw.length() <= 12000000; // réduite à 480 px plus bas ; à 900 000, une scène un peu lourde partait SANS image
         // Modèles Cloudflare Workers AI actifs par ordre de priorité (les modèles retirés SDXL/Dreamshaper ont été retirés)
         final String[] models = new String[] {
             selectedModel,
@@ -579,6 +579,11 @@ public class LeaBridge {
                         referenceBytes = null;
                     }
                 }
+                // Retouche sans image à retoucher : FLUX inventait un portrait au hasard à partir de la consigne
+                if (promptSafe.contains("[[edit]]") && referenceBytes == null) {
+                    HTTP_JOBS.put(id, "error:{\"error\":\"image à retoucher illisible\"}");
+                    return;
+                }
                 final byte[] faceBytes = (referenceBytes != null && faceRaw.length() > 500 && faceRaw.length() <= 1500000) ? cfRefJpeg(faceRaw) : null;
                 String lastErr = "http 400";
                 StringBuilder errSummary = new StringBuilder();
@@ -595,6 +600,8 @@ public class LeaBridge {
                     final boolean isFlux1 = lowerMdl.contains("flux-1") || (lowerMdl.contains("flux") && !isFlux2);
                     final boolean isPhoenix = lowerMdl.contains("phoenix");
                     final boolean isLucid = lowerMdl.contains("lucid-origin");
+                    // Seuls les FLUX.2 reçoivent l'image : les autres rendaient un inconnu en portrait
+                    if (!isFlux2 && promptSafe.contains("[[edit]]")) continue;
                     HttpURLConnection conn = null;
                     File tmp = null;
                     try {
@@ -1283,7 +1290,7 @@ public class LeaBridge {
                                     final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.92, strength1 > 0 ? strength1 : 0.84)) : 1.0;
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
-                                    if (String.valueOf(xlErr.getMessage()).startsWith("Retirée") || String.valueOf(xlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(xlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw xlErr;
+                                    if (hordeStop(xlErr)) throw xlErr;
                                     // File saturée : pas d'autre attente AI Horde (SD 1.5) derrière, on passe à Cloudflare s'il est configuré
                                     if (String.valueOf(xlErr.getMessage()).contains("saturée") || String.valueOf(xlErr.getMessage()).contains("saturé")) {
                                         if (cfFallback != null && !cfFallback.optString("token").isEmpty()) throw xlErr;
@@ -1297,7 +1304,7 @@ public class LeaBridge {
                                     GenService.status(ctx, "Pose guidée (ControlNet)…");
                                     key = hordeGenerateBlocking("[[control:openpose]] " + prompt1, charId, charId, controlMap, hordeKey, registered, 1.0, prog);
                                 } catch (Exception controlErr) {
-                                    if (String.valueOf(controlErr.getMessage()).startsWith("Retirée") || String.valueOf(controlErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(controlErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw controlErr;
+                                    if (hordeStop(controlErr)) throw controlErr;
                                     key = null;
                                 }
                             }
@@ -1307,7 +1314,7 @@ public class LeaBridge {
                         // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
                         if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
                         // Refus du filtre de sécurité : pas d'envoi de la même demande ailleurs
-                        if (String.valueOf(hordeErr.getMessage()).startsWith(HORDE_REFUSED) || String.valueOf(hordeErr.getMessage()).startsWith(HORDE_AGE_RULE)) throw hordeErr;
+                        if (hordeStop(hordeErr)) throw hordeErr;
                         // Manga : repli seulement pour une scène habillée, et jamais après une censure ou un retrait
                         if (anime && (animeNsfw || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("csam") || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("censur") || String.valueOf(hordeErr.getMessage()).startsWith("Retirée"))) throw hordeErr;
                         GenService.status(ctx, anime ? "AI Horde saturé → manga via Cloudflare…" : "AI Horde indisponible → Cloudflare…");
@@ -2366,6 +2373,13 @@ public class LeaBridge {
     interface HordeProgress { void update(int queue, int wait); }
 
     /** Refus du filtre de sécurité d'AI Horde : on s'arrête là (chaque nouvel essai compte comme une infraction → IP en pause). */
+    /** Refus qui arrête tout : jamais renvoyé à un autre modèle ni à Cloudflare. Image censurée « csam » ou sans motif
+     *  compris ; seule la censure « nsfw » d'un serveur (liste de mots) laisse essayer le moteur suivant. */
+    static boolean hordeStop(Exception e) {
+        String m = String.valueOf(e.getMessage());
+        return m.startsWith("Retirée") || m.startsWith(HORDE_REFUSED) || m.startsWith(HORDE_AGE_RULE)
+            || (m.contains("(filtre de sécurité)") && !m.contains("censorship : nsfw"));
+    }
     static final String HORDE_REFUSED = "AI Horde a refusé cette demande : son filtre de sécurité l’a jugée non conforme à ses règles. Aucune image n’a été générée.";
     static final String HORDE_AGE_RULE = "AI Horde ne permet pas la génération de personnages mineurs dans des scénarios sexuels ou suggestifs. Rien n’a été envoyé.";
     /** Refus avec le motif exact renvoyé par AI Horde (code rc et message), pour savoir ce qui bloque vraiment. */
@@ -2630,6 +2644,11 @@ public class LeaBridge {
             promptWork = promptWork.replace("[[wide]]", "").trim();
             final boolean upscaleMode = promptWork.contains("[[upscale]]");
             promptWork = promptWork.replace("[[upscale]]", "").trim();
+            // Lus ici, avant la composition du prompt : ils partaient sinon tels quels dans le texte envoyé au modèle
+            final boolean noWaiMode = promptWork.contains("[[nowai]]");
+            promptWork = promptWork.replace("[[nowai]]", "").trim();
+            final boolean quickMode = promptWork.contains("[[quick]]");
+            promptWork = promptWork.replace("[[quick]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
             final boolean controlMode = promptWork.contains("[[control:openpose]]");
             promptWork = promptWork.replace("[[control:openpose]]", "").trim();
@@ -2738,10 +2757,6 @@ public class LeaBridge {
             payload.put("replacement_filter", true);
             if (skipWorkers.length() > 0) { payload.put("workers", skipWorkers); payload.put("worker_blacklist", true); }
             // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
-            final boolean noWaiMode = promptWork.contains("[[nowai]]");
-            promptWork = promptWork.replace("[[nowai]]", "").trim();
-            final boolean quickMode = promptWork.contains("[[quick]]");
-            promptWork = promptWork.replace("[[quick]]", "").trim();
             JSONArray pmAll = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
             if (noWaiMode && pmAll.length() > 1) {
                 // Nouvel essai après des couleurs faussées : sans WAI, s'il reste un autre modèle
@@ -2942,6 +2957,8 @@ public class LeaBridge {
                     }
                     if (check.optBoolean("faulted", false)) {
                         if (!lastRoute) { reroute = true; break; }
+                        // Panne d'un serveur : même demande renvoyée à un autre (2 fois max) au lieu d'abandonner
+                        if (stuckResubmits < 2) { stuckResubmits++; route--; reroute = true; break; }
                         throw new java.io.IOException("Le worker AI Horde a échoué.");
                     }
                     if (!check.optBoolean("is_possible", true)) {
@@ -3035,8 +3052,8 @@ public class LeaBridge {
             JSONArray generations = status.optJSONArray("generations");
             if (generations == null || generations.length() == 0) throw new java.io.IOException("AI Horde a terminé sans image.");
             JSONObject generation = generations.getJSONObject(0);
-            if (generation.optBoolean("censored", false) && (animeMode || !hasRef)) {
-                // Manga ou sans photo de référence : pas de nouvelle tentative avec un prompt générique
+            if (generation.optBoolean("censored", false)) {
+                // Pas de nouvelle tentative avec un prompt générique, photo de référence ou non
                 // (elle produisait un personnage au hasard, sans rapport avec la scène).
                 // Motif donné par AI Horde (gen_metadata « censorship ») : csam = classifieur anti-mineurs, nsfw = censure adulte
                 String why = "";
@@ -3048,49 +3065,6 @@ public class LeaBridge {
                 LAST_NSFW_CENSOR_WORKER.set("nsfw".equals(why) ? generation.optString("worker_id", "") : "");
                 throw new java.io.IOException("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée."
                     + (why.isEmpty() ? "" : " Motif AI Horde : « censorship : " + why + " »"));
-            }
-            if (generation.optBoolean("censored", false)) {
-                // One strictly SFW retry, retaining the face reference and img2img path.
-                JSONObject retryPayload = new JSONObject(payload.toString());
-                retryPayload.put("prompt",
-                    "photorealistic portrait of the same adult woman in the reference image, fully clothed in a modest everyday outfit, face clearly visible, natural expression, soft daylight, realistic skin, editorial photography");
-                retryPayload.put("nsfw", true);
-                retryPayload.put("censor_nsfw", false);
-                String retryRaw = hordeRequest("POST", "/api/v2/generate/async", retryPayload.toString(), hordeKey);
-                JSONObject retryAccepted = new JSONObject(retryRaw);
-                String retryId = retryAccepted.optString("id", "");
-                if (retryId.isEmpty()) {
-                    throw new java.io.IOException("AI Horde n’a pas accepté la nouvelle tentative SFW.");
-                }
-                boolean retryDone = false;
-                for (int retryPoll = 0; retryPoll < 48; retryPoll++) {
-                    Thread.sleep(10000);
-                    JSONObject retryCheck = new JSONObject(
-                        hordeRequest("GET", "/api/v2/generate/check/" + retryId, null, hordeKey)
-                    );
-                    if (retryCheck.optBoolean("faulted", false)) {
-                        throw new java.io.IOException("Le worker AI Horde a échoué pendant la tentative SFW.");
-                    }
-                    if (retryCheck.optBoolean("done", false) || retryCheck.optInt("finished", 0) > 0) {
-                        retryDone = true;
-                        break;
-                    }
-                }
-                if (!retryDone) {
-                    throw new java.io.IOException("Délai dépassé pour la nouvelle tentative AI Horde.");
-                }
-                JSONObject retryStatus = new JSONObject(
-                    hordeRequest("GET", "/api/v2/generate/status/" + retryId, null, hordeKey)
-                );
-                JSONArray safeGenerations = retryStatus.optJSONArray("generations");
-                if (safeGenerations == null || safeGenerations.length() == 0
-                        || safeGenerations.getJSONObject(0).optBoolean("censored", false)) {
-                    throw new java.io.IOException(
-                        "AI Horde a censuré l’image de référence ou le prompt, même en mode SFW. " +
-                        "Essaie avec une photo de référence entièrement habillée, ou choisis Cloudflare."
-                    );
-                }
-                generation = safeGenerations.getJSONObject(0);
             }
             String image = generation.optString("img", "");
             byte[] imageBytes;
