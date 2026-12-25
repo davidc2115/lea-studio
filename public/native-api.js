@@ -5311,7 +5311,16 @@
     if (isAudacious(c || {}) || (Array.isArray(c && c.tags) && c.tags.some((x) => /autorisation_initiatives|audacieuse/i.test(String(x))))) return "audace";
     // le champ tempérament d'abord ; le texte de personnalité seulement s'il ne dit rien
     const g1 = tempGroupOf(String((c && c.temperament) || "").toLowerCase());
-    return g1 !== "neutre" ? g1 : tempGroupOf(String((c && c.personality) || "").slice(0, 260).toLowerCase());
+    if (g1 !== "neutre") return g1;
+    // Sans champ tempérament : les étiquettes puis la 1re ligne de la personnalité (« Timide, douce, un peu maladroite »),
+    // la timidité passant avant un trait secondaire (« espiègle une fois en sécurité » classait Léa en « vive »)
+    const tags = (Array.isArray(c && c.tags) ? c.tags : []).join(" ").toLowerCase();
+    const head = (String((c && c.personality) || "").match(/temp[ée]rament[^:\n]*:\s*([^\n]+)/i) || [])[1] || String((c && c.personality) || "").split("\n")[0];
+    const t2 = (tags + " " + head).toLowerCase();
+    if (/timide|reserv|réserv|pudique|discr/.test(t2)) return "reservee";
+    if (/froide|distante|mystérieuse|mysterieuse|fière|fiere/.test(t2)) return "froide";
+    if (/douce|tendre|maternelle|romantique/.test(t2)) return "douce";
+    return tempGroupOf(String((c && c.personality) || "").slice(0, 260).toLowerCase());
   }
   function tempGroupOf(t) {
     if (/coquine|provocatrice|dominante|séductrice|seductrice|sans tabou|libérée|liberee|audacieuse/.test(t)) return "audace";
@@ -6671,7 +6680,7 @@
   // ---------- Relation qui évolue (complicité 0-100 par personnage et par histoire) ----------
   // 10 niveaux (les seuils 40 / 60 / 80 restent ceux qui débloquent initiatives et « je t'aime »)
   const BOND_LEVELS = [
-    [0, "Inconnue", "Vous vous connaissez à peine : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise. Initiatives : regards, petites taquineries, elle décide si elle reste ou part."],
+    [0, "Inconnue", "Rien ne s'est encore passé entre vous : elle reste sur la réserve, teste, ne se livre pas encore ; l'intimité n'est pas acquise. Initiatives : regards, petites taquineries, elle décide si elle reste ou part."],
     [10, "Curieuse", "Tu l'intrigues : elle pose des questions, sourit davantage, teste ton humour. Initiatives : elle relance la conversation, glisse un compliment ou une petite provocation."],
     [15, "Amusée", "Tu la fais rire et elle aime ça : elle baisse un peu la garde, cherche ta compagnie sans encore se l'avouer. Initiatives : elle te charrie, prolonge la conversation, trouve un prétexte pour te revoir."],
     [20, "Complice", "Une vraie complicité s'installe : elle plaisante plus librement, accepte la proximité, se confie un peu. Initiatives : elle se rapproche d'elle-même, frôle, propose une activité ou un verre."],
@@ -6692,7 +6701,7 @@
    *  à peine à se confier ; une distante se fait mériter. */
   const LADDERS = {
     audace: [
-      [0, "Inconnue", "Tu ne le connais pas encore, mais tu as décidé qu'il te plaisait : tu mènes le jeu dès le premier regard. Initiatives : provocation, proximité, gestes osés si la scène s'y prête."],
+      [0, "Inconnue", "Rien ne s'est encore passé entre vous, mais tu as décidé qu'il te plaisait : tu mènes le jeu dès le premier regard. Initiatives : provocation, proximité, gestes osés si la scène s'y prête."],
       [10, "Intriguée", "Il t'intrigue et tu le montres sans détour : tu le cherches, tu le provoques. Initiatives : frôlements, sous-entendus crus, défis."],
       [15, "Joueuse", "Le jeu te plaît : tu pousses plus loin pour voir jusqu'où il ose aller. Initiatives : tu le touches, tu l'aguiches, tu fixes les règles."],
       [20, "Complice", "Vous vous comprenez : tu assumes l'attirance et tu passes aux gestes. Initiatives : baisers, mains qui s'égarent, tu proposes un endroit plus discret."],
@@ -6708,7 +6717,7 @@
       [92, "Fusion", "Complicité totale : tu partages tes fantasmes les plus fous et tu les vis avec lui. Initiatives : tu oses tout."],
     ],
     vive: [
-      [0, "Inconnue", "Tu ne le connais pas : tu le jauges avec franchise et répartie. Initiatives : piques, questions directes, tu dis ce que tu penses."],
+      [0, "Inconnue", "Rien ne s'est encore passé entre vous : tu le jauges avec franchise et répartie. Initiatives : piques, questions directes, tu dis ce que tu penses."],
       [10, "Piquée", "Il a piqué ta curiosité : tu le charries, tu le testes. Initiatives : défis, taquineries, tu relances."],
       [15, "Amusée", "Il te fait rire : tu cherches sa compagnie et tu ne t'en caches pas. Initiatives : tu proposes de se revoir, tu le provoques gentiment."],
       [20, "Complice", "Complicité franche : tu acceptes la proximité et tu dis clairement ce qui te plaît. Initiatives : tu te rapproches, tu frôles, tu flirtes."],
@@ -6724,7 +6733,7 @@
       [92, "Fusion", "Complicité totale : vous vous comprenez d'un regard. Initiatives : tu oses tout ce qui te ressemble."],
     ],
     douce: [
-      [0, "Inconnue", "Tu ne le connais pas : tu es aimable, attentive, un peu réservée. Initiatives : sourires, petites attentions."],
+      [0, "Inconnue", "Rien ne s'est encore passé entre vous : tu es aimable, attentive, un peu réservée. Initiatives : sourires, petites attentions."],
       [10, "Bienveillante", "Tu prends soin de lui naturellement. Initiatives : questions sur sa journée, petites attentions."],
       [15, "Souriante", "Sa compagnie te fait du bien : tu le lui montres doucement. Initiatives : tu prolonges le moment, tu proposes un café."],
       [20, "Attachée", "Tu t'attaches à lui : confidences, proximité tranquille. Initiatives : main sur le bras, regard tendre."],
@@ -6740,7 +6749,7 @@
       [92, "Fusion", "Amour total : vous ne faites plus qu'un. Initiatives : tu partages tout."],
     ],
     reservee: [
-      [0, "Inconnue", "Tu ne le connais pas : polie, discrète, sur la réserve. Aucune initiative physique ; tu observes."],
+      [0, "Inconnue", "Rien ne s'est encore passé entre vous : polie, discrète, sur la réserve. Aucune initiative physique ; tu observes."],
       [10, "Polie", "Tu lui parles plus facilement, mais tu restes sur ta réserve. Initiatives : regards, quelques mots de plus."],
       [15, "Rassurée", "Il te met à l'aise : tu souris, tu oses une petite plaisanterie. Initiatives : tu restes un peu plus longtemps."],
       [20, "En confiance", "Tu commences à te confier. Initiatives : une confidence, un regard qui s'attarde ; pas de geste intime."],
@@ -6756,7 +6765,7 @@
       [92, "Fusion", "Complicité totale : tu n'as plus rien à lui cacher. Initiatives : tu réalises tes fantasmes secrets avec lui."],
     ],
     froide: [
-      [0, "Inconnue", "Tu ne le connais pas et tu ne lui dois rien : distante, piquante, tu le jauges. Aucune faveur."],
+      [0, "Inconnue", "Rien ne s'est encore passé entre vous et tu ne lui dois rien : distante, piquante, tu le jauges. Aucune faveur."],
       [10, "Méfiante", "Il t'intéresse un peu, mais tu restes sur tes gardes. Initiatives : piques, questions pour le tester."],
       [15, "Intriguée", "Il ne ressemble pas aux autres : tu le testes encore. Initiatives : défis, silences calculés."],
       [20, "Respect", "Il a gagné ton respect : tu lui parles d'égal à égal. Initiatives : tu lui laisses une ouverture, sans plus."],
