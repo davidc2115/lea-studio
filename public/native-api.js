@@ -2872,6 +2872,10 @@
       } else {
         out = "[[cf_strength:0.70]] " + out;
       }
+      // Tenue, pose et lieu juste après le marqueur : la coupe à 1 600 plus bas ne peut plus les effacer
+      { const pri = out.match(/PRIORITY (?:POSE|LOCATION|OUTFIT):\s*[^.]+\./g) || [];
+        for (const x of pri) out = out.replace(x, "");
+        out = out.replace(/^((?:\[\[[^\]]*\]\]\s*)*)/, (k) => k + (pri.length ? pri.join(" ") + " " : "")).replace(/ {2,}/g, " "); }
       let tail = "";
       if (isPlusSize) tail += " FINAL: plus-size curvy, wide hips, thick thighs, heavy bust, NOT pregnant, same face as reference.";
       { const cupF = String((c.physique && c.physique.bonnet) || "").toUpperCase();
@@ -3692,7 +3696,7 @@
     let jobId = "";
     if (typeof window.LeaAndroid.hordeImageStartWithStrength === "function") {
       jobId = String(window.LeaAndroid.hordeImageStartWithStrength(
-        String(prompt).slice(0, 2048),
+        String(prompt).slice(0, 2400),
         String(character && character.id || "lea"),
         referenceB64 || "",
         hordeKey,
@@ -3700,7 +3704,7 @@
       ) || "");
     } else if (typeof window.LeaAndroid.hordeImageStart === "function") {
       jobId = String(window.LeaAndroid.hordeImageStart(
-        String(prompt).slice(0, 2048),
+        String(prompt).slice(0, 2400),
         String(character && character.id || "lea"),
         referenceB64 || "",
         hordeKey
@@ -3841,7 +3845,7 @@
       charId: String(char && char.id || "lea"),
       label: String(char && char.name || ""),
       kind: String(o.kind || "profile"),
-      prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2048),
+      prompt: ((fast ? "[[fast]] " : "") + "[[denoise:" + layoutDenoise + "]] " + seedPart + base).slice(0, 2400),
       meta: JSON.stringify({ outfit: o.outfit || "", pose: o.pose || "", place: o.place || "", ts: Date.now() }),
       // Pose choisie : squelette OpenPose envoyé en ControlNet (repli automatique sur la silhouette sinon)
       control: (!o.baseKey && !duo && o.pose && OPENPOSE[o.pose]) ? openposeB64(o.pose) : "",
@@ -3853,7 +3857,7 @@
       faceFix: !!cover,
       cover: cover,
       // 2e passe = gros plan du visage seul (512×512), recollé ensuite : le corps de la 1re passe ne bouge plus
-      prompt2: ("[[denoise:" + HORDE_FACE_DETAIL_DENOISE + "]] " + (o.facePrompt || base)).slice(0, 2048),
+      prompt2: ("[[denoise:" + HORDE_FACE_DETAIL_DENOISE + "]] " + (o.facePrompt || base)).slice(0, 2400),
       strength2: HORDE_FACE_DETAIL_DENOISE,
       faceDetail: true,
       // AI Horde HD (SDXL) : activé par défaut, désactivable dans Réglages › Images
@@ -3897,7 +3901,7 @@
             prepared = {
               referenceB64: "",
               twoStep: true,
-              prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " + m.prompt + " " + String(o.cfPrompt || "")).replace(/[^.]*input_image_\d[^.]*\.\s*/gi, "").slice(0, 2040),
+              prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " + m.prompt + " " + leaNoImageRef(o.cfPrompt)).slice(0, 2040),
             };
           } else if (layout) prepared = {
             referenceB64: layout,
@@ -4107,6 +4111,21 @@
   }
 
   /** Prompt (avec verrou visage) et référence pour Cloudflare — partagé avec le repli de la file Android. */
+  /** Pose, lieu et tenue EN TÊTE du prompt FLUX : l'appli n'envoie que 1 600 caractères, et ces consignes étaient après
+   *  la description physique (le lieu était coupé pour une fiche sur deux). */
+  function leaSceneFirst(text) {
+    let t = String(text || ""), marks = "";
+    t = t.replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (m) => { marks = m; return ""; });
+    const got = {};
+    t = t.replace(/PRIORITY (POSE|LOCATION|OUTFIT):\s*([^.]+)\.\s*/gi, (_, k, v) => { got[k.toUpperCase()] = got[k.toUpperCase()] || v.trim(); return ""; });
+    if (!got.POSE && !got.LOCATION && !got.OUTFIT) return marks + t;
+    return marks + "SCENE. " + [got.POSE && "Pose: " + got.POSE, got.LOCATION && "Place: " + got.LOCATION, got.OUTFIT && "Outfit: " + got.OUTFIT + ", she stays dressed (no nudity)"].filter(Boolean).join(". ") + ". " + t;
+  }
+  /** Phrases sur input_image_0 retirées quand aucune image n'est envoyée. Le marqueur part d'abord : son point (0.48)
+   *  coupait la phrase au milieu et laissait « [[cf_strength:0. » dans le texte. */
+  function leaNoImageRef(text) {
+    return String(text || "").replace(/\[\[cf_strength:[^\]]*\]\]\s*/g, "").replace(/[^.\]]*input_image_\d[^.]*\.\s*(?:Everything else is new:[^.]*\.\s*)?/gi, "").trim();
+  }
   async function cloudflarePromptAndRef(prompt, character, options) {
     let referenceB64 = null;
     try {
@@ -4147,9 +4166,7 @@
       }
     } else {
       // Sans référence: le prompt physique complet doit porter l'identité
-      prompt = "Photorealistic full-body photo matching the character description exactly. " +
-        "Follow age, face, hair, body type and proportions from the profile. " +
-        String(prompt || "");
+      prompt = leaSceneFirst(prompt);
     }
     // Utilise le modèle choisi dans Réglages ☁️ (par défaut flux-2-klein-4b, actif pour txt2img & img2img)
     return { prompt: String(prompt || ""), referenceB64 };
@@ -4157,16 +4174,51 @@
 
   /** Images NVIDIA Build (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image seulement (les points d'accès
    *  gratuits n'acceptent pas de photo de référence), toujours habillée (filtre NVIDIA). Modèle qui a marché en premier. */
+  // FLUX.2 / FLUX.3 klein : corps de la documentation NVIDIA (1024×1024 seule taille prise en charge). 832×1216 était refusé (422).
   const NV_IMG_MODELS = [
-    // Cosmos3 Nano : autre route (/v1/cosmos/…), mode text2image, réponse { b64_image } ; refus = 422
+    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: 0 })],
+    ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: 0 })],
+    ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: 0 })],
+    // Cosmos3 Nano : autre route (/v1/cosmos/…), réponse { b64_image }
     ["cosmos:nvidia/cosmos3-nano", (p) => ({ model_mode: "text2image", prompt: p.slice(0, 4000), negative_prompt: "nude, naked, deformed, extra fingers, blurry, cartoon", num_inference_steps: 35, guidance_scale: 4, flow_shift: 3, resolution: "720_3_4", num_frames: 1, fps: 24 })],
-    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216 })],
-    ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
-    ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), width: 832, height: 1216, steps: 28, cfg_scale: 3.5, seed: 0 })],
     ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
     ["stabilityai/stable-diffusion-3_5-large", (p) => ({ prompt: p.slice(0, 4000), aspect_ratio: "2:3", steps: 35, cfg_scale: 5, seed: 0, negative_prompt: "nude, naked, nsfw, deformed, extra fingers, blurry" })],
     ["black-forest-labs/flux.1-schnell", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 1024, height: 1024, steps: 4, cfg_scale: 0, seed: 0, samples: 1 })],
   ];
+  /** Détails d'un refus 422, même si la réponse est coupée (NVIDIA y recopie tout le prompt : le JSON tronqué était
+   *  illisible et la réparation ne se faisait jamais). */
+  function nvDetails(r) {
+    const j = r && r.json, texts = [];
+    if (j && Array.isArray(j.detail)) return j.detail;
+    if (j && j.body) texts.push(String(j.body));
+    if (r && r.text) texts.push(String(r.text));
+    for (const t of texts) { try { const b = JSON.parse(t); if (b && Array.isArray(b.detail)) return b.detail; } catch (_) {} }
+    for (const t of texts) {
+      const out = [], re = /"type"\s*:\s*"([^"]+)"\s*,\s*"loc"\s*:\s*\[([^\]]*)\]\s*,\s*"msg"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+      let m; while ((m = re.exec(t))) out.push({ type: m[1], loc: m[2].split(",").map((x) => x.trim().replace(/^"|"$/g, "")), msg: m[3] });
+      if (out.length) return out;
+    }
+    return [];
+  }
+  /** Corps corrigé d'après les refus (champ interdit, manquant, valeur hors limites) ; null si rien à corriger. */
+  function nvRepair(body, det, model) {
+    const b = Object.assign({}, body);
+    const DEF = { seed: 0, steps: 4, width: 1024, height: 1024, samples: 1, cfg_scale: /flux[.-]3/.test(model) ? 3.5 : 0, mode: /klein/.test(model) ? "Image Generation" : "base" };
+    for (const d of det) {
+      const f = Array.isArray(d.loc) ? String(d.loc[d.loc.length - 1]) : "", type = String(d.type || ""), msg = String(d.msg || "");
+      if (!f || f === "prompt") continue;
+      if (/extra_forbidden/.test(type)) { delete b[f]; continue; }
+      if (/missing/.test(type)) { if (f in DEF) b[f] = DEF[f]; continue; }
+      if (!(f in b)) continue;
+      const num = (msg.match(/(?:equal to|than)\s+(-?\d+(?:\.\d+)?)/) || [])[1];
+      const lit = (msg.match(/Input should be '([^']+)'/) || [])[1];
+      if (f === "width" || f === "height") { b.width = 1024; b.height = 1024; }
+      else if (num != null && /equal/.test(msg)) b[f] = Number(num);
+      else if (lit) b[f] = lit;
+      else delete b[f];
+    }
+    return JSON.stringify(b) === JSON.stringify(body) ? null : b;
+  }
   async function generateNvidiaImage(prompt, st, character) {
     const keys = String((st && st.nvidiaKeys) || "").split(/[\n,;]+/).map((k) => k.trim()).filter((k) => k && !k.startsWith("#"));
     if (!keys.length) throw new Error("Ajoute une clé NVIDIA dans Réglages › Clés IA");
@@ -4176,38 +4228,26 @@
       .replace(/[^.]*(?:cleavage|nipples?|straining|dominates|nudity)[^.]*\./gi, "")
       .replace(/\b(?:sensual|provocative|seductive|sexy|teasing|sultry|flirty)\b,?\s*/gi, "")
       .replace(/\b(?:gigantic|enormous|massive|huge|very heavy|heavy)\s+/gi, "").replace(/\s+/g, " ").trim();
-    const p = sober + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
+    const p = leaSceneFirst(sober).slice(0, 1850) + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
     let order = NV_IMG_MODELS.slice();
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
     // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
-    try { if (Number(localStorage.getItem("lea.nvImgOff") || 0) > Date.now()) throw new Error("NVIDIA images : non ouvertes à ce compte (410/403 au dernier essai) — réessai automatique dans quelques heures"); } catch (e) { if (/NVIDIA images/.test(String(e.message))) throw e; }
+    try { if (Number(localStorage.getItem("lea.nvImgOff2") || 0) > Date.now()) throw new Error("NVIDIA images : non ouvertes à ce compte (410/403 au dernier essai) — réessai automatique dans quelques heures"); } catch (e) { if (/NVIDIA images/.test(String(e.message))) throw e; }
     let lastErr = "", lastDetail = "";
     const errs = [];
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
         const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
-        // 422 « extra_forbidden » : le point d'accès refuse un champ (schéma réel ≠ documentation) → on le retire et on
-        // renvoie, jusqu'à 3 fois ; taille refusée → 1024×1024
+        // 422 : le corps est corrigé d'après la réponse (champ, valeur ou taille), jamais le texte du prompt
         let body = mk(p), r = null;
-        for (let fix = 0; fix < 4; fix++) {
+        for (let fix = 0; fix < 5; fix++) {
           r = await httpPostJson(url, body, { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
-          const raw = String((r && (r.text || r.error)) || "");
-          let det = r && r.json && Array.isArray(r.json.detail) ? r.json.detail : null;
-          // le pont Android renvoie { error: "http 422", body: "{\"detail\":[…]}" } : le détail est dans body
-          if (!det && r && r.json && r.json.body) { try { const b = JSON.parse(String(r.json.body)); if (b && Array.isArray(b.detail)) det = b.detail; } catch (_) {} }
-          if (det && det.length) lastDetail = det.map((d) => (Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "") + " " + String(d.msg || d.type || "")).join(" ; ").slice(0, 160);
-          if (!det) { try { const m = raw.match(/\{"detail":\s*\[[\s\S]*\]\s*\}/); if (m) det = JSON.parse(m[0]).detail; } catch (_) {} }
-          if (!det || !det.length) break;
-          const extra = det.filter((d) => /extra_forbidden/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k && k in body);
-          const size = det.some((d) => Array.isArray(d.loc) && /^(width|height)$/.test(String(d.loc[d.loc.length - 1])) && !/missing/.test(String(d.type)));
-          // champ OBLIGATOIRE manquant (« seed : Field required ») : valeur par défaut ajoutée
-          const DEF = { seed: 0, steps: 4, width: 1024, height: 1024, samples: 1, cfg_scale: 0, mode: "base" };
-          const missing = det.filter((d) => /missing/.test(String(d.type))).map((d) => (Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "")).filter((k) => k in DEF && !(k in body));
-          if (missing.length) { body = Object.assign({}, body); missing.forEach((k) => { body[k] = DEF[k]; }); continue; }
-          // champ refusé sans nom lisible : on ne garde que le prompt
-          if (!extra.length && det.some((d) => /extra_forbidden/.test(String(d.type))) && Object.keys(body).length > 1) { body = { prompt: body.prompt }; continue; }
-          if (!extra.length && !(size && body.width !== 1024)) break;
-          body = Object.assign({}, body); extra.forEach((k) => { delete body[k]; }); if (size) { body.width = 1024; body.height = 1024; }
+          const det = nvDetails(r);
+          if (!det.length) break;
+          lastDetail = model.split("/").pop() + " " + det.map((d) => (Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "") + " " + String(d.msg || d.type || "")).join(" ; ").slice(0, 160);
+          const next = nvRepair(body, det, model);
+          if (!next) break;
+          body = next;
         }
         const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json && r.json.b64_image ? { base64: r.json.b64_image, finishReason: "SUCCESS" } : null;
         if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
@@ -4216,18 +4256,20 @@
           try { if (window.LeaAndroid && typeof window.LeaAndroid.saveGalleryImage === "function") { const k = window.LeaAndroid.saveGalleryImage(String((character && character.id) || "lea"), dataUrl); if (k && String(k).indexOf("gallery:") === 0) return { image: String(k), model }; } } catch (_) {}
           return { image: dataUrl, model };
         }
-        const err = a && a.finishReason === "CONTENT_FILTERED" ? "filtre NVIDIA" : String(r.error || (r.json && (r.json.detail && JSON.stringify(r.json.detail).slice(0, 120) || r.json.title)) || r.text || "").slice(0, 160);
+        const err = a && a.finishReason === "CONTENT_FILTERED" ? "filtre NVIDIA" : a && a.finishReason === "ERROR" ? "erreur de génération NVIDIA" : String(r.error || (r.json && (r.json.detail && JSON.stringify(r.json.detail).slice(0, 120) || r.json.title)) || r.text || "").slice(0, 160);
         lastErr = model.split("/").pop() + " : " + err;
-        errs.push(model.split("/").pop() + " " + ((String(err).match(/\b(4\d\d|5\d\d)\b/) || [])[1] || (/filtre/.test(err) ? "filtre" : "erreur")));
+        const code = (String(err).match(/^\s*(?:http\s*)?(4\d\d|5\d\d)\b/i) || [])[1] || "";
+        errs.push(model.split("/").pop() + " " + (code || (/filtre/.test(err) ? "filtre" : /timeout|timed out/i.test(err) ? "délai dépassé" : "erreur")));
         if (/filtre/.test(err)) break; // même prompt refusé : modèle suivant
-        if (/410|403|401|gone|forbidden|authoriz|not found for account|404/i.test(err)) break; // modèle non ouvert à ce compte
+        if (/^(410|403|404)$/.test(code) || /not found for account/i.test(err)) break; // modèle non ouvert à ce compte
       }
     }
     const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
-    if (closed) { try { localStorage.setItem("lea.nvImgOff", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
+    if (closed) { try { localStorage.setItem("lea.nvImgOff2", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
     throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (lastDetail ? " — détail 422 : " + lastDetail : "") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
+  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef };
   /** Un appel Cloudflare natif avec 2 images (scène + visage), en essayant les comptes ; renvoie la clé de galerie ou "". */
   async function cfRunX(st, model, prompt, charId, imgB64, faceB64) {
     const creds = parseCloudflareCreds(st);
@@ -4268,7 +4310,7 @@
     // le visage de la photo de profil (input_image_1), le cadrage restant celui de la scène.
     const A = window.LeaAndroid;
     if (referenceB64 && !(options && options._step) && !(options && options.faceOnlyRef === false) && A && typeof A.cloudflareImageStartX === "function" && typeof A.loadGalleryImage === "function" && /flux-2/i.test(String(model || "@cf/black-forest-labs/flux-2-klein-9b"))) {
-      const textOnly = "Photorealistic full-body photo matching the character description exactly. Follow age, hair, body type and proportions from the description. " + rawPrompt0.replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*/gi, "");
+      const textOnly = leaNoImageRef(rawPrompt0).replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*/gi, "");
       const sceneKey = await generateCloudflareImage(textOnly, st, character, Object.assign({}, options || {}, { _step: 1, noRef: true }));
       try {
         const sceneB64 = String(A.loadGalleryImage(String(sceneKey)) || "");
@@ -9582,7 +9624,7 @@
         } catch (nvErr) {
           // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
           if (!parseCloudflareCreds(st).length) throw nvErr;
-          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 260);
+          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 420);
         }
       }
       // Cloudflare: jusqu'à 3 essais si « output flagged »

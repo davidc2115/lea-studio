@@ -1847,8 +1847,8 @@ async function runKeyTest() {
     const idx = lines.length; line("⏳ Images NVIDIA · essai FLUX…");
     try {
       const t0 = Date.now();
-      try { localStorage.removeItem("lea.nvImgOff"); } catch (_) {}
-      let r = await xPost("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b", { prompt: "a cup of coffee on a wooden table, photo", width: 1024, height: 1024 }, "Accept: application/json\nAuthorization: Bearer " + k, 60000);
+      try { localStorage.removeItem("lea.nvImgOff2"); } catch (_) {}
+      let r = await xPost("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b", { prompt: "a cup of coffee on a wooden table, photo", mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: 0 }, "Accept: application/json\nAuthorization: Bearer " + k, 60000);
       if (!(r && r.artifacts) && /extra_forbidden/.test(errText(r))) r = await xPost("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b", { prompt: "a cup of coffee on a wooden table, photo" }, "Accept: application/json\nAuthorization: Bearer " + k, 60000);
       const okI = !!(r && r.artifacts && r.artifacts[0] && r.artifacts[0].base64);
       let okC = false;

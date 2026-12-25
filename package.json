@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test server/*.test.js && node scripts/test-catalogue-integrity.js && node scripts/test-duo-age-prompts.js && node scripts/test-reward-morphology.js && node scripts/test-scenario-agency.js && node scripts/test-dialogue-quality.js && node scripts/test-dialogue-pipeline.js && node scripts/test-mnn-profile-prompt.js && node scripts/test-sd-cpp-profile-img2img.js && node scripts/test-sd-cpp-pack-settings.js && node scripts/test-dialogue-provider-fallback.js"
+    "test": "node --test server/*.test.js && node scripts/test-catalogue-integrity.js && node scripts/test-duo-age-prompts.js && node scripts/test-reward-morphology.js && node scripts/test-scenario-agency.js && node scripts/test-dialogue-quality.js && node scripts/test-dialogue-pipeline.js && node scripts/test-image-engines.js && node scripts/test-mnn-profile-prompt.js && node scripts/test-sd-cpp-profile-img2img.js && node scripts/test-sd-cpp-pack-settings.js && node scripts/test-dialogue-provider-fallback.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
