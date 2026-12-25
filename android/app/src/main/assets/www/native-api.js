@@ -3890,7 +3890,16 @@
             o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
             o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
           ].filter(Boolean).join(". ");
-          if (layout) prepared = {
+          // En 2 étapes quand on a son visage : 1) la scène en texte seul (la toile grise était recopiée : femme en
+          // lingerie grise sur fond gris, jambes coupées) ; 2) retouche de cette image avec son visage (côté Java)
+          if (layout && faceOnlyB64 && faceOnlyB64.length > 500) {
+            const m = rewardMorphologyProfile(char);
+            prepared = {
+              referenceB64: "",
+              twoStep: true,
+              prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " + m.prompt + " " + String(o.cfPrompt || "")).replace(/[^.]*input_image_\d[^.]*\.\s*/gi, "").slice(0, 2040),
+            };
+          } else if (layout) prepared = {
             referenceB64: layout,
             prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
               // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
@@ -3911,7 +3920,7 @@
         try { localStorage.setItem("lea.cfKeyIndex", String((idx + 1) % creds.length)); } catch (_) {}
         spec.cf = {
           account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
-          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "",
+          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "", twoStep: !!prepared.twoStep,
           faceRef: faceOnlyB64 && faceOnlyB64 !== String(prepared.referenceB64 || "") && faceOnlyB64.length < 1500000 ? faceOnlyB64 : "",
           creds: ordered.map((x) => ({ account: x.account, token: x.token })),
         };
