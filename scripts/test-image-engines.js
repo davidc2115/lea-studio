@@ -113,3 +113,17 @@ test("NVIDIA : demande ordinaire pour toutes les fiches (adulte, habillée, sans
     assert.ok(!/breast|bust|cleavage|sexy|nud|lingerie|micro|sultry|sensual|undefined/i.test(p), c.name + " " + p); assert.ok(p.length < 900, c.name);
   }
 });
+
+test("Scène : « appuyée contre le coussin du canapé » = assise, robe tombée absente de la tenue, sous-vêtements", () => {
+  const msgs = [{ role: "assistant", content: "*Je soulève mes bras et la robe tombe autour de mes chevilles. Je reste en sous-vêtements.*" }, { role: "user", content: "Attends la suite *je glisse à côté sur le canapé*" }, { role: "assistant", content: "*Je me laisse glisser en arrière contre le dossier.*" }];
+  const d = ctx.__leaImg.fixSceneDesc({ outfitEn: "Black silk nightwear set, robe discarded on floor around ankles.", placeEn: "Living room, seated on sofa edge with man beside her.", poseEn: "Leaning back against sofa cushion, grasping his wrist." }, msgs, "zz");
+  assert.equal(d.outfitEn, "black lace bra and matching panties"); assert.equal(d.placeEn, "Living room, sofa"); assert.match(d.poseEn, /^sitting on the sofa, leaning back/);
+  assert.equal(ctx.__leaImg.layoutFromSceneText(d.placeEn, d.poseEn, "").pose, "assise"); assert.equal(ctx.__leaImg.layoutFromSceneText("", "Leaning back against sofa cushion", "").pose, "assise");
+  const c = all.find((x) => x.id === "au_af_04"), p = ctx.__b(c, "", "horde", { poseEn: d.poseEn, outfitEn: d.outfitEn, placeEn: d.placeEn });
+  assert.ok(p.indexOf("sitting on the sofa") < p.indexOf("wearing black lace")); assert.match(p, /### .*standing pose/);
+  // Scènes déjà justes : inchangées
+  const s2 = ctx.__leaImg.fixSceneDesc({ outfitEn: "red summer dress, white sandals", placeEn: "kitchen", poseEn: "standing by the counter, holding a cup" }, [{ role: "user", content: "tu veux un café ?" }], "zz");
+  assert.equal(s2.outfitEn, "red summer dress, white sandals"); assert.equal(s2.placeEn, "kitchen"); assert.equal(s2.poseEn, "standing by the counter, holding a cup");
+  const s3 = ctx.__leaImg.fixSceneDesc({ outfitEn: "blue dress", placeEn: "terrace", poseEn: "leaning against the railing" }, [{ role: "assistant", content: "*Je m'appuie à la rambarde.*" }], "zz");
+  assert.equal(s3.poseEn, "leaning against the railing"); assert.equal(s3.outfitEn, "blue dress");
+});

@@ -70,3 +70,12 @@ test("audacieuse : elle poursuit son propre geste, sans rendre la main ; un refu
   const shy = all.find((c) => ctx.__x.tempGroup(c) === "reservee" && !ctx.leaIsDuo(c));
   assert.ok(!/TU as lancé|feu vert/.test((await run(shy, conv("viens"), rep)).last));
 });
+
+test("pensée répétée à un mot près retirée ; pensée nouvelle gardée ; « je coller » corrigé", async () => {
+  const maelle = all.find((c) => c.id === "au_af_04");
+  const conv = [{ role: "assistant", content: "*Je recule vers le canapé.*\n(Tu ne perds pas de temps.)", ts: 1 }, { role: "user", content: "je m'assois près de toi", ts: 2 }, { role: "assistant", content: "*Je pose ma tête sur ton épaule.*\n« J'aime bien ce canapé. »", ts: 3 }, { role: "user", content: "moi aussi", ts: 4 }];
+  const base = "*Je prends ta main et je coller mes hanches contre toi.*\n\n« Alors reste un peu avec moi ce soir. »\n\n";
+  const a = await run(maelle, conv, base + "(Tu ne perds vraiment pas de temps, David.)");
+  assert.ok(!/perds/.test(a.out), a.out); assert.match(a.out, /je colle mes hanches/);
+  assert.match((await run(maelle, conv, base + "(J'avais presque oublié cette odeur de café.)")).out, /odeur de café/);
+});

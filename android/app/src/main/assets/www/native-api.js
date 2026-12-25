@@ -655,7 +655,7 @@
       : /street|city|park|garden|outdoor|outside|terrace|balcony|forest|road|sidewalk|square|bike|car\b|parking|market|campus|bus stop|station/.test(p) ? "exterieur"
       : "";
     const pose = /lying|lies\b|lie down|laying|stretched out/.test(q) ? "lit"
-      : /sitting|seated|sits\b|kneel|on (?:his|the viewer's|your) lap|crouch|squat/.test(q) ? "assise"
+      : /sitting|seated|sits\b|kneel|straddl|on (?:his|the viewer's|your) lap|crouch|squat|against (?:the |a )?(?:sofa|couch|cushion|backrest|armchair|headboard)/.test(q) ? "assise"
       : /lean|bent|bending|bends/.test(q) ? "penchee" : "";
     const dark = /night|evening|dark|candle|dim|moonlight|neon/.test(l);
     return { place, pose, dark };
@@ -1355,6 +1355,39 @@
       .map((m) => Object.assign({}, m, { content: String(m.content).replace(/[’‘ʼ]/g, "'") }));
   }
   window.leaSceneMessages = sceneOnlyMessages;
+  /** Description de scène remise d'aplomb avant l'image : posture nommée en premier (« leaning back against sofa cushion »
+   *  était dessinée debout), vêtement tombé retiré de la tenue, sous-vêtements quand la robe est enlevée, lieu sans personne. */
+  function fixSceneDesc(d, messages, charId) {
+    const segs = (t) => String(t || "").replace(/[.;]+/g, ",").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+    const list = (Array.isArray(messages) ? messages : []).map((m) => stripNotes(String((m && m.content) || "")).toLowerCase());
+    const recent = list.slice(-6).join("\n"), now = list.slice(-2).join("\n");
+    let e = {}; try { e = loadEtat(String(charId || "")) || {}; } catch (_) {}
+    const out = Object.assign({}, d);
+    // Tenue
+    const GONE = /discarded|removed|taken off|pulled off|on (?:the )?floor|around (?:her )?ankles|at her feet|fallen|pooled|puddled/i;
+    let wear = segs(out.outfitEn).filter((x) => !GONE.test(x));
+    const off = (Array.isArray(e.retires) ? e.retires : []).map((x) => String(x).toLowerCase()).filter((x) => !/^lui/.test(x)).join(" ");
+    const dressOff = /\brobe\b/.test(off) || /robe[^.!?\n]{0,40}(?:tombe|glisse (?:au|à|sur le)|au sol|à (?:mes|tes) pieds|chevilles)|(?:retir|enl[eè]v|[ôo]t)[^.!?\n]{0,25}\brobe\b/.test(recent);
+    const dressed = /(?:remets?|enfile|rhabill)[^.!?\n]{0,30}/.test(now);
+    if (dressOff && !dressed && /culotte|sous-v[êe]tements|soutien-gorge|lingerie|dentelle/.test(recent + " " + String(e.elle_porte || "")) && !out.nude) {
+      const col = (wear.join(" ").match(/\b(black|white|red|burgundy|pink|navy|blue|green|ivory|purple)\b/i) || [])[1];
+      if (!/\b(?:bra|panties|underwear|lingerie)\b/i.test(wear.join(" "))) wear = [(col ? col.toLowerCase() + " " : "") + "lace bra and matching panties"];
+      else wear = wear.filter((x) => !/\b(?:robe|dress|gown)\b/i.test(x));
+    }
+    if (wear.length) out.outfitEn = wear.join(", ").slice(0, 180);
+    // Lieu : le décor seulement
+    const place0 = String(out.placeEn || "");
+    const pl = segs(place0).map((x) => x.replace(/\b(?:seated|sitting|lying|standing|kneeling|leaning)\b[^,]*?\b(?:on|in|against)\b\s*(?:the |a |his |her )?/i, "").replace(/\b(?:sofa|couch|bed) edge\b/i, (m) => m.split(" ")[0]).replace(/\s*\bwith (?:a |the )?man\b.*$/i, "").trim()).filter((x) => x && !/\b(?:man|him|his)\b/i.test(x));
+    if (pl.length) out.placeEn = [...new Set(pl)].join(", ").slice(0, 120);
+    // Posture
+    const pose = String(out.poseEn || "").replace(/[.\s]+$/, ""), ctx = (pose + " " + place0).toLowerCase();
+    const seat = /armchair/.test(ctx) ? "armchair" : /sofa|couch/.test(ctx) || /canap[ée]/.test(now) ? "sofa" : /\bbed\b/.test(ctx) ? "bed" : /chair/.test(ctx) ? "chair" : /\bdesk\b/.test(ctx) ? "desk" : "";
+    const named = /\b(?:sitting|seated|sits|lying|lies|laying|reclin\w*|kneeling|kneels|standing|stands|walking|crouching|straddling|on all fours)\b/i.test(pose);
+    if (!named && seat && (/\b(?:seated|sitting)\b/.test(ctx) || /(?:lean|rest|sink|settl)\w* (?:back |down )?(?:against|into|on)[^,]*(?:sofa|couch|cushion|backrest|armchair|headboard)/.test(ctx) || /(?:assi[se]\w*|m'assois|m'asseyant|canap[ée]|dossier)/.test(now)) && !/debout|me relève|me lève/.test(now))
+      out.poseEn = ("sitting on the " + seat + ", " + pose.charAt(0).toLowerCase() + pose.slice(1)).replace(/,\s*$/, "").slice(0, 220);
+    else if (pose) out.poseEn = pose;
+    return out;
+  }
   async function sceneDescribe(mem, messages, stIn) {
     messages = sceneOnlyMessages(messages);
     const st = Object.assign({}, settings(), stIn || {});
@@ -1368,6 +1401,8 @@
         ? "If she is undressed or partly undressed in the current moment, say so plainly in outfit (\"topless, only black panties\", \"completely nude\"…). Never describe a sexual act: if the moment is sexual, describe her nude or undressed pose alone (lying on the bed, kneeling, arching her back…). "
         : "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
           "In the shower, the bath or right after: outfit = \"wrapped in a white bath towel, wet hair, water droplets on her skin\" and place = that shower / bathroom. ") +
+      "The French word \"robe\" means DRESS (never a bathrobe or nightwear). outfit lists ONLY what she still has on: never mention a garment already removed or lying on the floor. " +
+      "Start pose with her exact posture (sitting on the sofa, lying on the bed, standing, kneeling…). " +
       "The place and the pose must match the CURRENT moment exactly (in the shower → in the shower, sitting on his lap → sitting on his lap); never move her to a bed or another room that is not in the messages. " +
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
       "and make that pose sexy, provocative and suggestive in the spirit of the moment, with precise body language (arched back, looking over her shoulder, lying on her stomach with legs up, leaning toward the viewer with cleavage, biting her lip, lifting the hem of her dress, slipping a strap off her shoulder, hand on her thigh…), while staying dressed. " +
@@ -1413,7 +1448,7 @@
         };
         const pose = one(j.pose, 220), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
-        if (outfit || place || pose || nude) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit };
+        if (outfit || place || pose || nude) return fixSceneDesc({ outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit }, all, st.charId);
       } catch (_) { /* moteur suivant */ }
     }
     return null;
@@ -2986,8 +3021,9 @@
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
     // « breasts fully covered » faisait rétrécir les grosses poitrines (Carmen, bonnet F) : simple « clothed »,
     // les négatifs anti-nudité restent forts
-    pos += "(wearing " + o.outfit + ":" + wO + "), (clothed:1.15), ";
-    pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
+    const dot = (t) => String(t || "").replace(/[.\s]+$/, "").replace(/\.,/g, ",");
+    const wearPos = "(wearing " + dot(o.outfit) + ":" + wO + "), (clothed:1.15), ", posePos = "(" + dot(o.pose) + ":" + (o.sceneLong ? 1.35 : wP) + "), ";
+    pos += (o.sceneLong ? posePos + wearPos : wearPos + posePos) + "(in " + dot(o.scene) + ", detailed background:" + wS + "), ";
     pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
     const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
@@ -3018,6 +3054,7 @@
       "doll face",
       age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
+      o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
@@ -3893,6 +3930,7 @@
             o.outfitEn ? "Outfit: " + String(o.outfitEn).slice(0, 200) : (o.outfit ? "Outfit: " + String(o.outfit).slice(0, 120) : ""),
             o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
             o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
+            ((h) => h ? "Her hair: " + h : "")(rewardMorphologyProfile(char).hair),
           ].filter(Boolean).join(". ");
           // En 2 étapes quand on a son visage : 1) la scène en texte seul (la toile grise était recopiée : femme en
           // lingerie grise sur fond gris, jambes coupées) ; 2) retouche de cette image avec son visage (côté Java)
@@ -4311,7 +4349,7 @@
     throw new Error("NVIDIA images : " + (lastDetail ? "détail " + lastDetail + " — " : "") + ([...new Set(errs)].join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
-  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, nvidiaPlainPrompt, generateCloudflareImage };
+  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
   /** Un appel Cloudflare natif avec 2 images (scène + visage), en essayant les comptes ; renvoie la clé de galerie ou "". */
   async function cfRunX(st, model, prompt, charId, imgB64, faceB64) {
     const creds = parseCloudflareCreds(st);
@@ -4993,14 +5031,24 @@
       if (kept.replace(/[«»*\s]/g, "").length > 3) lines[lines.length - 1] = kept; else lines.pop();
     }
     const key = (x) => String(x).toLowerCase().replace(/[^a-zà-ÿ ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+    // Même pensée à un mot près (« Tu ne perds pas de temps » / « Tu ne perds vraiment pas de temps, David ») sur toute la
+    // conversation récente, et plus seulement mot pour mot dans les 3 dernières réponses
+    const TH_STOP = /^(?:je|tu|il|elle|on|ne|n|pas|plus|que|qu|de|d|des|du|le|la|les|l|un|une|et|mais|à|au|ce|ça|c|est|es|me|te|se|m|t|s|moi|toi|vraiment|décidément|bien|trop|si|très|toujours|encore|déjà|là|oh|ah|bon|alors|donc|avec|pour|en|y|mon|ma|mes|ton|ta|tes|sa|son|ses|j|ai|as|a)$/;
+    const thWords = (x) => new Set(String(x).replace(/,\s*[A-ZÀ-Ý][\wÀ-ÿ-]+(?=\W*$)/, "").toLowerCase().split(/[^a-zà-ÿœ]+/).filter((w) => w && !TH_STOP.test(w)));
+    const oldTh = [];
+    (earlier || []).slice(-12).forEach((p) => {
+      (String(p).match(/\([^()]{6,200}\)/g) || []).forEach((q) => oldTh.push(thWords(q)));
+      String(p).split(/\n+/).forEach((ln) => { if (!/[«*(]/.test(ln) && ln.trim().length > 6 && ln.trim().length < 140) oldTh.push(thWords(ln)); });
+    });
+    const sameThought = (x) => { const a = thWords(x); return a.size > 0 && oldTh.some((b) => { const n = [...a].filter((w) => b.has(w)).length, mn = Math.min(a.size, b.size); return mn >= 2 && n / mn >= 0.8 && n / Math.max(a.size, b.size) >= 0.5; }); };
     const prevThoughts = new Set();
     prev.forEach((p) => (String(p).match(/\([^()]{6,200}\)/g) || []).forEach((q) => prevThoughts.add(key(q))));
     prev.forEach((p) => String(p).split(/\n+/).forEach((ln) => { if (!/[«*]/.test(ln) && ln.trim().length > 6) prevThoughts.add(key(ln)); }));
     out = lines.filter((ln) => {
       const k = key(ln);
       const thought = /^\s*\([^()]+\)\s*$/.test(ln) || (!/[«*]/.test(ln) && ln.trim().length < 140);
-      return !(thought && k && prevThoughts.has(k) && lines.length > 1);
-    }).join("\n\n").trim();
+      return !(thought && k && (prevThoughts.has(k) || sameThought(ln)) && lines.length > 1);
+    }).map((ln) => (/[«*]/.test(ln) ? ln.replace(/\s*\([^()]{6,200}\)/g, (q) => (sameThought(q) ? "" : q)).trim() : ln)).filter(Boolean).join("\n\n").trim();
     return out || String(t || "").trim();
   }
   /** Phrases et tics déjà répétés dans ses dernières réponses, interdits pour la suivante (« Mon Dieu, quel imprudence… »,
@@ -8732,7 +8780,7 @@
       const lastUserTxt = stripNotes(lastUserRaw);
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
       // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
-      const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+      const earlierT = histFull.filter((m) => m.role === "assistant").slice(-12).map((m) => m.content), earlierA = earlierT.slice(-4);
       // Décor de l'ancien lieu (carrelage, comptoir de la kitchenette) alors qu'on est ailleurs : remplacé par celui du lieu
       const curLieu = (() => { try { return String(loadEtat(charId).lieu || "").toLowerCase(); } catch (_) { return ""; } })();
       // [mot, remplaçant, remplaçant féminin ?] : les articles suivent (« le carrelage » → « la moquette »)
@@ -8837,7 +8885,7 @@
           .replace(/ et il (joue|adore|aime|ose|croit|sait)\b/g, (m, v) => " et tu " + ({ croit: "crois", sait: "sais" }[v] || v + "s")));
       }); }).join(""); };
       // Gestes qu'on ne fait qu'à soi-même (« je croise tes bras », « je baisse tes yeux ») → mes / mon / ma
-      const selfBodyFix = (t) => String(t).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
+      const selfBodyFix = (t) => String(t).replace(/(?<![\wÀ-ÿ])(je (?:me |te |le |la |les )?)([a-zà-ÿ]{2,}[^eyi\s])er(?= (?:mes|mon|ma|tes|ton|ta|ses|le|la|les|un|une|contre|sur|dans|vers|doucement|lentement)(?![\wÀ-ÿ]))/gi, (m, p, v) => (/(?:el|et|èt)$/.test(v) ? m : p + v + "e")).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
       // Elle se raconte à la 3e personne (« Elle tape dans tes mains », « ses cheveux virevoltant ») : remis à la 1re
       // personne, seulement quand la réplique est clairement écrite ainsi (2 phrases ou plus commencent par « Elle »)
       const V1 = { est: "suis", a: "ai", fait: "fais", dit: "dis", met: "mets", prend: "prends", sent: "sens", part: "pars", sort: "sors", peut: "peux", veut: "veux", va: "vais", vient: "viens", tient: "tiens", rit: "ris", sourit: "souris", voit: "vois", sait: "sais", doit: "dois", boit: "bois", lit: "lis", dort: "dors", court: "cours", attend: "attends", répond: "réponds", descend: "descends", perd: "perds", entend: "entends", rejoint: "rejoins", éteint: "éteins" };
@@ -8866,7 +8914,7 @@
         return out;
       };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierT); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;

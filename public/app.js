@@ -2668,6 +2668,7 @@ async function runSceneImageJob(c) {
     // Fiche « Scène comprise » : ce que la photo a retenu de la conversation
     try {
       if (window.leaSaveImgMeta) window.leaSaveImgMeta(stored, {
+        provider: ((typeof imgMeta === "function" && imgMeta(stored)) || {}).provider || "",
         scene: desc ? { src: "IA (photo réaliste)" + (desc.nude ? " · nudité" : ""), action: desc.poseEn || "", outfit: desc.nude ? (desc.nudeOutfit || "nude") : (desc.outfitEn || ""), place: desc.placeEn || "",
           extra: [desc.moodEn, desc.lightEn].filter(Boolean).join(", "), nsfw: !!desc.nude, withMan: desc.pov !== false }
           : { src: "repli (IA indisponible) — mots-clés", action: fbPose, outfit: mem.wardrobe || "", place: mem.scene || "", extra: "", nsfw: false, withMan: true },
