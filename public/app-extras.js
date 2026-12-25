@@ -1848,12 +1848,10 @@ async function runKeyTest() {
     try {
       const t0 = Date.now();
       try { localStorage.removeItem("lea.nvImgOff2"); } catch (_) {}
-      let r = await xPost("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b", { prompt: "a cup of coffee on a wooden table, photo", mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: 0 }, "Accept: application/json\nAuthorization: Bearer " + k, 60000);
-      if (!(r && r.artifacts) && /extra_forbidden/.test(errText(r))) r = await xPost("https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux.2-klein-4b", { prompt: "a cup of coffee on a wooden table, photo" }, "Accept: application/json\nAuthorization: Bearer " + k, 60000);
-      const okI = !!(r && r.artifacts && r.artifacts[0] && r.artifacts[0].base64);
-      let okC = false;
-      if (!okI) { try { const rc = await xPost("https://ai.api.nvidia.com/v1/cosmos/nvidia/cosmos3-nano", { model_mode: "text2image", prompt: "a cup of coffee on a wooden table, photo", num_inference_steps: 20, guidance_scale: 4, flow_shift: 3, resolution: "256_1_1", num_frames: 1, fps: 24 }, "Accept: application/json\nAuthorization: Bearer " + k, 90000); okC = !!(rc && rc.b64_image); } catch (_) {} }
-      lines[idx] = okC ? "✅ Images NVIDIA · Cosmos3 Nano disponible (FLUX fermé) · moteur « NVIDIA » dans Images" : (okI ? "✅ Images NVIDIA · FLUX disponible · " + ((Date.now() - t0) / 1000).toFixed(1) + " s (moteur « NVIDIA » dans Images)" : (/\b422\b/.test(errText(r)) ? "⚠ Images NVIDIA · FLUX accessible mais requête refusée (" + escapeHtml(errText(r).replace(/&quot;/g, '"').slice(0, 220)) + ")" : "➖ Images NVIDIA · non ouvertes à ce compte (" + escapeHtml(errText(r).slice(0, 120)) + ")") + " — Cloudflare / Horde restent utilisés"); show();
+      const res = await window.leaNvidiaProbe(k), good = res.find((x) => x.ok);
+      lines[idx] = good ? "✅ Images NVIDIA · " + escapeHtml(good.model) + " · " + ((Date.now() - t0) / 1000).toFixed(1) + " s (moteur « NVIDIA » dans Images)"
+        : "⚠ Images NVIDIA · aucun modèle n'a répondu — " + res.map((x) => escapeHtml(x.model + " : " + x.detail.slice(0, 300))).join(" · ") + " — Cloudflare / Horde restent utilisés";
+      show();
     } catch (e) { lines[idx] = "➖ Images NVIDIA · " + escapeHtml(String((e && e.message) || e).slice(0, 100)); show(); }
   }
   for (const k of keyList(s.openaiKeys).slice(0, 2)) {

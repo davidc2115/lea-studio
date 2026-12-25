@@ -1450,11 +1450,18 @@ public class LeaBridge {
                 String scene = loadGalleryImage(k1);
                 if (scene != null && scene.length() > 1000) {
                     JSONObject c2 = new JSONObject(cf.toString());
-                    c2.put("prompt", "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.");
-                    String k2 = cloudflareBlockingRef(c2, charId, account, token, scene);
+                    // Visage posé sur la scène, puis UNE image à harmoniser : avec 2 images, FLUX rendait parfois la photo du visage
+                    String comp = composeFaceOnto(scene, "data:image/jpeg;base64," + face0.replaceFirst("^data:image/[^;]+;base64,", ""));
+                    boolean one = comp != null && comp.length() > 1000;
+                    c2.put("prompt", one
+                        ? "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic."
+                        : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.");
+                    if (one) c2.put("faceRef", "");
+                    String k2 = cloudflareBlockingRef(c2, charId, account, token, one ? comp : scene);
                     if (k2 != null && !k2.isEmpty()) {
-                        try { deleteGalleryImage(k1); } catch (Exception ignored) {}
-                        return k2;
+                        boolean same = sameComposition(k1, k2);
+                        try { deleteGalleryImage(same ? k1 : k2); } catch (Exception ignored) {}
+                        if (same) return k2;
                     }
                 }
             } catch (Exception ignored) {}
@@ -1478,6 +1485,48 @@ public class LeaBridge {
             key = cloudflareBlockingRef(cf2, charId, account, token, face.length() > 500 ? face : "");
         }
         return key;
+    }
+
+    /** Visage de référence posé sur une scène de la galerie → base64 JPEG, ou "" (visage non détecté). */
+    @JavascriptInterface
+    public String cfFaceCompose(String sceneKey, String faceB64) {
+        String f = faceB64 == null ? "" : faceB64.replaceFirst("^data:image/[^;]+;base64,", "");
+        if (f.length() < 500) return "";
+        String c = composeFaceOnto(loadGalleryImage(sceneKey), "data:image/jpeg;base64," + f);
+        return c == null ? "" : c;
+    }
+
+    /** Vrai si les deux images ont le même cadrage (corrélation de vignettes grises 24×36). Illisible → vrai. */
+    @JavascriptInterface
+    public boolean sameComposition(String k1, String k2) {
+        android.graphics.Bitmap a = null, b = null;
+        try {
+            a = decodeDataUrl(loadGalleryImage(k1), false);
+            b = decodeDataUrl(loadGalleryImage(k2), false);
+            if (a == null || b == null) return true;
+            double[] x = grayThumb(a), y = grayThumb(b);
+            double mx = 0, my = 0, xy = 0, xx = 0, yy = 0;
+            for (int i = 0; i < x.length; i++) { mx += x[i] / x.length; my += y[i] / x.length; }
+            for (int i = 0; i < x.length; i++) { double p = x[i] - mx, q = y[i] - my; xy += p * q; xx += p * p; yy += q * q; }
+            return xx < 1 || yy < 1 || xy / Math.sqrt(xx * yy) >= 0.7;
+        } catch (Throwable t) {
+            return true;
+        } finally {
+            if (a != null) a.recycle();
+            if (b != null) b.recycle();
+        }
+    }
+
+    private static double[] grayThumb(android.graphics.Bitmap src) {
+        // Réduction en 2 temps : un seul createScaledBitmap ne lirait que quelques pixels
+        android.graphics.Bitmap m = android.graphics.Bitmap.createScaledBitmap(src, 192, 288, true);
+        double[] out = new double[24 * 36];
+        for (int yy = 0; yy < 288; yy++) for (int xx = 0; xx < 192; xx++) {
+            int p = m.getPixel(xx, yy);
+            out[(yy / 8) * 24 + xx / 8] += (0.3 * ((p >> 16) & 255) + 0.59 * ((p >> 8) & 255) + 0.11 * (p & 255)) / 64;
+        }
+        if (m != src) m.recycle();
+        return out;
     }
 
     /** Image rendue presque identique à la référence envoyée (écart moyen faible sur une vignette 24×36). */

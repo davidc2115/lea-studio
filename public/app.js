@@ -3021,9 +3021,11 @@ async function generateProfileImage() {
   const sessionSeed = 1 + Math.floor(Math.random() * 8);
   const SESSION_OUTFITS = ["lingerie", "nuit", "soiree"];
   if (typeof recordTaste === "function") recordTaste({ outfit: state.genOutfit, pose: state.genPose, place: state.genPlace }, 1);
-  const outfitChoice = state.genOutfit || (typeof tastePick === "function" && tastePick("outfit")) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
+  const outfitChoice = state.genOutfit || (provider !== "nvidia" && typeof tastePick === "function" && tastePick("outfit")) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
   const placeChoice = state.genPlace || (typeof tastePick === "function" && tastePick("place")) || (session ? "chambre" : "");
-  const poseChoice = state.genPose || (!session && typeof tastePick === "function" && tastePick("pose")) || "";
+  // Goûts retenus : jamais un gros plan sans choix explicite, ni une tenue ou pose que NVIDIA refuse
+  const tasteFit = (k) => { const v = typeof tastePick === "function" ? tastePick(k) : ""; return provider === "nvidia" || (k === "pose" && /^(?:decollete|fesses)$/.test(v)) ? "" : v; };
+  const poseChoice = state.genPose || (!session && tasteFit("pose")) || "";
   const sessionOutfitEn = session && window.leaChoiceText ? window.leaChoiceText("outfit", outfitChoice) : "";
   const sessionPlaceEn = session && window.leaChoiceText ? window.leaChoiceText("place", placeChoice) : "";
   const adultOk = confirmedAdult || $("gen-adult-confirm")?.checked === true;
@@ -3069,7 +3071,7 @@ async function generateProfileImage() {
       const via = res.engine === "mnn_opencl" ? " · MNN local (GPU OpenCL)" + (res.faceFixed ? " · visage de référence appliqué" : " · visage non corrigé")
         : res.engine === "mnn_cpu" ? " · MNN local (CPU)" + (res.faceFixed ? " · visage de référence appliqué" : " · visage non corrigé")
         : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
-        : res.fallbackFrom === "nvidia" ? " · ⚠ NVIDIA indisponible (" + String(res.nvidiaError || "").slice(0, 220) + ") → Cloudflare"
+        : res.fallbackFrom === "nvidia" ? " · ⚠ NVIDIA indisponible (" + String(res.nvidiaError || "").slice(0, 700) + ") → Cloudflare"
         : res.engine === "nvidia" ? " via NVIDIA " + String(res.model || "").split("/").pop()
         : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
