@@ -78,3 +78,38 @@ test("Android : retouche jamais envoyée sans image, marqueurs lus avant le prom
   assert.ok(!java.includes("retryPayload"));
   assert.equal((java.match(/if \(hordeStop\(\w+\)\) throw/g) || []).length, 3);
 });
+
+test("pont Android : toute fonction appelée par l'app est déclarée @JavascriptInterface", () => {
+  const ann = new Set([...java.matchAll(/@JavascriptInterface\s+(?:@\w+(?:\([^)]*\))?\s+)*public\s+(?:final\s+|synchronized\s+)*[\w<>[\].]+\s+(\w+)\s*\(/g)].map((m) => m[1]));
+  const pub = new Set([...java.matchAll(/public\s+(?:static\s+|final\s+|synchronized\s+)*[\w<>[\].]+\s+(\w+)\s*\(/g)].map((m) => m[1]));
+  const bad = new Set();
+  for (const f of fs.readdirSync(W).filter((x) => /\.(js|html)$/.test(x) && !/^characters/.test(x)))
+    for (const m of fs.readFileSync(W + f, "utf8").matchAll(/(?:LeaAndroid|(?<![\w.])(?:A|B|br|bridge))\.([a-z]\w+)/g)) if (pub.has(m[1]) && !ann.has(m[1])) bad.add(m[1]);
+  assert.deepEqual([...bad], []);
+});
+test("Cloudflare : scène sans référence, puis retouche ; cadrage perdu ou retouche en échec → la scène est gardée", async () => {
+  const c = Object.assign({}, all.find((x) => x.id === "au_af_04"), { cover: "data:image/jpeg;base64," + "Q".repeat(4000), gallery: [] });
+  const go = async (same, editOk) => {
+    reset(); const log = [], del = []; let last = "";
+    const st = (prompt, ref, face) => { log.push({ prompt, ref, face }); last = log.length === 1 ? "done:" + JSON.stringify({ galleryKey: "gallery:x/scene.jpg" }) : editOk ? "done:" + JSON.stringify({ galleryKey: "gallery:x/edit.jpg" }) : "error:{}"; return "j"; };
+    ctx.LeaAndroid = { cloudflareImageStart: (a, t, m, p, i, r) => st(p, r, ""), cloudflareImageStartX: (a, t, m, p, i, r, f) => st(p, r, f), httpPostJsonPoll: () => last,
+      loadGalleryImage: () => "data:image/jpeg;base64," + "S".repeat(4000), cfFaceCompose: () => "C".repeat(4000), sameComposition: () => same, deleteGalleryImage: (k) => { del.push(k); return true; } };
+    ctx.Image = class { set src(_) { setTimeout(() => this.onload && this.onload(), 0); } get width() { return 768; } get height() { return 1152; } get naturalWidth() { return 768; } get naturalHeight() { return 1152; } };
+    ctx.document.createElement = () => ({ style: {}, width: 0, height: 0, setAttribute() {}, appendChild() {}, getContext: () => new Proxy({}, { get: () => () => ({ data: new Uint8ClampedArray(4) }), set: () => true }), toDataURL: () => "data:image/jpeg;base64," + "R".repeat(4000) });
+    const img = await ctx.__leaImg.generateCloudflareImage(ctx.__b(c, "natural smile", "cloudflare", { outfit: "robe", place: "salon", pose: "mur" }), { cfAccount: "a".repeat(32), cfToken: "t".repeat(40), cfTokens: "" }, c, { faceOnlyRef: true });
+    return { img, log, del };
+  };
+  const a = await go(true, true);
+  assert.equal(a.log.length, 2); assert.equal(a.log[0].ref, ""); assert.ok(!/input_image/.test(a.log[0].prompt)); assert.match(a.log[1].prompt, /^\[\[edit\]\]/); assert.match(a.log[1].ref, /^C+$/); assert.equal(a.log[1].face, "");
+  assert.equal(a.img, "gallery:x/edit.jpg"); assert.deepEqual(a.del, ["gallery:x/scene.jpg"]);
+  const b = await go(false, true); assert.equal(b.img, "gallery:x/scene.jpg"); assert.deepEqual(b.del, ["gallery:x/edit.jpg"]);
+  assert.equal((await go(true, false)).img, "gallery:x/scene.jpg");
+});
+test("NVIDIA : demande ordinaire pour toutes les fiches (adulte, habillée, sans mise en valeur du corps)", () => {
+  for (const c of all) {
+    if (ctx.leaIsDuo(c)) continue;
+    const p = ctx.__leaImg.nvidiaPlainPrompt(c, "PRIORITY LOCATION: modern living room sofa.", { outfit: "decontracte" });
+    assert.match(p, /adult woman, (?:1[89]|[2-9]\d) years old/, c.name);
+    assert.ok(!/breast|bust|cleavage|sexy|nud|lingerie|micro|sultry|sensual|undefined/i.test(p), c.name + " " + p); assert.ok(p.length < 900, c.name);
+  }
+});

@@ -518,6 +518,7 @@ public class LeaBridge {
      * donne le cadrage et la silhouette, le gros plan du visage donne l'identité. Avec la toile seule, son visage
      * (petit, en haut) était ignoré : FLUX dessinait une inconnue, la silhouette grise devenant un t-shirt gris.
      */
+    @JavascriptInterface
     public String cloudflareImageStartX(final String accountId, final String token, final String model, final String prompt, final String charId, final String referenceImageB64, final String faceB64) {
         final String id = "cf" + HTTP_SEQ.getAndIncrement();
         final String faceRaw = faceB64 == null ? "" : faceB64.replaceFirst("^data:image/[^;]+;base64,", "").trim();

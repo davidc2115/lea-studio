@@ -4184,11 +4184,7 @@
     ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: nvSeed() })],
     ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: nvSeed() })],
     ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: nvSeed() })],
-    // Cosmos3 Nano : autre route (/v1/cosmos/…), réponse { b64_image }
-    ["cosmos:nvidia/cosmos3-nano", (p) => ({ model_mode: "text2image", prompt: p.slice(0, 4000), negative_prompt: "nude, naked, deformed, extra fingers, blurry, cartoon", num_inference_steps: 35, guidance_scale: 4, flow_shift: 3, resolution: "720_3_4", num_frames: 1, fps: 24 })],
-    ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
-    ["stabilityai/stable-diffusion-3_5-large", (p) => ({ prompt: p.slice(0, 4000), aspect_ratio: "2:3", steps: 35, cfg_scale: 5, seed: 0, negative_prompt: "nude, naked, nsfw, deformed, extra fingers, blurry" })],
-    ["black-forest-labs/flux.1-schnell", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 1024, height: 1024, steps: 4, cfg_scale: 0, seed: 0, samples: 1 })],
+    // Retirés : cosmos3-nano et SD 3.5 (404), flux.1-dev et flux.1-schnell (410, arrêtés par NVIDIA)
   ];
   /** Détails d'un refus 422, même si la réponse est coupée (NVIDIA y recopie tout le prompt : le JSON tronqué était
    *  illisible et la réparation ne se faisait jamais). */
@@ -4255,7 +4251,24 @@
     return out;
   }
   window.leaNvidiaProbe = nvidiaImageProbe;
-  async function generateNvidiaImage(prompt, st, character) {
+  /** Demande NVIDIA écrite à partir de la fiche : photo ordinaire et habillée, sans aucune mise en valeur du corps. (Avant,
+   *  le prompt sexy était seulement nettoyé : il y restait « micro shorts » et « bust stays big and heavy ».) */
+  function nvidiaPlainPrompt(char, prompt, o) {
+    const any = (l) => l[Math.floor(Math.random() * l.length)], opt = o || {};
+    const ph = (char && char.physique) || {}, age = Math.max(18, Number(char && char.age) || 25);
+    const looks = String(ph.prompt_en || (char && char.looks_en) || "").replace(/:\d+(?:\.\d+)?/g, "").replace(/[()]/g, "").split(/,\s*/)
+      .filter((x) => x && !/breast|bust|cup\b|chest\b|cleavage|hourglass|thigh|\bhips?\b|butt|\bass\b|curv|voluptuous|legs|sexy|sensual|lips|\d+\s*(?:years|yo)/i.test(x)).slice(0, 11).join(", ");
+    const place = ((String(prompt || "").match(/PRIORITY LOCATION:\s*([^.]+)/i) || [])[1] || "a living room").trim();
+    const WEAR = { decontracte: ["jeans and a knit sweater", "straight trousers and a cotton shirt", "jeans, a t-shirt and a denim jacket"], bureau: ["a tailored trouser suit and a blouse", "a knee-length skirt, a blouse and a blazer"],
+      soiree: ["a long elegant evening dress with sleeves", "a classic knee-length cocktail dress"], robe: ["a knee-length summer dress", "a long knit dress"], jean: ["jeans and a knit sweater"], sport: ["a tracksuit and running shoes"] };
+    const wear = String(opt.outfitText || opt.outfitEn || "").trim() || any(WEAR[opt.outfit] || WEAR.decontracte);
+    const POSE = { assise: "sitting on a chair, legs crossed", mur: "standing, leaning against a wall", miroir: "taking a mirror selfie with a phone", selfie: "taking a selfie with a phone", debout: "standing, relaxed" };
+    const pose = String(opt.poseEn || "").trim() || POSE[opt.pose] || any(["standing, relaxed", "sitting on a chair", "walking toward the camera"]);
+    const extra = String(opt.extra || "").trim();
+    return "Full-length lifestyle photo of an adult woman, " + age + " years old, " + pose + ", in " + place + ". She wears " + wear + ". " + (looks ? looks.charAt(0).toUpperCase() + looks.slice(1) + ". " : "") +
+      (extra ? extra + ". " : "") + "Friendly natural expression, natural light, realistic photograph, sharp details.";
+  }
+  async function generateNvidiaImage(prompt, st, character, plain) {
     const keys = String((st && st.nvidiaKeys) || "").split(/[\n,;]+/).map((k) => k.trim()).filter((k) => k && !k.startsWith("#"));
     if (!keys.length) throw new Error("Ajoute une clé NVIDIA dans Réglages › Clés IA");
     const clean = String(prompt || "").replace(/\[\[[^\]]*\]\]\s*/g, "").replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*|Do NOT copy[^.]*\.\s*|input_image_\d[^.]*\.\s*/gi, "").replace(/\s+/g, " ").trim();
@@ -4266,7 +4279,7 @@
       .replace(/[^.]*(?:cleavage|nipples?|straining|dominates|nudity)[^.]*\./gi, "")
       .replace(/\b(?:sensual|provocative|seductive|sexy|teasing|sultry|flirty)\b,?\s*/gi, "")
       .replace(/\b(?:gigantic|enormous|massive|huge|very heavy|heavy)\s+/gi, "").replace(/\s+/g, " ").trim();
-    const p = leaSceneFirst(sober).slice(0, 1850) + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
+    const p = plain ? String(plain) : leaSceneFirst(sober).slice(0, 1850) + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
     let order = NV_IMG_MODELS.slice();
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
     // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
@@ -4277,7 +4290,7 @@
       for (const key of keys.slice(0, 2)) {
         const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
         const sent = await nvSend(model, url, mk(p), key), r = sent.r;
-        if (sent.trace) lastDetail = model.split("/").pop() + " " + sent.trace;
+        if (sent.trace && nvDetails(r).length) lastDetail = model.split("/").pop() + " " + sent.trace;
         const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json && r.json.b64_image ? { base64: r.json.b64_image, finishReason: "SUCCESS" } : null;
         if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
           try { localStorage.setItem("lea.nvImgModel", model); } catch (_) {}
@@ -4288,17 +4301,17 @@
         const err = a && a.finishReason === "CONTENT_FILTERED" ? "filtre NVIDIA" : a && a.finishReason === "ERROR" ? "erreur de génération NVIDIA" : String(r.error || (r.json && (r.json.detail && JSON.stringify(r.json.detail).slice(0, 120) || r.json.title)) || r.text || "").slice(0, 160);
         lastErr = model.split("/").pop() + " : " + err;
         const code = (String(err).match(/^\s*(?:http\s*)?(4\d\d|5\d\d)\b/i) || [])[1] || "";
-        errs.push(model.split("/").pop() + " " + (code || (/filtre/.test(err) ? "filtre" : /timeout|timed out/i.test(err) ? "délai dépassé" : "erreur")));
+        errs.push(model.split("/").pop() + " " + (code === "404" ? "404 (pas ouvert à ce compte)" : code === "410" ? "410 (arrêté)" : code || (/filtre/.test(err) ? "image bloquée par le filtre NVIDIA" : /timeout|timed out/i.test(err) ? "délai dépassé" : "erreur")));
         if (/filtre/.test(err)) break; // même prompt refusé : modèle suivant
         if (/^(410|403|404)$/.test(code) || /not found for account/i.test(err)) break; // modèle non ouvert à ce compte
       }
     }
-    const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
+    const closed = errs.length && errs.every((x) => / (410|403|401|404)(?: \(|$)/.test(x));
     if (closed) { try { localStorage.setItem("lea.nvImgOff2", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
     throw new Error("NVIDIA images : " + (lastDetail ? "détail " + lastDetail + " — " : "") + ([...new Set(errs)].join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
-  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef };
+  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, nvidiaPlainPrompt, generateCloudflareImage };
   /** Un appel Cloudflare natif avec 2 images (scène + visage), en essayant les comptes ; renvoie la clé de galerie ou "". */
   async function cfRunX(st, model, prompt, charId, imgB64, faceB64) {
     const creds = parseCloudflareCreds(st);
@@ -4360,6 +4373,9 @@
       return sceneKey; // la scène est juste même si la retouche du visage a échoué
     }
 
+    // Jamais le gros plan du visage envoyé seul à FLUX.2 : il rend un recadrage de la photo de profil, pas la scène
+    if (referenceB64 && !(options && options._step) && !(options && options.faceOnlyRef === false) && /flux-2/i.test(String(model || "flux-2")))
+      return generateCloudflareImage(leaNoImageRef(rawPrompt0), st, character, Object.assign({}, options || {}, { _step: 1, noRef: true }));
     if (window.LeaAndroid && typeof window.LeaAndroid.cloudflareImageStart === "function"
         && typeof window.LeaAndroid.httpPostJsonPoll === "function") {
       let lastErr = "délai d'attente dépassé";
@@ -9378,6 +9394,7 @@
           const any = (l) => l[Math.floor(Math.random() * l.length)];
           if (!body.pose && !body.poseEn) body.poseEn = any(["standing with one hand on her hip, relaxed smile, full body", "sitting on a chair, legs crossed, looking at the camera, full body", "walking toward the camera, natural smile, full body"]);
           if (!body.outfit && !body.outfitText && !body.outfitEn) body.outfit = any(["decontracte", "bureau", "soiree"]);
+          body._nvPlain = { extra: body.extra || "" };
           body.extra = body.extra || "natural smile";
         } else {
           // Comportement historique inchangé pour Horde et Cloudflare.
@@ -9684,9 +9701,11 @@
       // NVIDIA (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image, habillée ; Cloudflare en relais
       if (path === "/api/image/nvidia") {
         try {
-          if (/^(?:lingerie|nuit|plage)$/.test(String(body.outfit || "")) || /^(?:decollete|fesses|bretelle|penchee|cambree)$/.test(String(body.pose || "")))
+          if (/^(?:lingerie|nuit|plage)$/.test(String(body.outfit || "")) || /^(?:decollete|fesses|bretelle|penchee|cambree|lit)$/.test(String(body.pose || "")))
             throw new Error("cette tenue ou cette pose est refusée par son filtre, demande non envoyée");
-          const nv = await generateNvidiaImage(prompt, st, char);
+          const plain = body._nvPlain && !window.leaIsDuo(char) && !body.prompt && !body.retouchKey
+            ? nvidiaPlainPrompt(char, prompt, { outfit: body.outfit, outfitText: body.outfitText, outfitEn: body.outfitEn, pose: body.pose, poseEn: body.poseEn, extra: body._nvPlain.extra }) : "";
+          const nv = await generateNvidiaImage(prompt, st, char, plain);
           return { ok: true, image: nv.image, prompt: String(prompt).slice(0, 400), engine: "nvidia", model: nv.model };
         } catch (nvErr) {
           // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
