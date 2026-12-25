@@ -64,7 +64,7 @@ test("character reactions are always included independently of personality bulle
   assert.match(native, /INCARNATION DU TEMPÉRAMENT/);
 });
 test("v2 prompt receives progression, cliché and turn-focus guidance", () => {
-  assert.match(native, /compactMemoryRule\(\) \+ "\\n" \+ \[progressBlock\(histFull\), clicheBlock\(histFull\), turnFocusBlock\(histFull\)\]/);
+  assert.match(native, /compactMemoryRule\(\) \+ "\\n" \+ \[progressBlock\(histClean, char, charId\), clicheBlock\(histClean\), turnFocusBlock\(histClean\)\]/);
 });
 test("repeated rhetorical questions inside a paragraph are detected", () => {
   const start = native.indexOf("  function endsWithQuestion(t)");
