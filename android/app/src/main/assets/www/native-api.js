@@ -4119,7 +4119,11 @@
     const got = {};
     t = t.replace(/PRIORITY (POSE|LOCATION|OUTFIT):\s*([^.]+)\.\s*/gi, (_, k, v) => { got[k.toUpperCase()] = got[k.toUpperCase()] || v.trim(); return ""; });
     if (!got.POSE && !got.LOCATION && !got.OUTFIT) return marks + t;
-    return marks + "SCENE. " + [got.POSE && "Pose: " + got.POSE, got.LOCATION && "Place: " + got.LOCATION, got.OUTFIT && "Outfit: " + got.OUTFIT + ", she stays dressed (no nudity)"].filter(Boolean).join(". ") + ". " + t;
+    // Plan large annoncé d'abord, sauf gros plan demandé : sinon la longue description de la poitrine donnait un portrait
+    const close = /center of the frame|close-?up/i.test(got.POSE || "");
+    const bust = (t.match(/BUST:[^.]*\.(?:\s*Realistic natural shape[^.]*\.)?\s*/i) || [""])[0];
+    if (bust && !close) t = t.replace(bust, "").replace(/(Body shape and bust size exactly as described\.)/, (m) => m + " " + bust.trim());
+    return marks + (close ? "SCENE. " : "WIDE FULL-LENGTH PHOTO, her whole body from head to shoes, the room visible around her. SCENE. ") + [got.POSE && "Pose: " + got.POSE, got.LOCATION && "Place: " + got.LOCATION, got.OUTFIT && "Outfit: " + got.OUTFIT + ", she stays dressed (no nudity)"].filter(Boolean).join(". ") + ". " + t;
   }
   /** Phrases sur input_image_0 retirées quand aucune image n'est envoyée. Le marqueur part d'abord : son point (0.48)
    *  coupait la phrase au milieu et laissait « [[cf_strength:0. » dans le texte. */
@@ -4175,10 +4179,11 @@
   /** Images NVIDIA Build (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image seulement (les points d'accès
    *  gratuits n'acceptent pas de photo de référence), toujours habillée (filtre NVIDIA). Modèle qui a marché en premier. */
   // FLUX.2 / FLUX.3 klein : corps de la documentation NVIDIA (1024×1024 seule taille prise en charge). 832×1216 était refusé (422).
+  const nvSeed = () => 1 + Math.floor(Math.random() * 2000000000);
   const NV_IMG_MODELS = [
-    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: 0 })],
-    ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: 0 })],
-    ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: 0 })],
+    ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: nvSeed() })],
+    ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: nvSeed() })],
+    ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: nvSeed() })],
     // Cosmos3 Nano : autre route (/v1/cosmos/…), réponse { b64_image }
     ["cosmos:nvidia/cosmos3-nano", (p) => ({ model_mode: "text2image", prompt: p.slice(0, 4000), negative_prompt: "nude, naked, deformed, extra fingers, blurry, cartoon", num_inference_steps: 35, guidance_scale: 4, flow_shift: 3, resolution: "720_3_4", num_frames: 1, fps: 24 })],
     ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
@@ -4203,27 +4208,60 @@
   /** Corps corrigé d'après les refus (champ interdit, manquant, valeur hors limites) ; null si rien à corriger. */
   function nvRepair(body, det, model) {
     const b = Object.assign({}, body);
-    const DEF = { seed: 0, steps: 4, width: 1024, height: 1024, samples: 1, cfg_scale: /flux[.-]3/.test(model) ? 3.5 : 0, mode: /klein/.test(model) ? "Image Generation" : "base" };
+    const DEF = { seed: nvSeed(), steps: 4, width: 1024, height: 1024, samples: 1, cfg_scale: /flux[.-]3/.test(model) ? 3.5 : 0, mode: /klein/.test(model) ? "Image Generation" : "base" };
     for (const d of det) {
       const f = Array.isArray(d.loc) ? String(d.loc[d.loc.length - 1]) : "", type = String(d.type || ""), msg = String(d.msg || "");
-      if (!f || f === "prompt") continue;
+      if (!f) continue;
+      // Prompt trop long pour ce modèle : raccourci à la limite annoncée (les mots ne changent pas)
+      if (f === "prompt") { const mx = Number((msg.match(/at most (\d+) char/) || [])[1]); if (mx > 50 && b.prompt.length > mx) b.prompt = b.prompt.slice(0, mx).replace(/\s+\S*$/, ""); continue; }
       if (/extra_forbidden/.test(type)) { delete b[f]; continue; }
       if (/missing/.test(type)) { if (f in DEF) b[f] = DEF[f]; continue; }
       if (!(f in b)) continue;
       const num = (msg.match(/(?:equal to|than)\s+(-?\d+(?:\.\d+)?)/) || [])[1];
       const lit = (msg.match(/Input should be '([^']+)'/) || [])[1];
       if (f === "width" || f === "height") { b.width = 1024; b.height = 1024; }
-      else if (num != null && /equal/.test(msg)) b[f] = Number(num);
+      else if (num != null) b[f] = Number(num) + (/equal/.test(msg) ? 0 : /greater/.test(msg) ? 1 : -1);
       else if (lit) b[f] = lit;
       else delete b[f];
     }
     return JSON.stringify(b) === JSON.stringify(body) ? null : b;
   }
+  /** Envoi avec réparation des 422 ; « trace » = chaque refus rencontré, dans l'ordre (visible dans le bandeau). */
+  async function nvSend(model, url, body, key) {
+    const tried = new Set(), trace = []; let r = null;
+    for (let fix = 0; fix < 6; fix++) {
+      tried.add(JSON.stringify(body));
+      r = await httpPostJson(url, body, { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
+      const det = nvDetails(r);
+      if (!det.length) { if (r && r.json && r.json.body && !r.ok) trace.push(String(r.json.body).replace(/\s+/g, " ").slice(0, 160)); break; }
+      trace.push(det.map((d) => (Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "") + " : " + String(d.msg || d.type || "").slice(0, 110)).join(" ; "));
+      const next = nvRepair(body, det, model);
+      if (!next || tried.has(JSON.stringify(next))) break;
+      body = next;
+    }
+    return { r, trace: trace.join(" → ").slice(0, 420) };
+  }
+  /** Test des clés : image neutre avec la même réparation que la vraie génération. */
+  async function nvidiaImageProbe(key) {
+    const out = [];
+    for (const [model, mk] of NV_IMG_MODELS.slice(0, 4)) {
+      const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
+      const { r, trace } = await nvSend(model, url, mk("a cup of coffee on a wooden table, photo"), key);
+      const a = r.json && (Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json.b64_image ? { base64: r.json.b64_image } : null);
+      const ok = !!(a && a.base64 && !/CONTENT_FILTERED|ERROR/.test(String(a.finishReason || "")));
+      out.push({ model: model.split("/").pop(), ok, detail: ok ? "" : a ? String(a.finishReason) : (trace || String(r.error || "").slice(0, 160)) });
+      if (ok) break;
+    }
+    return out;
+  }
+  window.leaNvidiaProbe = nvidiaImageProbe;
   async function generateNvidiaImage(prompt, st, character) {
     const keys = String((st && st.nvidiaKeys) || "").split(/[\n,;]+/).map((k) => k.trim()).filter((k) => k && !k.startsWith("#"));
     if (!keys.length) throw new Error("Ajoute une clé NVIDIA dans Réglages › Clés IA");
     const clean = String(prompt || "").replace(/\[\[[^\]]*\]\]\s*/g, "").replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*|Do NOT copy[^.]*\.\s*|input_image_\d[^.]*\.\s*/gi, "").replace(/\s+/g, " ").trim();
     const sober = clean
+      // seulement le passage sur la poitrine : la phrase entière partait, avec l'âge adulte qu'elle contient
+      .replace(/\s+with [^.]*?breasts[^.]*(?=\.)/gi, "")
       .replace(/BUST:[^.]*\.(?:\s*Realistic natural shape[^.]*\.)?/i, "")
       .replace(/[^.]*(?:cleavage|nipples?|straining|dominates|nudity)[^.]*\./gi, "")
       .replace(/\b(?:sensual|provocative|seductive|sexy|teasing|sultry|flirty)\b,?\s*/gi, "")
@@ -4238,17 +4276,8 @@
     for (const [model, mk] of order) {
       for (const key of keys.slice(0, 2)) {
         const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
-        // 422 : le corps est corrigé d'après la réponse (champ, valeur ou taille), jamais le texte du prompt
-        let body = mk(p), r = null;
-        for (let fix = 0; fix < 5; fix++) {
-          r = await httpPostJson(url, body, { Authorization: "Bearer " + key, Accept: "application/json" }, { timeout: 150000 });
-          const det = nvDetails(r);
-          if (!det.length) break;
-          lastDetail = model.split("/").pop() + " " + det.map((d) => (Array.isArray(d.loc) ? d.loc.slice(1).join(".") : "") + " " + String(d.msg || d.type || "")).join(" ; ").slice(0, 160);
-          const next = nvRepair(body, det, model);
-          if (!next) break;
-          body = next;
-        }
+        const sent = await nvSend(model, url, mk(p), key), r = sent.r;
+        if (sent.trace) lastDetail = model.split("/").pop() + " " + sent.trace;
         const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json && r.json.b64_image ? { base64: r.json.b64_image, finishReason: "SUCCESS" } : null;
         if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
           try { localStorage.setItem("lea.nvImgModel", model); } catch (_) {}
@@ -4266,7 +4295,7 @@
     }
     const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
     if (closed) { try { localStorage.setItem("lea.nvImgOff2", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
-    throw new Error("NVIDIA images : " + (errs.join(" · ") || lastErr || "aucun modèle disponible") + (lastDetail ? " — détail 422 : " + lastDetail : "") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
+    throw new Error("NVIDIA images : " + (lastDetail ? "détail " + lastDetail + " — " : "") + ([...new Set(errs)].join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
   window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef };
@@ -4294,6 +4323,8 @@
     }
     return "";
   }
+  const CF_EDIT_ONE = "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic.";
+  const CF_EDIT_TWO = "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, background, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.";
   async function generateCloudflareImage(prompt, st, character, options) {
     try { await resolveCloudflareAccounts(st); } catch (_) {}
     const creds = parseCloudflareCreds(st);
@@ -4315,9 +4346,16 @@
       try {
         const sceneB64 = String(A.loadGalleryImage(String(sceneKey)) || "");
         if (sceneB64.length < 1000) return sceneKey;
-        const edit = "[[edit]] Edit image 0: keep image 0 exactly as it is — same framing, pose, clothes, background, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.";
-        const key2 = await cfRunX(st, model, edit, String(character && character.id || "lea"), sceneB64, referenceB64);
-        if (key2) { try { A.deleteGalleryImage(String(sceneKey)); } catch (_) {} return key2; }
+        // FLUX recopiait parfois l'image du visage (la photo de profil) à la place de la scène. Le visage est donc posé sur
+        // la scène ici, et FLUX ne reçoit qu'UNE image à harmoniser ; sinon 2 images. Cadrage perdu → on garde la scène.
+        const cid = String(character && character.id || "lea");
+        let comp = ""; try { comp = typeof A.cfFaceCompose === "function" ? String(A.cfFaceCompose(String(sceneKey), referenceB64) || "") : ""; } catch (_) {}
+        const key2 = await cfRunX(st, model, comp.length > 1000 ? CF_EDIT_ONE : CF_EDIT_TWO, cid, comp.length > 1000 ? comp : sceneB64, comp.length > 1000 ? "" : referenceB64);
+        if (key2) {
+          const same = typeof A.sameComposition !== "function" || A.sameComposition(String(sceneKey), String(key2));
+          try { A.deleteGalleryImage(String(same ? sceneKey : key2)); } catch (_) {}
+          if (same) return key2;
+        }
       } catch (_) {}
       return sceneKey; // la scène est juste même si la retouche du visage a échoué
     }
@@ -4862,7 +4900,7 @@
     L.push("- Réponds d'abord au sens exact de son dernier message (une question → une vraie réponse, avec les faits établis ; si tu ne sais pas, dis-le). Garde le fil des sujets encore ouverts sans les répéter en boucle.");
     L.push("- Les liens entre les personnes sont des faits stables (qui est marié à qui, parent de qui, la fille de qui) : ne les intervertis jamais, ne transfère pas un lien d'une personne à une autre ; la fiche et les faits confirmés priment sur tes suppositions.");
     if (!bold) L.push("- Ne transforme pas un conseil ou une confidence en déclaration d'amour ou en permission ; garde le motif et le conflit de départ, fais-les évoluer par étapes.");
-    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu guides ses mains, tu en redemandes, tu prends l'initiative du pas suivant) ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement.");
+    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu réponds par un geste à toi, plus osé que le sien). Ce que tu commences, TU le continues toi-même au message suivant, sans attendre qu'il le fasse à ta place : tu ne lui rends pas la main ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement. S'il dit non, hésite ou veut s'arrêter, tu t'arrêtes aussitôt.");
     else if (tg === "vive") L.push("- Ses gestes : tu y réponds franchement, à ta façon (tu rends le geste, tu le provoques, ou tu l'arrêtes net avec une pique) ; un seul pas crédible à la fois.");
     else L.push("- Ses gestes : tu réagis à ce qu'il fait selon ton caractère, sans inventer d'escalade de ta part ; un seul pas crédible à la fois.");
     L.push("- Conserve les hésitations, intentions, émotions et engagements déjà exprimés jusqu'à ce qu'un événement les fasse réellement évoluer. Ne change pas d'avis d'un message à l'autre sans cause visible.");
@@ -4879,7 +4917,7 @@
     L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
-    L.push("- CONTINUITÉ PHYSIQUE : ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. " + (bold ? "Tu peux lancer toi-même le pas suivant (c'est ton caractère), mais un seul à la fois et dans la continuité de son geste." : "Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
+    L.push("- CONTINUITÉ PHYSIQUE : " + (bold ? "tu mènes : dans chaque réponse, au moins une action à TOI, faite jusqu'au bout (pas seulement amorcée ni proposée) et faisable dans votre position ; elle prolonge ton geste précédent ou le sien, sans sauter d'étape." : "ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
     L.push("- Suis la direction qu'il donne : s'il ralentit, change de sujet ou propose une pause, tu suis ; après un orgasme vient la redescente (tendresse, conversation, humour), pas une relance sexuelle immédiate de ta part. La scène peut aussi redevenir non sexuelle et continuer l'histoire.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
     return L.join("\n");
@@ -4922,9 +4960,9 @@
     const lastQ = (x) => /\?\s*»?\s*$/.test(String(x || "").trim());
     // Ordre en dernière ligne à chaque réponse (« Continue. Ne t'arrête pas. », « Viens m'embrasser… », « Mets-toi à genoux. ») :
     // retiré si l'une des 2 réponses précédentes finissait déjà par un ordre
-    const IMP = /^\s*«\s*(?:(?:Maintenant|Alors|Allez|Et),?\s+)?(?:continue|ne t'arrête|ne t’arrête|viens|dis|répète|mets|montre|prouve|embrasse|touche|prends|enlève|déshabille|regarde|fais|vas-y|approche|lèche|baise|caresse)\b[^»]{0,90}»\s*$/i;
+    const IMP = /^\s*«\s*(?:(?:Maintenant|Alors|Allez|Et),?\s+)?(?:continue|découvre|ne te retiens|laisse-toi|surprends|sers-toi|ne t'arrête|ne t’arrête|viens|dis|répète|mets|montre|prouve|embrasse|touche|prends|enlève|déshabille|regarde|fais|vas-y|approche|lèche|baise|caresse)\b[^»]{0,90}»\s*$/i;
     const lastLine = (x) => { const a = String(x || "").split(/\n+/).map((y) => y.trim()).filter(Boolean); return a[a.length - 1] || ""; };
-    if (lines.length > 2 && IMP.test(lines[lines.length - 1]) && prev.slice(-2).some((p) => IMP.test(lastLine(p)))) lines.pop();
+    if ((lines.length > 2 || (lines.length > 1 && lines.slice(0, -1).join(" ").split(/\s+/).length >= 25)) && IMP.test(lines[lines.length - 1]) && prev.slice(-2).some((p) => IMP.test(lastLine(p)))) lines.pop();
     // Petite question isolée en fin de réponse (« Alors ? », « Et toi ? ») : retirée, elle sonne comme une relance automatique
     if (lines.length > 1 && /^\s*«?\s*[^«»]{0,18}\?\s*»?\s*$/.test(lines[lines.length - 1]) && lines[lines.length - 1].replace(/[«»?\s]/g, "").split(/\s+/).length <= 3) lines.pop();
     // Dernière ligne de PAROLE (une pensée peut suivre la question) : question finale à chaque réponse = retirée
@@ -5001,6 +5039,24 @@
   function stripNotes(t) {
     return String(t || "").replace(/\n\[(?:Sens de son message|Il ACCEPTE|Écris une réponse NEUVE|Écris à la 1re personne|POSITION ACTUELLE|Note de jeu|Déjà dit|ÉTAT ACTUEL|RAPPEL|CARACTÈRE)[\s\S]*$/, "");
   }
+  const HAND_BACK = /(?:montre-moi|découvre|ne te retiens|à toi de|vas-y|surprends-moi|fais[- ](?:moi|ce que)|sers-toi|je suis (?:déjà |toute )*à toi|je t'attends|continue|qu'est-ce que tu attends)/i;
+  /** Audacieuses et directes : le geste qu'ELLE a lancé au message d'avant, à poursuivre elle-même. Sans ce rappel, elle
+   *  lançait un geste puis lui rendait la main à chaque réponse (« Montre-moi », « Alors découvre »). */
+  function initiativeNote(msgs) {
+    const arr = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.content);
+    const lastU = stripNotes(String((arr.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "")).trim();
+    // Un refus, une hésitation ou une demande d'arrêt : aucune initiative à poursuivre
+    if (/(?<![\wÀ-ÿ])(?:non|stop|arr[êe]tes?|attends?|doucement|pas (?:maintenant|envie|ce soir)|je (?:ne )?(?:veux|peux) pas|laisse-moi|on ne devrait pas|j'h[ée]site|recule|repousse)(?![\wÀ-ÿ])/i.test(lastU)) return "";
+    const hers = arr.filter((m) => m.role === "assistant").slice(-2).map((m) => stripNotes(String(m.content)));
+    const last = hers[hers.length - 1] || "";
+    const acts = (last.replace(/«[^»]*»|\([^()]*\)/g, " ").replace(/\*/g, " ").match(/(?<![\wÀ-ÿ])[Jj](?:e |')[^.!?\n]{8,}/g) || []);
+    const act = (acts[acts.length - 1] || "").replace(/\s+/g, " ").trim().slice(0, 130);
+    let n = act ? "Au message d'avant, TU as lancé ceci : « " + act + " » ; poursuis-le toi-même maintenant, jusqu'à ce qu'il se passe vraiment quelque chose de nouveau. " : "Prends toi-même l'action suivante. ";
+    if (hers.some((h) => HAND_BACK.test(h))) n += "Tu lui as déjà rendu la main (« montre-moi », « découvre »…) : cette fois, c'est toi qui agis, sans lui demander de faire. ";
+    if (lastU.length < 60 && !/\?/.test(lastU) && /(?<![\wÀ-ÿ])(?:continue|viens|vas-y|oui|encore|ok|d'accord|allez|avec plaisir|découvr)/i.test(lastU))
+      n += "Son message est un feu vert qui t'invite : prends-le au mot et agis, sans discuter qui a invité qui ni répéter ses mots. ";
+    return n;
+  }
   /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
   function authorNote(char, charId, msgs) {
     try {
@@ -5012,7 +5068,7 @@
         const lastU = String(((arr.filter((m) => m && m.role === "user").slice(-1)[0]) || {}).content || "").toLowerCase();
         const recent = arr.slice(-6).map((m) => String((m && m.content) || "")).join("\n").toLowerCase();
         // Orgasme EXPLICITE seulement (« tu me remplis » décrivait la pénétration et coupait la scène en plein acte)
-        const climax = /(?:orgasme|je jouis|tu jouis|j'ai joui|tu as joui|on a joui|je viens\b(?! de| te| juste)|jouir (?:en|dans|sur)|je me vide|tu te vides|sperme|éjacul)/.test(recent);
+        const climax = /(?:orgasme|je jouis|tu jouis|j'ai joui|tu as joui|on a joui|je viens\s*(?:[!.…*»]|$)|jouir (?:en|dans|sur)|je me vide|tu te vides|sperme|éjacul)/.test(recent);
         const slow = /(?:récupér|une pause|faire une pause|reposer|souffler un peu|on souffle|on se calme|reprendre (?:ton|mon|notre) souffle|plus tard|tout à l'heure|manger|dîner|douche|dormir|discuter|parler un peu|câlin)/.test(lastU);
         const newAct = /(?:je (?:te |t')?(?:pénètre|baise|prends|encule|lèche|suce|doigte)|je continue|plus (?:fort|vite|profond)|va-et-vient|vas et viens|ma queue|ta chatte|ton cul|à genoux|à quatre pattes)/.test(lastU);
         if (slow && !newAct) phase = " Il ralentit / propose une pause : suis-le vraiment (tendresse, humour, conversation, vous reprenez votre souffle) ; ne relance PAS le sexe toi-même.";
@@ -5026,8 +5082,8 @@
       try {
         const sc = bondOf(String(charId)).score;
         const tg = tempGroup(char);
-        if (tg === "audace") pace = "Tu es audacieuse : accueille et encourage ses gestes, prends l'initiative ; ne le freine pas et ne lui fais pas la morale. ";
-        else if (tg === "vive") pace = "Tu es directe : réagis franchement, selon ce qui te plaît ou non, sans attendre un niveau d'intimité. ";
+        if (tg === "audace") pace = "Tu es audacieuse : tu mènes ; ne le freine pas et ne lui fais pas la morale. " + (phase ? "" : initiativeNote(msgs));
+        else if (tg === "vive") pace = "Tu es directe : réagis franchement, selon ce qui te plaît ou non, sans attendre un niveau d'intimité. " + (phase ? "" : initiativeNote(msgs));
         else if (tg === "froide" && sc < 45) pace = "Tu es distante : il doit te mériter ; tu poses tes conditions et tu ne cèdes pas vite. ";
         else if (tg === "douce" && sc < 45) pace = "Tu es douce : tendresse, attention, chaleur ; tu réponds à ses gestes sans brusquer les choses. ";
         else if (tg === "reservee" && sc < 45) pace = "Tu es réservée (complicité " + Math.round(sc) + "/100) : pas de baiser, de caresse ni de geste intime de ta propre initiative ; tu peux te laisser faire, hésiter, ou freiner. ";
@@ -5045,7 +5101,7 @@
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. Ta dernière action = un seul pas, rien de déjà fait. " + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question lancée machinalement à la fin).]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. " + (/^Tu es audacieuse/.test(pace) ? "Rien de déjà fait. " : "Ta dernière action = un seul pas, rien de déjà fait. ") + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question lancée machinalement à la fin).]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -8729,7 +8785,7 @@
         if (IMPERS.test(sent)) return sent;
         if (OTHER.test(sent)) { other = true; return sent; }
         if (other) {
-          if (/^\s*\*?\s*(?:Il|Sa|Son|Ses)(?![\wÀ-ÿ])/.test(sent) && !TOUCH.test(sent)) return sent;
+          if (/^\s*\*?\s*(?:Il|Sa|Son|Ses|Ça lui)(?![\wÀ-ÿ])/.test(sent) && !TOUCH.test(sent)) return sent;
           other = false;
         }
         const names = (sent.match(/\b[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).filter((n) => n !== "David" && n !== firstName && !/^(Il|Ils|Elle|Ses|Son|Sa|Je|Mes|Mon|Ma|Tu|Tes|Ton|Ta|Un|Une|Le|La|Les|Et|Mais|Puis|Alors|Fait|Chaudes?|Lourdes?|Lents?|Offerte|Putain|Clic|Mes|Mon|Une|Deux|Trois|Quatre|Cette|Ce|Cet|Ces|Dans|Sur|Sous|Contre|Avec|Sans|Pour|Non|Oui|Juste|Encore|Toujours|Jamais|Rien|Tout|Plus|Moins|Si|Quand|Comme|Où|Qui|Que|Quoi|Mmm|Oh|Ah|Hm|Hmm)$/.test(n));
@@ -8746,6 +8802,8 @@
           .replace(/^(\s*\*?\s*)Il ([a-zà-ÿ]{2,}(?:it|ra|met))(?![\wÀ-ÿ'])/, (m, b, v) => { const w = /ait$/.test(v) ? "" : to2(v); return w ? b + "Tu " + w : m; })
           .replace(/\b(Ses|ses|Son|son|Sa|sa) (mains?|doigts|paumes?|pouces?|ongles|lèvres|bouche|langue|yeux|regard|souffle|voix|chaleur|contact|corps|torse|épaules|bras|cuisses?|hanches|sexe|queue|érection|membre|bassin|ventre|dos|nuque|cou|visage|sourire|odeur|parfum|peau|chemise|pantalon|ceinture|braguette|question|pas|bureau|fauteuil|barbe|mâchoire|poigne|prise)\b/g, (m, p, w) => P3[p] + " " + w)
           .replace(/\b(vers|contre|derrière|devant|sur|à) lui\b/g, "$1 toi")
+          .replace(/(^|[*(\s])Il (ne |n')([a-zà-ÿ]{3,}) (pas|plus|rien|jamais)(?![\wÀ-ÿ])/, (m, b, ng, v, n) => { const w = to2(v); return w ? b + "Tu " + ng + w + " " + n : m; })
+          .replace(/(^|[*(\s])Ça lui (plaît|va|fait|manque|suffit)(?![\wÀ-ÿ])/g, "$1Ça te $2").replace(/,\s*celui-là(?=\s*[.!?…*)]|$)/g, "")
           .replace(/(^|[*\s])Il (se lève|se rapproche|se penche|se colle|se plaque|se redresse|se recule|se tient|sait|fait|est|a|va|veut|peut|apparaît|sort|tient|prend|vient|attend|entend|sent|voit|dit)\b/g, (m, b, v) => b + "Tu " + V3[v])
           .replace(/(^|[*\s])Il (me|m'|le|la|les)\s?([a-zà-ÿ]+e)\b(?![a-zà-ÿ])/g, (m, b, pr, v) => b + "Tu " + pr + (pr.endsWith("'") ? "" : " ") + v + "s")
           .replace(/(^|[*\s])Il ([a-zà-ÿ]{3,}e)\b(?![a-zà-ÿ'])/g, (m, b, v) => /^(reste|semble|faudrait|manque|suffise?|arrive|paraît)$/.test(v) ? m : b + "Tu " + v + "s")
@@ -9315,10 +9373,17 @@
           if (!body.pose && !body.poseEn) body.pose = "debout";
           if (!body.outfit && !body.outfitText && !body.outfitEn) body.outfit = "";
           body.extra = body.extra || "natural relaxed expression, realistic everyday fashion photograph";
+        } else if (path === "/api/image/nvidia" && body.kind !== "scene") {
+          // NVIDIA n'accepte que des images sages : sans choix de l'utilisateur, tenue et pose ordinaires
+          const any = (l) => l[Math.floor(Math.random() * l.length)];
+          if (!body.pose && !body.poseEn) body.poseEn = any(["standing with one hand on her hip, relaxed smile, full body", "sitting on a chair, legs crossed, looking at the camera, full body", "walking toward the camera, natural smile, full body"]);
+          if (!body.outfit && !body.outfitText && !body.outfitEn) body.outfit = any(["decontracte", "bureau", "soiree"]);
+          body.extra = body.extra || "natural smile";
         } else {
           // Comportement historique inchangé pour Horde et Cloudflare.
           const PROVOC = isScene ? ["bretelle", "penchee", "decollete", "mur", "cambree"]
-            : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur", "decollete", "fesses"];
+            // les gros plans (décolleté, fesses) seulement si l'utilisateur les choisit : au hasard, ils donnaient des portraits
+            : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur"];
           if (!body.pose && !(isScene && body.poseEn)) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
           if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
           const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
@@ -9619,12 +9684,14 @@
       // NVIDIA (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image, habillée ; Cloudflare en relais
       if (path === "/api/image/nvidia") {
         try {
+          if (/^(?:lingerie|nuit|plage)$/.test(String(body.outfit || "")) || /^(?:decollete|fesses|bretelle|penchee|cambree)$/.test(String(body.pose || "")))
+            throw new Error("cette tenue ou cette pose est refusée par son filtre, demande non envoyée");
           const nv = await generateNvidiaImage(prompt, st, char);
           return { ok: true, image: nv.image, prompt: String(prompt).slice(0, 400), engine: "nvidia", model: nv.model };
         } catch (nvErr) {
           // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
           if (!parseCloudflareCreds(st).length) throw nvErr;
-          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 420);
+          var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 800);
         }
       }
       // Cloudflare: jusqu'à 3 essais si « output flagged »
