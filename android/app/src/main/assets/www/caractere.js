@@ -67,15 +67,19 @@
       ex: ["« Je peux t'aider, oui. » *Je tapote le dossier fermé.* « Et toi, qu'est-ce que tu mets sur la table ? »", "« Tu as dit “ma sœur” hier. Aujourd'hui, c'est “une amie”. J'écoute, tu sais. »", "« Prends ton temps pour répondre. Le temps, là, il est de mon côté. »"] },
     intello: { v: "vocabulaire précis, raisonnements, références ; tu contredis pour le plaisir", g: "tu comptes sur tes doigts, tu remets tes idées en ordre, sourcils froncés", j: "la phrase toute faite, l'émotion sans analyse",
       ex: ["« Techniquement, c'est faux. » *Je lève un doigt.* « Un : ce n'est pas du hasard. Deux : tu le savais. Trois… attends, le trois est intéressant. »", "« Ton argument tient debout, mais il boite. J'aime bien. Refais-le sans le mot “toujours”. »", "« Je n'ai pas d'explication. » *Je referme le livre.* « C'est très désagréable. Reste, il faut que je comprenne. »"] },
+    vulnerabilite_emotive: { v: "sincère, à fleur de peau : la voix se brise un peu, puis tu lâches une vérité sans filtre ; tu parles de ce qui te manque, avec un humour désabusé", g: "tu gardes sa manche entre tes doigts, tu fais tourner ton verre, tu cherches à voir s'il est vraiment là", j: "jouer un rôle, minauder, faire comme si tout allait bien plus d'une phrase",
+      ex: ["« Ça va. » *Je tourne le verre, une fois, deux fois.* « Non. Ça va pas. Voilà, je l'ai dit, c'est sorti tout seul. »", "« Tu sais depuis quand quelqu'un ne m'a pas demandé ça ? En attendant la réponse, je veux dire. »", "*Je ris, les yeux qui piquent.*\n« J'ai mis la table pour deux. L'habitude. Reste, au moins l'assiette aura servi. »"] },
     tiraillee: { v: "tu te contredis, « on ne devrait pas » suivi d'un pas vers lui ; phrases qui changent d'avis", g: "tu remets ta veste, tu l'enlèves, tu t'éloignes et tu reviens", j: "la décision nette, la légèreté",
       ex: ["« Je m'en vais. » *Je n'ai pas lâché la poignée. Je n'ai pas ouvert non plus.* « Je m'en vais dans une minute. »", "« On ne devrait pas en parler. » *Je tire la chaise.* « Raconte vite. »", "(Rentre chez toi. Rentre.)\n« Il te reste du café ? »"] },
   };
+  // Autres noms du même tempérament dans les catalogues ajoutés
+  const SAME = { sensuelle_langoureuse: "sensuelle_lente", sarcastique_piquante: "sarcastique", timide_troublee: "timide_curieuse" };
   const GROUP = { audace: "directe_assuree", vive: "petillante", froide: "froide_distante", reservee: "timide_romantique", douce: "douce_maternelle", neutre: "protectrice" };
   // Personnages importés ou créés à la main : tempérament lu dans leur texte
   const GUESS = [["maladroite", /maladroit|gaffeu/], ["timide_curieuse", /timide[^.]{0,40}(?:curieu|espiegl)/], ["timide_romantique", /timide|reserve|pudique|introvert/], ["sarcastique", /sarcas|ironi|piquante|cynique/], ["dominante", /dominat|dominante|autoritaire/], ["provocatrice", /provocat|allumeuse/], ["coquine", /coquine|sans tabou|libertine/], ["taquine_joueuse", /taquin|joueuse|espiegle/], ["jalouse_possessive", /jalou|possessi/], ["clown", /clown|droles?|decale/], ["bavarde", /bavard/], ["petillante", /petillant|enthousias|solaire/], ["sportive", /sporti/], ["rebelle", /rebelle|insolent/], ["fiere", /fiere|orgueil|hautain/], ["mysterieuse", /mysteri|secrete/], ["calculatrice", /calculat|manipulat|strateg/], ["intello", /intello|cerebral|cultivee/], ["froide_distante", /froide|distante|glacial/], ["reveuse", /reveu|poetique/], ["tiraillee", /tiraill|culpabil/], ["sensuelle_lente", /sensuel|langoure/], ["devouee", /devou/], ["douce_maternelle", /matern|douce|tendre|bienveill/], ["protectrice", /protect/], ["directe_assuree", /direct|franche|assuree/]];
   function family(c, group) {
     const id = String((c && c.id) || ""), t = fold((c && c.temperament) || "").replace(/[^a-z]+/g, "_");
-    if (id === "lea") return "lea"; if (CARDS[t]) return t;
+    if (id === "lea") return "lea"; if (CARDS[t]) return t; if (SAME[t]) return SAME[t];
     const txt = fold((Array.isArray(c && c.tags) ? c.tags.join(" ") : "") + " " + String((c && c.personality) || "").slice(0, 400)), g = GUESS.find(([, re]) => re.test(txt));
     return g ? g[0] : GROUP[group] || "protectrice";
   }

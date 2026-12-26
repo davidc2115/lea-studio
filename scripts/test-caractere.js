@@ -25,7 +25,7 @@ const noQ = (t) => String(t).replace(/«[^»]*»|"[^"]*"/g, " ");
 
 test("chaque tempérament du catalogue a sa voix, avec trois exemples bien formés", () => {
   for (const c of solo) assert.ok(V.CARDS[V.family(c, ctx.leaTempGroup(c))], c.name + " " + c.temperament);
-  const temps = new Set(solo.map((c) => c.temperament).filter(Boolean)); for (const t of temps) assert.ok(V.CARDS[t], t); assert.equal(V.family(lea), "lea");
+  const temps = new Set(solo.map((c) => c.temperament).filter(Boolean)); for (const t of temps) assert.ok(V.CARDS[V.family({ id: "x", temperament: t, personality: "" })] && (V.CARDS[t] || /^(?:sensuelle_langoureuse|sarcastique_piquante|timide_troublee)$/.test(t)), t); assert.equal(V.family(lea), "lea");
   const all3 = Object.values(V.CARDS).flatMap((k) => k.ex); assert.equal(new Set(all3).size, all3.length);
   for (const x of all3) { assert.ok(/«/.test(x), x); assert.equal((x.match(/\*/g) || []).length % 2, 0, x); assert.equal((x.match(/«/g) || []).length, (x.match(/»/g) || []).length, x); }
   // Personnage importé ou créé à la main : lu dans son texte

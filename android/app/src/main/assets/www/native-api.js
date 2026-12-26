@@ -4295,7 +4295,7 @@
     const any = (l) => l[Math.floor(Math.random() * l.length)], opt = o || {};
     const ph = (char && char.physique) || {}, age = Math.max(18, Number(char && char.age) || 25);
     const looks = String(ph.prompt_en || (char && char.looks_en) || "").replace(/:\d+(?:\.\d+)?/g, "").replace(/[()]/g, "").split(/,\s*/)
-      .filter((x) => x && !/breast|bust|cup\b|chest\b|cleavage|hourglass|thigh|\bhips?\b|butt|\bass\b|curv|voluptuous|legs|sexy|sensual|lips|\d+\s*(?:years|yo)/i.test(x)).slice(0, 11).join(", ");
+      .filter((x) => x && !/sultry|seductive|provocative|flirty|teasing|lingerie|nude|naked|breast|bust|cup\b|chest\b|cleavage|hourglass|thigh|\bhips?\b|butt|\bass\b|curv|voluptuous|legs|sexy|sensual|lips|\d+\s*(?:years|yo)/i.test(x)).slice(0, 11).join(", ");
     const place = ((String(prompt || "").match(/PRIORITY LOCATION:\s*([^.]+)/i) || [])[1] || "a living room").trim();
     const WEAR = { decontracte: ["jeans and a knit sweater", "straight trousers and a cotton shirt", "jeans, a t-shirt and a denim jacket"], bureau: ["a tailored trouser suit and a blouse", "a knee-length skirt, a blouse and a blazer"],
       soiree: ["a long elegant evening dress with sleeves", "a classic knee-length cocktail dress"], robe: ["a knee-length summer dress", "a long knit dress"], jean: ["jeans and a knit sweater"], sport: ["a tracksuit and running shoes"] };
@@ -4879,13 +4879,13 @@
       "belle-mere": "tu es la FEMME DE SON PÈRE (sa belle-mère par alliance, sans lien de sang)", "belle-fille": "tu es la FILLE DE SA COMPAGNE, adulte (sa belle-fille par alliance, sans lien de sang)",
       "secretaire": "tu es sa SECRÉTAIRE", "demi-soeur": "tu es sa DEMI-SŒUR PAR ALLIANCE (la fille de la femme de son père, rencontrée adulte, sans lien de sang)",
       "amie-de-ta-mere": "tu es la MEILLEURE AMIE DE SA MÈRE", "amie-de-ta-soeur": "tu es la MEILLEURE AMIE DE SA SŒUR", "colocataire": "tu es sa COLOCATAIRE",
-      "patronne": "tu es sa SUPÉRIEURE hiérarchique", "ex": "tu es son EX (votre histoire est finie depuis longtemps)", "commercante": "tu tiens le commerce où il passe souvent", "rencontre": "vous venez de vous rencontrer, tu ne le connais pas" };
+      "patronne": "tu es sa SUPÉRIEURE hiérarchique", "ex": "tu es son EX (votre histoire est finie depuis longtemps)", "commercante": "tu tiens le commerce où il passe souvent", "amie-de-ta-compagne": "tu es la MEILLEURE AMIE DE SA COMPAGNE : sa compagne est TON AMIE", "soeur-d-un-ami": "tu es la SŒUR adulte de son ami : son ami est TON FRÈRE (« mon frère »)", "fille-d-un-ami": "tu es la FILLE adulte d'un de ses amis : son ami est TON PÈRE (« mon père »)", "etudiante": "tu es ÉTUDIANTE à l'université, adulte", "professeur": "tu es PROFESSEURE, une femme adulte à l'aise dans son métier", "rencontre": "vous venez de vous rencontrer, tu ne le connais pas" };
     const prof = (pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "";
     const spouse = c.spouse_name ? "mariée à " + c.spouse_name : (pers.match(/Mariée? à ([^\n.]+)/i) || [])[0] || "";
     L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
     L.push("QUI EST QUI");
     L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
-    const V = window.leaVoix, playerName = userName === "toi" ? "le joueur" : userName, POV = (t) => { try { return V && V.pov ? V.pov(t, playerName) : String(t || ""); } catch (_) { return String(t || ""); } };
+    const V = c.blood_relation === true ? null : window.leaVoix, playerName = userName === "toi" ? "le joueur" : userName, POV = (t) => { try { return V && V.pov ? V.pov(t, playerName) : String(t || ""); } catch (_) { return String(t || ""); } };
     const lien = (String(c.scenario || "").match(/Lien avec toi\s*\n+([^\n]{10,300})/i) || [])[1];
     if (lien) L.push("- Ton lien avec lui (fait établi) : " + POV(lien.trim()));
     // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
@@ -4930,7 +4930,7 @@
     if (!bullets.length && !nature && pers.trim()) L.push("- " + POV(pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "")).slice(0, 520));
     // Puces déjà données dans « Tes réactions » : pas deux fois
     (V && (c.reactions || V.traits(c).compliment) ? bullets.filter((b) => !/^(?:Face à|Si tu|Jalouse|Tic|Ce qui)/i.test(b)) : bullets).map(POV).forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
-    if (window.leaVoix) L.push(window.leaVoix.system(c, tg, playerName));
+    if (V) L.push(V.system(c, tg, playerName));
     else if (c.reactions) L.push("- Réactions propres à ce personnage : " + String(c.reactions).replace(/\s+/g, " ").slice(0, 700));
     L.push("- Ce caractère s'entend dans CHAQUE réponse : choix des mots, rythme des phrases, humour, hésitations, façon de dire oui ou non. Il reste stable ; seul un événement crédible le fait évoluer.");
     const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
@@ -5002,7 +5002,7 @@
     L.push("- Pas de didascalie après chaque parole (« ma voix est un murmure », « je laisse échapper un petit rire nerveux », « je baisse les yeux ») : rarement, et jamais la même deux fois.");
     L.push("- Une réponse courte de sa part répond à TA dernière question ou proposition (« celle-ci ou rien du tout ? » → « sans rien » = toi sans la robe, pas lui nu). Ce qu'il vient de faire est FAIT : ne le lui redemande pas, ne le refais pas toi-même, réagis-y.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    if (!window.leaVoix) L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
+    if (!V) L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- CONTINUITÉ PHYSIQUE : " + (sceneOver ? "la scène intime est finie : tes gestes sont ceux de l'après et de la vie (te rhabiller, boire, ranger, t'asseoir près de lui, sortir de la pièce) ; aucun geste sexuel de ta part." : bold ? "tu mènes : dans chaque réponse, au moins une action à TOI, faite jusqu'au bout (pas seulement amorcée ni proposée) et faisable dans votre position ; elle prolonge ton geste précédent ou le sien, sans sauter d'étape." : "ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
@@ -5212,7 +5212,7 @@
   /** Sa voix et sa réaction à CE message : tout dernier rappel lu avant d'écrire. */
   function voiceTail(char, charId, msgs, st) {
     try {
-      if (!window.leaVoix || window.leaIsDuo(char)) return "";
+      if (!window.leaVoix || window.leaIsDuo(char) || char.blood_relation === true) return "";
       let bond = 8; try { bond = bondOf(String(charId)).score; } catch (_) {}
       return window.leaVoix.tail(char, msgs, { group: tempGroup(char), user: String((st && st.userName) || "").trim() || "le joueur", bond, intimate: !!(sceneNow(msgs) || {}).phase, first: String((char && char.name) || "").split(" ")[0] });
     } catch (_) { return ""; }
@@ -5548,7 +5548,7 @@
     if (/directe|assuree|assurée|taquine|joueuse|pétillante|petillante|bavarde|sportive|rebelle|espiègle|espiegle|passionn|jalouse/.test(t)) return "vive";
     if (/froide|distante|mysterieuse|mystérieuse|fiere|fière|calculatrice|tiraillee|tiraillée|sarcastique|intello/.test(t)) return "froide";
     if (/timide|reserv|réserv|pudique|discr|rêveuse|reveuse|observ/.test(t)) return "reservee";
-    if (/douce|maternelle|dévouée|devouee|sensuelle_lente|tendre|romantique/.test(t)) return "douce";
+    if (/douce|maternelle|dévouée|devouee|sensuelle_l(?:ente|angoureuse)|vuln[eé]rab|[eé]motive|tendre|romantique/.test(t)) return "douce";
     return "neutre";
   }
   window.leaTempGroup = (c) => { try { return tempGroup(c); } catch (_) { return "neutre"; } };
