@@ -47,6 +47,8 @@ test("langue : passé simple, « il » et « chez lui » pour le joueur, 3e pers
   const h = [A("« Bonsoir. »"), U("entre")];
   assert.match(F.fix("*Je m'enfonçai dans le canapé et je relevai la tête vers toi.* « On est bien, ici. »", h, O), /Je m'enfonce dans le canapé et je relève la tête/);
   assert.match(F.fix("« Je me change et je reviens. » (Il m'a vraiment laissé faire. Pourquoi je m'excuse d'être mouillée chez lui ?)", h, O), /\(Tu m'as vraiment laissé faire\. .* chez toi \?\)/);
+  assert.match(F.fix("« Un torchon suffirait déjà… » (Pourquoi je m'excuse d'être mouillée chez lui ?)", [A("« Je peux rester là. »"), U("Ne t'en Fais pas ce n'est Rien"), A("« Mon téléphone est presque mort. »"), U("attend je vais te chercher une serviette")], O), /mouillée chez toi/);
+  const jul = [A("« Julien m'a raccompagnée. »"), U("avec Julien ? ah")], tj = "« Oui, avec Julien. » (Il m'a attendue une heure sous la pluie, chez lui personne ne répondait.)"; assert.equal(F.fix(tj, jul, O), tj);
   assert.match(F.fix("*elle entre en hâte, les cheveux collés dans le dos.*\n« T'es sûr ? Je peux rester sur le seuil. »", [U("entre vite")], O), /^\*J'entre en hâte/);
   assert.match(F.fix("« Je vais m'essayer les cheveux, d'abord, si ça ne te gêne pas. »", h, O), /m'essuyer les cheveux/);
   for (const t of ["« Mon ex habitait là-bas. Il m'appelait tous les soirs, et chez lui il faisait froid. »", "« Je viendrai demain, promis. Je serai là vers huit heures et j'apporterai le vin. »", "*La porte claque derrière moi.* « Il me semble qu'on a de la visite, non ? »"]) assert.equal(F.fix(t, h, O), t);

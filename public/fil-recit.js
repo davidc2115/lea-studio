@@ -183,7 +183,7 @@
   function heIsYou(t, ctx) {
     if (ctx.man) return t;
     // Dans une réplique, « il » peut parler de quelqu'un d'autre : seules la narration et les pensées sont corrigées
-    return t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : ctx.close ? closeHe(heIsYou1(g, ctx.thing)) : g.split(/(\([^()]*\))/).map((q) => (/^\(/.test(q) ? closeHe(heIsYou1(q, ctx.thing)) : heIsYou1(q, ctx.thing))).join(""))).join("");
+    return t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : ctx.close ? closeHe(heIsYou1(g)) : g.split(/(\([^()]*\))/).map((q) => (/^\(/.test(q) ? closeHe(heIsYou1(q)) : heIsYou1(q))).join(""))).join("");
   }
   const conj = (v) => V2[v] || ({ va: "vas", peut: "peux", sait: "sais", vient: "viens" }[v]) || (/(?:e|end|and|ond|ord|erd)$/.test(v) ? v + "s" : /[^s]t$/.test(v) ? v.replace(/t$/, "s") : "");
   // Un nom masculin juste avant : « le silence s'installe, il me pèse » ne parle pas de lui
@@ -203,8 +203,8 @@
         .replace(/(?<![\wÀ-ÿ])((?:avec|envie de|besoin de|contre|sans|près de|loin de|folle de) )lui(?![\wÀ-ÿ-])/gi, "$1toi");
     });
   }
-  function heIsYou1(t, thing) {
-    return t.replace(/(^|[*(]\s*|[.!?…]\s+)Il (ne |n')?(me |m')([a-zà-ÿ]+)(?![\wÀ-ÿ'])(?! (?:fallu|semblé|paru|manqué|suffi|resté|arrivé))/g, (m, b, ng, me, v) => { if (thing || /^(?:faut|semble|reste|manque|arrive|tarde|suffit|vient|paraît|faudra|faudrait|restait)$/.test(v)) return m; const w = V2[v] || (/e$/.test(v) ? v + "s" : /ait$/.test(v) ? v.replace(/t$/, "s") : ""); return w ? b + "Tu " + (ng || "") + me + w : m; })
+  function heIsYou1(t) {
+    return t.replace(/(^|[*(]\s*|[.!?…]\s+)Il (ne |n')?(me |m')([a-zà-ÿ]+)(?![\wÀ-ÿ'])(?! (?:fallu|semblé|paru|manqué|suffi|resté|arrivé))/g, (m, b, ng, me, v, at, whole) => { if (THINGS.test(whole.slice(Math.max(0, at - 90), at + 1)) || /^(?:faut|semble|reste|manque|arrive|tarde|suffit|vient|paraît|faudra|faudrait|restait)$/.test(v)) return m; const w = V2[v] || (/e$/.test(v) ? v + "s" : /ait$/.test(v) ? v.replace(/t$/, "s") : ""); return w ? b + "Tu " + (ng || "") + me + w : m; })
       .replace(/(?<![\wÀ-ÿ])chez lui(?![\wÀ-ÿ])/g, "chez toi")
       .replace(/(?<![\wÀ-ÿ])(sa|son|ses) (maison|canapé|salon|cuisine|appartement|cheminée|porte d'entrée)(?![\wÀ-ÿ])/g, (m, d, w, i, all0) => (/(?<![\wÀ-ÿ])[Tt]u(?![\wÀ-ÿ])/.test(all0.slice(0, i)) ? ({ sa: "ta ", son: "ton ", ses: "tes " }[d]) + w : m));
   }
@@ -255,8 +255,11 @@
     // Un autre homme (ou un prénom) cité dans la réponse ou les derniers messages : « il » peut être lui, on n'y touche pas
     const near = [src].concat(list.slice(-5).map((m) => clean(m.content))).join(" \n").replace(/(?:le|du|au) père de (?:ta|ma|ton|mon)(?: meilleure)? (?:amie|copine|pote)/gi, " ");
     const mine = new RegExp("^(?:" + [o.user, o.first, "Dieu", "Putain", "Oh"].filter(Boolean).map((x) => String(x).replace(/[^A-Za-zÀ-ÿ-]/g, "")).join("|") + ")$", "i");
-    const named = (near.match(/(?<=[a-zà-ÿ,;] )[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).some((x) => !mine.test(x));
-    const ctx = { man: MAN.test(near) || named, thing: THINGS.test(src.replace(/«[^»]*»/g, " ")), close: !!o.intimate, woman: /(?<![a-z])(?:elle|ma fille|ma femme|ma mere|ma soeur)(?![a-z])/.test(lastU) || /(?:ta|ma) (?:fille|mère|sœur|femme|meilleure amie)/i.test(src) };
+    // Prénoms : dans ses réponses à elle, une majuscule en milieu de phrase suffit ; dans les messages du joueur
+    // (« ce n'est Rien », « ne t'en Fais pas »), il faut un mot qui annonce une personne
+    const hersNear = [src].concat(list.slice(-5).filter((m) => m.role === "assistant").map((m) => clean(m.content))).join(" \n"), hisNear = users.slice(-3).map((m) => clean(m.content)).join(" \n");
+    const named = (hersNear.match(/(?<=[a-zà-ÿ,;] )[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).concat(hisNear.match(/(?<=(?:avec|chez|s'appelle|mon (?:ami|pote|frère|fils|collègue)|c'est) )[A-ZÀ-Ý][a-zà-ÿ]{2,}(?= |$|[,.!?])/g) || []).some((x) => !mine.test(x) && !/^(?:Rien|Toi|Moi|Tout|Bien|Bon|Oui|Non|Normal|Vrai|Lui|Elle|Nous|Vous|Plaisir)$/.test(x));
+    const ctx = { man: MAN.test(near) || named, close: !!o.intimate, woman: /(?<![a-z])(?:elle|ma fille|ma femme|ma mere|ma soeur)(?![a-z])/.test(lastU) || /(?:ta|ma) (?:fille|mère|sœur|femme|meilleure amie)/i.test(src) };
     if (!o.woman) t = heIsYou(t, ctx);
     t = sheIsMe(t, ctx);
 
