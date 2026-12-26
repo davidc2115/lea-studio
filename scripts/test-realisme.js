@@ -32,9 +32,26 @@ test("ambiance d'une photo : luminosité et teinte rapprochées avec des bornes 
   const ramp = (f) => { const p = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) p.set(f(i % w / w * 255), i * 4); for (let i = 3; i < p.length; i += 4) p[i] = 255; return p; };
   const mean = (p) => { const t = [0, 0, 0]; for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) t[c] += p[i + c] / (w * h); return t; };
   const src = ramp((v) => [v, v, v, 255]), dark = R.lookOf(ramp((v) => [v * 0.45, v * 0.35, v * 0.25, 255]), w, h);
-  assert.deepEqual(Object.keys(dark).sort(), ["cb", "cr", "hi", "lo", "mid", "sat"]);
+  assert.deepEqual(Object.keys(dark).sort(), ["sat", "tint", "tones"]);
   const out = R.pixels(src.slice(), w, h, { force: 0, ambiance: 100 }, null, dark), a = mean(src), z = mean(out);
   assert.ok(z[1] < a[1] - 15, "plus sombre"); assert.ok(z[0] > z[2] + 5, "plus chaud"); assert.ok(z[1] > a[1] - 60, "borné");
   assert.deepEqual(R.pixels(src.slice(), w, h, { force: 0, ambiance: 0 }, null, dark), src);
   assert.ok(!/exif/i.test(fs.readFileSync(new URL("realisme.js", W), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
+});
+test("photo modèle : contraste, ombres et chaleur repris, sans aplat ni peau brûlée ; résumé lisible", () => {
+  const ramp = (f) => { const p = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) p.set([...f((i % w) / (w - 1) * 255), 255], i * 4); return p; };
+  const src = ramp((v) => [v, v, v]), soft = R.lookOf(ramp((v) => [90 + v * 0.35, 84 + v * 0.35, 74 + v * 0.35]), w, h), out = R.pixels(src.slice(), w, h, { force: 0, ambiance: 100 }, null, soft);
+  const Y = (p, x) => 0.299 * p[x * 4] + 0.587 * p[x * 4 + 1] + 0.114 * p[x * 4 + 2], x1 = Math.round(w * 0.1), x9 = Math.round(w * 0.9);
+  assert.ok(Y(out, x9) - Y(out, x1) < (Y(src, x9) - Y(src, x1)) * 0.8, "contraste adouci"); assert.ok(Y(out, x1) > Y(src, x1) + 15, "ombres relevées");
+  for (let x = 1; x < w; x++) assert.ok(Y(out, x) >= Y(out, x - 1) - 1, "dégradé croissant");
+  assert.match(R.lookText(R.lookOf(src, w, h), soft, 1), /^Repris de la photo : luminosité .+ contraste −\d+, ombres \+\d+, .+ chaleur \+\d+, saturation /);
+  const peau = R.pixels(flat(222, 176, 152), w, h, { force: 0, ambiance: 100 }, null, R.lookOf(ramp((v) => [200 + v * 0.2, 200 + v * 0.2, 200 + v * 0.2]), w, h)); assert.ok(peau[0] < 252 && peau[0] > peau[2] + 45, "peau préservée");
+});
+test("réglages fins : neutres à 0, chacun dans le bon sens", () => {
+  const g = flat(120, 120, 120), z = (o, p = g) => R.pixels(p.slice(), w, h, Object.assign({ force: 0 }, o));
+  assert.deepEqual(z({}), g); assert.ok(z({ lum: 30 })[0] > 130); assert.ok(z({ lum: -30 })[0] < 108);
+  assert.ok(z({ ombres: 40 }, flat(50, 50, 50))[0] > 56); assert.ok(z({ clairs: -40 }, flat(200, 200, 200))[0] < 196);
+  const c = z({ chaleur: 30 }); assert.ok(c[0] > c[2] + 8); const f = z({ chaleur: -30 }); assert.ok(f[2] > f[0] + 8);
+  const d = z({ satur: -50 }, flat(60, 140, 70)); assert.ok(d[1] - d[0] < 60);
+  assert.ok(z({ contraste: 40 }, flat(60, 60, 60))[0] < 55 && z({ contraste: 40 }, flat(190, 190, 190))[0] > 194);
 });

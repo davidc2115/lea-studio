@@ -1440,5 +1440,8 @@ button:disabled { opacity: .6; cursor: wait; }
 .real-sub { margin: 18px 0 4px; font-size: 1.05rem; }
 #real-look { width: 100%; }
 #real-look-on { margin: 12px 0; }
+#real-look-info { margin: 4px 0 0; }
+.real-fine { margin: 14px 0; padding: 0 14px; border-radius: 14px; background: rgba(255,255,255,.05); }
+.real-fine summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .real-look-row { display: flex; align-items: center; gap: 12px; }
 .real-look-row img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; }
