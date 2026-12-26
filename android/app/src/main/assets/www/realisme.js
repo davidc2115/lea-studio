@@ -6,7 +6,8 @@
 (function () {
   "use strict";
   // Réglages de départ légers : les premiers (peau 60, couleurs 50, flou 25) grisaient la peau et ramollissaient les cheveux
-  const DEF = { force: 60, peau: 40, couleurs: 35, grain: 20, flou: 0, ambiance: 60 };
+  const DEF = { force: 60, peau: 40, couleurs: 35, grain: 20, flou: 0, ambiance: 75, lum: 0, contraste: 0, ombres: 0, clairs: 0, chaleur: 0, satur: 0 };
+  const FINE = [["lum", "Luminosité"], ["contraste", "Contraste"], ["ombres", "Ombres"], ["clairs", "Hautes lumières"], ["chaleur", "Chaleur"], ["satur", "Saturation"]];
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   /** Flou de boîte séparable (3 passes ≈ gaussien) sur un plan flottant. */
@@ -36,41 +37,81 @@
     const d = Math.hypot((cb - 108) / 16, (cr - 152) / 15);
     return clamp(1.6 - d, 0, 1);
   }
+  const RANKS = [0.02, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 0.98];
   /**
-   * Ambiance d'une photo modèle : quelques moyennes seulement (luminosité, contraste, teinte, saturation). Ni son grain,
-   * ni son flou, ni ses données EXIF ne sont lus : ils serviraient à faire passer une image IA pour une vraie photo.
+   * Étalonnage d'une photo modèle : courbe de tons (noirs, ombres, tons moyens, hautes lumières, blancs), balance des
+   * couleurs dans les ombres / tons moyens / hautes lumières, saturation. Ni son grain, ni son flou, ni ses données EXIF
+   * ne sont lus : ils serviraient à faire passer une image IA pour une vraie photo.
    */
   function lookOf(px, w, h) {
-    const n = w * h, step = Math.max(1, Math.floor(n / 60000)), ys = []; let cb = 0, cr = 0, sat = 0, m = 0;
+    const n = w * h, step = Math.max(1, Math.floor(n / 60000)), ys = [], us = [], vs = [], cs = [], sk = [];
     for (let i = 0; i < n; i += step) {
-      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], y = 0.299 * r + 0.587 * g + 0.114 * b;
-      const u = -0.168736 * r - 0.331264 * g + 0.5 * b, v = 0.5 * r - 0.418688 * g - 0.081312 * b;
-      ys.push(y); cb += u; cr += v; sat += Math.hypot(u, v); m++;
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], u = -0.168736 * r - 0.331264 * g + 0.5 * b, v = 0.5 * r - 0.418688 * g - 0.081312 * b;
+      ys.push(0.299 * r + 0.587 * g + 0.114 * b); us.push(u); vs.push(v); sk.push(1 - 0.92 * skinAt(r, g, b)); cs.push(Math.hypot(u, v));
     }
-    ys.sort((a, b) => a - b); const q = (t) => ys[Math.min(ys.length - 1, Math.floor(ys.length * t))];
-    return { lo: q(0.04), mid: q(0.5), hi: q(0.96), cb: cb / m, cr: cr / m, sat: sat / m };
+    const so = ys.slice().sort((a, b) => a - b), tones = RANKS.map((t) => so[Math.min(so.length - 1, Math.floor(so.length * t))]);
+    // Couleur de la LUMIÈRE plutôt que des objets : les zones presque grises comptent le plus
+    // (ni la peau : un portrait serré faisait passer la couleur de la peau pour celle de la lumière, et la grisait)
+    const z = [[0, 0, 1e-6, 1e-6], [0, 0, 1e-6, 1e-6], [0, 0, 1e-6, 1e-6]];
+    ys.forEach((y, i) => { const k = sk[i] / (1 + Math.pow(Math.hypot(us[i], vs[i]) / 16, 2)), t = zones(y, tones); for (let c = 0; c < 3; c++) { z[c][0] += us[i] * k * t[c]; z[c][1] += vs[i] * k * t[c]; z[c][2] += k * t[c]; z[c][3] += t[c]; } });
+    return { tones, tint: z.map((x) => [x[0] / x[2], x[1] / x[2], clamp(x[2] / x[3] / 0.2, 0, 1)]), sat: cs.sort((a, b) => a - b)[cs.length >> 1] }; // médiane : un seul objet très coloré ne compte pas
   }
-  /** Rapproche l'image de l'ambiance modèle, avec des bornes : jamais de peau verte ni d'image brûlée. */
+  /** Part d'ombre, de ton moyen et de haute lumière d'un point. */
+  function zones(y, t) { const a = clamp((t[4] - y) / Math.max(12, t[4] - t[1]), 0, 1), b = clamp((y - t[4]) / Math.max(12, t[7] - t[4]), 0, 1); return [a, 1 - a - b, b]; }
+  /** Passage de l'image (s) à la photo modèle (look), avec des bornes : jamais de peau verte ni d'image brûlée. */
+  function planLook(s, look, k) {
+    const xs = [], yv = [];
+    s.tones.forEach((x, i) => { if (xs.length && x - xs[xs.length - 1] < 3) return; xs.push(x); yv.push(clamp(x + clamp((look.tones[i] - x) * k, -52, 44), 0, 255)); });
+    // Pentes bornées en partant du milieu : pas d'aplat ni de cassure dans les dégradés
+    const m = Math.floor(xs.length / 2), seg = (d, dx) => clamp(d, 0.5 * dx, 1.75 * dx);
+    for (let i = m + 1; i < xs.length; i++) yv[i] = yv[i - 1] + seg(yv[i] - yv[i - 1], xs[i] - xs[i - 1]);
+    for (let i = m - 1; i >= 0; i--) yv[i] = yv[i + 1] - seg(yv[i + 1] - yv[i], xs[i + 1] - xs[i]);
+    xs.unshift(-1); yv.unshift(yv[0] - (xs[1] + 1) * 0.85); xs.push(256); yv.push(yv[yv.length - 1] + (256 - xs[xs.length - 2]) * 0.85);
+    const raw = new Float32Array(256), lut = new Float32Array(256);
+    for (let i = 0, j = 0; i < 256; i++) { while (j < xs.length - 2 && i > xs[j + 1]) j++; raw[i] = clamp(yv[j] + (yv[j + 1] - yv[j]) * (i - xs[j]) / Math.max(1e-3, xs[j + 1] - xs[j]), 0, 255); }
+    for (let i = 0; i < 256; i++) { let t = 0; for (let d = -9; d <= 9; d++) t += raw[clamp(i + d, 0, 255)]; lut[i] = t / 19; }
+    return { lut, tint: s.tint.map((t, i) => { const c = k * Math.min(t[2], look.tint[i][2]); return [clamp((look.tint[i][0] - t[0]) * c, -13, 13), clamp((look.tint[i][1] - t[1]) * c, -10, 10)]; }), sat: clamp(1 + ((look.sat + 4) / (s.sat + 4) - 1) * k, 0.55, 1.18) };
+  }
   function applyLook(px, w, h, look, a) {
-    const s = lookOf(px, w, h), k = clamp(a, 0, 1); if (!look || !k) return px;
-    const lo = clamp(s.lo + (look.lo - s.lo) * k, Math.max(0, s.lo - 30), s.lo + 30), hi = clamp(s.hi + (look.hi - s.hi) * k, s.hi - 45, Math.min(255, s.hi + 45));
-    const mid = clamp(clamp(s.mid + (look.mid - s.mid) * k, s.mid - 38, s.mid + 38), lo + 12, hi - 12);
-    // Courbe de tons monotone passant par ces trois points
-    const xs = [0, s.lo, s.mid, s.hi, 255], yv = [Math.max(0, lo - s.lo * 0.8), lo, mid, hi, Math.max(hi, Math.min(255, 255 + (hi - s.hi) * 0.5))], lut = new Float32Array(256);
-    for (let i = 0, j = 0; i < 256; i++) { while (j < 3 && i > xs[j + 1]) j++; const d = xs[j + 1] - xs[j]; lut[i] = d > 0 ? yv[j] + (yv[j + 1] - yv[j]) * clamp((i - xs[j]) / d, 0, 1) : yv[j]; }
-    const sm = lut.slice(); for (let i = 0; i < 256; i++) { let t = 0, c = 0; for (let d = -14; d <= 14; d++) { const z = clamp(i + d, 0, 255); t += lut[z]; c++; } sm[i] = t / c; }
-    const du = clamp((look.cb - s.cb) * k, -11, 11), dv = clamp((look.cr - s.cr) * k, -9, 9), gs = clamp(1 + (look.sat / Math.max(4, s.sat) - 1) * k, 0.65, 1.35);
+    const k = clamp(a, 0, 1); if (!look || !k) return px;
+    const s = lookOf(px, w, h), p = planLook(s, look, k), zt = Array.from({ length: 256 }, (_, y) => { const t = zones(y, s.tones); return [0, 1].map((c) => t[0] * p.tint[0][c] + t[1] * p.tint[1][c] + t[2] * p.tint[2][c]); });
+    return recolor(px, w, h, p.lut, (y) => zt[y], p.sat);
+  }
+  /** Nouvelle luminosité (lut), dominante (par niveau) et saturation ; la peau en prend un peu moins. */
+  function recolor(px, w, h, lut, tint, gs) {
     for (let j = 0; j < w * h * 4; j += 4) {
-      const r = px[j], g = px[j + 1], b = px[j + 2], y = 0.299 * r + 0.587 * g + 0.114 * b, sk = 1 - 0.45 * skinAt(r, g, b);
-      const ny = sm[Math.round(y)], u = (-0.168736 * r - 0.331264 * g + 0.5 * b) * (1 + (gs - 1) * sk) + du * sk, v = (0.5 * r - 0.418688 * g - 0.081312 * b) * (1 + (gs - 1) * sk) + dv * sk;
+      const r = px[j], g = px[j + 1], b = px[j + 2], y = 0.299 * r + 0.587 * g + 0.114 * b, sk = 1 - 0.4 * skinAt(r, g, b), yi = Math.round(y), t = tint(yi);
+      const up = lut[yi] - y, ny = y + up * (up > 0 ? sk : 1); // un visage éclairci n'est jamais brûlé
+      // Les couleurs suivent la luminosité, sinon une image assombrie paraît trop vive
+      const q = (1 + (gs - 1) * sk) * Math.pow(clamp((ny + 12) / (y + 12), 0.5, 1.6), 0.6);
+      const u = (-0.168736 * r - 0.331264 * g + 0.5 * b) * q + t[0] * sk, v = (0.5 * r - 0.418688 * g - 0.081312 * b) * q + t[1] * sk;
       px[j] = clamp(ny + 1.402 * v, 0, 255); px[j + 1] = clamp(ny - 0.344136 * u - 0.714136 * v, 0, 255); px[j + 2] = clamp(ny + 1.772 * u, 0, 255);
     }
     return px;
+  }
+  /** Réglages fins, de -50 à 50. */
+  function fineTune(px, w, h, o) {
+    if (!FINE.some(([k]) => o[k])) return px;
+    const lut = new Float32Array(256), g = Math.pow(2, -o.lum / 60), c = o.contraste / 50, t = [-o.chaleur * 0.2, o.chaleur * 0.13];
+    for (let i = 0; i < 256; i++) {
+      let y = Math.pow(i / 255, g);
+      y += c * 0.55 * (y - 0.46) * (1 - Math.pow(Math.abs(2 * y - 1), 3)); // les extrêmes ne sont pas écrasés
+      y += o.ombres / 50 * 0.75 * y * Math.pow(1 - y, 3) + o.clairs / 50 * 0.75 * (1 - y) * Math.pow(y, 3) + o.clairs / 50 * 0.05 * Math.pow(y, 4);
+      lut[i] = clamp(y, 0, 1) * 255;
+    }
+    return recolor(px, w, h, lut, () => t, 1 + o.satur / 65);
+  }
+  /** Ce qui a été repris de la photo modèle, en clair. */
+  function lookText(s, look, k) {
+    const p = planLook(s, look, clamp(k, 0, 1)), T = s.tones, at = (y) => p.lut[Math.round(y)], sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v);
+    const c = Math.round(((at(T[7]) - at(T[1])) / Math.max(1, T[7] - T[1]) - 1) * 100), l = Math.round((at(T[4]) - T[4]) / 2.55), w = Math.round((p.tint[1][1] - p.tint[1][0]) * 2);
+    return `Repris de la photo : luminosité ${sg(l)}, contraste ${sg(c)}, ombres ${sg(Math.round((at(T[1]) - T[1]) / 2.55))}, hautes lumières ${sg(Math.round((at(T[7]) - T[7]) / 2.55))}, chaleur ${sg(w)}, saturation ${sg(Math.round((p.sat - 1) * 100))}.`;
   }
   /** Retouche sur place les pixels RGBA. focus = point net (0 à 1), look = ambiance d'une photo modèle. */
   function pixels(px, w, h, opts, focus, look) {
     const o = Object.assign({}, DEF, opts || {}), k = clamp(o.force, 0, 100) / 100;
     if (look) applyLook(px, w, h, look, o.ambiance / 100);
+    fineTune(px, w, h, o);
     if (!k) return px;
     const peau = k * o.peau / 100, coul = k * o.couleurs / 100, grain = k * o.grain / 100, flou = k * o.flou / 100;
     const n = w * h, unit = Math.max(1, Math.min(w, h) / 768), f = focus || { x: 0.5, y: 0.3 };
@@ -136,7 +177,7 @@
   }
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function html() {
-    const slider = (k, l) => `<label class="real-row"><span>${l}</span><input type="range" min="0" max="100" step="5" data-real="${k}" value="${S.opts[k]}" /><output>${S.opts[k]}</output></label>`;
+    const slider = (k, l, mid) => `<label class="real-row"><span>${l}</span><input type="range" min="${mid ? -50 : 0}" max="${mid ? 50 : 100}" step="${mid ? 2 : 5}" data-real="${k}" value="${S.opts[k]}" /><output>${S.opts[k]}</output></label>`;
     return `<div class="section"><h2>✨ Réalisme</h2>
       <p class="hint">Donne un rendu plus photo à une image IA, de la galerie d'un personnage ou de ton téléphone : peau moins lisse, couleurs plus douces, léger grain. Tout se fait sur ton téléphone.</p>
       <div class="settings-block"><label for="real-char">Personnage</label><select class="edit-input" id="real-char"></select></div>
@@ -149,10 +190,11 @@
         <p class="hint">Glisse pour comparer. Touche le visage sur l'image pour choisir le point net.</p>
         ${slider("force", "Intensité")}${slider("peau", "Peau naturelle")}${slider("couleurs", "Couleurs douces")}${slider("grain", "Grain")}${slider("flou", "Flou du fond")}
         <h3 class="real-sub">🎨 Ambiance d'une photo</h3>
-        <p class="hint">Reprend la luminosité, le contraste et les couleurs d'une photo de ton téléphone.</p>
+        <p class="hint">Reprend la lumière et les couleurs d'une photo de ton téléphone : luminosité, contraste, ombres, hautes lumières, chaleur et saturation.</p>
         <button type="button" class="btn btn-secondary" id="real-look">📷 Choisir la photo modèle</button>
         <input type="file" id="real-look-file" accept="image/*" class="hidden" />
-        <div id="real-look-on" class="hidden"><div class="real-look-row"><img id="real-look-img" alt="Photo modèle" /><button type="button" class="btn btn-secondary" id="real-look-off">✕ Retirer</button></div>${slider("ambiance", "Force")}</div>
+        <div id="real-look-on" class="hidden"><div class="real-look-row"><img id="real-look-img" alt="Photo modèle" /><button type="button" class="btn btn-secondary" id="real-look-off">✕ Retirer</button></div>${slider("ambiance", "Force")}<p class="hint" id="real-look-info"></p></div>
+        <details class="real-fine"${FINE.some(([k]) => S.opts[k]) ? " open" : ""}><summary>🎚️ Réglages fins</summary>${FINE.map(([k, l]) => slider(k, l, true)).join("")}</details>
         <div class="btn-row"><button type="button" class="btn btn-primary" id="real-save">💾 Enregistrer une copie</button><button type="button" class="btn btn-secondary" id="real-dl">⬇ Télécharger</button></div>
         <button type="button" class="btn btn-secondary" id="real-reset">↺ Réglages d'origine</button>
         <p class="hint">L'image d'origine n'est pas modifiée. La copie garde la mention « image générée par IA » dans ses informations.</p>
@@ -192,7 +234,9 @@
         const cv = $("real-after"); if (!cv) return;
         cv.width = w; cv.height = h;
         const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(S.src, 0, 0, w, h);
-        const d = cx.getImageData(0, 0, w, h); pixels(d.data, w, h, S.opts, S.focus, S.look); cx.putImageData(d, 0, 0);
+        const d = cx.getImageData(0, 0, w, h);
+        if (S.look) $("real-look-info").textContent = lookText(lookOf(d.data, w, h), S.look, S.opts.ambiance / 100);
+        pixels(d.data, w, h, S.opts, S.focus, S.look); cx.putImageData(d, 0, 0);
         $("real-view").classList.remove("is-busy"); split();
       }, 30);
     }
@@ -244,5 +288,5 @@
     if (tab) tab.addEventListener("click", start);
     if (tab && tab.classList.contains("is-active")) start();
   }
-  window.leaRealism = { html, bind, pixels, lookOf, labelJpeg, DEF };
+  window.leaRealism = { html, bind, pixels, lookOf, lookText, labelJpeg, DEF };
 })();
