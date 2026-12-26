@@ -1,6 +1,7 @@
 // Suivi de la scène (position, meuble, fin) : module seul, puis chaîne complète avec un modèle simulé.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,7 @@ for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caracte
 vm.runInContext(src, ctx);
 const S = ctx.leaScene, U = (content, ts) => ({ role: "user", content, ts }), A = (content, ts) => ({ role: "assistant", content, ts });
 const all = [];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) { const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/); if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } } }
+all.push(...loadCatalogue(W));
 const maelle = all.find((c) => c.id === "au_af_04"), O = { role: "meilleure-amie-de-ta-fille", first: "Maëlle", user: "David" };
 const st = (...m) => { const s = S.state(m); return [s.pos, s.sup, s.phase].join("|"); };
 const dos = [A("*Je te chevauche sur le canapé.*"), U("puis je te retourne sur le dos sur le canapé et je te percute")];

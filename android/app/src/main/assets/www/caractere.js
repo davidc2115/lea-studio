@@ -95,7 +95,8 @@
   /** Texte de fiche (joueur = « tu ») réécrit avec le prénom du joueur ; les répliques « … » restent telles quelles. */
   function pov(text, user) {
     const U = String(user || "").trim() || "le joueur", de = /^[AEIOUYHÉÈÊÂÎ]/i.test(U) ? "d'" + U : U === "le joueur" ? "du joueur" : "de " + U;
-    const out = String(text || "").replace(/’/g, "'").split(/(«[^»]*»|"[^"]*")/).map((g) => (/^[«"]/.test(g) ? g : g.split(/(?<=[.!?…\n]\s*)(?=[^\s])/).map((q) => (/(?<![\wÀ-ÿ])(?:je(?![\wÀ-ÿ])|j')/i.test(q) ? q : pov1(q, U, de))).join(""))).join("");
+    // « ta femme ou compagne » donnait « la femme du joueur ou compagne »
+    const out = String(text || "").replace(/’/g, "'").replace(/(?<![\wÀ-ÿ])([Tt])a (femme|copine|fille) ou ((?:petite )?[a-zà-ÿ]+)/g, (m, t, a, b) => (t === "T" ? "L" : "l") + "a " + a + " ou " + b + " " + de).split(/(«[^»]*»|"[^"]*")/).map((g) => (/^[«"]/.test(g) ? g : g.split(/(?<=[.!?…\n]\s*)(?=[^\s])/).map((q) => (/(?<![\wÀ-ÿ])(?:je(?![\wÀ-ÿ])|j')/i.test(q) ? q : pov1(q, U, de))).join(""))).join("");
     return U === "le joueur" ? out.replace(/(?<![\wÀ-ÿ])de le joueur/g, "du joueur").replace(/(?<![\wÀ-ÿ])à le joueur/g, "au joueur").replace(/(^|[.!?…:]\s+)le joueur/g, "$1Le joueur") : out;
   }
   function pov1(g, U, de) {
@@ -112,23 +113,36 @@
       .replace(new RegExp(L + "([Tt])e (?=((?:en |y )?[a-zà-ÿ]+)(?: ([a-zà-ÿ]+))?)", "g"), (m, t, v, nx) => { const w = COI.test(v) && !(/^(?:faire|fait|fais|laisse)$/.test(v) && /(?:er|ir|re)$/.test(nx || "")) ? "lui " : "le "; return t === "T" ? w.charAt(0).toUpperCase() + w.slice(1) : w; })
       .replace(new RegExp(L + "([Tt])'(?=(a |as |ai |avait |aura |en |y )?([a-zà-ÿ]+))", "g"), (m, t, aux, v) => { const w = COI.test(v) ? "lui " : "l'"; return t === "T" ? w.charAt(0).toUpperCase() + w.slice(1) : w; }));
   }
-  const V31 = { est: "suis", a: "ai", va: "vais", fait: "fais", dit: "dis", met: "mets", prend: "prends", tend: "tends", attend: "attends", sort: "sors", sent: "sens", vient: "viens", tient: "tiens", revient: "reviens", retient: "retiens", rit: "ris", sourit: "souris", voit: "vois", sait: "sais", peut: "peux", veut: "veux", doit: "dois", lit: "lis", dort: "dors", court: "cours", rend: "rends", descend: "descends", répond: "réponds", perd: "perds", ouvre: "ouvre", apparaît: "apparais", rougit: "rougis", franchit: "franchis", finit: "finis", saisit: "saisis", surgit: "surgis", écrit: "écris", bat: "bats", part: "pars", sert: "sers", entend: "entends", suspend: "suspends", étend: "étends", détend: "détends", rejoint: "rejoins", éteint: "éteins", feint: "feins", craint: "crains", surprend: "surprends", reprend: "reprends", apprend: "apprends", boit: "bois", reçoit: "reçois", aperçoit: "aperçois", adoucit: "adoucis", raidit: "raidis", choisit: "choisis", remplit: "remplis", bondit: "bondis", blottit: "blottis", assied: "assieds", assoit: "assois", défait: "défais", conduit: "conduis", découvre: "découvre", offre: "offre", souffre: "souffre", cueille: "cueille", rebondit: "rebondis", joint: "joins", avait: "avais", était: "étais" };
+  const V31 = { brandit: "brandis", remet: "remets", reconnaît: "reconnais", ralentit: "ralentis", ressort: "ressors", attendait: "attendais", relit: "relis", accroupit: "accroupis", boit: "bois", écrit: "écris", suit: "suis", rassoit: "rassois", repart: "repars", est: "suis", a: "ai", va: "vais", fait: "fais", dit: "dis", met: "mets", prend: "prends", tend: "tends", attend: "attends", sort: "sors", sent: "sens", vient: "viens", tient: "tiens", revient: "reviens", retient: "retiens", rit: "ris", sourit: "souris", voit: "vois", sait: "sais", peut: "peux", veut: "veux", doit: "dois", lit: "lis", dort: "dors", court: "cours", rend: "rends", descend: "descends", répond: "réponds", perd: "perds", ouvre: "ouvre", apparaît: "apparais", rougit: "rougis", franchit: "franchis", finit: "finis", saisit: "saisis", surgit: "surgis", écrit: "écris", bat: "bats", part: "pars", sert: "sers", entend: "entends", suspend: "suspends", étend: "étends", détend: "détends", rejoint: "rejoins", éteint: "éteins", feint: "feins", craint: "crains", surprend: "surprends", reprend: "reprends", apprend: "apprends", boit: "bois", reçoit: "reçois", aperçoit: "aperçois", adoucit: "adoucis", raidit: "raidis", choisit: "choisis", remplit: "remplis", bondit: "bondis", blottit: "blottis", assied: "assieds", assoit: "assois", défait: "défais", conduit: "conduis", découvre: "découvre", offre: "offre", souffre: "souffre", cueille: "cueille", rebondit: "rebondis", joint: "joins", avait: "avais", était: "étais" };
   // Une autre personne dans la narration : « son » peut être le sien, seules les affaires évidentes changent
   const THIRD = /(?<![\wÀ-ÿ])(?:(?:ta|ton|tes|sa|son|ses|ma|mon|mes|la|le|une?) (?:fille|fils|compagne|compagnon|femme|mari|mère|père|sœur|frère|amie?|copine|copain|collègue|patronn?e?|voisine?|chien|chat|cheval|client[es]?)|ils|elles|lui)(?![\wÀ-ÿ])/i;
+  const OTHERW = /(?<![\wÀ-ÿ])(?:ta|ton|tes|sa|son|une?|la|leur|ma|mon) (?:[a-zà-ÿ]+ )?(?:fille|compagne|femme|mère|sœur|amie|copine|collègue|voisine|patronne|cliente|cousine|tante|belle-[a-zœè]+)(?![\wÀ-ÿ])/i;
   const MINE = "cheveux|yeux|lèvres|mains?|doigts?|joues?|épaules?|bras|jambes?|regard|tête|voix|visage|bouche|hanches|dos|cou|nuque|corps|robe|veste|manteau|sac|valise|verre|tasse|chemisier|chemise|jupe|jean|pantalon|pull|peignoir|serviette|chaussures|talons|vêtements|pieds|front|menton|souffle|sourire|poitrine|décolleté|ceinture|foulard|écharpe|parapluie|téléphone|carnet|livre|lunettes|clés|bague|tablier|tenue|blouse|top|débardeur|cœur|respiration";
   /** Accueil à la 3e personne (« *Maëlle te tend le dos, sa robe ouverte* ») → « je » dans l'historique envoyé au modèle. */
   function self1(text, first) {
+    // Hors des *gestes*, c'est elle qui parle : « Elle arrive samedi, c'est ça ? » (la fille du joueur) ou « Elle s'appelle
+    // Gérard » (la plante) devenaient « J'arrive samedi » et « Je m'appelle Gérard »
+    const t = String(text || ""); if (!/\*[^*]+\*/.test(t)) return self1b(t, first);
+    return t.replace(/\*[^*]+\*/g, (b) => self1b(b, first));
+  }
+  const INF = "(viens|reviens|vais|veux|peux|dois|ose|fais|pour|sans|avant de|lieu de|point de|train de|mine de|essaie de|continue de|manque de|finis par|commence à|hésite à|recommence à|penche pour)";
+  function self1b(text, first) {
     const N = String(first || "").replace(/[^A-Za-zÀ-ÿ-]/g, ""); if (!N) return text;
     let did = false;
     const out = String(text || "").replace(/’/g, "'").split(/(«[^»]*»|"[^"]*"|\([^()]*\))/).map((g) => { if (/^[«"(]/.test(g)) return g;
-      const n = g.replace(new RegExp(L + "(" + N + "(?: [A-ZÀ-Ý][a-zà-ÿ-]+)?|[Ee]lle) ((?:ne |n')?)((?:se |s'|te |t'|lui |le |la |les |l'|y |en )?)([a-zà-ÿ]+)" + R, "g"), (m, who, ng, p, v) => { const w = V31[v] || (/e$/.test(v) ? v : ""); if (!w || /^(?:et|de|une|avec|comme|même|contre|encore|presque|autre)$/.test(v)) return m; did = true; const P = { "se ": "me ", "s'": "m'" }[p] || p, rest = ng + P + w; return (/^[aeiouyhéèêâî]/i.test(rest) ? "j'" : "je ") + rest; });
+      const n = g.replace(new RegExp(L + "(" + N + "(?: [A-ZÀ-Ý][a-zà-ÿ-]+)?|[Ee]lle) ((?:ne |n')?)((?:se |s'|te |t'|lui |le |la |les |l'|y |en )?)([a-zà-ÿ]+)" + R, "g"), (m, who, ng, p, v) => { const w = V31[v] || (/e$/.test(v) ? v : ""); if (!w || /^(?:et|de|une|avec|comme|même|contre|encore|presque|autre)$/.test(v)) return m; did = true; const P = { "se ": "me ", "s'": "m'" }[p] || p, rest = (ng + P + w).replace(/([mn])'(?=[^aeiouyhéèêâîœmsn]|s(?!')|m(?!'))/i, "$1e "); return (/^[aeiouyhéèêâî]/i.test(rest) ? "j'" : "je ") + rest; });
       return n; }).join("");
     if (!did) return text;
     return out.split(/(«[^»]*»|"[^"]*"|\([^()]*\))/).map((g) => (/^[«"(]/.test(g) ? g : g
       .replace(rx("(?:elle|soi)-même"), "moi-même")
+      // « Je serre le bouquet contre elle » : sans autre femme dans la scène, « elle », c'est encore elle
+      .replace(new RegExp(L + "(contre|derrière|devant|face à|sur|vers|chez|avec|près d'|près de|autour d'|entre toi et) ?elle" + R + "(?! (?:se |te |ne |me |est |a |avait |était ))", "g"), (m, p) => (OTHERW.test(out) ? m : p.replace(/d'$/, "de") + " moi"))
       .replace(new RegExp(L + "(sa|son|ses) (?=" + (THIRD.test(out.replace(/«[^»]*»|"[^"]*"|\([^()]*\)/g, " ").split(/\*[^*]*$/)[0]) ? "(?:[a-zà-ÿ]+ )?(?:" + MINE + ")" + R : "[a-zà-ÿ]") + ")", "g"), (m, d) => ({ sa: "ma ", son: "mon ", ses: "mes " }[d]))
-      .replace(new RegExp("((?:,|" + R + " et|" + R + " puis) )(se |s')([a-zà-ÿ]+)" + R, "g"), (m, j, p, v) => { const w = V31[v] || (/e$/.test(v) ? v : ""); return w ? j + (p === "se " ? "me " : "m'") + w : m; })
-      .replace(new RegExp("(" + R + " et |" + R + " puis |, )((?:te |t'|le |la |les |lui )?)(" + Object.keys(V31).filter((k) => !/^(?:a|est|part|bat|fait|lit|écrit|avait|était)$/.test(k)).join("|") + ")" + R, "g"), (m, j, p, v) => j + p + V31[v])
+      .replace(new RegExp("((?:,|" + R + " et|" + R + " puis) )((?:ne )?)(se |s')((?:y |en )?)([a-zà-ÿ]+)" + R, "g"), (m, j, ng, p, y, v) => { const w = V31[v] || (/e$/.test(v) ? v : ""); return w ? j + ng + (p === "se " ? "me " : "m'") + y + w : m; })
+      .replace(new RegExp(L + "en (se |s')([a-zà-ÿ]+ant)" + R, "g"), (m, p, v) => "en " + (p === "se " ? "me " : "m'") + v)
+      .replace(new RegExp("(" + R + " et |" + R + " puis |, )((?:ne |n')?(?:te |t'|le |la |les |l'|lui |en |y ){0,2})(" + Object.keys(V31).filter((k) => !/^(?:a|est|part|bat|fait|lit|écrit|avait|était)$/.test(k)).join("|") + ")" + R, "g"), (m, j, p, v) => j + p + V31[v])
+      .replace(new RegExp(L + INF + " (se |s')([a-zà-ÿ]+(?:er|ir|oir|re))" + R, "g"), (m, a, p, v) => a + (p === "se " ? " me " : " m'") + v)
+      .replace(/([Qq])u'je /g, "$1ue je ").replace(/([Qq])u'j'/g, "$1ue j'")
       .replace(/(^|[*.!?]\s*)j(e |')/g, (m, a, b) => a + "J" + b))).join("");
   }
   // ---------- Réactions propres à la fiche ----------

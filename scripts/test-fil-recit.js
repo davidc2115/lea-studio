@@ -1,6 +1,7 @@
 // Fil du récit (lieux, gestes et sujets usés) et contrôle de TOUS les personnages, avec un modèle simulé.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,7 @@ for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caracte
 vm.runInContext(src, ctx);
 const F = ctx.leaFil, U = (content, ts) => ({ role: "user", content, ts }), A = (content, ts) => ({ role: "assistant", content, ts }), O = { user: "David", known: true };
 const all = [JSON.parse(JSON.stringify(vm.runInNewContext("(" + src.match(/const LEA = (\{[^\n]*\});/)[1] + ")")))];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) { const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/); if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } } }
+all.push(...loadCatalogue(W));
 const chars = [...new Map(all.map((c) => [String(c.id), c])).values()], lea = chars[0];
 const ask = async (c, m, r) => { ctx.__reply = r; ctx.__n = 0; ctx.__cap = null; const x = await ctx.__x.generateReply(c, m.map((y, i) => Object.assign({}, y, { ts: i + 1 })), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, c.id); return { out: x.reply, sys: ctx.__cap.sys, last: ctx.__cap.hist.at(-1).content }; };
 const tour = [U("va te mettre dans le salon près du feu"), A("*Je m'installe sur le canapé, près de la cheminée.* « Merci. »"), U("tu peux aller voir dans la chambre de ma fille, il y a des vêtements secs"), A("*Je me lève et je me dirige vers le couloir.* « D'accord. » *J'hésite devant la porte, puis je pousse doucement pour entrer.*"), U("n'hésite pas à fouiller")];

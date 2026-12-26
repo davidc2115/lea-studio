@@ -1,6 +1,7 @@
 // Chaîne complète du dialogue (consigne envoyée + corrections de la réponse) avec un modèle simulé, pour TOUTES les fiches.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -18,10 +19,7 @@ const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", sea
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx); vm.runInContext(src, ctx);
 const all = [];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) {
-  const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/);
-  if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* fichier d'un autre format */ } }
-}
+all.push(...loadCatalogue(W));
 const st = { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" };
 async function run(c, msgs, reply) { ctx.__reply = reply; ctx.__cap = null; const r = await ctx.__x.generateReply(c, msgs, st, c.id); return { out: r.reply, sys: ctx.__cap.sys, last: ctx.__cap.hist[ctx.__cap.hist.length - 1].content }; }
 const hero = all.find((c) => /Valérie Dorian/.test(c.name));

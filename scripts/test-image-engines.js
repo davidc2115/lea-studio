@@ -1,6 +1,7 @@
 // Moteurs d'images : NVIDIA (serveur simulé), scène en tête pour Cloudflare, marqueurs et censure AI Horde.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -57,10 +58,7 @@ test("NVIDIA : une clé refusée (401) laisse essayer la suivante", async () => 
   reset(); let n = 0; server = () => (n++ ? ok() : err(401, "Unauthorized")); await run("nvapi-a,nvapi-b"); assert.equal(calls.length, 2); assert.equal(calls[0].url, calls[1].url);
 });
 const all = [];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) {
-  const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/);
-  if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } }
-}
+all.push(...loadCatalogue(W));
 const solo = all.filter((c) => !ctx.leaIsDuo(c));
 const cf = (c, o, extra) => ctx.__leaImg.leaSceneFirst(ctx.__leaImg.leaNoImageRef(ctx.__b(c, extra || "natural smile", "cloudflare", o || {})));
 test("Cloudflare : le corps et la poitrine de la fiche d'abord, une seule fois, puis tenue, pose et lieu — toutes les fiches", () => {

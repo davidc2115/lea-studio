@@ -4935,8 +4935,15 @@
       "secretaire": "tu es sa SECRÉTAIRE", "demi-soeur": "tu es sa DEMI-SŒUR PAR ALLIANCE (la fille de la femme de son père, rencontrée adulte, sans lien de sang)",
       "amie-de-ta-mere": "tu es la MEILLEURE AMIE DE SA MÈRE", "amie-de-ta-soeur": "tu es la MEILLEURE AMIE DE SA SŒUR", "colocataire": "tu es sa COLOCATAIRE",
       "patronne": "tu es sa SUPÉRIEURE hiérarchique", "ex": "tu es son EX (votre histoire est finie depuis longtemps)", "commercante": "tu tiens le commerce où il passe souvent", "amie-de-ta-compagne": "tu es la MEILLEURE AMIE DE SA COMPAGNE : sa compagne est TON AMIE", "soeur-d-un-ami": "tu es la SŒUR adulte de son ami : son ami est TON FRÈRE (« mon frère »)", "fille-d-un-ami": "tu es la FILLE adulte d'un de ses amis : son ami est TON PÈRE (« mon père »)", "etudiante": "tu es ÉTUDIANTE à l'université, adulte", "professeur": "tu es PROFESSEURE, une femme adulte à l'aise dans son métier", "rencontre": "vous venez de vous rencontrer, tu ne le connais pas" };
+    // Belle-fille et belle-sœur : la fiche dit par qui passe le lien
+    { const kl = kinLine(c);
+      if (/(?:[ée]pouse|femme) de ton fils/i.test(kl)) KIN["belle-fille"] = "tu es la FEMME DE SON FILS (sa belle-fille, sans lien de sang) : son fils est TON MARI";
+      if (/(?:[ée]pouse|femme|compagne|fianc[ée]e) de ton fr[èe]re/i.test(kl)) KIN["belle-soeur"] = "tu es la FEMME DE SON FRÈRE (sa belle-sœur, sans lien de sang) : son frère est ton mari ou ton compagnon";
+      else if (/s(?:œ|oe)ur (?:\S+ ){0,3}de ta (?:compagne|femme|partenaire)/i.test(kl)) KIN["belle-soeur"] = "tu es la SŒUR DE SA COMPAGNE (sa belle-sœur, sans lien de sang) : sa compagne est TA SŒUR"; }
     const prof = (pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "";
-    const spouse = c.spouse_name ? "mariée à " + c.spouse_name : (pers.match(/Mariée? à ([^\n.]+)/i) || [])[0] || "";
+    // « mariée à ton frère » : écrit du point de vue du joueur, le modèle y lisait SON PROPRE frère (36 fiches) ; et « mariée à
+    // son mari souvent absent » n'est pas un nom
+    const spouse = spouseText(c.spouse_name) || (pers.match(/Mariée? à (?!ton |ta )([^\n.]+)/i) || [])[0] || "";
     L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
     L.push("QUI EST QUI");
     L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
@@ -4946,6 +4953,9 @@
     // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
     if (role && !/^(?:rencontre|autre|duo|commercante|)$/.test(role)) L.push("- Vous vous CONNAISSEZ DÉJÀ par ce lien : tu sais qui il est et tu connais son prénom ; ne fais pas comme si tu le découvrais ou si on t'avait seulement parlé de lui.");
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
+    // Accueil en « vous » (117 fiches, surtout des secrétaires) puis « tu » imposé dès la réponse : le passage se dit une fois
+    { const g0 = (histMsgs || []).filter((m) => m && m.role === "assistant"), s0 = g0.length === 1 ? String(g0[0].content || "").replace(/\*[^*]*\*/g, " ") : "";
+      if (/(?<![\wÀ-ÿ])(?:vous|votre|vos)(?![\wÀ-ÿ])/i.test(s0) && !/(?<![\wÀ-ÿ])(?:tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ])/i.test(s0)) L.push("- Tu l'as vouvoyé en l'accueillant : passe au « tu » maintenant, avec naturel, en le relevant d'une demi-phrase à ta façon, puis garde le « tu »."); }
     // Chez qui l'histoire commence, seulement si la fiche le dit clairement (elle accueillait le joueur chez lui)
     {
       const sc1 = String(c.scenario || "").replace(/[’‘]/g, "'"), PN = playerName === "le joueur" ? "le joueur" : playerName;
@@ -5572,14 +5582,23 @@
     return t.slice(0, 1600);
   }
   /** Profil « audacieuse » : catalogue Audacieuses, tag audacieuse, ou autorisation d'initiatives explicite. */
+  function spouseText(n) {
+    const t = String(n || "").trim(), k = (t.match(/^ton (fr[èe]re|p[èe]re|fils|oncle|ami)/i) || [])[1];
+    return !t ? "" : k ? "mariée " + (/^[oa]/i.test(k) ? "à l'" : "au ") + k.toUpperCase() + " DU JOUEUR (ton mari n'est pas de ta famille à toi)" : /^son mari/i.test(t) ? "mariée, " + t.replace(/^son /i, "") : "mariée à " + t;
+  }
+  /** Ligne « Lien avec toi » de la fiche. */
+  function kinLine(c) { return (String((c && c.scenario) || "").match(/Lien avec toi\s*\n+([^\n]{4,400})/i) || [])[1] || ""; }
   /** Rôle du personnage en clé (« Ta collègue », « Femme de ton père », « La mère d’un ami » → collegue, belle-mere,
    *  mere-d-un-ami). Avant : seul le 1er mot était lu (« ta », « femme », « la ») et le lien se perdait. */
   function roleKeyOf(c, pers) {
     const raw = String((c && c.role_hint) || (String(pers || (c && c.personality) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || (String((c && c.scenario) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || (/(?:amie|mère|sœur|soeur|voisine|collègue|patronne|secrétaire|colocataire|baby-?sitter|belle-|tante|ex(?![a-z]))/i.test(String((c && c.title) || "")) ? String(c.title).split(/[·|—,(]/)[0] : "") || "");
     const slug = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[’']/g, "-").replace(/[^a-z-]+/g, "-").replace(/^-+|-+$/g, "").replace(/^(?:ta|ton|la|le|sa|son|une|un)-/, "");
-    const ALIAS = [[/femme-de-ton-pere|epouse-de-ton-pere|compagne-de-ton-pere|^belle-mere/, "belle-mere"], [/meilleure-amie-de-ta-fille|amie-de-ta-fille/, "meilleure-amie-de-ta-fille"], [/amie-de-ta-(?:femme|compagne|petite-amie|copine)|amie-copine/, "amie-de-ta-compagne"], [/soeur-d(?:-un|e-ton)-ami|soeur-ami/, "soeur-d-un-ami"], [/fille-d(?:-un|e-ton)-ami|fille-ami/, "fille-d-un-ami"], [/mere-d-un-ami|mere-de-ton-ami/, "mere-d-un-ami"], [/mere-de-(?:ma|ta)-(?:femme|compagne)/, "mere-de-ma-compagne"], [/belle-soeur/, "belle-soeur"], [/belle-fille|fille-de-ta-compagne/, "belle-fille"], [/demi-soeur/, "demi-soeur"], [/tante-par-alliance|tante-alliance/, "tante-alliance"], [/^tante/, "tante"], [/etudiante/, "etudiante"], [/professeur/, "professeur"], [/baby-?sitter/, "babysitter"], [/secretaire/, "secretaire"], [/collegue/, "collegue"], [/voisine/, "voisine"], [/amie-de-ta-mere/, "amie-de-ta-mere"], [/amie-de-ta-soeur/, "amie-de-ta-soeur"], [/colocataire/, "colocataire"], [/patronne|superieure/, "patronne"], [/commercante/, "commercante"], [/^ex(?:-|$)/, "ex"], [/rencontre/, "rencontre"], [/^amie/, "amie"]];
-    const hit = ALIAS.find((x) => x[0].test(slug));
-    return hit ? hit[1] : slug;
+    const ALIAS = [[/femme-de-ton-pere|epouse-de-ton-pere|compagne-de-ton-pere|^belle-mere/, "belle-mere"], [/meilleure-amie-de-ta-fille|amie-de-ta-fille/, "meilleure-amie-de-ta-fille"], [/amie-de-ta-(?:femme|compagne|petite-amie|copine)|amie-copine/, "amie-de-ta-compagne"], [/soeur-d(?:-un|e-ton)-ami|soeur-ami/, "soeur-d-un-ami"], [/fille-d(?:-un|e-ton)-ami|fille-ami/, "fille-d-un-ami"], [/mere-d-un-ami|mere-de-ton-ami|^mere-ami$/, "mere-d-un-ami"], [/^mere-compagne$|mere-de-(?:ma|ta)-(?:femme|compagne)/, "mere-de-ma-compagne"], [/belle-soeur/, "belle-soeur"], [/belle-fille|fille-de-ta-compagne/, "belle-fille"], [/demi-soeur/, "demi-soeur"], [/tante-par-alliance|tante-alliance/, "tante-alliance"], [/^tante/, "tante"], [/etudiante/, "etudiante"], [/professeur/, "professeur"], [/baby-?sitter/, "babysitter"], [/secretaire/, "secretaire"], [/collegue/, "collegue"], [/voisine/, "voisine"], [/amie-de-ta-mere/, "amie-de-ta-mere"], [/amie-de-ta-soeur/, "amie-de-ta-soeur"], [/colocataire/, "colocataire"], [/patronne|superieure/, "patronne"], [/commercante/, "commercante"], [/^ex(?:-|$)/, "ex"], [/rencontre/, "rencontre"], [/^amie/, "amie"]];
+    const hit = ALIAS.find((x) => x[0].test(slug)), key = hit ? hit[1] : slug;
+    // « belle-mère » veut dire deux choses : la femme de son père, ou la mère de sa compagne. La fiche tranche (dix mères de
+    // sa compagne recevaient « tu es la femme de son père »).
+    if (key === "belle-mere" && /m[èe]re (?:adulte )?de (?:ta|ma) (?:compagne|femme)/i.test(kinLine(c))) return "mere-de-ma-compagne";
+    return key;
   }
   /** Famille de tempérament : décide du rythme, de ce qui la touche et de la vitesse de l'intimité.
    *  audace (mène le jeu) · vive (directe, taquine) · neutre · douce · reservee · froide */
