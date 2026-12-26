@@ -130,7 +130,7 @@
   }
 
   // ---------- 4. Registre des gestes ----------
-  const OBJ = "ceinture|braguette|fermeture éclair|pantalon|jean|short|chemise|t-shirt|tee-shirt|pull|veste|blazer|manteau|cravate|boxer|caleçon|slip|chaussures|chaussettes|robe|jupe|culotte|string|tanga|shorty|soutien-gorge|chemisier|blouse|nuisette|collants|bas|talons|escarpins|top|débardeur|tailleur|peignoir|serviette";
+  const OBJ = "jogging|survêtement|legging|sweat|gilet|cardigan|ceinture|braguette|fermeture éclair|pantalon|jean|short|chemise|t-shirt|tee-shirt|pull|veste|blazer|manteau|cravate|boxer|caleçon|slip|chaussures|chaussettes|robe|jupe|culotte|string|tanga|shorty|soutien-gorge|chemisier|blouse|nuisette|collants|bas|talons|escarpins|top|débardeur|tailleur|peignoir|serviette";
   const HIS = /^(?:ceinture|braguette|boxer|caleçon|slip|cravate|chaussettes)$/, HERS = /^(?:robe|jupe|culotte|string|tanga|shorty|soutien-gorge|chemisier|blouse|nuisette|collants|bas|talons|escarpins|tailleur)$/;
   const OPEN = "déf(?:ai[st]|aire|aisant|asse)|détach(?:e|es|er|ant)|débouton(?:ne|nes|ner|nant)|dégraf(?:e|es|er|ant)|ouvr(?:e|es|ir|ant)|dézipp(?:e|es|er|ant)|dessér?r(?:e|es|er|ant)|desserr(?:e|es|er|ant)|débouc?l(?:e|es|er|ant)|dénou(?:e|es|er|ant)";
   const OFF = "enl[eè]v(?:e|es|er|ant)|retir(?:e|es|er|ant)|ôt(?:e|es|er|ant)|arrach(?:e|es|er|ant)|(?:fai[st]|laiss(?:e|es)) (?:tomber|glisser)|(?:faire|laisser|faisant|laissant) (?:tomber|glisser)|débarrass(?:e|es|er|ant)";
@@ -139,7 +139,7 @@
   const STATE = new RegExp(B + "(mon|ma|mes|ton|ta|tes|le|la|les)\\s+(" + OBJ + ")\\s+(?:est |sont |déjà |enfin )*(défaite?s?|ouverte?s?|détachée?s?|déboutonnée?s?|dégrafée?s?|baissée?s?|descendue?s?|retirée?s?|enlevée?s?|tombe(?:nt)?|glisse(?:nt)? (?:au sol|à (?:mes|tes) pieds|le long)|rejoint|cède(?:nt)?|s'ouvre(?:nt)?|par terre|au sol)" + E, "gi");
   const BACK = new RegExp(B + "(?:remet\\w*|renfil\\w*|rattach\\w*|reboutonn\\w*|referm\\w*|rajust\\w*|remont(?:e|es|er|ant)|enfil\\w*|rebouc?l\\w*)[^.!?\\n]{0,25}?(mon|ma|mes|ton|ta|tes|le|la|les)\\s+(" + OBJ + ")" + E, "gi");
   const RANK = { ouvert: 1, "baissé": 2, "retiré": 3 };
-  const norm = (o) => ({ "fermeture éclair": "braguette", "tee-shirt": "t-shirt", jean: "pantalon", tanga: "culotte", string: "culotte", shorty: "culotte", "caleçon": "boxer", slip: "boxer", blouse: "chemisier", escarpins: "talons" }[o] || o);
+  const norm = (o) => ({ "fermeture éclair": "braguette", "tee-shirt": "t-shirt", jean: "pantalon", jogging: "pantalon", "survêtement": "pantalon", legging: "pantalon", sweat: "pull", gilet: "pull", cardigan: "pull", tanga: "culotte", string: "culotte", shorty: "culotte", "caleçon": "boxer", slip: "boxer", blouse: "chemisier", escarpins: "talons" }[o] || o);
   const owner = (det, obj, role) => { const d = det.toLowerCase(); if (/^(?:mon|ma|mes)$/.test(d)) return role === "user" ? "lui" : "elle"; if (/^(?:ton|ta|tes)$/.test(d)) return role === "user" ? "elle" : "lui"; return HIS.test(obj) ? "lui" : HERS.test(obj) ? "elle" : ""; };
   const NEG = /(?:(?<![\wÀ-ÿ])(?:ne|sans|si|avant que|pas encore|presque)(?![\wÀ-ÿ])|(?<![\wÀ-ÿ])n')[^.!?«»]{0,30}$/i;
   const WISH = /(?:(?<![\wÀ-ÿ])(?:vais|vas|veux|voudrais|aimerais|pourrais|peux|envie de|essaie de|commence à|m'apprête à|laisse-moi|laissez-moi|hésite à|rêve de|prête? à|imagine|puis-je|faut|devrais)(?![\wÀ-ÿ]))[^.!?«»]{0,25}$/i;
@@ -177,7 +177,7 @@
       if (m.role === "user" && CONSENT.test(t) && !/(?<![\wÀ-ÿ])(?:non|pas|attends)(?![\wÀ-ÿ])/i.test(t)) Object.keys(R.demande).forEach((k) => { if (k.indexOf("lui|") === 0 && R.demande[k].i === i - 1 && R.demande[k].by === "assistant") put(R, k, R.demande[k].st, i); });
       parts(t).forEach((p) => {
         if (p.th) return;
-        let b; const bk = new RegExp(BACK.source, "gi"); while ((b = bk.exec(p.s))) { const w = owner(b[1], b[2].toLowerCase(), m.role); delete R.fait[w + "|" + norm(b[2].toLowerCase())]; }
+        let b; const bk = new RegExp(BACK.source, "gi"); while ((b = bk.exec(p.s))) { const w = owner(b[1], b[2].toLowerCase(), m.role) || (m.role === "user" ? "lui" : "elle"); delete R.fait[w + "|" + norm(b[2].toLowerCase())]; }
         acts(p.s, p.said, m.role).forEach((x) => {
           const k = x.w + "|" + x.o; if (!x.w) return;
           if (x.md === "fait") put(R, k, x.st, i);

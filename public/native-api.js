@@ -5189,7 +5189,7 @@
       if (sc0 && sc0.fresh && !over && window.leaScene.position(sc0)) bits.push("c'est LUI qui vient de vous mettre dans cette position : tu y es déjà, réagis depuis là, ne la change pas dans cette réponse");
       if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
       const hisOff = (Array.isArray(e.retires) ? e.retires : []).filter((x) => /^lui : /.test(String(x))).map((x) => String(x).slice(6));
-      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; if (sceneOn()) reg += window.leaScene.sayNote(msgs); } catch (_) { reg = ""; }
+      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; if (sceneOn()) reg += window.leaScene.sayNote(msgs); if (window.leaFil && !window.leaIsDuo(char)) { const fl = window.leaFil.note(msgs, { scenario: scenarioForPrompt(char), over: !!(sceneOn() && (sceneNow(msgs) || {}).phase) }); if (fl) reg += fl + " "; } } catch (_) { reg = ""; }
       if (hisOff.length && !reg) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
       if (e.contact_elle && !e.absente && !over) bits.push(e.contact_elle);
       if (e.contact_lui && !e.absente && !over) bits.push(e.contact_lui);
@@ -5503,7 +5503,7 @@
   /** Rôle du personnage en clé (« Ta collègue », « Femme de ton père », « La mère d’un ami » → collegue, belle-mere,
    *  mere-d-un-ami). Avant : seul le 1er mot était lu (« ta », « femme », « la ») et le lien se perdait. */
   function roleKeyOf(c, pers) {
-    const raw = String((c && c.role_hint) || (String(pers || (c && c.personality) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || (String((c && c.scenario) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || "");
+    const raw = String((c && c.role_hint) || (String(pers || (c && c.personality) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || (String((c && c.scenario) || "").match(/Rôle\s*:\s*([^\n.]+)/i) || [])[1] || (/(?:amie|mère|sœur|soeur|voisine|collègue|patronne|secrétaire|colocataire|baby-?sitter|belle-|tante|ex(?![a-z]))/i.test(String((c && c.title) || "")) ? String(c.title).split(/[·|—,(]/)[0] : "") || "");
     const slug = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/œ/g, "oe").replace(/[’']/g, "-").replace(/[^a-z-]+/g, "-").replace(/^-+|-+$/g, "").replace(/^(?:ta|ton|la|le|sa|son|une|un)-/, "");
     const ALIAS = [[/femme-de-ton-pere|epouse-de-ton-pere|compagne-de-ton-pere|^belle-mere/, "belle-mere"], [/meilleure-amie-de-ta-fille/, "meilleure-amie-de-ta-fille"], [/mere-d-un-ami|mere-de-ton-ami/, "mere-d-un-ami"], [/mere-de-(?:ma|ta)-compagne/, "mere-de-ma-compagne"], [/belle-soeur/, "belle-soeur"], [/belle-fille|fille-de-ta-compagne/, "belle-fille"], [/demi-soeur/, "demi-soeur"], [/tante-par-alliance|tante-alliance/, "tante-alliance"], [/^tante/, "tante"], [/baby-?sitter/, "babysitter"], [/secretaire/, "secretaire"], [/collegue/, "collegue"], [/voisine/, "voisine"], [/amie-de-ta-mere/, "amie-de-ta-mere"], [/amie-de-ta-soeur/, "amie-de-ta-soeur"], [/colocataire/, "colocataire"], [/patronne|superieure/, "patronne"], [/commercante/, "commercante"], [/^ex(?:-|$)/, "ex"], [/rencontre/, "rencontre"], [/^amie/, "amie"]];
     const hit = ALIAS.find((x) => x[0].test(slug));
@@ -8989,8 +8989,10 @@
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
       // Geste déjà fait (« je défais ta ceinture » une 2e fois), ordre déjà donné, geste usé : retiré sur place, sans regénérer
       const sceneFix = (t) => { try { return longOn && sceneOn() ? window.leaScene.fix(t, rawMsgs, { role: roleKeyOf(char, char && char.personality), first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim() }) : t; } catch (_) { return t; } };
+      // Entrer deux fois dans la même pièce, geste ou remerciement répété à chaque réponse, « il » ou passé simple
+      const flowFix = (t) => { try { const rk = roleKeyOf(char, char && char.personality); return longOn && window.leaFil ? window.leaFil.fix(t, rawMsgs, { user: String((st && st.userName) || "").trim(), woman: playerIsWoman(st), known: !!rk && !/^(?:rencontre|autre|commercante)$/.test(rk), intimate: !!(sceneNow(rawMsgs) || {}).phase }) : t; } catch (_) { return t; } };
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))), earlierT); };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0)))), earlierT); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
