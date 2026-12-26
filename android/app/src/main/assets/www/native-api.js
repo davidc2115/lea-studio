@@ -4790,6 +4790,15 @@
     return e;
   }
   window.leaLocalEtat = localEtatPatch;
+  /** Position, acte et fin de scène relus dans les messages : dernier mot sur ce que devinent les mots-clés ou le modèle. */
+  function sceneToEtat(charId, messages, reply) {
+    const s = sceneNow((Array.isArray(messages) ? messages : []).concat(reply ? [{ role: "assistant", content: String(reply) }] : []));
+    if (!s) return;
+    const e = loadEtat(charId);
+    if (s.phase === "apres") { e.position = ""; e.acte = ""; e.contact_elle = ""; e.contact_lui = ""; }
+    else { const p = window.leaScene.position(s); if (p) { e.position = p[2].slice(0, 220); e.acte = s.act === "penetration" ? "pénétration" : s.act || e.acte || ""; } else return; }
+    try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
+  }
   window.leaLoadEtat = loadEtat;
   /** Bloc compact pour les consignes (≈ 300 à 700 caractères). */
   function etatPromptBlock(char, charId) {
@@ -4886,13 +4895,19 @@
     // NIVEAU DE RELATION (complicité) : il fixe le rythme — sans lui, une timide déclarait sa flamme au 6e message
     let bScore = 8, bLab = "Inconnue", bDesc = "";
     try { rememberTg(c && c.id ? c : Object.assign({ id: charId }, c)); const b = bondOf(String(charId)); bScore = b.score; const l = bondLevel(b.score, String(charId)); bLab = l[1]; bDesc = l[2]; } catch (_) {}
+    // Où en est la scène intime (lu dans les messages) : après la fin, les lignes « tu mènes le jeu », « reste dans la scène
+    // engagée », « une action à toi dans chaque réponse » relançaient sans arrêt
+    const scn = sceneNow(histMsgs || []), sceneOver = !!(scn && scn.phase === "apres");
+    if (scn && window.leaScene.happened(histMsgs || [])) bDesc = String(bDesc).replace(/^[^.:]*Rien ne s'est encore passé entre vous(?: et tu ne lui dois rien)?/, "Vous avez déjà eu un moment intime ensemble (ne fais pas comme si rien ne s'était passé), même si le lien entre vous est encore tout récent").replace(", mais tu as décidé qu'il te plaisait", " ; il te plaît");
+    if (sceneOver) bDesc = String(bDesc).split(/\s*Initiatives\s*:/)[0].replace(/ : tu mènes le jeu dès le premier regard/, "");
     L.push("VOTRE RELATION MAINTENANT : " + bLab + " (" + Math.round(bScore) + "/100). " + String(bDesc).slice(0, 260));
     const tg = tempGroup(c);
     // Coquine, dominante, provocatrice sans l'étiquette « audacieuse » : même famille (elles recevaient « tu mènes le
     // jeu » ET « n'invente aucun geste, aucune escalade »)
     const bold = tg === "audace";
     L.push("- CE QUI TE TOUCHE (selon ton tempérament) : " + TEMP_LIKES[tg] + ". Tes réactions, ton « affinite » et ton rythme en découlent : deux personnages différents ne réagissent pas pareil au même geste.");
-    if (tg === "audace" || bold) L.push("- RYTHME : le niveau d'intimité ne te freine pas — tu mènes le jeu dès le départ, c'est voulu ; reste fidèle à ton caractère et à la scène.");
+    if (sceneOver) L.push("- RYTHME : la scène intime est finie, tu redescends avec lui ; la suite se joue dans l'histoire et dans ce que vous vous dites.");
+    else if (tg === "audace" || bold) L.push("- RYTHME : le niveau d'intimité ne te freine pas — tu mènes le jeu dès le départ, c'est voulu ; reste fidèle à ton caractère et à la scène.");
     else if (tg === "vive") L.push("- RYTHME : tu es directe et vive : le niveau d'intimité ne te bride pas, tu dis ce que tu veux, tu réponds à ses avances si elles te plaisent et tu repousses sans détour celles qui ne te plaisent pas.");
     else if (tg === "froide" && bScore < 45) L.push("- RYTHME : il doit te mériter : ironie, exigence, distance maîtrisée ; tu ne fais pas le premier pas physique et tu poses tes conditions. S'il te surprend ou te tient tête, tu laisses paraître un intérêt, à petite dose.");
     else if (tg === "reservee" && bScore < 30) L.push("- RYTHME : vous en êtes au début et tu es réservée : pas de geste intime de ta propre initiative (caresse, baiser), pas de déclaration ; ton attirance reste cachée (tout au plus une pensée discrète). S'il fait un geste, tu réagis avec ta timidité : trouble, hésitation, un pas vers lui ou un « attends » sincère.");
@@ -4920,7 +4935,7 @@
     // « Dynamique » de la fiche (en fin de scénario, coupée par la limite de 520 caractères) : c'est elle qui dit si le
     // personnage mène ou se laisse mener
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1];
-    if (dyn) L.push("TA DYNAMIQUE (vaut toute l'histoire) : " + dyn.replace(/Cadre adulte[^.]*\.?/i, "").trim());
+    if (dyn && !sceneOver) L.push("TA DYNAMIQUE (vaut toute l'histoire) : " + dyn.replace(/Cadre adulte[^.]*\.?/i, "").trim());
     L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + ") : " + scen.slice(0, 520));
     // MÉMOIRE PAR CATÉGORIE
     let e = {}, m = {};
@@ -4935,10 +4950,10 @@
     addLong("Relation et son évolution", "relationship", m.relationship);
     if (e.absente) add("Présence", "ELLE EST PARTIE — tu n'es plus avec lui ; s'il pense seul, écris 1 à 3 lignes de ton côté (ailleurs, seule) sans lui parler ; s'il t'écrit, réponds par un court SMS");
     add("Lieu actuel", e.lieu ? e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (Array.isArray(e.lieux) && e.lieux.length > 1 ? " — lieux quittés : " + e.lieux.filter((x) => x !== e.lieu).slice(-3).join(", ") + " (n'y reviens pas sans qu'il le dise)" : "") : (e.maj ? "" : m.scene));
-    let posTxt = e.position || "";
+    let posTxt = sceneOver ? "" : e.position || "";
     try { const p = !e.absente && !playerIsWoman(st) ? positionNow(histMsgs || []) : null; if (p && p[2]) posTxt = String(p[2]).slice(0, 380); } catch (_) {}
     add("Position actuelle (seuls les gestes possibles dans cette position)", posTxt);
-    add("En cours", e.acte);
+    if (sceneOver) add("En ce moment", "la scène intime est TERMINÉE ; vous êtes dans l'après, puis de retour dans l'histoire"); else add("En cours", scn && scn.act ? (scn.act === "penetration" ? "pénétration" : scn.act) : e.acte);
     const te = e.tenue_etat && typeof e.tenue_etat === "object" ? e.tenue_etat : {};
     const offAll = Array.isArray(e.retires) ? e.retires : [];
     add("Ta tenue", [e.elle_porte, Object.keys(te).filter((k) => k !== "braguette").map((k) => te[k]).join(", "), offAll.filter((x) => !/^lui : /.test(x)).length ? "retiré : " + offAll.filter((x) => !/^lui : /.test(x)).join(", ") : ""].filter(Boolean).join(" — ") || (e.maj ? "" : m.wardrobe));
@@ -4963,7 +4978,8 @@
     L.push("- Réponds d'abord au sens exact de son dernier message (une question → une vraie réponse, avec les faits établis ; si tu ne sais pas, dis-le). Garde le fil des sujets encore ouverts sans les répéter en boucle.");
     L.push("- Les liens entre les personnes sont des faits stables (qui est marié à qui, parent de qui, la fille de qui) : ne les intervertis jamais, ne transfère pas un lien d'une personne à une autre ; la fiche et les faits confirmés priment sur tes suppositions.");
     if (!bold) L.push("- Ne transforme pas un conseil ou une confidence en déclaration d'amour ou en permission ; garde le motif et le conflit de départ, fais-les évoluer par étapes.");
-    if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu réponds par un geste à toi, plus osé que le sien). Ce que tu commences, TU le continues toi-même au message suivant, sans attendre qu'il le fasse à ta place : tu ne lui rends pas la main ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement. S'il dit non, hésite ou veut s'arrêter, tu t'arrêtes aussitôt.");
+    if (bold && sceneOver) L.push("- TU ES AUDACIEUSE, mais la scène intime est finie : ton audace passe maintenant par ton humour, ta franchise, tes confidences et tes décisions dans l'histoire ; tu ne relances pas le sexe, tu ne donnes pas d'ordre sexuel, tant qu'il ne relance pas clairement.");
+    else if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu réponds par un geste à toi, plus osé que le sien). Ce que tu commences, TU le continues toi-même au message suivant, sans attendre qu'il le fasse à ta place : tu ne lui rends pas la main ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement. S'il dit non, hésite ou veut s'arrêter, tu t'arrêtes aussitôt.");
     else if (tg === "vive") L.push("- Ses gestes : tu y réponds franchement, à ta façon (tu rends le geste, tu le provoques, ou tu l'arrêtes net avec une pique) ; un seul pas crédible à la fois.");
     else L.push("- Ses gestes : tu réagis à ce qu'il fait selon ton caractère, sans inventer d'escalade de ta part ; un seul pas crédible à la fois.");
     L.push("- Conserve les hésitations, intentions, émotions et engagements déjà exprimés jusqu'à ce qu'un événement les fasse réellement évoluer. Ne change pas d'avis d'un message à l'autre sans cause visible.");
@@ -4980,7 +4996,7 @@
     L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
-    L.push("- CONTINUITÉ PHYSIQUE : " + (bold ? "tu mènes : dans chaque réponse, au moins une action à TOI, faite jusqu'au bout (pas seulement amorcée ni proposée) et faisable dans votre position ; elle prolonge ton geste précédent ou le sien, sans sauter d'étape." : "ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
+    L.push("- CONTINUITÉ PHYSIQUE : " + (sceneOver ? "la scène intime est finie : tes gestes sont ceux de l'après et de la vie (te rhabiller, boire, ranger, t'asseoir près de lui, sortir de la pièce) ; aucun geste sexuel de ta part." : bold ? "tu mènes : dans chaque réponse, au moins une action à TOI, faite jusqu'au bout (pas seulement amorcée ni proposée) et faisable dans votre position ; elle prolonge ton geste précédent ou le sien, sans sauter d'étape." : "ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
     L.push("- Suis la direction qu'il donne : s'il ralentit, change de sujet ou propose une pause, tu suis ; après un orgasme vient la redescente (tendresse, conversation, humour), pas une relance sexuelle immédiate de ta part. La scène peut aussi redevenir non sexuelle et continuer l'histoire.");
     L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
     return L.join("\n");
@@ -5137,6 +5153,7 @@
       // Après un orgasme, ou quand il ralentit : redescente, pas de relance sexuelle de sa part (elle restait bloquée en
       // mode sexe : « je récupère plus vite que tu ne crois » alors qu'il proposait de souffler)
       let phase = "";
+      const sc0 = sceneNow(msgs), over = !!(sc0 && /^(?:apres|climax)$/.test(sc0.phase));
       try {
         const arr = Array.isArray(msgs) ? msgs : [];
         const lastU = String(((arr.filter((m) => m && m.role === "user").slice(-1)[0]) || {}).content || "").toLowerCase();
@@ -5145,8 +5162,9 @@
         const climax = /(?:orgasme|je jouis|tu jouis|j'ai joui|tu as joui|on a joui|je viens\s*(?:[!.…*»]|$)|jouir (?:en|dans|sur)|je me vide|tu te vides|sperme|éjacul)/.test(recent);
         const slow = /(?:récupér|une pause|faire une pause|reposer|souffler un peu|on souffle|on se calme|reprendre (?:ton|mon|notre) souffle|plus tard|tout à l'heure|manger|dîner|douche|dormir|discuter|parler un peu|câlin)/.test(lastU);
         const newAct = /(?:je (?:te |t')?(?:pénètre|baise|prends|encule|lèche|suce|doigte)|je continue|plus (?:fort|vite|profond)|va-et-vient|vas et viens|ma queue|ta chatte|ton cul|à genoux|à quatre pattes)/.test(lastU);
-        if (slow && !newAct) phase = " Il ralentit / propose une pause : suis-le vraiment (tendresse, humour, conversation, vous reprenez votre souffle) ; ne relance PAS le sexe toi-même.";
-        else if (climax && !newAct) phase = " Vous venez de jouir : c'est la redescente (souffle, tendresse, complicité, humour, se rhabiller ou parler) ; pas de nouvelle relance sexuelle de ta part tant qu'il ne la demande pas clairement.";
+        if (over) phase = window.leaScene.phaseNote(sc0);
+        else if (slow && !newAct) phase = " Il ralentit / propose une pause : suis-le vraiment (tendresse, humour, conversation, vous reprenez votre souffle) ; ne relance PAS le sexe toi-même.";
+        else if (!sc0 && climax && !newAct) phase = " Vous venez de jouir : c'est la redescente (souffle, tendresse, complicité, humour, se rhabiller ou parler) ; pas de nouvelle relance sexuelle de ta part tant qu'il ne la demande pas clairement.";
       } catch (_) {}
       const e = loadEtat(charId) || {};
       const first = String((char && char.name) || "Elle").split(" ")[0];
@@ -5156,7 +5174,7 @@
       try {
         const sc = bondOf(String(charId)).score;
         const tg = tempGroup(char);
-        if (tg === "audace") pace = "Tu es audacieuse : tu mènes ; ne le freine pas et ne lui fais pas la morale. " + (phase ? "" : initiativeNote(msgs));
+        if (tg === "audace") pace = phase ? "Tu es audacieuse : franche, drôle, sûre de toi. " : "Tu es audacieuse : tu mènes ; ne le freine pas et ne lui fais pas la morale. " + initiativeNote(msgs);
         else if (tg === "vive") pace = "Tu es directe : réagis franchement, selon ce qui te plaît ou non, sans attendre un niveau d'intimité. " + (phase ? "" : initiativeNote(msgs));
         else if (tg === "froide" && sc < 45) pace = "Tu es distante : il doit te mériter ; tu poses tes conditions et tu ne cèdes pas vite. ";
         else if (tg === "douce" && sc < 45) pace = "Tu es douce : tendresse, attention, chaleur ; tu réponds à ses gestes sans brusquer les choses. ";
@@ -5164,14 +5182,17 @@
       } catch (_) {}
       const bits = [];
       if (e.lieu && !e.absente) bits.push("lieu : " + e.lieu);
-      if (e.position && !e.absente) bits.push("position actuelle : " + String(e.position).slice(0, 140));
-      if (e.acte && !e.absente) bits.push("en cours : " + String(e.acte).slice(0, 80));
+      // Position suivie : donnée une seule fois, par la note POSITION ACTUELLE (deux versions différentes se contredisaient)
+      const tracked = !!(sc0 && (over || window.leaScene.position(sc0)));
+      if (e.position && !e.absente && !tracked) bits.push("position actuelle : " + String(e.position).slice(0, 140));
+      if (e.acte && !e.absente && !tracked) bits.push("en cours : " + String(e.acte).slice(0, 80));
+      if (sc0 && sc0.fresh && !over && window.leaScene.position(sc0)) bits.push("c'est LUI qui vient de vous mettre dans cette position : tu y es déjà, réagis depuis là, ne la change pas dans cette réponse");
       if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
       const hisOff = (Array.isArray(e.retires) ? e.retires : []).filter((x) => /^lui : /.test(String(x))).map((x) => String(x).slice(6));
-      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; } catch (_) { reg = ""; }
+      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; if (sceneOn()) reg += window.leaScene.sayNote(msgs); } catch (_) { reg = ""; }
       if (hisOff.length && !reg) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
-      if (e.contact_elle && !e.absente) bits.push(e.contact_elle);
-      if (e.contact_lui && !e.absente) bits.push(e.contact_lui);
+      if (e.contact_elle && !e.absente && !over) bits.push(e.contact_elle);
+      if (e.contact_lui && !e.absente && !over) bits.push(e.contact_lui);
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
@@ -7540,7 +7561,7 @@
     ["assise sur son visage", /(?<![\wÀ-ÿ])(?:assise sur ton visage|assise sur mon visage|je m'assois sur ton visage|tu t'assois sur mon visage|sur ton visage,? je|à califourchon sur ton visage)(?![\wÀ-ÿ])/i,
       "assise sur son visage : tu es à califourchon sur son visage, sa langue sur ta chatte ; c'est toi qui bouges des hanches. Tes mains sont sur sa tête, ses cheveux, son torse ou la tête de lit. Tu ne peux ni l'embrasser ni le sucer (ce serait un 69), et il n'est pas en toi.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|je te suce|ta queue dans ma bouche|tu es en moi|chaque poussée|tes coups de reins|à quatre pattes|allongée sous toi)(?![\wÀ-ÿ])/i],
-    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien|(?:je te retourne|tu me retournes|retourne-toi|je me retourne)[^.!?«»]{0,40}(?:fauteuil|canapé|lit|chaise|accoudoir|dossier|banquette|matelas)|à genoux sur (?:le|la) (?:fauteuil|canapé|lit|chaise|banquette))(?![\wÀ-ÿ])/i,
+    ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien|(?:je te retourne|tu me retournes|retourne-toi|je me retourne)(?![^.!?«»]{0,40}sur (?:le|ton|mon) dos)[^.!?«»]{0,40}(?:fauteuil|canapé|lit|chaise|accoudoir|dossier|banquette|matelas)|à genoux sur (?:le|la) (?:fauteuil|canapé|lit|chaise|banquette))(?![\wÀ-ÿ])/i,
       "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
       // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
       /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux|mes seins[^.!?*]{0,30}(?:tes épaules|ta poitrine|contre toi|ton visage)|mes bras autour de (?:ton cou|tes épaules)|mes yeux (?:dans|accrochés? (?:aux|à)) (?:les tiens|tes yeux)|mes lèvres (?:sur|contre) (?:les tiennes|tes lèvres|ta bouche)|mes doigts[^.!?*]{0,25}autour de tes cuisses)(?![\wÀ-ÿ])/i],
@@ -7580,7 +7601,16 @@
       /(?<![\wÀ-ÿ])(?:ta queue (?:en moi|dans ma chatte|me remplit|me pénètre)|tes coups de reins|chaque coup de reins|tu me pénètres avec ta queue|je te chevauche)(?![\wÀ-ÿ])/i],
   ];
   const POS_STOP = /(?<![\wÀ-ÿ])(?:on se rhabille|je me rhabille|(?:on|nous) reprenons notre souffle|on reprend notre souffle|blottie? contre (?:toi|moi)|allongés? côte à côte|je jouis|tu jouis|on jouit|tu te retires|je me redresse|je me relève|tu te relèves|je remonte (?:vers|jusqu'à) (?:toi|ton visage)|tu remontes vers moi)(?![\wÀ-ÿ])/i;
+  // Suivi de scène (suivi-scene.js) : hors duos et joueuses, dont les gestes se lisent autrement
+  let SCENE_DUO = false;
+  const sceneOn = () => { try { return !!window.leaScene && !SCENE_DUO && !playerIsWoman(); } catch (_) { return false; } };
+  const sceneNow = (messages) => { try { return sceneOn() ? window.leaScene.state(messages) : null; } catch (_) { return null; } };
   function positionNow(messages) {
+    // Ce que le joueur vient d'écrire fait foi (avant : le dernier mot-clé trouvé, même dans une réponse incohérente)
+    const sc = sceneNow(messages);
+    if (sc && sc.phase === "apres") return null;
+    const sp = sc && window.leaScene.position(sc);
+    if (sp) { const base = POS_LIST.find((x) => x[0] === sp[0]); return [sp[0], base ? base[1] : /$^/, sp[2], base ? base[3] : /$^/]; }
     const arr = (Array.isArray(messages) ? messages : []).slice(-6).reverse();
     for (const m of arr) {
       const t = String(m && m.content || "");
@@ -8291,6 +8321,7 @@
     return out.concat(moving).join("\n");
   }
   async function generateReply(char, messages, st, charId) {
+    try { SCENE_DUO = !!window.leaIsDuo(char); } catch (_) { SCENE_DUO = false; }
     try { syncEtatConversation(charId, messages); } catch (_) {}
     messages = dedupeConsecutive(messages);
     const tReply0 = Date.now();
@@ -8598,7 +8629,8 @@
     const tg = char ? tempGroup(char) : "neutre";
     let sc = 8; try { sc = bondOf(String(charId)).score; } catch (_) {}
     // « une envie dite clairement » poussait aussi les timides et les distantes à se déclarer dès le début
-    const step = tg === "audace" || tg === "vive" || sc >= 45 ? "un geste nouveau à toi, une décision, une confidence, une envie dite clairement"
+    const over = (sceneNow(messages) || {}).phase === "apres";
+    const step = over ? "un détail de l'histoire, une confidence, une vraie question sur lui, un geste tendre ou pratique (te rhabiller, chercher un verre d'eau), une conséquence de ce qui vient de se passer" : tg === "audace" || tg === "vive" || sc >= 45 ? "un geste nouveau à toi, une décision, une confidence, une envie dite clairement"
       : tg === "reservee" ? "un détail confié, un petit geste anodin, une hésitation qui change quelque chose, un sujet nouveau"
       : tg === "froide" ? "une pique, une question qui le teste, une condition posée, une faille vite refermée"
       : "un geste simple, une confidence, une décision, une attention";
@@ -8956,8 +8988,9 @@
       };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
       // Geste déjà fait (« je défais ta ceinture » une 2e fois), ordre déjà donné, geste usé : retiré sur place, sans regénérer
+      const sceneFix = (t) => { try { return longOn && sceneOn() ? window.leaScene.fix(t, rawMsgs, { role: roleKeyOf(char, char && char.personality), first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim() }) : t; } catch (_) { return t; } };
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0)), earlierT); };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))), earlierT); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
@@ -9357,6 +9390,7 @@
         delete memPatch.storyUpTo;
         updateLongTermMemory(memPatch, charId);
       }
+      try { SCENE_DUO = !!window.leaIsDuo(char); sceneToEtat(charId, messages, reply); } catch (_) {}
       // Après la mémoire du modèle : l'état suivi (écrit noir sur blanc dans les messages) a le dernier mot sur la scène
       try { mirrorEtatToMemory(charId); } catch (_) {}
       const asst = { role: "assistant", content: reply, ts: Date.now() };
