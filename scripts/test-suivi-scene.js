@@ -13,7 +13,7 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController, fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const S = ctx.leaScene, U = (content, ts) => ({ role: "user", content, ts }), A = (content, ts) => ({ role: "assistant", content, ts });
 const all = [];
