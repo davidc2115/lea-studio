@@ -655,7 +655,7 @@
       : /street|city|park|garden|outdoor|outside|terrace|balcony|forest|road|sidewalk|square|bike|car\b|parking|market|campus|bus stop|station/.test(p) ? "exterieur"
       : "";
     const pose = /lying|lies\b|lie down|laying|stretched out/.test(q) ? "lit"
-      : /sitting|seated|sits\b|kneel|on (?:his|the viewer's|your) lap|crouch|squat/.test(q) ? "assise"
+      : /sitting|seated|sits\b|kneel|straddl|on (?:his|the viewer's|your) lap|crouch|squat|against (?:the |a )?(?:sofa|couch|cushion|backrest|armchair|headboard)/.test(q) ? "assise"
       : /lean|bent|bending|bends/.test(q) ? "penchee" : "";
     const dark = /night|evening|dark|candle|dim|moonlight|neon/.test(l);
     return { place, pose, dark };
@@ -1355,6 +1355,39 @@
       .map((m) => Object.assign({}, m, { content: String(m.content).replace(/[’‘ʼ]/g, "'") }));
   }
   window.leaSceneMessages = sceneOnlyMessages;
+  /** Description de scène remise d'aplomb avant l'image : posture nommée en premier (« leaning back against sofa cushion »
+   *  était dessinée debout), vêtement tombé retiré de la tenue, sous-vêtements quand la robe est enlevée, lieu sans personne. */
+  function fixSceneDesc(d, messages, charId) {
+    const segs = (t) => String(t || "").replace(/[.;]+/g, ",").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
+    const list = (Array.isArray(messages) ? messages : []).map((m) => stripNotes(String((m && m.content) || "")).toLowerCase());
+    const recent = list.slice(-6).join("\n"), now = list.slice(-2).join("\n");
+    let e = {}; try { e = loadEtat(String(charId || "")) || {}; } catch (_) {}
+    const out = Object.assign({}, d);
+    // Tenue
+    const GONE = /discarded|removed|taken off|pulled off|on (?:the )?floor|around (?:her )?ankles|at her feet|fallen|pooled|puddled/i;
+    let wear = segs(out.outfitEn).filter((x) => !GONE.test(x));
+    const off = (Array.isArray(e.retires) ? e.retires : []).map((x) => String(x).toLowerCase()).filter((x) => !/^lui/.test(x)).join(" ");
+    const dressOff = /\brobe\b/.test(off) || /robe[^.!?\n]{0,40}(?:tombe|glisse (?:au|à|sur le)|au sol|à (?:mes|tes) pieds|chevilles)|(?:retir|enl[eè]v|[ôo]t)[^.!?\n]{0,25}\brobe\b/.test(recent);
+    const dressed = /(?:remets?|enfile|rhabill)[^.!?\n]{0,30}/.test(now);
+    if (dressOff && !dressed && /culotte|sous-v[êe]tements|soutien-gorge|lingerie|dentelle/.test(recent + " " + String(e.elle_porte || "")) && !out.nude) {
+      const col = (wear.join(" ").match(/\b(black|white|red|burgundy|pink|navy|blue|green|ivory|purple)\b/i) || [])[1];
+      if (!/\b(?:bra|panties|underwear|lingerie)\b/i.test(wear.join(" "))) wear = [(col ? col.toLowerCase() + " " : "") + "lace bra and matching panties"];
+      else wear = wear.filter((x) => !/\b(?:robe|dress|gown)\b/i.test(x));
+    }
+    if (wear.length) out.outfitEn = wear.join(", ").slice(0, 180);
+    // Lieu : le décor seulement
+    const place0 = String(out.placeEn || "");
+    const pl = segs(place0).map((x) => x.replace(/\b(?:seated|sitting|lying|standing|kneeling|leaning)\b[^,]*?\b(?:on|in|against)\b\s*(?:the |a |his |her )?/i, "").replace(/\b(?:sofa|couch|bed) edge\b/i, (m) => m.split(" ")[0]).replace(/\s*\bwith (?:a |the )?man\b.*$/i, "").trim()).filter((x) => x && !/\b(?:man|him|his)\b/i.test(x));
+    if (pl.length) out.placeEn = [...new Set(pl)].join(", ").slice(0, 120);
+    // Posture
+    const pose = String(out.poseEn || "").replace(/[.\s]+$/, ""), ctx = (pose + " " + place0).toLowerCase();
+    const seat = /armchair/.test(ctx) ? "armchair" : /sofa|couch/.test(ctx) || /canap[ée]/.test(now) ? "sofa" : /\bbed\b/.test(ctx) ? "bed" : /chair/.test(ctx) ? "chair" : /\bdesk\b/.test(ctx) ? "desk" : "";
+    const named = /\b(?:sitting|seated|sits|lying|lies|laying|reclin\w*|kneeling|kneels|standing|stands|walking|crouching|straddling|on all fours)\b/i.test(pose);
+    if (!named && seat && (/\b(?:seated|sitting)\b/.test(ctx) || /(?:lean|rest|sink|settl)\w* (?:back |down )?(?:against|into|on)[^,]*(?:sofa|couch|cushion|backrest|armchair|headboard)/.test(ctx) || /(?:assi[se]\w*|m'assois|m'asseyant|canap[ée]|dossier)/.test(now)) && !/debout|me relève|me lève/.test(now))
+      out.poseEn = ("sitting on the " + seat + ", " + pose.charAt(0).toLowerCase() + pose.slice(1)).replace(/,\s*$/, "").slice(0, 220);
+    else if (pose) out.poseEn = pose;
+    return out;
+  }
   async function sceneDescribe(mem, messages, stIn) {
     messages = sceneOnlyMessages(messages);
     const st = Object.assign({}, settings(), stIn || {});
@@ -1368,6 +1401,8 @@
         ? "If she is undressed or partly undressed in the current moment, say so plainly in outfit (\"topless, only black panties\", \"completely nude\"…). Never describe a sexual act: if the moment is sexual, describe her nude or undressed pose alone (lying on the bed, kneeling, arching her back…). "
         : "She must appear dressed: if she is undressed or partly undressed, describe the most revealing garment still mentioned (lingerie, open dress…), never nudity. " +
           "In the shower, the bath or right after: outfit = \"wrapped in a white bath towel, wet hair, water droplets on her skin\" and place = that shower / bathroom. ") +
+      "The French word \"robe\" means DRESS (never a bathrobe or nightwear). outfit lists ONLY what she still has on: never mention a garment already removed or lying on the floor. " +
+      "Start pose with her exact posture (sitting on the sofa, lying on the bed, standing, kneeling…). " +
       "The place and the pose must match the CURRENT moment exactly (in the shower → in the shower, sitting on his lap → sitting on his lap); never move her to a bed or another room that is not in the messages. " +
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
       "and make that pose sexy, provocative and suggestive in the spirit of the moment, with precise body language (arched back, looking over her shoulder, lying on her stomach with legs up, leaning toward the viewer with cleavage, biting her lip, lifting the hem of her dress, slipping a strap off her shoulder, hand on her thigh…), while staying dressed. " +
@@ -1413,7 +1448,7 @@
         };
         const pose = one(j.pose, 220), expression = one(j.expression, 60), light = one(j.light, 60);
         const intensity = Math.max(0, Math.min(3, parseInt(j.intensity, 10) || 0));
-        if (outfit || place || pose || nude) return { outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit };
+        if (outfit || place || pose || nude) return fixSceneDesc({ outfitEn: outfit, placeEn: place, poseEn: pose, moodEn: expression, lightEn: light, intensity, pov: j.pov !== false, nude, nudeOutfit }, all, st.charId);
       } catch (_) { /* moteur suivant */ }
     }
     return null;
@@ -2986,8 +3021,9 @@
     const wO = o.chosenOutfit ? 1.25 : 1.1, wP = o.chosenPose ? 1.3 : 1.1, wS = o.chosenPlace ? 1.15 : 1.05;
     // « breasts fully covered » faisait rétrécir les grosses poitrines (Carmen, bonnet F) : simple « clothed »,
     // les négatifs anti-nudité restent forts
-    pos += "(wearing " + o.outfit + ":" + wO + "), (clothed:1.15), ";
-    pos += "(" + o.pose + ":" + wP + "), (in " + o.scene + ", detailed background:" + wS + "), ";
+    const dot = (t) => String(t || "").replace(/[.\s]+$/, "").replace(/\.,/g, ",");
+    const wearPos = "(wearing " + dot(o.outfit) + ":" + wO + "), (clothed:1.15), ", posePos = "(" + dot(o.pose) + ":" + (o.sceneLong ? 1.35 : wP) + "), ";
+    pos += (o.sceneLong ? posePos + wearPos : wearPos + posePos) + "(in " + dot(o.scene) + ", detailed background:" + wS + "), ";
     pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
     const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
@@ -3018,6 +3054,7 @@
       "doll face",
       age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
+      o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
       medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
@@ -3893,6 +3930,7 @@
             o.outfitEn ? "Outfit: " + String(o.outfitEn).slice(0, 200) : (o.outfit ? "Outfit: " + String(o.outfit).slice(0, 120) : ""),
             o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
             o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
+            ((h) => h ? "Her hair: " + h : "")(rewardMorphologyProfile(char).hair),
           ].filter(Boolean).join(". ");
           // En 2 étapes quand on a son visage : 1) la scène en texte seul (la toile grise était recopiée : femme en
           // lingerie grise sur fond gris, jambes coupées) ; 2) retouche de cette image avec son visage (côté Java)
@@ -4184,11 +4222,7 @@
     ["black-forest-labs/flux.2-klein-4b", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 4, seed: nvSeed() })],
     ["black-forest-labs/flux.3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: nvSeed() })],
     ["black-forest-labs/flux-3-image-klein", (p) => ({ prompt: p.slice(0, 1990), mode: "Image Generation", width: 1024, height: 1024, steps: 40, cfg_scale: 3.5, seed: nvSeed() })],
-    // Cosmos3 Nano : autre route (/v1/cosmos/…), réponse { b64_image }
-    ["cosmos:nvidia/cosmos3-nano", (p) => ({ model_mode: "text2image", prompt: p.slice(0, 4000), negative_prompt: "nude, naked, deformed, extra fingers, blurry, cartoon", num_inference_steps: 35, guidance_scale: 4, flow_shift: 3, resolution: "720_3_4", num_frames: 1, fps: 24 })],
-    ["black-forest-labs/flux.1-dev", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 832, height: 1216, steps: 30, cfg_scale: 3.5, seed: 0, samples: 1 })],
-    ["stabilityai/stable-diffusion-3_5-large", (p) => ({ prompt: p.slice(0, 4000), aspect_ratio: "2:3", steps: 35, cfg_scale: 5, seed: 0, negative_prompt: "nude, naked, nsfw, deformed, extra fingers, blurry" })],
-    ["black-forest-labs/flux.1-schnell", (p) => ({ prompt: p.slice(0, 4000), mode: "base", width: 1024, height: 1024, steps: 4, cfg_scale: 0, seed: 0, samples: 1 })],
+    // Retirés : cosmos3-nano et SD 3.5 (404), flux.1-dev et flux.1-schnell (410, arrêtés par NVIDIA)
   ];
   /** Détails d'un refus 422, même si la réponse est coupée (NVIDIA y recopie tout le prompt : le JSON tronqué était
    *  illisible et la réparation ne se faisait jamais). */
@@ -4255,7 +4289,24 @@
     return out;
   }
   window.leaNvidiaProbe = nvidiaImageProbe;
-  async function generateNvidiaImage(prompt, st, character) {
+  /** Demande NVIDIA écrite à partir de la fiche : photo ordinaire et habillée, sans aucune mise en valeur du corps. (Avant,
+   *  le prompt sexy était seulement nettoyé : il y restait « micro shorts » et « bust stays big and heavy ».) */
+  function nvidiaPlainPrompt(char, prompt, o) {
+    const any = (l) => l[Math.floor(Math.random() * l.length)], opt = o || {};
+    const ph = (char && char.physique) || {}, age = Math.max(18, Number(char && char.age) || 25);
+    const looks = String(ph.prompt_en || (char && char.looks_en) || "").replace(/:\d+(?:\.\d+)?/g, "").replace(/[()]/g, "").split(/,\s*/)
+      .filter((x) => x && !/breast|bust|cup\b|chest\b|cleavage|hourglass|thigh|\bhips?\b|butt|\bass\b|curv|voluptuous|legs|sexy|sensual|lips|\d+\s*(?:years|yo)/i.test(x)).slice(0, 11).join(", ");
+    const place = ((String(prompt || "").match(/PRIORITY LOCATION:\s*([^.]+)/i) || [])[1] || "a living room").trim();
+    const WEAR = { decontracte: ["jeans and a knit sweater", "straight trousers and a cotton shirt", "jeans, a t-shirt and a denim jacket"], bureau: ["a tailored trouser suit and a blouse", "a knee-length skirt, a blouse and a blazer"],
+      soiree: ["a long elegant evening dress with sleeves", "a classic knee-length cocktail dress"], robe: ["a knee-length summer dress", "a long knit dress"], jean: ["jeans and a knit sweater"], sport: ["a tracksuit and running shoes"] };
+    const wear = String(opt.outfitText || opt.outfitEn || "").trim() || any(WEAR[opt.outfit] || WEAR.decontracte);
+    const POSE = { assise: "sitting on a chair, legs crossed", mur: "standing, leaning against a wall", miroir: "taking a mirror selfie with a phone", selfie: "taking a selfie with a phone", debout: "standing, relaxed" };
+    const pose = String(opt.poseEn || "").trim() || POSE[opt.pose] || any(["standing, relaxed", "sitting on a chair", "walking toward the camera"]);
+    const extra = String(opt.extra || "").trim();
+    return "Full-length lifestyle photo of an adult woman, " + age + " years old, " + pose + ", in " + place + ". She wears " + wear + ". " + (looks ? looks.charAt(0).toUpperCase() + looks.slice(1) + ". " : "") +
+      (extra ? extra + ". " : "") + "Friendly natural expression, natural light, realistic photograph, sharp details.";
+  }
+  async function generateNvidiaImage(prompt, st, character, plain) {
     const keys = String((st && st.nvidiaKeys) || "").split(/[\n,;]+/).map((k) => k.trim()).filter((k) => k && !k.startsWith("#"));
     if (!keys.length) throw new Error("Ajoute une clé NVIDIA dans Réglages › Clés IA");
     const clean = String(prompt || "").replace(/\[\[[^\]]*\]\]\s*/g, "").replace(/FACE(?: IDENTITY)? LOCK[^.]*\.\s*|Do NOT copy[^.]*\.\s*|input_image_\d[^.]*\.\s*/gi, "").replace(/\s+/g, " ").trim();
@@ -4266,7 +4317,7 @@
       .replace(/[^.]*(?:cleavage|nipples?|straining|dominates|nudity)[^.]*\./gi, "")
       .replace(/\b(?:sensual|provocative|seductive|sexy|teasing|sultry|flirty)\b,?\s*/gi, "")
       .replace(/\b(?:gigantic|enormous|massive|huge|very heavy|heavy)\s+/gi, "").replace(/\s+/g, " ").trim();
-    const p = leaSceneFirst(sober).slice(0, 1850) + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
+    const p = plain ? String(plain) : leaSceneFirst(sober).slice(0, 1850) + " Elegant tasteful fashion photo, fully clothed adult woman, photorealistic, natural skin, detailed face.";
     let order = NV_IMG_MODELS.slice();
     try { const ok = localStorage.getItem("lea.nvImgModel"); if (ok) order = order.filter((m) => m[0] === ok).concat(order.filter((m) => m[0] !== ok)); } catch (_) {}
     // Compte sans accès aux images (410 Gone / 403 sur tous les modèles) : on ne réessaie pas pendant 12 h
@@ -4277,7 +4328,7 @@
       for (const key of keys.slice(0, 2)) {
         const url = /^cosmos:/.test(model) ? "https://ai.api.nvidia.com/v1/cosmos/" + model.slice(7) : "https://ai.api.nvidia.com/v1/genai/" + model;
         const sent = await nvSend(model, url, mk(p), key), r = sent.r;
-        if (sent.trace) lastDetail = model.split("/").pop() + " " + sent.trace;
+        if (sent.trace && nvDetails(r).length) lastDetail = model.split("/").pop() + " " + sent.trace;
         const a = r.json && Array.isArray(r.json.artifacts) ? r.json.artifacts[0] : r.json && r.json.b64_image ? { base64: r.json.b64_image, finishReason: "SUCCESS" } : null;
         if (a && a.base64 && a.finishReason !== "CONTENT_FILTERED" && a.finishReason !== "ERROR") {
           try { localStorage.setItem("lea.nvImgModel", model); } catch (_) {}
@@ -4288,17 +4339,17 @@
         const err = a && a.finishReason === "CONTENT_FILTERED" ? "filtre NVIDIA" : a && a.finishReason === "ERROR" ? "erreur de génération NVIDIA" : String(r.error || (r.json && (r.json.detail && JSON.stringify(r.json.detail).slice(0, 120) || r.json.title)) || r.text || "").slice(0, 160);
         lastErr = model.split("/").pop() + " : " + err;
         const code = (String(err).match(/^\s*(?:http\s*)?(4\d\d|5\d\d)\b/i) || [])[1] || "";
-        errs.push(model.split("/").pop() + " " + (code || (/filtre/.test(err) ? "filtre" : /timeout|timed out/i.test(err) ? "délai dépassé" : "erreur")));
+        errs.push(model.split("/").pop() + " " + (code === "404" ? "404 (pas ouvert à ce compte)" : code === "410" ? "410 (arrêté)" : code || (/filtre/.test(err) ? "image bloquée par le filtre NVIDIA" : /timeout|timed out/i.test(err) ? "délai dépassé" : "erreur")));
         if (/filtre/.test(err)) break; // même prompt refusé : modèle suivant
         if (/^(410|403|404)$/.test(code) || /not found for account/i.test(err)) break; // modèle non ouvert à ce compte
       }
     }
-    const closed = errs.length && errs.every((x) => / (410|403|401|404)$/.test(x));
+    const closed = errs.length && errs.every((x) => / (410|403|401|404)(?: \(|$)/.test(x));
     if (closed) { try { localStorage.setItem("lea.nvImgOff2", String(Date.now() + 12 * 3600e3)); } catch (_) {} }
     throw new Error("NVIDIA images : " + (lastDetail ? "détail " + lastDetail + " — " : "") + ([...new Set(errs)].join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
-  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef };
+  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
   /** Un appel Cloudflare natif avec 2 images (scène + visage), en essayant les comptes ; renvoie la clé de galerie ou "". */
   async function cfRunX(st, model, prompt, charId, imgB64, faceB64) {
     const creds = parseCloudflareCreds(st);
@@ -4360,6 +4411,9 @@
       return sceneKey; // la scène est juste même si la retouche du visage a échoué
     }
 
+    // Jamais le gros plan du visage envoyé seul à FLUX.2 : il rend un recadrage de la photo de profil, pas la scène
+    if (referenceB64 && !(options && options._step) && !(options && options.faceOnlyRef === false) && /flux-2/i.test(String(model || "flux-2")))
+      return generateCloudflareImage(leaNoImageRef(rawPrompt0), st, character, Object.assign({}, options || {}, { _step: 1, noRef: true }));
     if (window.LeaAndroid && typeof window.LeaAndroid.cloudflareImageStart === "function"
         && typeof window.LeaAndroid.httpPostJsonPoll === "function") {
       let lastErr = "délai d'attente dépassé";
@@ -4977,14 +5031,24 @@
       if (kept.replace(/[«»*\s]/g, "").length > 3) lines[lines.length - 1] = kept; else lines.pop();
     }
     const key = (x) => String(x).toLowerCase().replace(/[^a-zà-ÿ ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 4).join(" ");
+    // Même pensée à un mot près (« Tu ne perds pas de temps » / « Tu ne perds vraiment pas de temps, David ») sur toute la
+    // conversation récente, et plus seulement mot pour mot dans les 3 dernières réponses
+    const TH_STOP = /^(?:je|tu|il|elle|on|ne|n|pas|plus|que|qu|de|d|des|du|le|la|les|l|un|une|et|mais|à|au|ce|ça|c|est|es|me|te|se|m|t|s|moi|toi|vraiment|décidément|bien|trop|si|très|toujours|encore|déjà|là|oh|ah|bon|alors|donc|avec|pour|en|y|mon|ma|mes|ton|ta|tes|sa|son|ses|j|ai|as|a)$/;
+    const thWords = (x) => new Set(String(x).replace(/,\s*[A-ZÀ-Ý][\wÀ-ÿ-]+(?=\W*$)/, "").toLowerCase().split(/[^a-zà-ÿœ]+/).filter((w) => w && !TH_STOP.test(w)));
+    const oldTh = [];
+    (earlier || []).slice(-12).forEach((p) => {
+      (String(p).match(/\([^()]{6,200}\)/g) || []).forEach((q) => oldTh.push(thWords(q)));
+      String(p).split(/\n+/).forEach((ln) => { if (!/[«*(]/.test(ln) && ln.trim().length > 6 && ln.trim().length < 140) oldTh.push(thWords(ln)); });
+    });
+    const sameThought = (x) => { const a = thWords(x); return a.size > 0 && oldTh.some((b) => { const n = [...a].filter((w) => b.has(w)).length, mn = Math.min(a.size, b.size); return mn >= 2 && n / mn >= 0.8 && n / Math.max(a.size, b.size) >= 0.5; }); };
     const prevThoughts = new Set();
     prev.forEach((p) => (String(p).match(/\([^()]{6,200}\)/g) || []).forEach((q) => prevThoughts.add(key(q))));
     prev.forEach((p) => String(p).split(/\n+/).forEach((ln) => { if (!/[«*]/.test(ln) && ln.trim().length > 6) prevThoughts.add(key(ln)); }));
     out = lines.filter((ln) => {
       const k = key(ln);
       const thought = /^\s*\([^()]+\)\s*$/.test(ln) || (!/[«*]/.test(ln) && ln.trim().length < 140);
-      return !(thought && k && prevThoughts.has(k) && lines.length > 1);
-    }).join("\n\n").trim();
+      return !(thought && k && (prevThoughts.has(k) || sameThought(ln)) && lines.length > 1);
+    }).map((ln) => (/[«*]/.test(ln) ? ln.replace(/\s*\([^()]{6,200}\)/g, (q) => (sameThought(q) ? "" : q)).trim() : ln)).filter(Boolean).join("\n\n").trim();
     return out || String(t || "").trim();
   }
   /** Phrases et tics déjà répétés dans ses dernières réponses, interdits pour la suivante (« Mon Dieu, quel imprudence… »,
@@ -8716,7 +8780,7 @@
       const lastUserTxt = stripNotes(lastUserRaw);
       // MÊME présentation quel que soit le moteur (Nano, Groq, Gemini, local) : *gestes*, « paroles », (pensée),
       // une seule question, 3 paragraphes / ~130 mots au plus, phrases déjà écrites ou recopiées retirées
-      const earlierA = histFull.filter((m) => m.role === "assistant").slice(-4).map((m) => m.content);
+      const earlierT = histFull.filter((m) => m.role === "assistant").slice(-12).map((m) => m.content), earlierA = earlierT.slice(-4);
       // Décor de l'ancien lieu (carrelage, comptoir de la kitchenette) alors qu'on est ailleurs : remplacé par celui du lieu
       const curLieu = (() => { try { return String(loadEtat(charId).lieu || "").toLowerCase(); } catch (_) { return ""; } })();
       // [mot, remplaçant, remplaçant féminin ?] : les articles suivent (« le carrelage » → « la moquette »)
@@ -8821,7 +8885,7 @@
           .replace(/ et il (joue|adore|aime|ose|croit|sait)\b/g, (m, v) => " et tu " + ({ croit: "crois", sait: "sais" }[v] || v + "s")));
       }); }).join(""); };
       // Gestes qu'on ne fait qu'à soi-même (« je croise tes bras », « je baisse tes yeux ») → mes / mon / ma
-      const selfBodyFix = (t) => String(t).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
+      const selfBodyFix = (t) => String(t).replace(/(?<![\wÀ-ÿ])(je (?:me |te |le |la |les )?)([a-zà-ÿ]{2,}[^eyi\s])er(?= (?:mes|mon|ma|tes|ton|ta|ses|le|la|les|un|une|contre|sur|dans|vers|doucement|lentement)(?![\wÀ-ÿ]))/gi, (m, p, v) => (/(?:el|et|èt)$/.test(v) ? m : p + v + "e")).replace(/\b(je (?:croise|décroise|hausse|fronce|plisse|baisse|écarquille|cligne des) )(tes|ton|ta) (bras|jambes|épaules|sourcils|yeux|paupières)\b/gi, (m, v, p, w) => v + ({ tes: "mes", ton: "mon", ta: "ma" }[p.toLowerCase()]) + " " + w);
       // Elle se raconte à la 3e personne (« Elle tape dans tes mains », « ses cheveux virevoltant ») : remis à la 1re
       // personne, seulement quand la réplique est clairement écrite ainsi (2 phrases ou plus commencent par « Elle »)
       const V1 = { est: "suis", a: "ai", fait: "fais", dit: "dis", met: "mets", prend: "prends", sent: "sens", part: "pars", sort: "sors", peut: "peux", veut: "veux", va: "vais", vient: "viens", tient: "tiens", rit: "ris", sourit: "souris", voit: "vois", sait: "sais", doit: "dois", boit: "bois", lit: "lis", dort: "dors", court: "cours", attend: "attends", répond: "réponds", descend: "descends", perd: "perds", entend: "entends", rejoint: "rejoins", éteint: "éteins" };
@@ -8850,7 +8914,7 @@
         return out;
       };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierA); };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierT); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
@@ -9378,6 +9442,7 @@
           const any = (l) => l[Math.floor(Math.random() * l.length)];
           if (!body.pose && !body.poseEn) body.poseEn = any(["standing with one hand on her hip, relaxed smile, full body", "sitting on a chair, legs crossed, looking at the camera, full body", "walking toward the camera, natural smile, full body"]);
           if (!body.outfit && !body.outfitText && !body.outfitEn) body.outfit = any(["decontracte", "bureau", "soiree"]);
+          body._nvPlain = { extra: body.extra || "" };
           body.extra = body.extra || "natural smile";
         } else {
           // Comportement historique inchangé pour Horde et Cloudflare.
@@ -9684,9 +9749,11 @@
       // NVIDIA (FLUX / SD 3.5, mêmes clés que le dialogue) : texte → image, habillée ; Cloudflare en relais
       if (path === "/api/image/nvidia") {
         try {
-          if (/^(?:lingerie|nuit|plage)$/.test(String(body.outfit || "")) || /^(?:decollete|fesses|bretelle|penchee|cambree)$/.test(String(body.pose || "")))
+          if (/^(?:lingerie|nuit|plage)$/.test(String(body.outfit || "")) || /^(?:decollete|fesses|bretelle|penchee|cambree|lit)$/.test(String(body.pose || "")))
             throw new Error("cette tenue ou cette pose est refusée par son filtre, demande non envoyée");
-          const nv = await generateNvidiaImage(prompt, st, char);
+          const plain = body._nvPlain && !window.leaIsDuo(char) && !body.prompt && !body.retouchKey
+            ? nvidiaPlainPrompt(char, prompt, { outfit: body.outfit, outfitText: body.outfitText, outfitEn: body.outfitEn, pose: body.pose, poseEn: body.poseEn, extra: body._nvPlain.extra }) : "";
+          const nv = await generateNvidiaImage(prompt, st, char, plain);
           return { ok: true, image: nv.image, prompt: String(prompt).slice(0, 400), engine: "nvidia", model: nv.model };
         } catch (nvErr) {
           // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
