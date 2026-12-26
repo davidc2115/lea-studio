@@ -24,3 +24,17 @@ test("chargé avant app.js, y compris dans la version web", () => {
   for (const f of [new URL("index.html", W), new URL("../public/index.html", import.meta.url)]) { const s = fs.readFileSync(f, "utf8"); assert.ok(s.indexOf("realisme.js") > 0 && s.indexOf("realisme.js") < s.indexOf('"app.js"')); }
   assert.ok(fs.existsSync(new URL("../public/realisme.js", import.meta.url)));
 });
+test("réglages de départ : la peau garde sa couleur, pas de flou", () => {
+  const p = R.pixels(flat(222, 176, 152), w, h, {}); let r = 0, b = 0; for (let i = 0; i < p.length; i += 4) { r += p[i]; b += p[i + 2]; }
+  assert.ok((r - b) / (w * h) > 64, "peau grisée"); assert.equal(R.DEF.flou, 0);
+});
+test("ambiance d'une photo : luminosité et teinte rapprochées avec des bornes ; ni grain, ni flou, ni EXIF repris", () => {
+  const ramp = (f) => { const p = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) p.set(f(i % w / w * 255), i * 4); for (let i = 3; i < p.length; i += 4) p[i] = 255; return p; };
+  const mean = (p) => { const t = [0, 0, 0]; for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) t[c] += p[i + c] / (w * h); return t; };
+  const src = ramp((v) => [v, v, v, 255]), dark = R.lookOf(ramp((v) => [v * 0.45, v * 0.35, v * 0.25, 255]), w, h);
+  assert.deepEqual(Object.keys(dark).sort(), ["cb", "cr", "hi", "lo", "mid", "sat"]);
+  const out = R.pixels(src.slice(), w, h, { force: 0, ambiance: 100 }, null, dark), a = mean(src), z = mean(out);
+  assert.ok(z[1] < a[1] - 15, "plus sombre"); assert.ok(z[0] > z[2] + 5, "plus chaud"); assert.ok(z[1] > a[1] - 60, "borné");
+  assert.deepEqual(R.pixels(src.slice(), w, h, { force: 0, ambiance: 0 }, null, dark), src);
+  assert.ok(!/exif/i.test(fs.readFileSync(new URL("realisme.js", W), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")));
+});

@@ -5,7 +5,8 @@
  */
 (function () {
   "use strict";
-  const DEF = { force: 60, peau: 60, couleurs: 50, grain: 40, flou: 25 };
+  // Réglages de départ légers : les premiers (peau 60, couleurs 50, flou 25) grisaient la peau et ramollissaient les cheveux
+  const DEF = { force: 60, peau: 40, couleurs: 35, grain: 20, flou: 0, ambiance: 60 };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
   /** Flou de boîte séparable (3 passes ≈ gaussien) sur un plan flottant. */
@@ -35,9 +36,41 @@
     const d = Math.hypot((cb - 108) / 16, (cr - 152) / 15);
     return clamp(1.6 - d, 0, 1);
   }
-  /** Retouche sur place les pixels RGBA. focus = point net (0 à 1). */
-  function pixels(px, w, h, opts, focus) {
+  /**
+   * Ambiance d'une photo modèle : quelques moyennes seulement (luminosité, contraste, teinte, saturation). Ni son grain,
+   * ni son flou, ni ses données EXIF ne sont lus : ils serviraient à faire passer une image IA pour une vraie photo.
+   */
+  function lookOf(px, w, h) {
+    const n = w * h, step = Math.max(1, Math.floor(n / 60000)), ys = []; let cb = 0, cr = 0, sat = 0, m = 0;
+    for (let i = 0; i < n; i += step) {
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], y = 0.299 * r + 0.587 * g + 0.114 * b;
+      const u = -0.168736 * r - 0.331264 * g + 0.5 * b, v = 0.5 * r - 0.418688 * g - 0.081312 * b;
+      ys.push(y); cb += u; cr += v; sat += Math.hypot(u, v); m++;
+    }
+    ys.sort((a, b) => a - b); const q = (t) => ys[Math.min(ys.length - 1, Math.floor(ys.length * t))];
+    return { lo: q(0.04), mid: q(0.5), hi: q(0.96), cb: cb / m, cr: cr / m, sat: sat / m };
+  }
+  /** Rapproche l'image de l'ambiance modèle, avec des bornes : jamais de peau verte ni d'image brûlée. */
+  function applyLook(px, w, h, look, a) {
+    const s = lookOf(px, w, h), k = clamp(a, 0, 1); if (!look || !k) return px;
+    const lo = clamp(s.lo + (look.lo - s.lo) * k, Math.max(0, s.lo - 30), s.lo + 30), hi = clamp(s.hi + (look.hi - s.hi) * k, s.hi - 45, Math.min(255, s.hi + 45));
+    const mid = clamp(clamp(s.mid + (look.mid - s.mid) * k, s.mid - 38, s.mid + 38), lo + 12, hi - 12);
+    // Courbe de tons monotone passant par ces trois points
+    const xs = [0, s.lo, s.mid, s.hi, 255], yv = [Math.max(0, lo - s.lo * 0.8), lo, mid, hi, Math.max(hi, Math.min(255, 255 + (hi - s.hi) * 0.5))], lut = new Float32Array(256);
+    for (let i = 0, j = 0; i < 256; i++) { while (j < 3 && i > xs[j + 1]) j++; const d = xs[j + 1] - xs[j]; lut[i] = d > 0 ? yv[j] + (yv[j + 1] - yv[j]) * clamp((i - xs[j]) / d, 0, 1) : yv[j]; }
+    const sm = lut.slice(); for (let i = 0; i < 256; i++) { let t = 0, c = 0; for (let d = -14; d <= 14; d++) { const z = clamp(i + d, 0, 255); t += lut[z]; c++; } sm[i] = t / c; }
+    const du = clamp((look.cb - s.cb) * k, -11, 11), dv = clamp((look.cr - s.cr) * k, -9, 9), gs = clamp(1 + (look.sat / Math.max(4, s.sat) - 1) * k, 0.65, 1.35);
+    for (let j = 0; j < w * h * 4; j += 4) {
+      const r = px[j], g = px[j + 1], b = px[j + 2], y = 0.299 * r + 0.587 * g + 0.114 * b, sk = 1 - 0.45 * skinAt(r, g, b);
+      const ny = sm[Math.round(y)], u = (-0.168736 * r - 0.331264 * g + 0.5 * b) * (1 + (gs - 1) * sk) + du * sk, v = (0.5 * r - 0.418688 * g - 0.081312 * b) * (1 + (gs - 1) * sk) + dv * sk;
+      px[j] = clamp(ny + 1.402 * v, 0, 255); px[j + 1] = clamp(ny - 0.344136 * u - 0.714136 * v, 0, 255); px[j + 2] = clamp(ny + 1.772 * u, 0, 255);
+    }
+    return px;
+  }
+  /** Retouche sur place les pixels RGBA. focus = point net (0 à 1), look = ambiance d'une photo modèle. */
+  function pixels(px, w, h, opts, focus, look) {
     const o = Object.assign({}, DEF, opts || {}), k = clamp(o.force, 0, 100) / 100;
+    if (look) applyLook(px, w, h, look, o.ambiance / 100);
     if (!k) return px;
     const peau = k * o.peau / 100, coul = k * o.couleurs / 100, grain = k * o.grain / 100, flou = k * o.flou / 100;
     const n = w * h, unit = Math.max(1, Math.min(w, h) / 768), f = focus || { x: 0.5, y: 0.3 };
@@ -63,12 +96,12 @@
       let r = px[j], g = px[j + 1], b = px[j + 2];
       const y = 0.299 * r + 0.587 * g + 0.114 * b, s = mask[i];
       // Couleurs : saturation ramenée (surtout les plus vives), noirs légèrement relevés, blancs moins brûlés
-      const sat = Math.max(r, g, b) - Math.min(r, g, b), q = 1 - coul * (0.12 + 0.28 * sat / 255);
-      let ny = y + coul * (7 * (1 - y / 255) * (1 - y / 255) - 9 * Math.pow(y / 255, 3));
+      const sat = Math.max(r, g, b) - Math.min(r, g, b), q = 1 - coul * (0.08 + 0.3 * sat / 255) * (1 - 0.8 * s); // la peau garde sa chaleur
+      let ny = y + coul * (3 * (1 - y / 255) * (1 - y / 255) - 7 * Math.pow(y / 255, 3));
       // Peau : reflets « plastique » atténués, léger relief de texture
       if (s > 0.02) {
         const shine = Math.max(0, y - soft[i]) * clamp((y - 150) / 70, 0, 1);
-        ny += s * peau * (-0.45 * shine + 26 * wide[i] + 2.2 * fine[i]);
+        ny += s * peau * (-0.5 * shine + 9 * wide[i] + 1.2 * fine[i]);
       }
       ny += grain * 13 * gk * g1[i] * (0.45 + 0.55 * (1 - Math.abs(y - 110) / 145));
       px[j] = clamp(ny + (r - y) * q, 0, 255); px[j + 1] = clamp(ny + (g - y) * q, 0, 255); px[j + 2] = clamp(ny + (b - y) * q, 0, 255);
@@ -90,7 +123,7 @@
   }
 
   // ---------- Interface ----------
-  const S = { charId: "", key: "", opts: Object.assign({}, DEF), shown: 12, focus: null, src: null, busy: 0, saved: "" };
+  const S = { charId: "", key: "", opts: Object.assign({}, DEF), shown: 12, focus: null, src: null, busy: 0, saved: "", look: null, lookUrl: "" };
   const isGen = (g) => String(g || "").indexOf("gallery:") === 0;
   function people() {
     const st = window.leaRealismState ? window.leaRealismState() : {}, seen = new Set(), out = [];
@@ -115,6 +148,11 @@
         <input type="range" min="0" max="100" value="50" id="real-split" aria-label="Comparer avant et après" />
         <p class="hint">Glisse pour comparer. Touche le visage sur l'image pour choisir le point net.</p>
         ${slider("force", "Intensité")}${slider("peau", "Peau naturelle")}${slider("couleurs", "Couleurs douces")}${slider("grain", "Grain")}${slider("flou", "Flou du fond")}
+        <h3 class="real-sub">🎨 Ambiance d'une photo</h3>
+        <p class="hint">Reprend la luminosité, le contraste et les couleurs d'une photo de ton téléphone.</p>
+        <button type="button" class="btn btn-secondary" id="real-look">📷 Choisir la photo modèle</button>
+        <input type="file" id="real-look-file" accept="image/*" class="hidden" />
+        <div id="real-look-on" class="hidden"><div class="real-look-row"><img id="real-look-img" alt="Photo modèle" /><button type="button" class="btn btn-secondary" id="real-look-off">✕ Retirer</button></div>${slider("ambiance", "Force")}</div>
         <div class="btn-row"><button type="button" class="btn btn-primary" id="real-save">💾 Enregistrer une copie</button><button type="button" class="btn btn-secondary" id="real-dl">⬇ Télécharger</button></div>
         <button type="button" class="btn btn-secondary" id="real-reset">↺ Réglages d'origine</button>
         <p class="hint">L'image d'origine n'est pas modifiée. La copie garde la mention « image générée par IA » dans ses informations.</p>
@@ -154,7 +192,7 @@
         const cv = $("real-after"); if (!cv) return;
         cv.width = w; cv.height = h;
         const cx = cv.getContext("2d", { willReadFrequently: true }); cx.drawImage(S.src, 0, 0, w, h);
-        const d = cx.getImageData(0, 0, w, h); pixels(d.data, w, h, S.opts, S.focus); cx.putImageData(d, 0, 0);
+        const d = cx.getImageData(0, 0, w, h); pixels(d.data, w, h, S.opts, S.focus, S.look); cx.putImageData(d, 0, 0);
         $("real-view").classList.remove("is-busy"); split();
       }, 30);
     }
@@ -177,6 +215,22 @@
       el.oninput = () => { el.parentNode.querySelector("output").textContent = el.value; };
       el.onchange = () => { S.opts[el.dataset.real] = Number(el.value); draw(); };
     });
+    // Photo modèle : réduite et mesurée sur place, jamais enregistrée ni envoyée
+    const showLook = () => { $("real-look-on").classList.toggle("hidden", !S.look); if (S.look) $("real-look-img").src = S.lookUrl; $("real-look").textContent = S.look ? "📷 Changer de photo modèle" : "📷 Choisir la photo modèle"; };
+    $("real-look").onclick = () => $("real-look-file").click();
+    $("real-look-file").onchange = () => {
+      const f = $("real-look-file").files && $("real-look-file").files[0]; $("real-look-file").value = ""; if (!f) return;
+      const url = URL.createObjectURL(f), im = new Image();
+      im.onload = () => {
+        const sc = Math.min(1, 320 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round(im.naturalWidth * sc)); c.height = Math.max(1, Math.round(im.naturalHeight * sc));
+        const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        S.look = lookOf(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height); S.lookUrl = c.toDataURL("image/jpeg", 0.8); showLook(); draw();
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); tell("Photo illisible."); };
+      im.src = url;
+    };
+    $("real-look-off").onclick = () => { S.look = null; S.lookUrl = ""; showLook(); draw(); };
+    showLook();
     $("real-reset").onclick = () => { S.opts = Object.assign({}, DEF); S.focus = null; root.querySelectorAll("[data-real]").forEach((el) => { el.value = S.opts[el.dataset.real]; el.parentNode.querySelector("output").textContent = el.value; }); draw(); };
     $("real-save").onclick = () => {
       if (!ready()) return;
@@ -190,5 +244,5 @@
     if (tab) tab.addEventListener("click", start);
     if (tab && tab.classList.contains("is-active")) start();
   }
-  window.leaRealism = { html, bind, pixels, labelJpeg, DEF };
+  window.leaRealism = { html, bind, pixels, lookOf, labelJpeg, DEF };
 })();
