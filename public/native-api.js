@@ -4698,9 +4698,13 @@
     // Vêtements retirés (et remis)
     let c;
     const rr = new RegExp(CLOTH_RE.source, "gi");
+    // « Défais ta ceinture » (ordre) était noté comme DÉJÀ fait : le registre distingue ordre, intention et geste réel
+    let regNow = null; try { regNow = window.leaLong ? window.leaLong.register((Array.isArray(messages) ? messages : []).concat([{ role: "assistant", content: String(reply || "") }])) : null; } catch (_) { regNow = null; }
+    const onlyAsked = (him, w) => { if (!regNow) return false; const k = (him ? "lui|" : "elle|") + window.leaLong.norm(w); return !regNow.fait[k]; };
     while ((c = rr.exec(txt))) {
       // Ses vêtements à LUI (« je retire mon pantalon et mon boxer ») : notés comme siens, pas comme ceux d'elle
       const his = /\b(?:mon|ma|mes)\s/i.test(c[0]) && String(userText || "").indexOf(c[0]) >= 0 || /\b(?:ton|ta|tes)\s/i.test(c[0]) && String(reply || "").indexOf(c[0]) >= 0 || /^(boxer|caleçon|slip)$/i.test(c[1]);
+      if (onlyAsked(his, c[1].toLowerCase())) continue;
       if (his) { const w = "lui : " + c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); continue; }
       const w = c[1].toLowerCase(); e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((x) => x !== w).concat([w]).slice(-12); ev.push("sans " + w); }
     if (/(?:se rhabill|me rhabill|te rhabill|je rhabille|rhabillée?s?|remet\w* (?:sa|ma|ta) (?:jupe|robe|culotte|chemise|chemisier))/i.test(txt)) { e.retires = []; e.contact_elle = ""; e.contact_lui = ""; ev.push("rhabillés"); }
@@ -4848,7 +4852,7 @@
    * lieu, position, tenues, actes, positions, refus, secrets, promesses, faits, personnes, histoire, derniers
    * événements), écriture. Les dernières informations sont en fin de consigne, au plus près de la réponse.
    */
-  function coreSystem(c, st, charId, histMsgs) {
+  function coreSystem(c, st, charId, histMsgs, eng, longTxt) {
     c = c || LEA; st = st || {};
     const name = String(c.name || "elle"), first = name.split(" ")[0];
     const userName = String(st.userName || "toi").trim() || "toi";
@@ -4923,8 +4927,12 @@
     try { e = loadEtat(charId) || {}; } catch (_) {}
     try { m = loadLongTermMemory(charId) || {}; } catch (_) {}
     const M = [];
-    const add = (k, v) => { const t = String(v || "").replace(/\s+/g, " ").trim(); if (t && t !== "—") M.push("- " + k + " : " + t.slice(0, 320)); };
-    add("Relation et son évolution", m.relationship);
+    const add = (k, v) => { const t = String(v || "").replace(/\s+/g, " ").trim(); if (t && t !== "—") M.push("- " + k + " : " + t.slice(0, 420)); };
+    // Souvenirs cumulés : avant, seuls les 320 PREMIERS caractères partaient (le début de l'histoire, jamais la suite).
+    // Maintenant : les fondateurs, les plus récents et ceux dont on reparle, selon la place du moteur
+    const wide = eng === "nvidia" || eng === "gemini" ? 1.5 : eng === "groq" ? 0.55 : 1;
+    const addLong = (k, f, v) => { const t = memoryForPrompt(String(v || "").trim(), Math.round((MEMORY_PROMPT_CAP[f] || 500) * wide)).replace(/\s+/g, " ").trim(); if (t && t !== "—") M.push("- " + k + " : " + t); };
+    addLong("Relation et son évolution", "relationship", m.relationship);
     if (e.absente) add("Présence", "ELLE EST PARTIE — tu n'es plus avec lui ; s'il pense seul, écris 1 à 3 lignes de ton côté (ailleurs, seule) sans lui parler ; s'il t'écrit, réponds par un court SMS");
     add("Lieu actuel", e.lieu ? e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (Array.isArray(e.lieux) && e.lieux.length > 1 ? " — lieux quittés : " + e.lieux.filter((x) => x !== e.lieu).slice(-3).join(", ") + " (n'y reviens pas sans qu'il le dise)" : "") : (e.maj ? "" : m.scene));
     let posTxt = e.position || "";
@@ -4938,16 +4946,17 @@
     add("Actes déjà faits ensemble (ne dis jamais « jamais fait »)", Array.isArray(e.actes) ? e.actes.join(", ") : "");
     add("Positions déjà faites", Array.isArray(e.positions) ? e.positions.slice(-6).join(" ; ") : "");
     add("Refus et limites (à respecter tant que tu ne changes pas d'avis)", Array.isArray(e.refus) ? e.refus.slice(-4).join(" ; ") : "");
-    add("Moments intimes", String(m.intimacy || "").replace(/\[Suivi\][^\n]*\n?/g, ""));
-    add("Promesses", m.promises);
-    add("Faits et secrets partagés", m.facts);
-    add("Moments marquants", m.moments);
+    addLong("Moments intimes", "intimacy", String(m.intimacy || "").replace(/\[Suivi\][^\n]*\n?/g, ""));
+    addLong("Promesses", "promises", m.promises);
+    addLong("Faits et secrets partagés", "facts", m.facts);
+    addLong("Moments marquants", "moments", m.moments);
     const pers2 = e.personnes && typeof e.personnes === "object" ? Object.keys(e.personnes).map((k) => k + " = " + e.personnes[k]).join(" ; ") : "";
     add("Personnes", pers2);
     add("Premières fois", Array.isArray(e.premieres) ? e.premieres.slice(-6).join(", ") : "");
-    add("Histoire jusqu'ici", String(m.story || "").slice(0, 600));
+    if (String(m.story || "").trim()) M.push("- Résumé du début de l'histoire : " + String(m.story).replace(/\s+/g, " ").trim().slice(0, eng === "groq" ? 450 : longTxt ? 1300 : 2400));
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
-    if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (fait foi ; ne la récite pas)"); L.push(...M); }
+    if (longTxt) L.push(longTxt);
+    if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (état actuel ; fait foi, ne la récite pas)"); L.push(...M); }
     // Suivi narratif : priorité à l'intention et au sujet en cours, pas seulement au dernier mot-clé.
     // SUIVI (version condensée : 11 règles longues et redondantes noyaient le personnage et freinaient les audacieuses)
     L.push("SUIVI DE LA CONVERSATION");
@@ -4983,6 +4992,7 @@
     return "APRÈS ta réponse, tout à la fin, ajoute un bloc invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue) avec : " +
       "\"affinite\" (entier -10 à +5 : ce que son dernier message te fait ressentir selon ton caractère), \"reaction\" (\"accepte\" | \"refuse\" | \"hesite\" | \"neutre\"), \"raison\" (3 à 8 mots), " +
       "\"suggestions\" (3 répliques courtes, moins de 60 caractères, que LUI pourrait t'écrire ensuite, à sa 1re personne, variées), " +
+      "\"resume\" À CHAQUE RÉPONSE : le journal de CET échange en 1 phrase au passé (12 à 30 mots), qui a fait ou dit quoi, prénoms et détails concrets utiles plus tard (ex. « Il a avoué avoir menti sur son voyage à Lyon ; vexée, je l'ai repoussé puis j'ai gardé sa main. »), " +
       "et seulement si c'est nouveau dans ce tour : \"relationship\" (où en est votre relation, 1 phrase), \"promises\", \"facts\" (prénoms, secrets, infos durables), \"moments\" (premier baiser, première fois…), " +
       "\"etat\" À CHAQUE RÉPONSE, l'état de la scène APRÈS ta réponse, précis et concret : {\"lieu\": \"pièce exacte et chez qui (ex. salle de bain de son appartement)\", \"position\": \"où sont vos corps, précisément (ex. debout, toi assise sur le lavabo, ses mains sous tes cuisses)\", \"elle_porte\": \"ce que tu portes encore et dans quel état (ex. serviette tombée à la taille, seins nus)\", \"il_porte\": \"ce qu'il porte encore et dans quel état (ex. pantalon retiré, boxer baissé)\", \"acte\": \"ce qui se passe à l'instant, vide s'il ne se passe rien d'intime\", \"actes_faits\": [\"actes intimes NOUVEAUX ce tour : baiser, caresses, branlette, fellation, cunnilingus, doigtage, pénétration, sodomie, orgasme…\"], \"refus\": \"ce que tu viens de refuser, sinon vide\", \"personnes\": {\"Prénom\": \"qui c'est\"}, \"premiere_fois\": \"…\"}. Phrases courtes séparées par « · ».";
   }
@@ -5115,7 +5125,7 @@
     const last = hers[hers.length - 1] || "";
     const acts = (last.replace(/«[^»]*»|\([^()]*\)/g, " ").replace(/\*/g, " ").match(/(?<![\wÀ-ÿ])[Jj](?:e |')[^.!?\n]{8,}/g) || []);
     const act = (acts[acts.length - 1] || "").replace(/\s+/g, " ").trim().slice(0, 130);
-    let n = act ? "Au message d'avant, TU as lancé ceci : « " + act + " » ; poursuis-le toi-même maintenant, jusqu'à ce qu'il se passe vraiment quelque chose de nouveau. " : "Prends toi-même l'action suivante. ";
+    let n = act ? "Ton dernier geste : « " + act + " » : il est FAIT. Ne le refais pas, ne le redis pas, ne lui redemande pas ; enchaîne toi-même avec le geste SUIVANT, différent, qui en est la suite logique. " : "Prends toi-même l'action suivante. ";
     if (hers.some((h) => HAND_BACK.test(h))) n += "Tu lui as déjà rendu la main (« montre-moi », « découvre »…) : cette fois, c'est toi qui agis, sans lui demander de faire. ";
     if (lastU.length < 60 && !/\?/.test(lastU) && /(?<![\wÀ-ÿ])(?:continue|viens|vas-y|oui|encore|ok|d'accord|allez|avec plaisir|découvr)/i.test(lastU))
       n += "Son message est un feu vert qui t'invite : prends-le au mot et agis, sans discuter qui a invité qui ni répéter ses mots. ";
@@ -5158,14 +5168,15 @@
       if (e.acte && !e.absente) bits.push("en cours : " + String(e.acte).slice(0, 80));
       if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
       const hisOff = (Array.isArray(e.retires) ? e.retires : []).filter((x) => /^lui : /.test(String(x))).map((x) => String(x).slice(6));
-      if (hisOff.length) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
+      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; } catch (_) { reg = ""; }
+      if (hisOff.length && !reg) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
       if (e.contact_elle && !e.absente) bits.push(e.contact_elle);
       if (e.contact_lui && !e.absente) bits.push(e.contact_lui);
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. " + (/^Tu es audacieuse/.test(pace) ? "Rien de déjà fait. " : "Ta dernière action = un seul pas, rien de déjà fait. ") + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question lancée machinalement à la fin).]";
+      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + reg + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. " + (/^Tu es audacieuse/.test(pace) ? "Rien de déjà fait. " : "Ta dernière action = un seul pas, rien de déjà fait. ") + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question lancée machinalement à la fin).]";
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -5369,6 +5380,7 @@
       "- scene (le lieu ET ce qui se passe à l'instant : position, acte en cours), wardrobe (ce que TOI et LE JOUEUR portez maintenant, les deux), clothesLocation (où sont les vêtements retirés), relationship : 1 à 2 phrases à jour, seulement si ça change.",
       "- intimacy, promises, facts, moments : UNIQUEMENT ce qui est NOUVEAU dans ce tour (l'appli cumule l'historique), phrases courtes séparées par « · ». intimacy = lieu, position, actes avec les MÊMES mots que les messages (jamais un acte voisin ou adouci), qui a initié, limites ; promises = engagements ; facts = prénoms, métier, goûts, secrets ; moments = premier baiser, première fois, dispute, aveu…",
       "- etat (OBLIGATOIRE) : la situation APRÈS ta réponse, en français, mots exacts des messages : {\"lieu\": pièce et logement, \"chez\": \"elle\" | \"lui\" | \"ailleurs\", \"elle_porte\": ce que tu portes encore, \"il_porte\": ce qu'il porte encore, \"position\": posture de chacun (« toi dos au mur, lui debout contre toi »), \"acte\": ce qui se passe physiquement maintenant (\"\" si rien), \"personnes\": {\"Prénom\": \"qui c'est (ex. ma fille, sa compagne ; mon mari)\"} seulement pour une personne nouvelle ou précisée, \"premiere_fois\": une première fois qui vient d'avoir lieu (sinon \"\"), \"relation\": ce que vous êtes l'un pour l'autre maintenant}.",
+      "- resume (OBLIGATOIRE) : le journal de cet échange en 1 phrase au passé (12 à 30 mots) : qui a fait ou dit quoi, prénoms et détails concrets utiles plus tard.",
       "- Patch court (moins de 900 caractères). Jamais le scénario d'origine ni les clés story / storyUpTo.",
     ].filter(Boolean).join("\n");
   }
@@ -5407,6 +5419,7 @@
           if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
           if (parsed.etat && typeof parsed.etat === "object") memoryUpdate.etat = parsed.etat;
+          if (typeof parsed.resume === "string") memoryUpdate.resume = parsed.resume.trim().slice(0, 400);
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
             if (typeof parsed[key] === "string") {
               memoryUpdate[key] = parsed[key].trim().slice(0, LONG_TERM_MEMORY_FIELDS[key]);
@@ -6797,6 +6810,26 @@
    * est condensée par l'IA (doublons fusionnés, tout l'important gardé, ordre chronologique). L'ancienne version complète
    * est archivée sur l'appareil (jamais envoyée), rien n'est perdu.
    */
+  const chapterRunning = {};
+  /** Chapitre : 30 lignes du journal condensées en un paragraphe (≈ 1 500 jetons, une fois tous les 30 échanges). */
+  async function maybeChapter(char, messages, st, charId) {
+    if (chapterRunning[charId]) return;
+    const todo = window.leaLong.chapterTodo(charId, messages); if (!todo) return;
+    chapterRunning[charId] = true;
+    try {
+      const first = String((char && char.name) || "Elle").split(/\s+/)[0];
+      const system = "Tu tiens le journal d'une histoire de jeu de rôle entre adultes, en français. « Toi / je » = " + first + " ; « Lui / il » = le joueur. " +
+        "Condense les lignes en UN paragraphe de 90 à 130 mots au passé, à la 3e personne (" + first + " / lui), dans l'ordre : lieux, événements, décisions, aveux, promesses, prénoms, évolution de la relation. Rien d'inventé, pas de dialogue, pas de titre.";
+      const msgs = [{ role: "user", content: todo.lines }];
+      const nk = splitKeys(st.nvidiaKeys), gk = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), qk = splitKeys(st.groqKeys);
+      let text = "";
+      if (nk.length) { try { text = await callNvidia(nk, system, msgs); } catch (_) {} }
+      if (!text && gk.length) { try { text = await callGemini(gk, system, msgs); } catch (_) {} }
+      if (!text && qk.length) { try { text = await callGroq(qk, system, msgs, { maxTokens: 400 }); } catch (_) {} }
+      text = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").replace(/[*#«»]/g, "").trim();
+      if (text && !isRefusalReply(text)) window.leaLong.saveChapter(charId, messages, todo, text);
+    } catch (_) { /* réessai au prochain message ; le journal détaillé reste disponible */ } finally { chapterRunning[charId] = false; }
+  }
   const MEMORY_CONDENSE_AT = { intimacy: 2400, facts: 2000, promises: 1400, moments: 1500 };
   const memoryCondenseRunning = {};
   function maybeCondenseMemory(char, st, charId) {
@@ -8689,8 +8722,8 @@
     // storyUpTo est un curseur dans le tableau original utilisé par maybeSummarizeStory.
     // On applique ce curseur AVANT tout filtrage (photos/refus), sinon les index dérivent
     // et des messages encore non résumés peuvent disparaître du contexte.
-    const winStart = upToStory > 0 && upToStory < rawMsgs.length ? Math.min(upToStory, Math.max(0, rawMsgs.length - 8)) : 0;
-    const realMsgs = rawMsgs.slice(winStart).filter((m) =>
+    const winStart = !(window.leaLong && !(st && st.promptV1) && !window.leaIsDuo(char)) && upToStory > 0 && upToStory < rawMsgs.length ? Math.min(upToStory, Math.max(0, rawMsgs.length - 8)) : 0;
+    const realMsgs = rawMsgs.slice(winStart).map((m, i) => (m ? Object.assign({}, m, { _ix: winStart + i }) : m)).filter((m) =>
       m && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) &&
       (cleanText(m.content) || m.image)
     ).map((m) => {
@@ -8701,7 +8734,10 @@
         content: content || (m.image ? "[ÉVÉNEMENT VISUEL : une photo a été envoyée dans cette conversation.]" : "")
       });
     });
-    const all = realMsgs.slice(-24);
+    // Consigne actuelle : les 30 derniers messages en entier, le journal couvre TOUT ce qui précède (avant : la fenêtre
+    // tombait à une douzaine de messages dès qu'un résumé existait)
+    const longOn = !!(window.leaLong && !(st && st.promptV1) && !window.leaIsDuo(char));
+    const all = realMsgs.slice(longOn ? -30 : -24);
     const hist = all.map((m, i) => {
       const content = cleanText(m.content);
       const fromEnd = all.length - 1 - i;
@@ -8764,13 +8800,18 @@
       // Consigne propre (fiche du personnage + mémoire + écriture + exemple), comme les applis de jeu de rôle ;
       // l'ancienne consigne compactée (st.promptV1) seulement pour les duos et le local
       const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !window.leaIsDuo(char);
-      const sys = v2 ? coreSystem(char, st, charId, histClean) + "\n" + compactMemoryRule() + "\n" + [progressBlock(histClean, char, charId), clicheBlock(histClean), turnFocusBlock(histClean)].filter(Boolean).join("\n") : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      // Journal de toute l'histoire + passages anciens dont il reparle : calculés sur le téléphone, aucun appel en plus
+      const keepN = eng === "groq" ? 12 : longOn ? 30 : 20;
+      let longTxt = "";
+      if (v2 && longOn) { try { const first = all[Math.max(0, all.length - keepN)]; const lastU = [...rawMsgs].reverse().find((m) => m && m.role === "user"), lastA = [...rawMsgs].reverse().find((m) => m && m.role === "assistant");
+        longTxt = window.leaLong.block(charId, rawMsgs, first ? first._ix : 0, stripNotes(String((lastU && lastU.content) || "")) + " " + String((lastA && lastA.content) || "").replace(/\*[^*]*\*/g, " ").slice(0, 300), eng); } catch (_) { longTxt = ""; } }
+      const sys = v2 ? coreSystem(char, st, charId, histClean, eng, longTxt) + "\n" + compactMemoryRule() + "\n" + [progressBlock(histClean, char, charId), clicheBlock(histClean), turnFocusBlock(histClean)].filter(Boolean).join("\n") : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
       // de l'histoire disparaissait justement quand le message du joueur était long
       // Historique : NVIDIA et Gemini (pas de plafond serré) voient les 20 derniers messages presque entiers ; Groq 12.
       // Avant : 8 messages, les plus anciens coupés à 350 caractères → elle oubliait ce qui s'était passé 5 messages plus tôt
-      const hist = v2 ? histFull.slice(eng === "groq" ? -12 : -20).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 8000 : a.length - i <= 8 ? 1200 : 800) })) : eco ? histFull.slice(-20).map((m, i, a) => {
+      const hist = v2 ? histFull.slice(-keepN).map((m, i, a) => ({ role: m.role, content: String(m.content || "").slice(0, a.length - i === 1 ? 8000 : a.length - i <= 8 ? 1200 : a.length - i <= 20 ? 800 : 600) })) : eco ? histFull.slice(-20).map((m, i, a) => {
         const fromEnd = a.length - 1 - i;
         const maxLen = fromEnd < 6 ? 1200 : fromEnd < 12 ? 700 : 450;
         return { role: m.role, content: String(m.content || "").slice(0, maxLen) };
@@ -8914,7 +8955,9 @@
         return out;
       };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0), earlierT); };
+      // Geste déjà fait (« je défais ta ceinture » une 2e fois), ordre déjà donné, geste usé : retiré sur place, sans regénérer
+      const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0)), earlierT); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /\n\[Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
@@ -9295,6 +9338,8 @@
       const reply = grammaFix(generated.reply);
       loadGramma();
       let memPatch = generated.memoryUpdate || null;
+      const resumeTxt = memPatch && memPatch.resume ? String(memPatch.resume) : "";
+      if (memPatch) delete memPatch.resume;
       try {
         const lastUser = [...messages].reverse().find((m) => m && m.role === "user");
         const hints = extractMemoryHintsFromTurn(lastUser && lastUser.content, reply);
@@ -9316,13 +9361,13 @@
       try { mirrorEtatToMemory(charId); } catch (_) {}
       const asst = { role: "assistant", content: reply, ts: Date.now() };
       if (generated.suggestions && generated.suggestions.length) asst.suggest = generated.suggestions;
+      if (resumeTxt && window.leaLong) window.leaLong.tag(asst, resumeTxt);
       messages.push(asst);
       // On garde les repères de l'histoire (storyId, localOnly…) ; avant, ils étaient effacés à chaque réponse
       { const prev = load(key, { messages: [] }); save(key, Object.assign({}, prev && typeof prev === "object" ? prev : {}, { messages })); }
-      // Résumé « histoire jusqu'ici » des messages sortis de la fenêtre (24), tous les 20 messages, sans bloquer.
-      // Différé de 25 s : ne pas consommer le quota de jetons au moment où tu réponds
-      setTimeout(() => { try { maybeSummarizeStory(char, messages, st, charId); } catch (_) {} }, 25000);
-      setTimeout(() => { try { maybeCondenseMemory(char, st, charId); } catch (_) {} }, 50000);
+      // Journal local : plus d'appel d'IA toutes les 4 réponses pour résumer ni pour condenser les listes. Un seul appel
+      // tous les 30 échanges, et seulement après 120 échanges (chapitres), sur NVIDIA d'abord (pas de quota par jour)
+      setTimeout(() => { try { if (window.leaLong) maybeChapter(char, messages, st, charId); else maybeSummarizeStory(char, messages, st, charId); } catch (_) {} }, 25000);
       return { reply, messages };
     }
 

@@ -64,11 +64,11 @@ test("audacieuse : elle poursuit son propre geste, sans rendre la main ; un refu
   const conv = (u) => [{ role: "assistant", content: "*Je te pousse vers le canapé et je déboutonne ta chemise.*\n« Alors découvre. Je suis déjà à toi. »", ts: 1 }, { role: "user", content: u, ts: 2 }];
   const rep = "*Je finis d'ouvrir ta chemise et je m'assois sur toi, le regard planté dans le tien, sans te laisser le temps de répondre.*\n(Il ne perd pas de temps, celui-là. Ça lui plaît visiblement.)\n« Allez, ne te retiens pas. »";
   const a = await run(maelle, conv("je continue viens me découvrir"), rep);
-  assert.match(a.last, /TU as lancé ceci : « je déboutonne|TU as lancé ceci : « Je te pousse/); assert.match(a.last, /c'est toi qui agis/); assert.match(a.last, /feu vert/);
+  assert.match(a.last, /Ton dernier geste : « [Jj]e (?:déboutonne|te pousse)[^»]*» : il est FAIT\. Ne le refais pas/); assert.match(a.last, /c'est toi qui agis/); assert.match(a.last, /feu vert/);
   assert.match(a.out, /Tu ne perds pas de temps\. Ça te plaît visiblement/); assert.ok(!/ne te retiens pas/.test(a.out), a.out);
-  for (const no of ["non, arrête", "attends, pas maintenant", "je ne veux pas"]) assert.ok(!/TU as lancé|feu vert/.test((await run(maelle, conv(no), rep)).last), no);
+  for (const no of ["non, arrête", "attends, pas maintenant", "je ne veux pas"]) assert.ok(!/Ton dernier geste|feu vert/.test((await run(maelle, conv(no), rep)).last), no);
   const shy = all.find((c) => ctx.__x.tempGroup(c) === "reservee" && !ctx.leaIsDuo(c));
-  assert.ok(!/TU as lancé|feu vert/.test((await run(shy, conv("viens"), rep)).last));
+  assert.ok(!/Ton dernier geste|feu vert/.test((await run(shy, conv("viens"), rep)).last));
 });
 
 test("pensée répétée à un mot près retirée ; pensée nouvelle gardée ; « je coller » corrigé", async () => {
