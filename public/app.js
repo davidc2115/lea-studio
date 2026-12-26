@@ -3120,7 +3120,7 @@ async function generateProfileImage() {
         : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
         : res.fallbackFrom === "nvidia" ? " · ⚠ NVIDIA indisponible (" + String(res.nvidiaError || "").slice(0, 700) + ") → Cloudflare"
         : res.engine === "nvidia" ? " via NVIDIA " + String(res.model || "").split("/").pop()
-        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : "");
+        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : res.engine === "cloudflare" ? " via Cloudflare " + String((imgMeta(stored) || {}).model || "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
         try { renderProfile(); } catch (_) {}

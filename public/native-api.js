@@ -662,6 +662,15 @@
   }
   window.leaLayoutFromSceneText = layoutFromSceneText;
 
+  /** Fiche anglaise sans la mention de buste de la silhouette quand elle contredit le bonnet (« small bust » d'une
+   *  silhouette poire à bonnet E, « full bust » d'un sablier à bonnet B). */
+  function cfFixBust(txt, cup) {
+    const k = String(cup || "").toUpperCase().charAt(0);
+    let t = String(txt || "");
+    if (/[C-K]/.test(k)) t = t.replace(/,\s*(?:small|modest) bust(?=\s*,|\s*$)/gi, "");
+    if (/[A-C]/.test(k)) t = t.replace(/,\s*(?:full|heavy) bust(?=\s*,|\s*$)/gi, "");
+    return t;
+  }
   function rewardMorphologyProfile(char) {
     const ph = (char && char.physique) || {};
     const morphRaw = String(ph.morph || ph.morphologie || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
@@ -684,14 +693,17 @@
       tres_ronde: { label: "very round plus-size figure, curvy BBW: enormous heavy bust, soft full arms, softly rounded tummy (bust and hips stay wider than the belly), very wide hips, big round buttocks and very thick thighs", shoulder: 110, waist: 90, hips: 148, thighs: 118 },
       compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
     };
-    const shape = profiles[morph] || profiles.equilibree;
+    const shape = Object.assign({}, profiles[morph] || profiles.equilibree);
     const rawHeight = Number.parseInt(ph.taille_cm || char.taille_cm, 10) || 0;
     const height = rawHeight > 0 ? Math.max(140, Math.min(205, rawHeight)) : 0;
     const bust = String(ph.poitrine || char.Poitrine || char.poitrine || ph.bonnet || "").trim();
-    const details = String(ph.prompt_en || "").replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
+    const details = cfFixBust(ph.prompt_en, ph.bonnet).replace(/[()]/g, " ").replace(/\s+/g, " ").trim();
     const heightText = height ? "exact profile height " + height + " cm" : "";
     // « 105H » seul ne dit rien à FLUX (poitrine moyenne dessinée) : le bonnet est traduit en volume visible
     const cupL = (String(ph.bonnet || "").toUpperCase().match(/^[A-K]$/) || String(bust).toUpperCase().match(/[A-K](?=\s*$)/) || [""])[0];
+    // « full bust » / « enormous heavy bust » était écrit pour toute silhouette sablier, pulpeuse, généreuse ou très
+    // ronde, même à un bonnet A, B ou C (176 personnages) : la poitrine vient de la fiche, pas de la silhouette
+    if (/^[ABC]$/.test(cupL)) shape.label = shape.label.replace(/(?:very |enormous )?(?:full )?(?:heavy )?bust, /, "").replace(/bust and hips stay wider/, "hips stay wider");
     const CUP_WORDS = { A: "small breasts, A-cup", B: "small natural breasts, B-cup", C: "medium natural breasts, C-cup", D: "large natural breasts, D-cup",
       E: "large heavy natural breasts, E-cup, full bust", F: "very large heavy natural breasts, F-cup, very full bust",
       G: "very large heavy natural breasts, G-cup, very full prominent bust", H: "extremely large heavy natural breasts, H-cup, enormous full bust, much bigger than average, heavy and round",
@@ -2711,6 +2723,110 @@
   }
 
 
+  /**
+   * TEXTE CLOUDFLARE (FLUX.2). Ce modèle lit des phrases : ce qui vient en premier compte le plus, et il ignore les
+   * interdits (« NOT », « never »), les poids « (…:1.3) » et la répétition. L'ancien texte plaçait le corps après la
+   * pose, le lieu et la tenue, le répétait en termes différents et disait « full bust » même à un bonnet B : le modèle
+   * rendait une silhouette moyenne. Ici : UNE description — corps, poitrine, visage — puis la pose, le lieu, la lumière.
+   */
+  const CF_BODY = {
+    tres_mince: "She is very thin, with narrow shoulders, narrow hips and long slender legs",
+    mince: "She is slim, with a narrow waist, slim hips and slender arms",
+    elancee: "She is tall and willowy, with very long legs, a long neck and a slim waist",
+    athletique: "She is athletic and toned, with firm arms, a flat stomach, round firm glutes and strong thighs",
+    musclee: "She is visibly muscular, with broad strong shoulders, defined arms, a hard flat stomach and powerful thighs",
+    equilibree: "She has an average natural build, neither thin nor heavy, with a soft waist and gentle curves",
+    sablier: "She has a pronounced hourglass figure, a very narrow waist opening onto wide round hips",
+    pulpeuse: "She is voluptuous and curvy, with a soft waist, full wide hips, thick thighs and a big round bottom",
+    poire: "She is pear-shaped, narrow in the shoulders and waist, then very wide at the hips, with heavy thighs and a large round bottom",
+    genereuse: "She is a full-figured plus-size woman, with broad shoulders, soft full arms, a soft tummy, broad hips and thick thighs",
+    ronde: "She is plus-size and chubby, with plump arms, full cheeks, a soft tummy, wide hips and thick thighs that touch",
+    tres_ronde: "She is very plus-size, heavy and round all over, with heavy arms, a full round face, a soft round tummy, very wide hips and very thick thighs",
+    compacte: "She is short and sturdy, with a solid frame, broad hips and strong legs",
+  };
+  // Comparées sur FLUX.2 klein : dire où va le volume (largeur, projection, taille face à la tête) agrandit vraiment la
+  // poitrine ; la lettre du bonnet seule ne change rien
+  const CF_BUST = {
+    A: "Her chest is almost flat, with very small breasts",
+    B: "Her breasts are small and light",
+    C: "Her breasts are medium-sized and natural",
+    D: "Her bust is full: two large round D-cup breasts that clearly fill out the front of her clothes",
+    E: "Her bust is very large: two big, heavy, round E-cup breasts, as wide as her ribcage and projecting well forward",
+    F: "Her bust is huge: two very large, heavy, round F-cup breasts, wider than her ribcage and projecting far forward",
+    G: "Her bust is enormous: two very large, heavy, round G-cup breasts, each one as big as her head, wider than her ribcage and projecting far forward, the first thing one notices about her",
+    H: "Her bust is gigantic: two immense, heavy, round H-cup breasts, each one bigger than her head, much wider than her ribcage, hanging low with their natural weight, the first thing one notices about her",
+  };
+  /** Morphologie : la fiche physique d'abord ; sinon les mots des autres champs (personnage importé ou ancien). */
+  function cfMorphOf(c) {
+    const m = String((c.physique && c.physique.morph) || "").toLowerCase();
+    if (CF_BODY[m]) return m;
+    const t = [c.body, c.looks_en, c.appearance, c.prompt_cloudflare, Array.isArray(c.tags) ? c.tags.join(" ") : ""].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return /\bbbw\b|tres ronde|obese|very plus/.test(t) ? "tres_ronde" : /plus[- ]?size|chubby|plantureu|\brondes?\b|soft (?:round(?:ed)? )?belly/.test(t) ? "ronde" : /genereuses? formes|formes genereuses|full[- ]figured/.test(t) ? "genereuse"
+      : /pear[- ]shaped|en poire/.test(t) ? "poire" : /hourglass|sablier/.test(t) ? "sablier" : /voluptuous|pulpeu|curvy/.test(t) ? "pulpeuse" : /muscular|muscle[es]*\b|bodybuild/.test(t) ? "musclee"
+      : /athletic|athletique|toned|sporti/.test(t) ? "athletique" : /tres mince|very (?:slim|slender|thin)|skinny/.test(t) ? "tres_mince" : /willowy|elance|longiligne/.test(t) ? "elancee" : /slim|slender|\bmince\b/.test(t) ? "mince" : "";
+  }
+  function cfCupOf(c) {
+    const p = c.physique || {};
+    const m = String(p.bonnet || "").toUpperCase().match(/^[A-K]/) || String(p.poitrine || profileImageBustRaw(c) || "").toUpperCase().match(/\d{2,3}\s*([A-K])/) || [c.looks_en, c.appearance].join(" ").match(/\b\d{2,3}\s?([A-K])\b|\b([A-K])[- ]cup\b/);
+    return m ? (m[1] || m[2] || m[0]) : "";
+  }
+  /** Morceaux de la fiche anglaise, un groupe entre parenthèses restant entier (« (longs cheveux noirs, ondulés:1.3) »). */
+  function cfSheetItems(txt) {
+    const out = []; let d = 0, cur = "";
+    for (const ch of String(txt || "")) { if (ch === "(") d++; if (ch === ")") d = Math.max(0, d - 1); if (ch === "," && !d) { out.push(cur); cur = ""; } else cur += ch; }
+    out.push(cur);
+    return out.map((x) => x.replace(/[()]/g, "").replace(/:\d+(?:\.\d+)?/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  }
+  /** Le personnage en phrases : { who, body, bust, looks }. */
+  function cfPerson(c) {
+    const ph = c.physique || {}, age = Math.max(18, parseInt(c.age, 10) || 25), morph = cfMorphOf(c), cup = cfCupOf(c);
+    const items = cfSheetItems(ph.prompt_en || c.looks_en).filter((x) => !/\b(?:young|youthful|girl|teen|baby|doll|child|innocent|cute)\b/i.test(x));
+    const BODY_IT = /\b(?:body|figure|waist|hips?|thighs?|belly|tummy|stomach|arms|legs|buttocks?|glutes?|abs|biceps|build|frame|curves|proportions|neck|height|tall|petite|bust|breasts?|chest|cup|fitness|plus-size)\b|(?:narrow|broad) shoulders|willowy|full cheeks/i;
+    const first = items[0] || "", origin = /woman/i.test(first) && first.length < 60 && !/willowy|slim|curvy/i.test(first) ? first.replace(/\s*\bwoman\b.*$/i, "").replace(/\badult\b/i, "").trim() : "";
+    const prof = rewardMorphologyProfile(c);
+    const hair = items.find((x) => /\bhair\b/i.test(x) && !/streak|dyed/i.test(x)) || prof.hair || "", skin = items.find((x) => /\bskin\b/i.test(x)) || prof.skin || "", eyes = items.find((x) => /\beyes\b/i.test(x)) || "";
+    // Silhouette écrite à la main dans la fiche (Hélène : « slim hourglass, flat stomach ») : ces mots-là priment
+    const own = items.filter((x) => BODY_IT.test(x) && !/hair|\beyes\b|tattoo|nails|height|bust|breasts?|cup\b|\bfreckles\b/i.test(x));
+    const custom = morph === "sablier" && own.length && !/^hourglass figure$/i.test(own[0]) ? own.slice(0, 5) : morph === "sablier" && own.length < 4 ? own : null;
+    const cm = Number.parseInt(ph.taille_cm || c.taille_cm, 10) || 0;
+    const tall = cm >= 174 ? ", " + cm + " cm tall" : cm >= 140 && cm <= 158 ? ", a grown woman of " + cm + " cm" : "";
+    const body = (custom && custom.length ? "She has " + cfAn(custom.join(", ")).replace(/, ([^,]*)$/, " and $1") : CF_BODY[morph] || "She has a natural adult figure") + tall;
+    const lean = /^(?:tres_mince|mince|elancee|athletique|musclee|compacte|poire)$/.test(morph) || !!(custom && /slim/i.test(custom[0]));
+    const k = /^[I-K]$/.test(cup) ? "H" : cup;
+    let bust = CF_BUST[k] || "Her breasts are natural and in proportion";
+    if (k !== cup) bust = bust.replace("H-cup", cup + "-cup");
+    if (/^[E-K]$/.test(cup) && lean) bust += ", strikingly big on such a lean frame";
+    else if (/^[AB]$/.test(cup) && /^(?:genereuse|ronde|tres_ronde|pulpeuse|sablier|poire)$/.test(morph)) bust += ", clearly smaller than her hips suggest";
+    // Essai sur le vrai modèle : une ronde à bonnet F sortait avec un ventre plus gros que la poitrine
+    else if (/^[D-K]$/.test(cup) && /^(?:genereuse|ronde|tres_ronde)$/.test(morph)) bust += "; her bust and her hips are the widest parts of her figure, her tummy stays clearly smaller";
+    const seen = [origin, hair, skin, eyes].concat(first);
+    const looks = items.filter((x) => seen.indexOf(x) < 0 && !BODY_IT.test(x) && !/\bwoman\b|features|\bstyle\b|\bhair, |healthy|smile|gaze|look\b|wearing|dress|hoodie|sweater|shoulders?$/i.test(x)).slice(0, 5);
+    const ageTxt = age >= 45 ? age + "-year-old mature" : age + "-year-old";
+    // Couleur et longueur des cheveux dès la 1re phrase : plus loin, l'origine l'emportait (« North African » → brune)
+    const hairTxt = hair.replace(/\bstrawberry blonde\b/i, "strawberry blonde, light reddish-blonde,").replace(/,(?=\s*,)/g, "");
+    return { who: cfAn(ageTxt) + " " + (origin ? origin + " " : "") + "adult woman" + (hairTxt ? " with " + hairTxt : ""), age, morph, cup, body, bust, hair, skin,
+      looks: "She has " + [skin, eyes].concat(looks).filter(Boolean).join("; ") + (age >= 40 ? "; an attractive mature face with fine expression lines around the eyes" : age < 25 ? "; an adult woman's face" : "") };
+  }
+  const cfPlain = (t) => String(t || "").replace(/\[\[[^\]]*\]\]/g, "").replace(/\(([^()]*?):\d+(?:\.\d+)?\)/g, "$1").replace(/\s*\(/g, ", ").replace(/\)/g, "").replace(/,?\s*\b(?:standing )?(?:full[- ]body|full length)(?: (?:in frame|three-quarter view|sensual pose|sensual|provocative|side angle|reflection))?\b|,?\s*\bfeet visible\b/gi, (m) => /standing/i.test(m) ? ", standing" : "").replace(/\bPRIORITY [A-Z]+:/g, "").replace(/\s+/g, " ").replace(/^[\s,.;]+|[\s,.;]+$/g, "");
+  const cfAn = (t) => (/^(?:the|a|an|her|his|their|some)\b/i.test(t) || /s$/.test(t.split(/,| (?:with|at|in|by|after|and) /)[0]) ? "" : /^[aeiou8]|^18|^hour/i.test(t) ? "an " : "a ") + t;
+  /** « modern living room sofa » → « on a modern living room sofa » ; « penthouse windows » → « by penthouse windows ». */
+  const cfWhere = (t) => { const p = t.replace(/^(?:in|at|on|inside)\s+(?=\S)/i, ""), h = p.split(/ (?:with|at|in|by|after) /)[0]; return (/(?:sofa|couch|bed|beach|terrace|rooftop|balcony|staircase(?: chandelier)?|street)$/i.test(h) ? "on " : /windows?$/i.test(h) ? "by " : "in ") + cfAn(p); };
+  const cfCap = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+  function cfPhotoText(c, o) {
+    const p = cfPerson(c), pose = cfPlain(o.pose), place = /sit|seat|lying|lie\b|reclin|sofa|couch|straddl|kneel|curled/i.test(o.pose || "") ? cfPlain(o.place) : cfPlain(o.place).replace(/\s+sofa$/i, ""), wear = cfPlain(o.outfit), extra = cfPlain(o.extra), light = cfPlain(o.light);
+    const near = /center of the frame|close-?up|head and upper body/i.test(pose);
+    const text = [
+      (near ? "Photograph" : "Full-length photograph, head to shoes,") + " of " + p.who + ". " + p.body + ". " + (o.sober ? (/^[D-K]$/.test(p.cup) ? "She has a " + (p.cup === "D" ? "full" : "very large") + " natural bust, " + p.cup + "-cup" : p.bust) : p.bust) + ".",
+      wear ? "She is dressed in " + wear + ", opaque" + (/^[E-K]$/.test(p.cup) && !o.sober ? ", the fabric stretched tight over her " + (p.cup === "E" ? "very large" : p.cup === "F" ? "huge" : "enormous") + " bust." : " and fitted to her real shape.") : "She is fully dressed.",
+      p.looks + ".",
+      pose ? cfCap(pose) + (place ? ", " + cfWhere(place) : "") + "." : place ? "She is " + cfWhere(place) + "." : "",
+      extra ? cfCap(extra) + "." : "",
+      (light ? cfCap(light) : "Soft natural light from the side") + ", realistic skin texture, candid 35mm photograph" + (near ? "." : ", the room visible around her whole body."),
+    ].filter(Boolean).join(" ");
+    return text.length <= 1590 ? text : text.slice(0, 1590).replace(/\s+\S*$/, "") + ".";
+  }
+  window.leaCfPhotoText = cfPhotoText; window.leaCfPerson = cfPerson;
+
   function buildPhysicalImagePrompt(char, extra, engine, choice) {
     const ch = choice || {};
     const c = char || LEA;
@@ -2790,12 +2906,12 @@
       "stepping out of doorway, full length sensual pose"
     ];
     const scenes = [
-      "grand hotel staircase chandelier",
+      "grand hotel staircase with a chandelier",
       "modern apartment living room",
-      "luxury bedroom soft light",
-      "hotel lobby marble",
+      "luxury bedroom with soft light",
+      "marble hotel lobby",
       "sunlit hallway",
-      "penthouse windows",
+      "penthouse with tall windows",
       "Mediterranean terrace",
       "elegant kitchen interior"
     ];
@@ -2836,6 +2952,7 @@
     else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
     else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
     const sceneLong = !!(ch && ch.poseEn);
+    if (forCloudflare && String(engine).toLowerCase() !== "nvidia") return cfPhotoText(c, { outfit, pose, place: scene, light: ch.lightEn, extra: ((t, n) => t.length > n ? t.slice(0, n).replace(/,?\s*[^,]*$/, "") : t)(cfPlain(extra), sceneLong ? 300 : 160) });
     const extraBit = String(extra || "").trim().slice(0, sceneLong ? 300 : forCloudflare ? 120 : 80);
 
     if (!sheetPrompt && forCloudflare) {
@@ -2975,7 +3092,7 @@
     };
     // « defined waist » donnait des abdos de sportive aux silhouettes sablier / pulpeuses
     const sporty = /athletique|musclee|sportive|tonique/.test(String(ph.morph || ""));
-    const identity = String(ph.prompt_en || "").replace(/\s+/g, " ").trim()
+    const identity = cfFixBust(ph.prompt_en, ph.bonnet).replace(/\s+/g, " ").trim()
       .replace(/\b(narrow )?defined waist\b/gi, (m, n) => sporty ? m : (n ? "narrow waist" : "slim waist"))
       .replace(/\(([^()]*(?:cup|bust)[^()]*):[\d.]+\)/i, BUST_EN[cup] || "($1:1.35)");
     // Tenues à décolleté plongeant : adoucies pour les petites poitrines (sinon le modèle grossit la poitrine)
@@ -3086,66 +3203,13 @@
   }
 
   /** Prompt Cloudflare encore plus soft après un rejet « flagged » */
+  /** Après un refus de Cloudflare : photo ordinaire (vêtements de ville, pose simple, mots sobres) de la même personne. */
   function buildCloudflareSafeRetryPrompt(char, extra, attempt) {
     const c = char || LEA;
-    const name = String(c.name || "woman").slice(0, 80);
-    const hasProfileRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
-    // Apparence en anglais (fiche physique) : le début de la fiche en français, coupé à 280 caractères, perdait
-    // les cheveux et donnait une autre femme (cheveux longs châtains au lieu d'un carré noir)
-    const enLooks = String((c.physique && c.physique.prompt_en) || c.looks_en || "").replace(/\(([^():]+):[0-9.]+\)/g, "$1").replace(/[()]/g, "").trim();
-    const appearance = (enLooks || String(c.appearance || "").trim()).slice(0, hasProfileRef ? 400 : 700);
-    const plusRetry = /plus[- ]?size|chubby|ronde|bbw|soft love handles/i.test(
-      appearance + " " + String(c.body || "") + " " + String(c.looks_en || "") + " " + (Array.isArray(c.tags) ? c.tags.join(" ") : "")
-    );
-    const softOutfits = [
-      "elegant black fitted midi dress deep neckline, glamorous interior",
-      "burgundy satin wrap dress defined waist, hotel suite",
-      "emerald bodycon midi dress, soft evening light",
-      "champagne silk slip dress thin straps, luxury bedroom",
-      "red fitted mini dress black heels, city penthouse",
-      "black one-shoulder evening dress, marble staircase"
-    ];
-    const bustInfo = describeBustLock(
-      String(profileImageBustRaw(c)),
-      appearance,
-      "cloudflare"
-    );
-    const largeBust = /[FGHIJ]$/.test(bustInfo.label);
-    const retryAppearance = largeBust
-      ? appearance
-          .replace(/\b(?:small|tiny|flat|modest|average|medium)\s+(?:natural\s+)?(?:breasts?|bust|chest)\b/gi, "")
-          .replace(/\b(?:breasts?|bust|chest)\s+(?:is|are|stays?)?\s*(?:small|tiny|flat|modest|average|medium)\b/gi, "")
-          .replace(/\b(?:petite|petits|petit|menue|discr[eè]te)\s+(?:poitrine|seins|buste|bonnet)\b/gi, "")
-          .replace(/\b(?:poitrine|seins|buste)\s+(?:petite|petits|menue|discr[eè]te|moyenne)\b/gi, "")
-      : appearance;
-    // Style (geek, gothique, extravagante) : on garde sa tenue de style, déjà sage ; ultra sexy : tenue adoucie
-    const ownStyle = c.style && c.style !== "ultra-sexy" && Array.isArray(c.outfits) && c.outfits[0] ? String(c.outfits[0]) : "";
-    const outfit = ownStyle ? ownStyle + (largeBust ? ", fitted, with visible natural bust volume" : "")
-      : largeBust
-      ? "well-fitted structured fashion dress with visible natural bust volume, not loose or compressive"
-      : softOutfits[Math.min(attempt, softOutfits.length - 1)];
-    const retryAgeValue = parseInt(c.age, 10);
-    const retryAge = Number.isFinite(retryAgeValue) && retryAgeValue >= 18 ? retryAgeValue : Math.max(18, parseInt(c.estimatedAge, 10) || 21);
-    const retryParts = [
-      buildVisualAgeLock(retryAge, c),
-      "photorealistic full body photo of adult woman 18+,",
-      hasProfileRef ? "identity match reference input_image_0 for " + name + "," : "text-only identity, no reference image; faithfully create " + name + " from the profile description,",
-      retryAppearance ? retryAppearance.slice(0, 380) + "," : "",
-      bustInfo.lock + ",",
-      outfit + ",",
-      largeBust
-        ? "standing full length in a three-quarter front view, shoulders open, arms away from the chest, natural fabric drape,"
-        : "standing full length, natural pose, soft indoor light,",
-      "fashion safe for work, no explicit content, no nudity,",
-      "single person, no text, high quality, realistic proportions",
-    ].filter(Boolean).join(" ");
-    if (largeBust) {
-      const finalLock = "FINAL PROFILE BODY PRIORITY " + bustInfo.label +
-        ": render a visibly large, full natural bust, clearly fuller than average and proportionate to the profile's band size; broad rounded base, substantial lower fullness, distinct forward projection, obvious silhouette relative to shoulders and waist. " +
-        "The reference controls facial identity only; the explicit profile cup size controls bust volume.";
-      return retryParts.slice(0, 1400 - finalLock.length - 2).trimEnd() + ", " + finalLock;
-    }
-    return retryParts.slice(0, 1400);
+    const CITY = ["a fitted dark green knit dress to the knee and ankle boots", "a black midi dress with short sleeves and low heels", "a white blouse, dark straight trousers and loafers"];
+    // Style (geek, gothique, extravagante) : on garde sa tenue de style, déjà sage
+    const own = c.style && c.style !== "ultra-sexy" && Array.isArray(c.outfits) && c.outfits[0] ? String(c.outfits[0]) : "";
+    return cfPhotoText(c, { outfit: own || CITY[Math.max(0, attempt || 0) % CITY.length], pose: "standing relaxed, facing the camera with a friendly smile", place: "a bright living room", sober: true });
   }
 
 
@@ -3906,53 +3970,12 @@
       try { await resolveCloudflareAccounts(merged); } catch (_) {}
       const creds = parseCloudflareCreds(merged);
       if (creds.length && o.cfPrompt) {
-        let prepared = duo ? { prompt: o.cfPrompt, referenceB64: "" } : await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true });
-        // Visage seul gardé pour la relance Android (toile recopiée → refaite avec le visage seul plutôt que sans
-        // rien : sans aucune référence, FLUX dessinait une inconnue mince, blonde, en t-shirt)
-        const faceOnlyB64 = String(prepared.referenceB64 || "");
-        // Récompense / scène : avec le visage seul en référence, FLUX (modèle de retouche) rendait presque la photo de
-        // profil, en gros plan, quelle que soit la tenue demandée (« toujours la même image »). On lui donne la toile
-        // plein pied (son visage en petit en haut, silhouette à remplacer) : le cadrage suit la scène, le visage reste le sien.
-        if (!duo && (o.kind === "reward" || o.kind === "scene")) {
-          let layout = null;
-          try {
-            const fromText = layoutFromSceneText(o.placeEn, o.poseEn, o.lightEn);
-            // Silhouette GRISE pour FLUX : coloriée avec la tenue de la fiche (bordeaux pour Apolline), elle était recopiée
-            // telle quelle (même couleur, même posture, quelle que soit la récompense)
-            // Visage envoyé À PART (2e image) : pas de médaillon dans la toile — FLUX le recopiait tel quel (rond avec la
-            // photo de profil entière, mer comprise) en haut de la récompense
-            layout = await profileLayoutReferenceB64(char, [128, 128, 132], { pose: o.pose || fromText.pose, place: o.place || fromText.place, dark: fromText.dark, noFace: faceOnlyB64.length > 500 });
-          } catch (_) { layout = null; }
-          // La SCÈNE en tête : derrière le long verrou de morphologie et la description physique, elle était coupée à
-          // 2 048 caractères — FLUX recopiait alors la toile (debout, fond uni de studio, tenue par défaut).
-          const sceneTxt = [
-            o.poseEn ? "Pose: " + String(o.poseEn).slice(0, 220) : (o.pose && POSE_CHOICES[o.pose] ? "Pose: " + String(POSE_CHOICES[o.pose][0]).slice(0, 220) : ""),
-            o.outfitEn ? "Outfit: " + String(o.outfitEn).slice(0, 200) : (o.outfit ? "Outfit: " + String(o.outfit).slice(0, 120) : ""),
-            o.placeEn ? "Place: " + String(o.placeEn).slice(0, 200) : (o.place ? "Place: " + String(o.place).slice(0, 80) : ""),
-            o.lightEn ? "Light: " + String(o.lightEn).slice(0, 100) : "",
-            ((h) => h ? "Her hair: " + h : "")(rewardMorphologyProfile(char).hair),
-          ].filter(Boolean).join(". ");
-          // En 2 étapes quand on a son visage : 1) la scène en texte seul (la toile grise était recopiée : femme en
-          // lingerie grise sur fond gris, jambes coupées) ; 2) retouche de cette image avec son visage (côté Java)
-          if (layout && faceOnlyB64 && faceOnlyB64.length > 500) {
-            const m = rewardMorphologyProfile(char);
-            prepared = {
-              referenceB64: "",
-              twoStep: true,
-              prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " + m.prompt + " " + leaNoImageRef(o.cfPrompt)).slice(0, 2040),
-            };
-          } else if (layout) prepared = {
-            referenceB64: layout,
-            prompt: ("Real photograph of this scene: " + (sceneTxt || "natural candid moment") + ". " +
-              // Silhouette et poitrine juste après la scène : en fin de prompt, FLUX les « moyennait »
-              ((m) => "Her body: " + m.label + (m.bustWords ? "; " + m.bustWords : "") + "." + (m.skin ? " Her skin: " + m.skin + "." : "") + (m.hair ? " Her hair: " + m.hair + " (same colour and length as input_image_0)." : "") +
-                // Dans ses bras / un baiser : FLUX l'amincissait (couple « standard »)
-                (/^(?:ronde|tres_ronde|genereuse|pulpeuse)$/.test(m.morph) ? " Even in an embrace or close to the man she keeps exactly this full plus-size body, never slimmer; the man has an average build." : "") + " ")(rewardMorphologyProfile(char)) +
-              "input_image_0 gives ONLY her face identity and body proportions: keep her exact adult face, hair and body shape; " +
-              "do NOT keep its gray background, the gray silhouette's colour, posture or framing — build the real place, the exact pose and the exact outfit (its own colours) described above. " +
-              rewardMorphologyProfile(char).prompt + " " + String(o.cfPrompt || "")).slice(0, 2040),
-          };
-        }
+        // Toutes les photos en 2 étapes : 1) la scène et SON CORPS en texte seul ; 2) son visage posé dessus (côté Java).
+        // Avant, seules les récompenses et les scènes passaient par là : une photo de profil envoyait le gros plan du
+        // visage à FLUX, qui rendait un portrait et oubliait la silhouette ; et le texte des récompenses, 3 descriptions
+        // du corps à la suite, était coupé à 1 600 caractères.
+        const faceOnlyB64 = duo ? "" : String((await cloudflarePromptAndRef(o.cfPrompt, char, { faceOnlyRef: true })).referenceB64 || "");
+        const prepared = { prompt: leaNoImageRef(o.cfPrompt), referenceB64: "", twoStep: faceOnlyB64.length > 500 };
         let idx = 0;
         try { idx = Number(localStorage.getItem("lea.cfKeyIndex") || 0) || 0; } catch (_) {}
         const cred = creds[idx % creds.length];
@@ -3962,7 +3985,7 @@
         try { localStorage.setItem("lea.cfKeyIndex", String((idx + 1) % creds.length)); } catch (_) {}
         spec.cf = {
           account: cred.account, token: cred.token, model: sanitizeCloudflareModel(merged.cfModel),
-          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "", twoStep: !!prepared.twoStep,
+          prompt: String(prepared.prompt).slice(0, 2048), ref: prepared.referenceB64 || "", twoStep: !!prepared.twoStep, keep: duo ? "" : cfKeepText(char),
           faceRef: faceOnlyB64 && faceOnlyB64 !== String(prepared.referenceB64 || "") && faceOnlyB64.length < 1500000 ? faceOnlyB64 : "",
           creds: ordered.map((x) => ({ account: x.account, token: x.token })),
         };
@@ -4171,23 +4194,10 @@
   async function cloudflarePromptAndRef(prompt, character, options) {
     let referenceB64 = null;
     try {
-      // Plus-size: full-body ref so FLUX keeps chubby proportions (face-only → often slim body)
-      const morphCheck = [
-        String(character && character.body || ""),
-        String(character && character.appearance || ""),
-        String(character && character.looks_en || ""),
-        String(character && character.prompt_cloudflare || ""),
-        Array.isArray(character && character.tags) ? character.tags.join(" ") : ""
-      ].join(" ").toLowerCase();
-      const morphDecl = String((character && character.physique && character.physique.morph) || "");
-      const plusSizeChar = morphDecl
-        ? (/^(ronde|tres_ronde)$/.test(morphDecl) || String(character && character.id || "") === "aya")
-        : (/plus[- ]?size|chubby|plantureus|tr[eè]s ronde|\bronde\b|bbw|soft (rounded )?belly/.test(morphCheck)
-          || String(character && character.id || "") === "aya");
-      // Référence = visage seul (sauf silhouettes rondes) : la photo entière transmettait aussi sa
-      // poitrine et sa silhouette (une photo de profil à petite poitrine donnait toujours une petite poitrine)
-      const useFaceOnly = plusSizeChar ? false : !(options && options.faceOnlyRef === false);
-      referenceB64 = options && options.noRef ? null : await profileReferenceJpegB64(character, useFaceOnly, !plusSizeChar);
+      // Visage seul, silhouettes rondes comprises : le corps vient du texte, la référence ne sert qu'au visage (2e étape).
+      // La photo entière donnait un visage minuscule et flou à recoller.
+      const useFaceOnly = !(options && options.faceOnlyRef === false);
+      referenceB64 = options && options.noRef ? null : await profileReferenceJpegB64(character, useFaceOnly, true);
     } catch (e) {
       referenceB64 = null;
     }
@@ -4350,6 +4360,14 @@
   }
   window.leaNvidiaImage = generateNvidiaImage;
   window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
+  /** Modèle qui a vraiment dessiné l'image, visible dans sa fiche : un modèle de secours (Lucid, Phoenix, FLUX.1) répondait
+   *  sans qu'on le sache, avec une demande coupée à 1 200 caractères. */
+  function cfNoteModel(data, face) {
+    try {
+      const m = String(data.model || "").split("/").pop(); if (!m || !window.leaSaveImgMeta) return;
+      window.leaSaveImgMeta(String(data.galleryKey), { provider: "Cloudflare", model: m + (face ? " · visage retouché" : "") + (data.fluxError ? " (FLUX.2 en échec : " + String(data.fluxError).slice(0, 160) + ")" : "") });
+    } catch (_) {}
+  }
   /** Un appel Cloudflare natif avec 2 images (scène + visage), en essayant les comptes ; renvoie la clé de galerie ou "". */
   async function cfRunX(st, model, prompt, charId, imgB64, faceB64) {
     const creds = parseCloudflareCreds(st);
@@ -4367,15 +4385,20 @@
         if (stt === "pending") continue;
         if (stt.indexOf("error:") === 0) { auth = /401|403|429|quota|limit|unauthori[sz]ed|forbidden/i.test(stt); break; }
         let data = null; try { data = JSON.parse(stt.indexOf("done:") === 0 ? stt.slice(5) : stt); } catch (_) {}
-        if (data && data.galleryKey) return String(data.galleryKey);
+        if (data && data.galleryKey) { cfNoteModel(data, true); return String(data.galleryKey); }
         break;
       }
       if (!auth) break;
     }
     return "";
   }
+  /** Ce que la 2e étape ne doit pas changer. La photo de profil n'est que la 1re image générée : si elle était brune, la
+   *  consigne « même couleur de cheveux » rendait brunes toutes les suivantes, quelle que soit la fiche. */
+  function cfKeepText(c) {
+    try { if (!c || window.leaIsDuo(c)) return ""; const p = cfPerson(c); return (p.hair ? " Her hair stays " + p.hair + "." : "") + (p.skin ? " Her skin stays " + p.skin + "." : "") + " Her bust and body shape stay exactly as in image 0."; } catch (_) { return ""; }
+  }
   const CF_EDIT_ONE = "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic.";
-  const CF_EDIT_TWO = "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, background, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.";
+  const CF_EDIT_TWO = "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, background, lighting, body shape and bust size. Only give her the facial features of the woman of image 1 (same adult woman: same eyes, nose, lips and face shape). The hair is the one of image 0. Photorealistic, seamless.";
   async function generateCloudflareImage(prompt, st, character, options) {
     try { await resolveCloudflareAccounts(st); } catch (_) {}
     const creds = parseCloudflareCreds(st);
@@ -4401,7 +4424,7 @@
         // la scène ici, et FLUX ne reçoit qu'UNE image à harmoniser ; sinon 2 images. Cadrage perdu → on garde la scène.
         const cid = String(character && character.id || "lea");
         let comp = ""; try { comp = typeof A.cfFaceCompose === "function" ? String(A.cfFaceCompose(String(sceneKey), referenceB64) || "") : ""; } catch (_) {}
-        const key2 = await cfRunX(st, model, comp.length > 1000 ? CF_EDIT_ONE : CF_EDIT_TWO, cid, comp.length > 1000 ? comp : sceneB64, comp.length > 1000 ? "" : referenceB64);
+        const key2 = await cfRunX(st, model, (comp.length > 1000 ? CF_EDIT_ONE : CF_EDIT_TWO) + cfKeepText(character), cid, comp.length > 1000 ? comp : sceneB64, comp.length > 1000 ? "" : referenceB64);
         if (key2) {
           const same = typeof A.sameComposition !== "function" || A.sameComposition(String(sceneKey), String(key2));
           try { A.deleteGalleryImage(String(same ? sceneKey : key2)); } catch (_) {}
@@ -4447,6 +4470,7 @@
               let data = null;
               try { data = JSON.parse(raw); } catch (_) {}
               if (data && data.galleryKey) {
+                cfNoteModel(data, false);
                 try { localStorage.setItem("lea.cfKeyIndex", String(i)); } catch (_) {}
                 return String(data.galleryKey);
               }
@@ -9575,7 +9599,7 @@
       const char = body.character || LEA;
       const isHorde = path === "/api/image/horde";
       const isMnn = path === "/api/image/mnn";
-      const promptEngine = isMnn ? "mnn" : (isHorde ? "horde" : "cloudflare");
+      const promptEngine = isMnn ? "mnn" : (isHorde ? "horde" : path === "/api/image/nvidia" ? "nvidia" : "cloudflare");
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
       if (body.kind !== "portrait" && !body.retouchKey) {
@@ -9619,11 +9643,11 @@
       const duoChar = window.leaIsDuo(char);
       const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", lightEn: body.lightEn, outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
-        prompt = duoChar ? buildDuoImagePrompt(char, promptEngine, imgOpts)
+        prompt = duoChar ? buildDuoImagePrompt(char, promptEngine === "nvidia" ? "cloudflare" : promptEngine, imgOpts)
           : buildPhysicalImagePrompt(char, body.extra || "", promptEngine, imgOpts);
         // Silhouette, poitrine et cheveux de la fiche EN TÊTE (photos réalistes : « très ronde, 105H » rendait une femme
         // moyenne, petite poitrine) — les mêmes mots que pour les récompenses, qui sortent justes
-        if (!duoChar && body.kind !== "portrait" && !body.retouchKey) {
+        if (!duoChar && body.kind !== "portrait" && !body.retouchKey && promptEngine !== "cloudflare") { // Cloudflare : déjà en tête (cfPhotoText)
           try {
             const m = rewardMorphologyProfile(char);
             const sd = /horde|mnn/i.test(String(promptEngine));
@@ -9819,7 +9843,7 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : ((m, p) => m ? String(p).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + "Her body: " + m + ". ") : p)((() => { try { const r = rewardMorphologyProfile(char); return [r.label, r.bustWords, r.skin, r.hair].filter(Boolean).join(", "); } catch (_) { return ""; } })(), buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts))),
+              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);
@@ -9907,6 +9931,7 @@
           // Relais Cloudflare SIGNALÉ (avant : silencieux → on croyait que NVIDIA recopiait la photo de profil)
           if (!parseCloudflareCreds(st).length) throw nvErr;
           var nvFallbackErr = String((nvErr && nvErr.message) || nvErr).slice(0, 800);
+          if (!body.prompt && !duoChar) prompt = buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts);
         }
       }
       // Cloudflare: jusqu'à 3 essais si « output flagged »

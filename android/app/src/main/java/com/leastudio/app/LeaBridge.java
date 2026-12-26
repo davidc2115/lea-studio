@@ -720,7 +720,7 @@ public class LeaBridge {
                                     String imageB64 = android.util.Base64.encodeToString(jpeg.toByteArray(), android.util.Base64.NO_WRAP);
                                     String key = saveGalleryImage(cid, "data:image/jpeg;base64," + imageB64);
                                     if (key != null && key.startsWith("gallery:")) {
-                                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"}");
+                                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"" + cfNote(key, mdl, errSummary) + "}");
                                         return;
                                     }
                                     lastErr = "échec sauvegarde galerie [" + mdl + "]";
@@ -767,7 +767,7 @@ public class LeaBridge {
                             lastErr = "échec sauvegarde galerie";
                             continue;
                         }
-                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"}");
+                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"" + cfNote(key, mdl, errSummary) + "}");
                         return;
                     } catch (Exception e) {
                         lastErr = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
@@ -1405,6 +1405,14 @@ public class LeaBridge {
                 || low.contains("daily") || low.contains("neurons") || low.contains("rate limit");
     }
 
+    /** Modèle Cloudflare qui a répondu, gardé pour la fiche de l'image ; s'il s'agit d'un secours, avec la raison. */
+    private static String cfNote(String key, String mdl, StringBuilder errs) {
+        String m = mdl.substring(mdl.lastIndexOf('/') + 1), why = mdl.contains("flux-2") ? "" : errs.toString();
+        if (why.length() > 160) why = why.substring(0, 160);
+        MODEL_OF.put(key, m + (why.isEmpty() ? "" : " (FLUX.2 en échec : " + why + ")"));
+        return why.isEmpty() ? "" : ",\"fluxError\":" + JSONObject.quote(why);
+    }
+
     private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
         JSONArray creds = cf.optJSONArray("creds");
         if (creds == null || creds.length() == 0) return cloudflareBlockingOne(cf, charId, cf.optString("account"), cf.optString("token"));
@@ -1454,9 +1462,10 @@ public class LeaBridge {
                     // Visage posé sur la scène, puis UNE image à harmoniser : avec 2 images, FLUX rendait parfois la photo du visage
                     String comp = composeFaceOnto(scene, "data:image/jpeg;base64," + face0.replaceFirst("^data:image/[^;]+;base64,", ""));
                     boolean one = comp != null && comp.length() > 1000;
-                    c2.put("prompt", one
+                    // « keep » : cheveux, teint et silhouette de la fiche, jamais ceux de la photo de profil
+                    c2.put("prompt", (one
                         ? "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic."
-                        : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.");
+                        : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only give her the facial features of the woman of image 1 (same adult woman: same eyes, nose, lips and face shape). The hair is the one of image 0. Photorealistic, seamless.") + cf.optString("keep"));
                     if (one) c2.put("faceRef", "");
                     String k2 = cloudflareBlockingRef(c2, charId, account, token, one ? comp : scene);
                     if (k2 != null && !k2.isEmpty()) {
