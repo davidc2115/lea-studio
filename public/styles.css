@@ -1437,3 +1437,8 @@ button:disabled { opacity: .6; cursor: wait; }
 .journal-list { margin: 10px 0 0; padding-left: 2.4em; max-height: 320px; overflow: auto; font-size: .92rem; line-height: 1.45; }
 .journal-list li { margin-bottom: 8px; overflow-wrap: anywhere; }
 #real-import { width: 100%; margin-bottom: 14px; }
+.real-sub { margin: 18px 0 4px; font-size: 1.05rem; }
+#real-look { width: 100%; }
+#real-look-on { margin: 12px 0; }
+.real-look-row { display: flex; align-items: center; gap: 12px; }
+.real-look-row img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; }
