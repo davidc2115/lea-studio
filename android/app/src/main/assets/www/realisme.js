@@ -105,9 +105,11 @@
   function html() {
     const slider = (k, l) => `<label class="real-row"><span>${l}</span><input type="range" min="0" max="100" step="5" data-real="${k}" value="${S.opts[k]}" /><output>${S.opts[k]}</output></label>`;
     return `<div class="section"><h2>✨ Réalisme</h2>
-      <p class="hint">Donne un rendu plus photo à une image de ta galerie : peau moins lisse, couleurs plus douces, léger grain. Tout se fait sur ton téléphone.</p>
+      <p class="hint">Donne un rendu plus photo à une image IA, de la galerie d'un personnage ou de ton téléphone : peau moins lisse, couleurs plus douces, léger grain. Tout se fait sur ton téléphone.</p>
       <div class="settings-block"><label for="real-char">Personnage</label><select class="edit-input" id="real-char"></select></div>
       <div class="real-grid" id="real-grid"></div>
+      <button type="button" class="btn btn-secondary" id="real-import">📁 Ouvrir une image de mon téléphone</button>
+      <input type="file" id="real-file" accept="image/*" class="hidden" />
       <div id="real-work" class="hidden">
         <div class="real-view" id="real-view"><img id="real-before" alt="Avant" /><canvas id="real-after"></canvas><i id="real-line"></i><span class="real-tag">Avant</span><span class="real-tag is-right">Après</span></div>
         <input type="range" min="0" max="100" value="50" id="real-split" aria-label="Comparer avant et après" />
@@ -121,11 +123,11 @@
   function bind(root) {
     const $ = (id) => root.querySelector("#" + id), tell = (t) => { try { window.leaRealismToast(t); } catch (_) {} };
     if (!$("real-char")) return;
-    const srcOf = (k) => (window.leaRealismSrc ? window.leaRealismSrc(k) : k);
+    const srcOf = (k) => (k === "import" ? S.imported : window.leaRealismSrc ? window.leaRealismSrc(k) : k);
     const current = () => people().find((c) => String(c.id) === S.charId);
     function drawPeople() {
       const list = people();
-      if (!list.some((c) => String(c.id) === S.charId)) { S.charId = list.length ? String(list[0].id) : ""; S.key = ""; }
+      if (!list.some((c) => String(c.id) === S.charId)) { S.charId = list.length ? String(list[0].id) : ""; if (S.key !== "import") S.key = ""; }
       $("real-char").innerHTML = list.length ? list.map((c) => `<option value="${esc(c.id)}"${String(c.id) === S.charId ? " selected" : ""}>${esc(c.name)} (${(c.gallery || []).filter(isGen).length})</option>`).join("") : "<option>Aucune image générée</option>";
       drawGrid();
     }
@@ -135,7 +137,7 @@
         (g.length > S.shown ? `<button type="button" class="real-thumb real-more">+${g.length - S.shown}</button>` : "") || '<p class="hint">Génère d\'abord une image pour un personnage.</p>';
       box.querySelectorAll("[data-key]").forEach((b) => { b.onclick = () => { S.key = b.dataset.key; S.focus = null; box.querySelectorAll(".real-thumb").forEach((x) => x.classList.toggle("is-on", x === b)); open(); }; });
       const more = box.querySelector(".real-more"); if (more) more.onclick = () => { S.shown += 12; drawGrid(); };
-      if (!S.key || !g.includes(S.key)) { S.key = ""; $("real-work").classList.add("hidden"); }
+      if (S.key !== "import" && (!S.key || !g.includes(S.key))) { S.key = ""; $("real-work").classList.add("hidden"); }
     }
     function open() {
       const url = srcOf(S.key); if (!url) { tell("Image introuvable."); return; }
@@ -159,8 +161,17 @@
     function split() { const v = Number($("real-split").value); $("real-after").style.clipPath = `inset(0 0 0 ${v}%)`; $("real-line").style.left = v + "%"; }
     const result = () => labelJpeg($("real-after").toDataURL("image/jpeg", 0.93));
     const ready = () => S.src && S.key && !$("real-view").classList.contains("is-busy");
-    $("real-char").onchange = () => { S.charId = $("real-char").value; S.key = ""; S.shown = 12; drawGrid(); };
+    $("real-char").onchange = () => { S.charId = $("real-char").value; if (S.key !== "import") S.key = ""; S.shown = 12; drawGrid(); };
     $("real-split").oninput = split;
+    // Image du téléphone : lue sur place, rien n'est envoyé
+    $("real-import").onclick = () => $("real-file").click();
+    $("real-file").onchange = () => {
+      const f = $("real-file").files && $("real-file").files[0]; $("real-file").value = ""; if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => { S.imported = String(rd.result || ""); S.key = "import"; S.focus = null; root.querySelectorAll(".real-thumb").forEach((x) => x.classList.remove("is-on")); open(); };
+      rd.onerror = () => tell("Image illisible.");
+      rd.readAsDataURL(f);
+    };
     $("real-view").onclick = (e) => { const r = $("real-view").getBoundingClientRect(); S.focus = { x: clamp((e.clientX - r.left) / r.width, 0, 1), y: clamp((e.clientY - r.top) / r.height, 0, 1) }; draw(); };
     root.querySelectorAll("[data-real]").forEach((el) => {
       el.oninput = () => { el.parentNode.querySelector("output").textContent = el.value; };
@@ -169,6 +180,7 @@
     $("real-reset").onclick = () => { S.opts = Object.assign({}, DEF); S.focus = null; root.querySelectorAll("[data-real]").forEach((el) => { el.value = S.opts[el.dataset.real]; el.parentNode.querySelector("output").textContent = el.value; }); draw(); };
     $("real-save").onclick = () => {
       if (!ready()) return;
+      if (!S.charId) { tell("Aucun personnage avec une galerie : utilise « Télécharger »."); return; }
       try { if (!window.leaRealismSave(S.charId, result(), S.key, current())) throw new Error("enregistrement impossible"); tell("✨ Copie ajoutée à la galerie."); drawPeople(); }
       catch (e) { tell("Copie non enregistrée : " + String((e && e.message) || e).slice(0, 80)); }
     };

@@ -3415,7 +3415,7 @@ function renderSettings() {
           <p class="memory-origin">${escapeMemoryMarkup(origin)}</p>
         </details>
         ${journalHtml()}
-        <div class="settings-block"><label>Résumé du début <span class="hint">(à toi : note ici ce qu’elle doit toujours savoir de votre histoire)</span></label><textarea class="edit-area" id="memory-story" rows="4" placeholder="Se remplit tout seul quand la conversation dépasse ~28 messages.">${escapeMemoryMarkup(memory.story || "")}</textarea></div>
+        <div class="settings-block"><label>Résumé du début <span class="hint">(à toi : note ici ce qu’elle doit toujours savoir de votre histoire)</span></label><textarea class="edit-area" id="memory-story" rows="4" placeholder="Ex. : on s’est rencontrés à Lyon, elle ne sait pas que je suis marié…">${escapeMemoryMarkup(memory.story || "")}</textarea></div>
         <div class="settings-block"><label>Scène actuelle</label><textarea class="edit-area" id="memory-scene" rows="3" placeholder="Lieu, moment, action en cours…">${escapeMemoryMarkup(memory.scene)}</textarea></div>
         <div class="settings-block"><label>Tenue actuelle</label><textarea class="edit-area" id="memory-wardrobe" rows="2" placeholder="Ce qui est porté maintenant…">${escapeMemoryMarkup(memory.wardrobe)}</textarea></div>
         <div class="settings-block"><label>Vêtements retirés</label><textarea class="edit-area" id="memory-clothesLocation" rows="2" placeholder="Où ils se trouvent…">${escapeMemoryMarkup(memory.clothesLocation || "")}</textarea></div>
