@@ -12,7 +12,8 @@ const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => 
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout: (f) => setTimeout(f, 0), clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController,
   fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
-ctx.window = ctx; vm.createContext(ctx); vm.runInContext(src, ctx);
+ctx.window = ctx; vm.createContext(ctx); vm.runInContext(fs.readFileSync(W + "decor.js", "utf8"), ctx);
+vm.runInContext(src, ctx);
 const calls = [];
 let server = () => ({});
 ctx.LeaAndroid = {
@@ -71,7 +72,7 @@ test("Cloudflare : le corps et la poitrine de la fiche d'abord, une seule fois, 
     assert.ok(p.indexOf(who.body) > 0 && p.indexOf(who.body) < 260, id); assert.equal(p.indexOf(who.bust), p.indexOf(who.body) + who.body.length + 2, id); assert.ok(p.indexOf(who.bust) + who.bust.length < 740, id);
     assert.equal((p.match(/(?:breasts are|chest is|bust is (?:full|very|huge|enormous|gigantic))\b/g) || []).length, 1, id);
     for (const x of ["red wool dress", ", opaque", "itting on the sofa", "quiet library"]) assert.ok(p.includes(x), id);
-    assert.ok(p.length < 1300, p.length + " " + id); assert.ok(!/undefined|null|NaN|input_image|cf_strength|PRIORITY|\bNOT\b|\bnever\b|:\d\.\d|[()[\]]/.test(p), id);
+    assert.ok(p.length < 1450, p.length + " " + id); assert.ok(!/undefined|null|NaN|input_image|cf_strength|PRIORITY|\bNOT\b|\bnever\b|:\d\.\d|[()[\]]/.test(p), id);
     assert.ok(!/\b(?:young|youthful|teen|girl|baby|doll|child)\b/i.test(p.replace("babydoll", "")), id);
     // Rien ne contredit le bonnet
     if (/[A-C]/.test(ph.bonnet)) assert.ok(!/large|huge|enormous|gigantic|full bust|heavy, an?/.test(who.bust), id); else assert.ok(!/\bsmall\b|flat|medium/.test(who.bust) && who.bust.includes(ph.bonnet + "-cup"), id);

@@ -2634,10 +2634,10 @@
     const [A, B] = char.duo;
     const twins = /jumelle/i.test(String(char.duo_type || "") + " " + (char.tags || []).join(" "));
     const outfit = o.outfitEn || (o.outfit && window.leaChoiceText ? window.leaChoiceText("outfit", o.outfit) : "") || "stylish sexy evening outfits";
-    const place = (o.placeEn || (o.place && window.leaChoiceText ? window.leaChoiceText("place", o.place) : "") || "elegant cozy interior") + (o.lightEn ? ", " + String(o.lightEn).slice(0, 60) : "");
+    const place = (o.placeEn || (o.place && window.leaChoiceText ? window.leaChoiceText("place", o.place) : "") || (!char.duo_blood && window.leaDecor ? ((d) => d.name + ", " + d.obj.replace(/\s*(?:right )?(?:behind|around) her\b/g, "").split(/, | and /).slice(0, 2).join(" and ") + " behind them")(window.leaDecor.of(char)) : "") || "elegant cozy interior") + (o.lightEn ? ", " + String(o.lightEn).slice(0, 60) : "");
     const pose = (o.poseEn ? sanitizeForHordePrompt(String(o.poseEn)).slice(0, 140) + ", both women in the picture" : "") || DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
     if (engine === "cloudflare") {
-      const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "");
+      const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "").replace(char.duo_blood ? /$^/ : /, (?:model proportions|long neck|average height|balanced curves|[A-Z][\w /]*? features)(?=,|\.)/g, "");
       return ("[[wide]] Photorealistic vertical photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
@@ -2812,16 +2812,24 @@
   /** « modern living room sofa » → « on a modern living room sofa » ; « penthouse windows » → « by penthouse windows ». */
   const cfWhere = (t) => { const p = t.replace(/^(?:in|at|on|inside)\s+(?=\S)/i, ""), h = p.split(/ (?:with|at|in|by|after) /)[0]; return (/(?:sofa|couch|bed|beach|terrace|rooftop|balcony|staircase(?: chandelier)?|street)$/i.test(h) ? "on " : /windows?$/i.test(h) ? "by " : "in ") + cfAn(p); };
   const cfCap = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
+  const CF_OUT = /^(?:terrasse|balcon|jardin|piscine|plage|lac|bateau|tente|foret|montagne|parc|rue|ferme|tennis)$/;
   function cfPhotoText(c, o) {
     const p = cfPerson(c), pose = cfPlain(o.pose), place = /sit|seat|lying|lie\b|reclin|sofa|couch|straddl|kneel|curled/i.test(o.pose || "") ? cfPlain(o.place) : cfPlain(o.place).replace(/\s+sofa$/i, ""), wear = cfPlain(o.outfit), extra = cfPlain(o.extra), light = cfPlain(o.light);
     const near = /center of the frame|close-?up|head and upper body/i.test(pose);
+    // Le décor a sa propre phrase, avec des meubles nommés ; « The photo is taken » sert aussi à reconnaître une image
+    // rendue sur fond uni, refaite une fois (LeaBridge.plainBackdrop). Un vrai studio photo demandé n'est pas concerné.
+    const d = o.decor, set = /backdrop|photo studio|photo set/i.test((d && d.name) || place), dot = (t) => String(t || "").replace(/\s*\.\s*/g, ", ");
+    const where = d ? (d.given ? cfWhere(dot(place).replace(/^[A-Z](?=[a-z]+ (?!sea))/, (m) => /^(?:Mediterranean|Paris|Italian|French)/.test(place) ? m : m.toLowerCase())) : d.prep + " " + dot(d.name)) + ", " + dot(d.obj) : place ? cfWhere(dot(place)) + ", with its real furniture and objects visible behind her" : "";
+    const DAY = CF_OUT.test((d && d.key) || "") ? ["Low golden evening light", "Soft morning sunlight", "Bright natural daylight"] : ["Warm lamp light in the evening", "Soft morning light through the window", "Low golden late-afternoon light"];
+    const lit = light ? cfCap(light) : d && /^(?:jacuzzi|club|bar|foire|concert|cinema|cave|parking)$/.test(d.key) ? "Warm low evening light" : /lamp|night|evening|dusk|sunset|morning|light/i.test(where) ? "Soft light from the side" : pickPromptVariant(DAY, "lea.cfLight." + String(c.id || ""), 1);
     const text = [
       (near ? "Photograph" : "Full-length photograph, head to shoes,") + " of " + p.who + ". " + p.body + ". " + (o.sober ? (/^[D-K]$/.test(p.cup) ? "She has a " + (p.cup === "D" ? "full" : "very large") + " natural bust, " + p.cup + "-cup" : p.bust) : p.bust) + ".",
       wear ? "She is dressed in " + wear + ", opaque" + (/^[E-K]$/.test(p.cup) && !o.sober ? ", the fabric stretched tight over her " + (p.cup === "E" ? "very large" : p.cup === "F" ? "huge" : "enormous") + " bust." : " and fitted to her real shape.") : "She is fully dressed.",
       p.looks + ".",
-      pose ? cfCap(pose) + (place ? ", " + cfWhere(place) : "") + "." : place ? "She is " + cfWhere(place) + "." : "",
+      pose ? cfCap(pose) + "." : "",
+      where ? (set ? "The set is " : "The photo is taken ") + where + "." : "",
       extra ? cfCap(extra) + "." : "",
-      (light ? cfCap(light) : "Soft natural light from the side") + ", realistic skin texture, candid 35mm photograph" + (near ? "." : ", the room visible around her whole body."),
+      lit + ", realistic skin texture, candid 35mm photograph" + (set ? "." : near ? ", the furnished place clearly visible behind her." : ", the whole furnished place visible in focus around her."),
     ].filter(Boolean).join(" ");
     return text.length <= 1590 ? text : text.slice(0, 1590).replace(/\s+\S*$/, "") + ".";
   }
@@ -2943,16 +2951,27 @@
     const FURNITURE = { salon: "the sofa", plage: "a sun lounger", bureau: "the desk", cuisine: "the kitchen counter",
       exterieur: "a garden bench" };
     if (ch.place && FURNITURE[ch.place]) pose = pose.replace(/\bthe bed\b/g, FURNITURE[ch.place]);
-    const ownPlaces = Array.isArray(c.places) ? c.places.filter(Boolean).map(String) : [];
-    let scene;
-    const memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
+    // Lieu : celui choisi ou celui de la conversation ; sinon celui de SON histoire (Noélie : le lit de son studio). Avant,
+    // huit lieux tirés au hasard (« grand hotel staircase »…) sans aucun meuble décrit : d'où des fonds de studio unis.
+    const DEC = window.leaDecor || null, memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
+    const NIGHT = /lingerie|nightie|nightgown|babydoll|negligee|\bbra\b|bralette|panties|teddy|corset(?! top)|garter|bodysuit|camisole|nightdress|pyjama|chemise|silk robe|satin robe/i;
+    let scene = "", decor = null;
     if (ch.placeEn) scene = sanitizeForHordePrompt(String(ch.placeEn)).slice(0, 120);
     else if (memPlace) scene = memPlace;
     else if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
-    else if (ch.place === "perso" && ownPlaces.length) scene = pickPromptVariant(ownPlaces, variantKey + ".ownp", 1);
-    else scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
+    if (scene && DEC) { const f = DEC.fromEn(scene); if (f) decor = Object.assign({}, f, { name: scene, given: true }); }
+    if (!scene && DEC) {
+      decor = DEC.of(c);
+      // Tenue de nuit ou pose allongée : une chambre, pas un bureau ni un palier
+      if ((NIGHT.test(outfit) && !decor.priv) || (/\b(?:lying|reclin)/i.test(pose) && !/bed|sofa|mattress/.test(decor.seat))) decor = DEC.byKey("chambre");
+      scene = [decor.name.replace(/^(?:an?|the) /, ""), decor.obj.replace(/\s*(?:right )?(?:behind|around) her\b/g, "")].join(", ").slice(0, 150).replace(/,[^,]*$/, "");
+    }
+    if (!scene) scene = pickPromptVariant(scenes, variantKey + ".scene", 3);
+    if (decor && CF_OUT.test(decor.key)) pose = pose.replace(/against (?:the )?doorframe/i, "against the railing").replace(/stepping out of (?:the )?doorway/i, "walking toward the camera").replace(/by (?:the )?window/i, "in the open air");
+    // « assise au bord du lit » dans une cuisine : sur ce qui s'y trouve vraiment
+    if (decor && !decor.given && !/\bbed\b/.test(decor.seat)) pose = pose.replace(/\b(?:on |the edge of )?(?:the )?bed(?: edge)?\b/g, (m) => (/^on /.test(m) ? "on " : /edge/.test(m) && !/^the edge/.test(m) ? "" : "") + decor.seat);
     const sceneLong = !!(ch && ch.poseEn);
-    if (forCloudflare && String(engine).toLowerCase() !== "nvidia") return cfPhotoText(c, { outfit, pose, place: scene, light: ch.lightEn, extra: ((t, n) => t.length > n ? t.slice(0, n).replace(/,?\s*[^,]*$/, "") : t)(cfPlain(extra), sceneLong ? 300 : 160) });
+    if (forCloudflare && String(engine).toLowerCase() !== "nvidia") return cfPhotoText(c, { outfit, pose, place: scene, decor, light: ch.lightEn, extra: ((t, n) => t.length > n ? t.slice(0, n).replace(/,?\s*[^,]*$/, "") : t)(cfPlain(extra), sceneLong ? 300 : 160) });
     const extraBit = String(extra || "").trim().slice(0, sceneLong ? 300 : forCloudflare ? 120 : 80);
 
     if (!sheetPrompt && forCloudflare) {
@@ -3209,7 +3228,7 @@
     const CITY = ["a fitted dark green knit dress to the knee and ankle boots", "a black midi dress with short sleeves and low heels", "a white blouse, dark straight trousers and loafers"];
     // Style (geek, gothique, extravagante) : on garde sa tenue de style, déjà sage
     const own = c.style && c.style !== "ultra-sexy" && Array.isArray(c.outfits) && c.outfits[0] ? String(c.outfits[0]) : "";
-    return cfPhotoText(c, { outfit: own || CITY[Math.max(0, attempt || 0) % CITY.length], pose: "standing relaxed, facing the camera with a friendly smile", place: "a bright living room", sober: true });
+    return cfPhotoText(c, { outfit: own || CITY[Math.max(0, attempt || 0) % CITY.length], pose: "standing relaxed, facing the camera with a friendly smile", place: "a bright living room", decor: window.leaDecor ? window.leaDecor.of(c) : null, sober: true });
   }
 
 
@@ -4360,6 +4379,9 @@
   }
   window.leaNvidiaImage = generateNvidiaImage;
   window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
+  /** Photo rendue sur un fond de studio uni alors qu'un décor était décrit : refaite une fois, décor en première phrase. */
+  function cfDecorAgain(prompt) { const m = String(prompt || "").match(/The photo is taken [^.]+\./); return m ? m[0] + " " + String(prompt).replace(m[0] + " ", "") : ""; }
+  function cfPlain1(key) { try { return !!(window.LeaAndroid && typeof window.LeaAndroid.plainBackdrop === "function" && window.LeaAndroid.plainBackdrop(String(key))); } catch (_) { return false; } }
   /** Modèle qui a vraiment dessiné l'image, visible dans sa fiche : un modèle de secours (Lucid, Phoenix, FLUX.1) répondait
    *  sans qu'on le sache, avec une demande coupée à 1 200 caractères. */
   function cfNoteModel(data, face) {
@@ -4471,6 +4493,15 @@
               try { data = JSON.parse(raw); } catch (_) {}
               if (data && data.galleryKey) {
                 cfNoteModel(data, false);
+                const again = !referenceB64 && !(options && options._again) ? cfDecorAgain(rawPrompt0) : "";
+                if (again && cfPlain1(data.galleryKey)) {
+                  try {
+                    const k2 = await generateCloudflareImage(again, st, character, Object.assign({}, options || {}, { _step: 1, noRef: true, _again: true }));
+                    const bad = cfPlain1(k2);
+                    try { window.LeaAndroid.deleteGalleryImage(String(bad ? k2 : data.galleryKey)); } catch (_) {}
+                    if (!bad) return k2;
+                  } catch (_) {}
+                }
                 try { localStorage.setItem("lea.cfKeyIndex", String(i)); } catch (_) {}
                 return String(data.galleryKey);
               }
