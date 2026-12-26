@@ -65,3 +65,11 @@ test("une réponse riche n'est plus réduite à son premier geste ; paroles sans
   // Narration nue sans aucune parole : reste un geste
   const g = await ask(lea, [A(lea.greeting), U("entre")], "*Je frissonne.* Je m'approche du feu, les mains tendues vers les flammes."); assert.ok(!/« Je m'approche/.test(g.out), g.out);
 });
+test("geste glissé dans une réplique, mot mis en valeur, « je rit » : remis en forme sans rien perdre", async () => {
+  const run = async (t) => (await ask(lea, [A(lea.greeting), U("ça va toi ?")], t)).out;
+  const a = await run("*Je pose le café devant toi.*\n« Adorable, c'est le mot ? *J'attrape mon stylo, je le repose.* Parce que moi, j'ai perdu le compte.\n\nEt toi ? *Je baisse la voix.* T'inquiète, je ne suis pas ton thérapeute. » *Je tourne la tête vers la fenêtre.*");
+  assert.match(a, /« Adorable, c'est le mot \? » \*J'attrape mon stylo, je le repose\.\* « Parce que moi, j'ai perdu le compte\. »/); assert.match(a, /« T'inquiète, je ne suis pas ton thérapeute\. » \*Je tourne la tête/);
+  const b = await run("*Je pose une main sur ton épaule, en pleine révérence.*\nAh, le complice ! Tu es un vrai *Mr. Bean* du stress, tu sais, tu fais ton sourire de réunion et tu crois que personne ne le voit. *Je rit en imitant ta voix.* \"Je suis *David* ! Homme d'affaires ! *Glou glou* !\" *Je fais des bulles avec les doigts.*");
+  assert.match(b, /« Ah, le complice ! Tu es un vrai Mr\. Bean du stress/); assert.match(b, /\*Je ris en imitant ta voix\.\*/); assert.match(b, /« Je suis David ! Homme d'affaires ! Glou glou ! »/);
+  for (const o of [a, b]) { assert.ok(!/«[^»]*\*[^»]*»/.test(o), o); assert.equal((o.match(/«/g) || []).length, (o.match(/»/g) || []).length); }
+});

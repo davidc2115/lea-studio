@@ -253,7 +253,9 @@
   function fix(reply, messages, opts) {
     const o = opts || {}, src = String(reply || "").replace(/[’‘ʼ]/g, "'"); if (words(src) < 4) return reply;
     const list = (Array.isArray(messages) ? messages : []).filter(talk), users = list.filter((m) => m.role === "user"), lastU = fold(clean((users[users.length - 1] || {}).content));
-    let t = presentTense(src); TYPO.forEach(([re, to]) => { t = t.replace(re, to); });
+    // « Je rit », « je tient » → « Je ris », « je tiens »
+    const V = (window.leaVoix && window.leaVoix.V31) || {};
+    let t = presentTense(src).replace(/(?<![\wÀ-ÿ])([Jj]e |[Jj]')((?:ne |n')?(?:me |m'|te |t'|le |la |l'|les |lui |y |en )?)([a-zà-ÿ]+)(?![\wÀ-ÿ])/g, (m, je, pr, v) => (V[v] && V[v] !== v && !/^(?:est|a|écrit|dit)$/.test(v) ? je + pr + V[v] : m)); TYPO.forEach(([re, to]) => { t = t.replace(re, to); });
     if (o.known) t = t.replace(/(?<![\wÀ-ÿ])((?:avec|laisser|accueillir|héberger) )une inconnue(?= (?:trempée|mouillée|sur (?:leur|son|ton) seuil|à (?:leur|sa|ta) porte|chez))/gi, "$1une invitée");
     // Un autre homme (ou un prénom) cité dans la réponse ou les derniers messages : « il » peut être lui, on n'y touche pas
     const near = [src].concat(list.slice(-5).map((m) => clean(m.content))).join(" \n").replace(/(?:le|du|au) père de (?:ta|ma|ton|mon)(?: meilleure)? (?:amie|copine|pote)/gi, " ");

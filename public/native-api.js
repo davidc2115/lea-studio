@@ -7869,6 +7869,17 @@
    */
   function normalizeRpFormat(text) {
     let s = String(text || "").replace(/\*\*([^*]+)\*\*/g, "*$1*").replace(/\r/g, "");
+    s = s.replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »").replace(/[“]([^”\n]{2,400})[”]/g, "« $1 »");
+    // 0) « un vrai *Mr. Bean* du stress » : mot mis en valeur, pas un geste
+    s = s.replace(/([a-zà-ÿ,'’] )\*([^*\n]{2,28})\*(?=[ ,.!?;…»])/g, (m, a, w) => (/^(?:je |j['’]|tu |un |une |le |la |les |mes |mon |ma |en |[a-zà-ÿ]+(?:ant|e|s) )/i.test(w) || w.trim().split(/\s+/).length > 3 || !/^[A-ZÀ-Ý]/.test(w) ? m : a + w));
+    // 0b) geste glissé DANS une réplique (« Bon. *Je souris.* On y va ? ») → la réplique est ouverte et refermée autour
+    s = s.replace(/«([^«»]*)»/g, (m, inner) => {
+      if (!/\*[^*]+\*/.test(inner)) return m;
+      // Un ou deux mots (« *Glou glou* ! ») : mis en valeur, dits aussi
+      const said = inner.replace(/\*([^*]+)\*/g, (g, w) => (w.trim().split(/\s+/).length < 3 && !/^\s*(?:je|j['’])/i.test(w) ? w : g));
+      if (!/\*[^*]+\*/.test(said)) return "«" + said + "»";
+      return said.split(/(\*[^*]+\*)/).map((p) => (/^\*/.test(p) ? p.trim() : p.split(/\n+/).map((x) => (/[A-Za-zÀ-ÿ]{2,}/.test(x) ? "« " + x.trim() + " »" : "")).join("\n"))).join(" ");
+    });
     // 1) astérisques ouverts sur plusieurs lignes : fermés en fin de ligne, rouverts au début de la suivante
     let out = "", open = false;
     for (let i = 0; i < s.length; i++) {
@@ -8219,7 +8230,9 @@
     // nue après une réplique restait en blanc, comme si elle était dite)
     const hasSpeech = /«[^»]+»/.test(text);
     // Aucun « » mais des *gestes* : le reste est ce qu'elle DIT (« *Je recule.* Je veux dire… enfin, pardon. » passait en geste)
-    const talkBare = !hasSpeech && /\*[^*\n]{6,}\*/.test(text);
+    // (même chose quand une seule citation est entre « » et que presque toutes ses paroles sont nues)
+    const cnt = (x) => (String(x).match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length, bareTxt = String(text).replace(/\*[^*]+\*|«[^»]*»|\([^()]*\)/g, " ");
+    const talkBare = /\*[^*\n]{6,}\*/.test(text) && (!hasSpeech || ((text.match(/\*[^*\n]{6,}\*/g) || []).length >= 2 && cnt(bareTxt) > 12 && cnt(bareTxt) > 1.5 * cnt((text.match(/«[^»]*»/g) || []).join(" "))));
     const GESTE = /^(?:je |j['’])(?:me |m['’]|te |t['’]|le |la |les |l['’])?(?:approch|avanc|recul|pos|dépos|prend|regard|baiss|rel[èe]v|l[èe]v|hoch|serr|crois|tir|gliss|mord|sour|frissonn|rest|tourn|retourn|referm|ouvr|entr|sèch|essui|assoi|assied|install|dirig|appui|penche|tend|attrap|saisi|ramass|pass|secou|détourn|fix|souffl|frott|cale|adoss|agenouill|redress|fig)/i;
     const dress = (seg) => {
       const t = seg.trim().replace(/^[,;]\s*/, "");
@@ -8243,7 +8256,7 @@
     paras = paras.map((p) => p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).map((seg) => {
       if (!seg.trim() || /^(\*|«|\()/.test(seg)) return seg;
       // Une pensée suivie d'un geste dans le même bloc (« C'est bizarre… Je pousse la porte. ») : phrase par phrase
-      const ss = hasSpeech ? (seg.trim().match(/(?:[^.!?…]|(?:…|\.\.\.)(?=\s*[a-zà-ÿ]))+[.!?…]*/g) || [seg]).map((x) => x.trim()).filter(Boolean) : [seg];
+      const ss = hasSpeech && !talkBare ? (seg.trim().match(/(?:[^.!?…]|(?:…|\.\.\.)(?=\s*[a-zà-ÿ]))+[.!?…]*/g) || [seg]).map((x) => x.trim()).filter(Boolean) : [seg];
       if (ss.length < 2) return dress(seg);
       const kinds = ss.map((x) => dress(x)), out = [];
       kinds.forEach((x) => { const last = out[out.length - 1], a = x[0], b = last && last[0]; if (last && a === b && /[*(«]/.test(a)) out[out.length - 1] = a === "«" ? last.replace(/\s*»$/, " ") + x.replace(/^«\s*/, "") : last.slice(0, -1) + " " + x.slice(1); else out.push(x); });
