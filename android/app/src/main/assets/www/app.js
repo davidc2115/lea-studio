@@ -214,6 +214,24 @@ function persistGeneratedImage(charId, dataUrl) {
   return dataUrl;
 }
 
+// ---------- Réglages › Réalisme (realisme.js) ----------
+window.leaRealismState = () => state;
+window.leaRealismSrc = (k) => resolveImgSrc(k);
+window.leaRealismToast = (t) => toast(t);
+/** Copie retouchée ajoutée à la galerie ; l'original et la photo de profil ne changent pas. */
+window.leaRealismSave = (charId, dataUrl, fromKey, c) => {
+  const key = persistGeneratedImage(charId, dataUrl);
+  if (!key || String(key).indexOf("gallery:") !== 0) return "";
+  persistImageToCharacter(charId, key, c, { noAutoCover: true });
+  try { window.leaSaveImgMeta(key, Object.assign({}, (typeof imgMeta === "function" && imgMeta(fromKey)) || {}, { realism: true, from: fromKey })); } catch (_) {}
+  return key;
+};
+window.leaRealismDownload = (dataUrl) => {
+  const name = "lea-realisme-" + Date.now() + ".jpg";
+  if (window.LeaAndroid && window.LeaAndroid.saveBase64ToDownloads) return !!window.LeaAndroid.saveBase64ToDownloads(dataUrl, name);
+  const a = document.createElement("a"); a.href = dataUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove(); return true;
+};
+
 // ---------- Images en arrière-plan (Android) ----------
 /** Met une image AI Horde en file côté Android ; renvoie {jobId} (ou le résultat complet sur une ancienne appli). */
 async function hordeEnqueue(body) {
@@ -3230,10 +3248,11 @@ function renderSettings() {
   root.innerHTML = `
     <div class="set-status" id="set-status-cards">${statusCards(s)}</div>
     <div class="prof-tabs set-tabs" role="tablist">
-      ${[["general", "Général"], ["ia", "Clés IA"], ["images", "Images"], ["memoire", "Mémoire"], ["donnees", "Données"]]
+      ${[["general", "Général"], ["ia", "Clés IA"], ["images", "Images"], ["realisme", "Réalisme"], ["memoire", "Mémoire"], ["donnees", "Données"]]
         .map(([k, l]) => `<button type="button" role="tab" class="prof-tab${tab === k ? " is-active" : ""}" data-tab="${k}">${l}</button>`).join("")}
     </div>
 
+    ${P("realisme", window.leaRealism ? window.leaRealism.html() : "")}
     ${P("general", `
       ${typeof privacyHtml === "function" ? privacyHtml() : ""}
       <div class="section">
@@ -3558,6 +3577,7 @@ function renderSettings() {
       }
     });
   });
+  if (window.leaRealism) window.leaRealism.bind(root);
   // Onglets
   root.querySelectorAll(".set-tabs .prof-tab").forEach((b) => {
     b.onclick = () => {
