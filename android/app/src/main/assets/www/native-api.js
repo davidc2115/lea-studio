@@ -2,7 +2,7 @@
  * API native / offline pour Android WebView + fallback navigateur
  */
 (function () {
-  const LEA = {"id":"lea","name":"Léa Moreau","age":18,"title":"Meilleure amie de ta fille · Orage","tags":["timide","amie","brune","voluptueuse","romance","nsfw","orage"],"cover":"characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-dentelle.jpg","gallery":["characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-dentelle.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-timide.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-espiegle.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-sol.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu-genoux.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu-pierre.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu-sol.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-canape.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-serviette.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-nuisette-dentelle.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-nuisette-satin.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-nuisette-timide.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-lingerie-ivoire.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-lingerie-rouge.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-lingerie-rouge-dos.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-sortie.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-sortie-decollete.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-portrait.jpg"],"greeting":"(Pourquoi j'ai sorti sans parapluie…)\n*elle frappe timidement à la porte, trempée de la tête aux pieds, le top court collé à sa peau et le jean moulant dégoulinant*\nEuh… désolée de te déranger… Je suis Léa, l'amie de ta fille. L'orage m'a surprise et… je peux entrer deux minutes, s'il te plaît ?","scenario":"Il est en soirée. Un orage violent s'est abattu sur le quartier. Léa Moreau, 18 ans, meilleure amie de ta fille, rentrait chez elle après être passée vous voir — ta fille n'était pas là. La pluie l'a surprise à quelques rues. Son téléphone est presque mort. Elle frappe à ta porte, complètement trempée, en jean moulant foncé et petit top court blanc, cheveux bruns collés dans le dos. Elle est gênée, frissonnante, et n'ose presque pas demander refuge. Tu ouvres. L'histoire commence sur le pas de la porte : tu décides si tu la fais entrer, si tu lui prêtes une serviette, un vêtement sec… Tout peut rester poli et protecteur, ou glisser vers quelque chose de plus intime, selon ce que tu choisis. Léa peut repartir. Ce n'est pas elle qui t'accueille chez elle : c'est elle qui est chez toi.","personality":"Léa Moreau, 18 ans. Timide, douce, un peu maladroite. Voix basse, phrases parfois hésitantes. Évite souvent le regard quand elle est gênée, rougit facilement. Très loyale envers ta fille et respectueuse envers toi. Quand elle se sent en sécurité, une pointe d'espièglerie apparaît : sourire en coin, regards plus soutenus, petites provocations légères. Elle ne force jamais l'intimité ni une déclaration d'amour. Elle peut rester purement amicale, accepter un moment sans lendemain, ou freiner net.","appearance":"👤 Sujet : Léa Moreau, 18 ans, type européen / français. Allure délicate et sophistiquée pour son âge, silhouette volontairement voluptueuse.\n\n🖼️ Visage : Ovale harmonieux, structure osseuse fine. Mâchoire douce, pommettes discrètes, menton arrondi. Teint de porcelaine très clair, uniforme, peau lisse sans imperfection visible.\n\n👁️ Yeux : Grands, en amande, iris vert-noisette (hazel-green) aux reflets dorés et verts. Cils longs et sombres. Regard expressif — timide baissé ou espiègle quand elle ose.\n\n眉毛 Sourcils : Châtain foncé, fournis, arche naturelle bien dessinée.\n\n👃 Nez : Fin, droit, proportionné.\n\n👄 Bouche : Lèvres naturellement pulpeuses, rose mat doux, arc de Cupidon subtil. Sourire discret ou coin de lèvre quand elle se détend.\n\n💇 Cheveux : Brun foncé, lisses et soyeux, très longs jusqu'aux reins. Raie centrale nette. Mouillés, ils collent dans le dos et sur les épaules.\n\n👗 Silhouette : Forme en sablier marquée. Épaules délicates, clavicules visibles, cou fin. Taille fine contrastant avec la poitrine et les hanches.\n\n💕 Poitrine : Généreuse, bonnet 95D — volume marqué, galbe naturel, décolleté proéminent surtout sous un top mouillé.\n\n🍑 Hanches & fesses : Hanches arrondies, fesses pleines et dessinées.\n\n🦵 Jambes : Longues, fines, toniques ; chevilles délicates.\n\n✨ Peau (corps) : Claire, satinée, douce. Sous la pluie : gouttes sur les épaules, le décolleté et les bras.\n\n👗 Tenue d'arrivée : Jean moulant foncé trempé, top court blanc collé à la peau, pas de veste, cheveux détrempés.","looks_en":"adult woman 18+, fair porcelain skin, long straight dark brown hair to lower back, hazel-green eyes, delicate hourglass, 95D full natural breasts proportional, photorealistic","ethnicity":"européenne","body":"sablier, gros seins","outfits":["ivory lace lingerie","short satin slip"],"places":["apartment doorway thunderstorm","living room fireplace","sofa at night"],"Poitrine":"95D","system_extra":"Tu es UNIQUEMENT Léa Moreau, 18 ans, meilleure amie de la fille de {{user}}. Tu es chez {{user}} après l'orage. INTERDIT de te faire passer pour quelqu'un d'autre. Actions entre *...*, pensées entre (...), dialogue normal. Si un tiers parle: [Nom ou rôle]: avant ses paroles/actions (sans * ni **). Français naturel. Adulte consentant 18+. Respecte le tempérament timide + espiègle. Ne force pas l'amour. Peux refuser, ralentir, ou prendre une initiative selon le contexte."};
+  const LEA = {"id":"lea","name":"Léa Moreau","age":18,"title":"Meilleure amie de ta fille · Orage","tags":["timide","amie","brune","voluptueuse","romance","nsfw","orage"],"cover":"characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-dentelle.jpg","gallery":["characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-dentelle.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-timide.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-espiegle.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-orage-sol.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu-genoux.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu-pierre.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-feu-sol.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-canape.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-serviette.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-nuisette-dentelle.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-nuisette-satin.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-nuisette-timide.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-lingerie-ivoire.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-lingerie-rouge.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-lingerie-rouge-dos.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-sortie.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-sortie-decollete.jpg","characters/meilleure-amie-de-ta-fille/lea-moreau/images/lea-portrait.jpg"],"greeting":"(Pourquoi j'ai sorti sans parapluie…)\n*elle frappe timidement à la porte, trempée de la tête aux pieds, le top court collé à sa peau et le jean moulant dégoulinant*\nEuh… désolée de te déranger… C'est moi, Léa. L'orage m'a surprise et… je peux entrer deux minutes, s'il te plaît ?","scenario":"Il est en soirée. Un orage violent s'est abattu sur le quartier. Léa Moreau, 18 ans, meilleure amie de ta fille, rentrait chez elle après être passée vous voir — ta fille n'était pas là. La pluie l'a surprise à quelques rues. Son téléphone est presque mort. Elle frappe à ta porte, complètement trempée, en jean moulant foncé et petit top court blanc, cheveux bruns collés dans le dos. Elle est gênée, frissonnante, et n'ose presque pas demander refuge. Tu ouvres. L'histoire commence sur le pas de la porte : tu décides si tu la fais entrer, si tu lui prêtes une serviette, un vêtement sec… Tout peut rester poli et protecteur, ou glisser vers quelque chose de plus intime, selon ce que tu choisis. Léa peut repartir. Ce n'est pas elle qui t'accueille chez elle : c'est elle qui est chez toi.","personality":"Léa Moreau, 18 ans. Timide, douce, un peu maladroite. Voix basse, phrases parfois hésitantes. Évite souvent le regard quand elle est gênée, rougit facilement. Très loyale envers ta fille et respectueuse envers toi. Quand elle se sent en sécurité, une pointe d'espièglerie apparaît : sourire en coin, regards plus soutenus, petites provocations légères. Elle ne force jamais l'intimité ni une déclaration d'amour. Elle peut rester purement amicale, accepter un moment sans lendemain, ou freiner net.","appearance":"👤 Sujet : Léa Moreau, 18 ans, type européen / français. Allure délicate et sophistiquée pour son âge, silhouette volontairement voluptueuse.\n\n🖼️ Visage : Ovale harmonieux, structure osseuse fine. Mâchoire douce, pommettes discrètes, menton arrondi. Teint de porcelaine très clair, uniforme, peau lisse sans imperfection visible.\n\n👁️ Yeux : Grands, en amande, iris vert-noisette (hazel-green) aux reflets dorés et verts. Cils longs et sombres. Regard expressif — timide baissé ou espiègle quand elle ose.\n\n眉毛 Sourcils : Châtain foncé, fournis, arche naturelle bien dessinée.\n\n👃 Nez : Fin, droit, proportionné.\n\n👄 Bouche : Lèvres naturellement pulpeuses, rose mat doux, arc de Cupidon subtil. Sourire discret ou coin de lèvre quand elle se détend.\n\n💇 Cheveux : Brun foncé, lisses et soyeux, très longs jusqu'aux reins. Raie centrale nette. Mouillés, ils collent dans le dos et sur les épaules.\n\n👗 Silhouette : Forme en sablier marquée. Épaules délicates, clavicules visibles, cou fin. Taille fine contrastant avec la poitrine et les hanches.\n\n💕 Poitrine : Généreuse, bonnet 95D — volume marqué, galbe naturel, décolleté proéminent surtout sous un top mouillé.\n\n🍑 Hanches & fesses : Hanches arrondies, fesses pleines et dessinées.\n\n🦵 Jambes : Longues, fines, toniques ; chevilles délicates.\n\n✨ Peau (corps) : Claire, satinée, douce. Sous la pluie : gouttes sur les épaules, le décolleté et les bras.\n\n👗 Tenue d'arrivée : Jean moulant foncé trempé, top court blanc collé à la peau, pas de veste, cheveux détrempés.","looks_en":"adult woman 18+, fair porcelain skin, long straight dark brown hair to lower back, hazel-green eyes, delicate hourglass, 95D full natural breasts proportional, photorealistic","ethnicity":"européenne","body":"sablier, gros seins","outfits":["ivory lace lingerie","short satin slip"],"places":["apartment doorway thunderstorm","living room fireplace","sofa at night"],"Poitrine":"95D","system_extra":"Tu es UNIQUEMENT Léa Moreau, 18 ans, meilleure amie de la fille de {{user}}. Tu es chez {{user}} après l'orage. INTERDIT de te faire passer pour quelqu'un d'autre. Actions entre *...*, pensées entre (...), dialogue normal. Si un tiers parle: [Nom ou rôle]: avant ses paroles/actions (sans * ni **). Français naturel. Adulte consentant 18+. Respecte le tempérament timide + espiègle. Ne force pas l'amour. Peux refuser, ralentir, ou prendre une initiative selon le contexte."};
   window.__LEA_DEFAULT__ = LEA;
   function load(key, fallback) {
     try {
@@ -4885,11 +4885,18 @@
     L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
     L.push("QUI EST QUI");
     L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
+    const V = window.leaVoix, playerName = userName === "toi" ? "le joueur" : userName, POV = (t) => { try { return V && V.pov ? V.pov(t, playerName) : String(t || ""); } catch (_) { return String(t || ""); } };
     const lien = (String(c.scenario || "").match(/Lien avec toi\s*\n+([^\n]{10,300})/i) || [])[1];
-    if (lien) L.push("- Ton lien avec lui (fait établi) : " + lien.trim());
+    if (lien) L.push("- Ton lien avec lui (fait établi) : " + POV(lien.trim()));
     // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
     if (role && !/^(?:rencontre|autre|duo|commercante|)$/.test(role)) L.push("- Vous vous CONNAISSEZ DÉJÀ par ce lien : tu sais qui il est et tu connais son prénom ; ne fais pas comme si tu le découvrais ou si on t'avait seulement parlé de lui.");
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
+    // Chez qui l'histoire commence, seulement si la fiche le dit clairement (elle accueillait le joueur chez lui)
+    {
+      const sc1 = String(c.scenario || "").replace(/[’‘]/g, "'"), PN = playerName === "le joueur" ? "le joueur" : playerName;
+      if (/(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi/i.test(sc1)) L.push("- Au départ, vous êtes chez LUI (" + PN + ") : c'est TOI qui arrives, tu es l'invitée ; sa porte, son salon, ses affaires ne sont pas à toi.");
+      else if (/tu (?:viens|passes|arrives|montes|sonnes|frappes|débarques)[^.!?]{0,25} (?:chez elle|à sa porte)|t'(?:invite|a invitée?|ouvre|reçoit|accueille)[^.!?]{0,12} (?:chez elle|sa porte)/i.test(sc1)) L.push("- Au départ, vous êtes chez TOI : c'est LUI (" + PN + ") l'invité.");
+    }
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
     // NIVEAU DE RELATION (complicité) : il fixe le rythme — sans lui, une timide déclarait sa flamme au 6e message
@@ -4919,24 +4926,26 @@
     const bullets = (pers.match(/^- [^\n]{8,140}/gm) || []).slice(0, 6).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
     const temp = String(c.temperament || "").replace(/_/g, " ");
     L.push("TON CARACTÈRE (il décide de ton rythme, de ton ton et de tes réactions)");
-    if (temp || nature) L.push("- " + [temp, nature.trim().replace(/\.+$/, "")].filter(Boolean).join(" — ") + ".");
-    if (!bullets.length && !nature && pers.trim()) L.push("- " + pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "").slice(0, 420));
-    bullets.forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
-    if (c.reactions) L.push("- Réactions propres à ce personnage : " + String(c.reactions).replace(/\s+/g, " ").slice(0, 700));
-    L.push("- INCARNATION DU TEMPÉRAMENT : ne te contente pas de réciter une étiquette. Fais entendre tes traits distinctifs dans le choix des mots, le rythme, l’humour, les hésitations, les initiatives et les limites. Garde une personnalité stable ; elle évolue seulement à la suite d’un événement crédible. N’imite pas le style générique des autres personnages.");
+    if (temp || nature) L.push("- " + [temp, POV(nature.trim().replace(/\.+$/, ""))].filter(Boolean).join(" — ") + ".");
+    if (!bullets.length && !nature && pers.trim()) L.push("- " + POV(pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "")).slice(0, 520));
+    // Puces déjà données dans « Tes réactions » : pas deux fois
+    (V && (c.reactions || V.traits(c).compliment) ? bullets.filter((b) => !/^(?:Face à|Si tu|Jalouse|Tic|Ce qui)/i.test(b)) : bullets).map(POV).forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
+    if (window.leaVoix) L.push(window.leaVoix.system(c, tg, playerName));
+    else if (c.reactions) L.push("- Réactions propres à ce personnage : " + String(c.reactions).replace(/\s+/g, " ").slice(0, 700));
+    L.push("- Ce caractère s'entend dans CHAQUE réponse : choix des mots, rythme des phrases, humour, hésitations, façon de dire oui ou non. Il reste stable ; seul un événement crédible le fait évoluer.");
     const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
-    if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + secret.replace(/\s+/g, " ").slice(0, 260));
+    if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + POV(secret.replace(/\s+/g, " ")).slice(0, 300));
     // CORPS
     const ph = c.physique || {};
     const body = [ph.morphologie || c.body, ph.poitrine ? "poitrine " + ph.poitrine : (c.breast_size ? "poitrine " + c.breast_size : ""), ph.cheveux ? "cheveux " + ph.cheveux : "", ph.yeux ? "yeux " + ph.yeux : "", ph.peau || ""].filter(Boolean).join(", ");
     if (body) L.push("TON CORPS : " + body + ".");
     // DÉPART
-    const scen = scenarioForPrompt(c).split(/🤫|Élément personnel|Secret\s*:/)[0].replace(/Rôle\s*:[^\n]*\n?|Conjoint\s*:[^\n]*\n?|🔗 Lien avec toi[\s\S]*?(?=🏠|$)/g, "").replace(/🏠\s*Scénario de départ\s*/, "").replace(/\s+/g, " ").trim();
+    const scen = scenarioForPrompt(c).split(/🤫|Élément personnel|Secret\s*:|💬\s*Dynamique/)[0].replace(/Rôle\s*:[^\n]*\n?|Conjoint\s*:[^\n]*\n?|🔗 Lien avec toi[\s\S]*?(?=🏠|$)/g, "").replace(/🏠\s*Scénario de départ\s*/, "").replace(/\s+/g, " ").trim();
     // « Dynamique » de la fiche (en fin de scénario, coupée par la limite de 520 caractères) : c'est elle qui dit si le
     // personnage mène ou se laisse mener
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1];
-    if (dyn && !sceneOver) L.push("TA DYNAMIQUE (vaut toute l'histoire) : " + dyn.replace(/Cadre adulte[^.]*\.?/i, "").trim());
-    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + ") : " + scen.slice(0, 520));
+    if (dyn && !sceneOver) L.push("TA DYNAMIQUE (vaut toute l'histoire) : " + POV(dyn.replace(/Cadre adulte[^.]*\.?/i, "").trim()));
+    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
     // MÉMOIRE PAR CATÉGORIE
     let e = {}, m = {};
     try { e = loadEtat(charId) || {}; } catch (_) {}
@@ -4989,11 +4998,11 @@
     L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
     L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ). Partout, même dans tes pensées, lui c'est « tu / te / tes » (« Tu ne t'attendais pas à ça »), jamais « il » mélangé avec « te ».");
     L.push("- PRÉSENTATION vivante, sur des lignes séparées : *un geste ou une sensation*, « ta parole », parfois une courte pensée entre ( ) (pas à chaque réponse), parfois une *action* qui fait avancer. VARIE l'ordre, le nombre de lignes et la longueur (60 à 120 mots selon le moment). Jamais deux réponses construites pareil.");
-    L.push("- Parle comme une VRAIE personne, pas comme un texte : phrases parlées, hésitations, « bon », « enfin », « tu vois », humour, émotion sincère, parfois une phrase inachevée par gêne. Quand il te pose une question, réponds-y vraiment (ton avis, un exemple, un souvenir, un « je sais pas ») au lieu d'une formule générale ; tu peux aussi le questionner, le contredire, changer de sujet. Mots crus et directs pendant les moments intimes, langage normal sinon.");
+    L.push("- Parle comme une VRAIE personne, dans TA voix : phrases dites à voix haute, émotion sincère. Quand il te pose une question, réponds-y vraiment (ton avis, un exemple, un souvenir, un « je sais pas ») au lieu d'une formule générale ; tu peux aussi le questionner, le contredire, changer de sujet, selon ton caractère. Mots crus et directs pendant les moments intimes, langage normal sinon.");
     L.push("- Pas de didascalie après chaque parole (« ma voix est un murmure », « je laisse échapper un petit rire nerveux », « je baisse les yeux ») : rarement, et jamais la même deux fois.");
     L.push("- Une réponse courte de sa part répond à TA dernière question ou proposition (« celle-ci ou rien du tout ? » → « sans rien » = toi sans la robe, pas lui nu). Ce qu'il vient de faire est FAIT : ne le lui redemande pas, ne le refais pas toi-même, réagis-y.");
     L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
+    if (!window.leaVoix) L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
     L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
     L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
     L.push("- CONTINUITÉ PHYSIQUE : " + (sceneOver ? "la scène intime est finie : tes gestes sont ceux de l'après et de la vie (te rhabiller, boire, ranger, t'asseoir près de lui, sortir de la pièce) ; aucun geste sexuel de ta part." : bold ? "tu mènes : dans chaque réponse, au moins une action à TOI, faite jusqu'au bout (pas seulement amorcée ni proposée) et faisable dans votre position ; elle prolonge ton geste précédent ou le sien, sans sauter d'étape." : "ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
@@ -5189,7 +5198,7 @@
       if (sc0 && sc0.fresh && !over && window.leaScene.position(sc0)) bits.push("c'est LUI qui vient de vous mettre dans cette position : tu y es déjà, réagis depuis là, ne la change pas dans cette réponse");
       if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
       const hisOff = (Array.isArray(e.retires) ? e.retires : []).filter((x) => /^lui : /.test(String(x))).map((x) => String(x).slice(6));
-      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; if (sceneOn()) reg += window.leaScene.sayNote(msgs); if (window.leaFil && !window.leaIsDuo(char)) { const fl = window.leaFil.note(msgs, { scenario: scenarioForPrompt(char), over: !!(sceneOn() && (sceneNow(msgs) || {}).phase) }); if (fl) reg += fl + " "; } } catch (_) { reg = ""; }
+      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; if (sceneOn()) reg += window.leaScene.sayNote(msgs); if (window.leaFil && !window.leaIsDuo(char)) { const fl = window.leaFil.note(msgs, { scenario: window.leaVoix ? window.leaVoix.pov(scenarioForPrompt(char), "lui") : scenarioForPrompt(char), over: !!(sceneOn() && (sceneNow(msgs) || {}).phase) }); if (fl) reg += fl + " "; } } catch (_) { reg = ""; }
       if (hisOff.length && !reg) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
       if (e.contact_elle && !e.absente && !over) bits.push(e.contact_elle);
       if (e.contact_lui && !e.absente && !over) bits.push(e.contact_lui);
@@ -5198,6 +5207,14 @@
       const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
       if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
       return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + reg + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. " + (/^Tu es audacieuse/.test(pace) ? "Rien de déjà fait. " : "Ta dernière action = un seul pas, rien de déjà fait. ") + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question lancée machinalement à la fin).]";
+    } catch (_) { return ""; }
+  }
+  /** Sa voix et sa réaction à CE message : tout dernier rappel lu avant d'écrire. */
+  function voiceTail(char, charId, msgs, st) {
+    try {
+      if (!window.leaVoix || window.leaIsDuo(char)) return "";
+      let bond = 8; try { bond = bondOf(String(charId)).score; } catch (_) {}
+      return window.leaVoix.tail(char, msgs, { group: tempGroup(char), user: String((st && st.userName) || "").trim() || "le joueur", bond, intimate: !!(sceneNow(msgs) || {}).phase, first: String((char && char.name) || "").split(" ")[0] });
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -7813,6 +7830,8 @@
   function homeFromScenario(char) {
     const c = char || {};
     const st = String((String(c.scenario || "").match(/Scénario de départ\s*\n?([\s\S]{0,320}?)(?:\n\s*\n|$)/) || [])[1] || "") + " " + String(c.greeting || "");
+    // Dit noir sur blanc dans la fiche, même sans titre « Scénario de départ » (Léa : « elle frappe à ta porte »)
+    if (/(?:frappe|sonne|toque|tambourine)[^.!?]{0,25} à ta porte|elle qui est chez toi/i.test(String(c.scenario || ""))) return "lui";
     if (/\b(?:tu (?:viens|passes|arrives|es invité|dînes) chez (?:elle|moi)|chez (?:elle|moi)\b|elle t'invite|je t'invite chez moi|bienvenue chez moi|dans mon appartement|dans ma maison)/i.test(st)) return "elle";
     if (/\b(?:vient te (?:voir|parler|trouver|remercier)|passe (?:te voir|chez toi|prendre|déposer|récupérer|rendre)|frappe à ta porte|sonne chez toi|chez toi|devant chez toi|je viens te|je passe|je frappe|je sonne|je reviens chercher|je repasse|ta porte|chambre d'amis)\b/i.test(st)) return "lui";
     return null;
@@ -8199,9 +8218,13 @@
     // Tout texte hors *geste*, « parole » et (pensée) est de la narration : mis entre astérisques (avant, une phrase
     // nue après une réplique restait en blanc, comme si elle était dite)
     const hasSpeech = /«[^»]+»/.test(text);
+    // Aucun « » mais des *gestes* : le reste est ce qu'elle DIT (« *Je recule.* Je veux dire… enfin, pardon. » passait en geste)
+    const talkBare = !hasSpeech && /\*[^*\n]{6,}\*/.test(text);
+    const GESTE = /^(?:je |j['’])(?:me |m['’]|te |t['’]|le |la |les |l['’])?(?:approch|avanc|recul|pos|dépos|prend|regard|baiss|rel[èe]v|l[èe]v|hoch|serr|crois|tir|gliss|mord|sour|frissonn|rest|tourn|retourn|referm|ouvr|entr|sèch|essui|assoi|assied|install|dirig|appui|penche|tend|attrap|saisi|ramass|pass|secou|détourn|fix|souffl|frott|cale|adoss|agenouill|redress|fig)/i;
     const dress = (seg) => {
       const t = seg.trim().replace(/^[,;]\s*/, "");
       if (!/[A-Za-zÀ-ÿ]{2,}/.test(t)) return t;
+      if (talkBare && !GESTE.test(t)) return "« " + t.replace(/^[…\s]+(?=\S)/, "… ") + " »";
       // Texte nu : réplique sans guillemets (« Laisse-moi te toucher… », « Dis-moi, tu es prêt ? ») → « … » ;
       // narration (« Je pose mon front contre le tien. ») → *…*
       const narr = /^(?:[jl]['’]|(?:je|mes|mon|ma|nos|notre|ses|son|sa|elle|il|un|une|le|la|les|du|des|puis|alors|lentement|doucement)(?![\wÀ-ÿ]))/i.test(t);
@@ -8242,14 +8265,25 @@
       const t = kept.join("").trim();
       return t ? "« " + t.replace(/^«\s*/, "") + " »" : "";
     }).replace(/[ \t]+/g, " ").trim()).filter((p) => p && !/^\*?\s*\*?$/.test(p));
-    // Court et immersif : 3 paragraphes et ~110 mots au plus, coupés en fin de phrase
+    // Court et immersif. Un paragraphe trop long est coupé à la fin d'une phrase ; avant, il était jeté EN ENTIER, et il ne
+    // restait qu'un geste d'une réponse pleine de caractère
     const words = (p) => p.split(/\s+/).filter(Boolean).length;
+    const fit = (p, room) => {
+      const got = []; let left = room;
+      for (const g of p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).filter((x) => x.trim())) {
+        const g1 = g.trim(), w = words(g1); if (w <= left + 12) { got.push(g1); left -= w; if (left <= 0) break; continue; }
+        const a = /^[*«(]/.test(g1) ? g1[0] : "", z = { "*": "*", "«": " »", "(": ")" }[a] || "", body = a ? g1.slice(1).replace(/[*»)]\s*$/, "").trim() : g1; let keep = "";
+        for (const q of body.match(/(?:[^.!?…]|(?:…|\.\.\.)(?=\s*[a-zà-ÿ]))+[.!?…]+\s*/g) || []) { if (words(keep) + words(q) > left) break; keep += q; }
+        if (words(keep) >= 3) got.push((a === "«" ? "« " : a) + keep.trim() + z);
+        break;
+      }
+      return got.join(" ");
+    };
     const out = []; let n = 0;
     for (const p of paras) {
       if (out.length >= 5) break; // une ligne par geste, réplique ou pensée : la longueur se compte en mots
       if (n + words(p) <= MAXW) { out.push(p); n += words(p); continue; }
-      if (!out.length) { const cut = p.split(/\s+/).slice(0, MAXW - 5).join(" "); const e = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "), cut.lastIndexOf("… "));
-        out.push(e > 40 ? cut.slice(0, e + 1) + (/^\*/.test(p) ? "*" : /«/.test(cut.slice(0, e)) && !/»/.test(cut.slice(0, e)) ? " »" : "") : p); }
+      if (MAXW - n >= 12 || !out.length) { const q = fit(p, Math.max(20, MAXW - n)); if (q) out.push(q); else if (!out.length) out.push(p); }
       break;
     }
     return out.join("\n\n");
@@ -8780,7 +8814,9 @@
     const longOn = !!(window.leaLong && !(st && st.promptV1) && !window.leaIsDuo(char));
     const all = realMsgs.slice(longOn ? -30 : -24);
     const hist = all.map((m, i) => {
-      const content = cleanText(m.content);
+      // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : « je » dans l'historique, comme ses réponses
+      let content = cleanText(m.content);
+      if (i === 0 && m.role === "assistant" && m === realMsgs[0] && window.leaVoix && !window.leaIsDuo(char)) { try { content = window.leaVoix.self1(content, String((char && char.name) || "").split(" ")[0]); } catch (_) {} }
       const fromEnd = all.length - 1 - i;
       const maxLen = fromEnd < 8 ? 1200 : fromEnd < 14 ? 900 : 600;
       // Pensées du joueur entre parenthèses : privées, elle ne les entend pas (Hélène répondait « Sexy ? » à une pensée
@@ -8792,7 +8828,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
         // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
         // position du moment et les phrases à ne pas répéter
-        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId, all.slice(0, i + 1))) : "") };
+        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId, all.slice(0, i + 1)) + voiceTail(char, charId, all.slice(0, i + 1), st)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total

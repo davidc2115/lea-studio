@@ -182,6 +182,9 @@
   /** « Il m'a vraiment laissé faire », « mouillée chez lui », « seule dans sa maison » : c'est le joueur. */
   function heIsYou(t, ctx) {
     if (ctx.man) return t;
+    // « ses chaussures », « pour qu'il ne pense pas » : les siennes, quand personne d'autre n'est en scène
+    if (!ctx.woman) t = t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : g.replace(/[^.!?…\n*]+[.!?…\n*]*/g, (q) => !/(?<![\wÀ-ÿ])(?:je(?![\wÀ-ÿ])|j')/i.test(q) ? q : q.replace(/(?<![\wÀ-ÿ])(sa|son|ses) (chaussures|carrelage|canapé|salon|maison|cuisine|pull|veste|manteau|chemise|serviettes?|cheminée|table|fauteuil|paillasson|tapis|épaule|main|mains|regard|yeux|voix|visage|bras|torse)(?![\wÀ-ÿ])/g, (m, d, w) => ({ sa: "ta ", son: "ton ", ses: "tes " }[d]) + w)
+      .replace(/(?<![\wÀ-ÿ])qu'il (ne |n')?(se |s')?(pense|voie|croie|remarque|sache|comprenne|entende|parte|reste|rie|moque|fâche|imagine|devine)(?![\wÀ-ÿ])/g, (m, ng, r, v) => "que tu " + (ng || "") + (r ? (r === "se " ? "te " : "t'") : "") + v + "s")))).join("");
     // Dans une réplique, « il » peut parler de quelqu'un d'autre : seules la narration et les pensées sont corrigées
     return t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : ctx.close ? closeHe(heIsYou1(g)) : g.split(/(\([^()]*\))/).map((q) => (/^\(/.test(q) ? closeHe(heIsYou1(q)) : heIsYou1(q))).join(""))).join("");
   }
