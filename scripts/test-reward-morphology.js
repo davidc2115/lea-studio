@@ -8,7 +8,10 @@ const start = source.indexOf("  function rewardMorphologyProfile(char)");
 const end = source.indexOf("  async function profileLayoutReferenceB64", start);
 assert.ok(start >= 0 && end > start, "reward morphology helper must remain present");
 const window = {};
-vm.runInNewContext(source.slice(start, end) + "\nwindow.profile = rewardMorphologyProfile;", { window });
+// Fonction voisine utilisée par les deux extraits (buste de la fiche accordé au bonnet)
+const fixAt = source.indexOf("  function cfFixBust("), fixBust = source.slice(fixAt, start);
+assert.ok(fixAt > 0 && fixAt < start);
+vm.runInNewContext(fixBust + source.slice(start, end) + "\nwindow.profile = rewardMorphologyProfile;", { window });
 
 test("reward morphology maps every supported body type to distinct shoulder, waist, hip and thigh proportions", () => {
   const types = ["tres_mince", "mince", "elancee", "athletique", "musclee", "equilibree", "sablier", "pulpeuse", "poire", "genereuse", "ronde", "tres_ronde", "compacte"];
@@ -57,7 +60,7 @@ test("Horde keeps large profile cup geometry explicit within the compact positiv
   assert.ok(start >= 0 && end > start, "Horde physical prompt builder must remain present");
   const window = {};
   const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\n";
-  vm.runInNewContext(stub + source.slice(start, end) + "\nwindow.build = buildHordePromptFromPhysique;", { window });
+  vm.runInNewContext(stub + fixBust + source.slice(start, end) + "\nwindow.build = buildHordePromptFromPhysique;", { window });
   const cases = [
     ["105H", "H", /exceptionally large heavy H-cup bust/],
     ["110J", "J", /exceptionally massive natural J-cup bust/],

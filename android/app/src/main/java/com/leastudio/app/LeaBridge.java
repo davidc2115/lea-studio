@@ -720,7 +720,7 @@ public class LeaBridge {
                                     String imageB64 = android.util.Base64.encodeToString(jpeg.toByteArray(), android.util.Base64.NO_WRAP);
                                     String key = saveGalleryImage(cid, "data:image/jpeg;base64," + imageB64);
                                     if (key != null && key.startsWith("gallery:")) {
-                                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"}");
+                                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"" + cfNote(key, mdl, errSummary) + "}");
                                         return;
                                     }
                                     lastErr = "échec sauvegarde galerie [" + mdl + "]";
@@ -767,7 +767,7 @@ public class LeaBridge {
                             lastErr = "échec sauvegarde galerie";
                             continue;
                         }
-                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"}");
+                        HTTP_JOBS.put(id, "done:{\"galleryKey\":\"" + key + "\",\"success\":true,\"model\":\"" + mdl.replace("\"", "") + "\"" + cfNote(key, mdl, errSummary) + "}");
                         return;
                     } catch (Exception e) {
                         lastErr = e.getClass().getSimpleName() + ": " + String.valueOf(e.getMessage());
@@ -1405,6 +1405,14 @@ public class LeaBridge {
                 || low.contains("daily") || low.contains("neurons") || low.contains("rate limit");
     }
 
+    /** Modèle Cloudflare qui a répondu, gardé pour la fiche de l'image ; s'il s'agit d'un secours, avec la raison. */
+    private static String cfNote(String key, String mdl, StringBuilder errs) {
+        String m = mdl.substring(mdl.lastIndexOf('/') + 1), why = mdl.contains("flux-2") ? "" : errs.toString();
+        if (why.length() > 160) why = why.substring(0, 160);
+        MODEL_OF.put(key, m + (why.isEmpty() ? "" : " (FLUX.2 en échec : " + why + ")"));
+        return why.isEmpty() ? "" : ",\"fluxError\":" + JSONObject.quote(why);
+    }
+
     private String cloudflareBlocking(JSONObject cf, String charId) throws Exception {
         JSONArray creds = cf.optJSONArray("creds");
         if (creds == null || creds.length() == 0) return cloudflareBlockingOne(cf, charId, cf.optString("account"), cf.optString("token"));
@@ -1446,7 +1454,7 @@ public class LeaBridge {
         if (cf.optBoolean("twoStep") && face0.length() > 500) {
             JSONObject c1 = new JSONObject(cf.toString());
             c1.put("faceRef", "");
-            String k1 = cloudflareBlockingRef(c1, charId, account, token, "");
+            String k1 = cfSceneOnDecor(c1, charId, account, token);
             try {
                 String scene = loadGalleryImage(k1);
                 if (scene != null && scene.length() > 1000) {
@@ -1454,9 +1462,10 @@ public class LeaBridge {
                     // Visage posé sur la scène, puis UNE image à harmoniser : avec 2 images, FLUX rendait parfois la photo du visage
                     String comp = composeFaceOnto(scene, "data:image/jpeg;base64," + face0.replaceFirst("^data:image/[^;]+;base64,", ""));
                     boolean one = comp != null && comp.length() > 1000;
-                    c2.put("prompt", one
+                    // « keep » : cheveux, teint et silhouette de la fiche, jamais ceux de la photo de profil
+                    c2.put("prompt", (one
                         ? "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic."
-                        : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only make the woman's face and hair match the woman of image 1 (same adult woman: same face, eyes, nose, lips, hair colour and skin tone). Photorealistic, seamless.");
+                        : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only give her the facial features of the woman of image 1 (same adult woman: same eyes, nose, lips and face shape). The hair is the one of image 0. Photorealistic, seamless.") + cf.optString("keep"));
                     if (one) c2.put("faceRef", "");
                     String k2 = cloudflareBlockingRef(c2, charId, account, token, one ? comp : scene);
                     if (k2 != null && !k2.isEmpty()) {
@@ -1468,7 +1477,7 @@ public class LeaBridge {
             } catch (Exception ignored) {}
             return k1;
         }
-        String key = cloudflareBlockingRef(cf, charId, account, token, cf.optString("ref"));
+        String key = cf.optString("ref").length() > 500 ? cloudflareBlockingRef(cf, charId, account, token, cf.optString("ref")) : cfSceneOnDecor(cf, charId, account, token);
         // FLUX a parfois renvoyé la toile de référence telle quelle (ovale du visage + silhouette grise floue), enregistrée
         // comme récompense : on la jette et on refait une fois sans toile (le texte décrit la scène et le corps).
         String ref = cf.optString("ref");
@@ -1495,6 +1504,60 @@ public class LeaBridge {
         if (f.length() < 500) return "";
         String c = composeFaceOnto(loadGalleryImage(sceneKey), "data:image/jpeg;base64," + f);
         return c == null ? "" : c;
+    }
+
+    /** Scène en texte seul ; rendue sur un fond de studio uni alors qu'un décor était décrit, elle est refaite UNE fois,
+     *  le décor en première phrase. Si la 2e est unie aussi (ou échoue), on garde la 1re. */
+    private String cfSceneOnDecor(JSONObject cf, String charId, String account, String token) throws Exception {
+        String k = cloudflareBlockingRef(cf, charId, account, token, "");
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("The photo is taken [^.]+\\.").matcher(cf.optString("prompt"));
+        if (!m.find() || !plainBackdrop(k)) return k;
+        try {
+            GenService.status(ctx, "Cloudflare : fond vide, je refais avec le décor…");
+            JSONObject c = new JSONObject(cf.toString());
+            c.put("prompt", m.group() + " " + cf.optString("prompt").replace(m.group() + " ", ""));
+            String k2 = cloudflareBlockingRef(c, charId, account, token, "");
+            boolean bad = plainBackdrop(k2);
+            try { deleteGalleryImage(bad ? k2 : k); } catch (Exception ignored) {}
+            return bad ? k : k2;
+        } catch (Exception e) {
+            return k;
+        }
+    }
+
+    /** Fond de studio uni ? Deux des trois bords (gauche, droite, haut) sans presque aucun contour. Illisible → faux.
+     *  Seuil réglé sur une photo à fond noir (0,04) et sur les 487 photos du catalogue (pièces réelles : 0,07 et plus). */
+    @JavascriptInterface
+    public boolean plainBackdrop(String key) {
+        android.graphics.Bitmap b = null, s = null;
+        try {
+            b = decodeDataUrl(loadGalleryImage(key), false);
+            if (b == null) return false;
+            final int W = 96, H = 144, N = 4;
+            s = android.graphics.Bitmap.createScaledBitmap(b, W * N, H * N, true);
+            double[][] g = new double[H][W];
+            for (int y = 0; y < H * N; y++) for (int x = 0; x < W * N; x++) {
+                int p = s.getPixel(x, y);
+                g[y / N][x / N] += (0.3 * ((p >> 16) & 255) + 0.59 * ((p >> 8) & 255) + 0.11 * (p & 255)) / (N * N);
+            }
+            double[] e = { edgeShare(g, 0, 14, 0, 86), edgeShare(g, W - 14, W, 0, 86), edgeShare(g, 0, W, 0, 8) };
+            java.util.Arrays.sort(e);
+            return e[1] < 0.06;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            if (s != null && s != b) s.recycle();
+            if (b != null) b.recycle();
+        }
+    }
+
+    private static double edgeShare(double[][] g, int x0, int x1, int y0, int y1) {
+        int h = 0, hn = 0, v = 0, vn = 0;
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+            if (x + 1 < x1) { hn++; if (Math.abs(g[y][x + 1] - g[y][x]) > 9) h++; }
+            if (y + 1 < y1) { vn++; if (Math.abs(g[y + 1][x] - g[y][x]) > 9) v++; }
+        }
+        return h / (double) hn + v / (double) vn;
     }
 
     /** Vrai si les deux images ont le même cadrage (corrélation de vignettes grises 24×36). Illisible → vrai. */

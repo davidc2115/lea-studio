@@ -12,7 +12,8 @@ const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => 
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout: (f) => setTimeout(f, 0), clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController,
   fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
-ctx.window = ctx; vm.createContext(ctx); vm.runInContext(src, ctx);
+ctx.window = ctx; vm.createContext(ctx); vm.runInContext(fs.readFileSync(W + "decor.js", "utf8"), ctx);
+vm.runInContext(src, ctx);
 const calls = [];
 let server = () => ({});
 ctx.LeaAndroid = {
@@ -60,17 +61,49 @@ for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) {
   const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/);
   if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } }
 }
-test("Cloudflare : pose, lieu, tenue et habillage dans les 1 600 caractères envoyés, pour toutes les fiches", () => {
-  let n = 0;
-  for (const c of all) {
-    if (ctx.leaIsDuo(c)) continue; n++;
-    const m = ctx.__m(c), lock = "Her body: " + [m.label, m.bustWords, m.skin, m.hair].filter(Boolean).join(", ") + ". ";
-    const raw = String(ctx.__b(c, "natural smile", "cloudflare", { outfit: "robe", place: "salon", pose: "mur" })).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (k) => k + lock);
-    const p = ctx.__leaImg.leaSceneFirst(ctx.__leaImg.leaNoImageRef(raw)).replace(/\[\[[^\]]*\]\]\s*/g, "").slice(0, 1600);
-    assert.match(p, /^WIDE FULL-LENGTH PHOTO, [^.]+\. SCENE\. Pose: .+ Place: .+ Outfit: .+she stays dressed \(no nudity\)\. /, c.name); assert.ok(p.includes(m.label), c.name);
-    assert.ok(!/input_image|cf_strength/.test(p), c.name);
+const solo = all.filter((c) => !ctx.leaIsDuo(c));
+const cf = (c, o, extra) => ctx.__leaImg.leaSceneFirst(ctx.__leaImg.leaNoImageRef(ctx.__b(c, extra || "natural smile", "cloudflare", o || {})));
+test("Cloudflare : le corps et la poitrine de la fiche d'abord, une seule fois, puis tenue, pose et lieu — toutes les fiches", () => {
+  assert.ok(solo.length > 2300);
+  for (const c of solo) {
+    const p = cf(c, { outfitEn: "red wool dress", poseEn: "sitting on the sofa, legs crossed", placeEn: "quiet library" }), who = ctx.leaCfPerson(c), ph = c.physique, id = c.name + " : " + p;
+    assert.ok(p.startsWith("Full-length photograph, head to shoes, of a" + (/^(?:8|18)/.test(who.age) ? "n" : "") + " " + who.age + "-year-old "), id); assert.match(p, /^[^.]+adult woman(?: with [^.]+)?\. /, id); assert.ok(who.age >= 18, id);
+    assert.equal(who.morph, ph.morph, id); assert.equal(who.cup, ph.bonnet, id);
+    assert.ok(p.indexOf(who.body) > 0 && p.indexOf(who.body) < 260, id); assert.equal(p.indexOf(who.bust), p.indexOf(who.body) + who.body.length + 2, id); assert.ok(p.indexOf(who.bust) + who.bust.length < 740, id);
+    assert.equal((p.match(/(?:breasts are|chest is|bust is (?:full|very|huge|enormous|gigantic))\b/g) || []).length, 1, id);
+    for (const x of ["red wool dress", ", opaque", "itting on the sofa", "quiet library"]) assert.ok(p.includes(x), id);
+    assert.ok(p.length < 1450, p.length + " " + id); assert.ok(!/undefined|null|NaN|input_image|cf_strength|PRIORITY|\bNOT\b|\bnever\b|:\d\.\d|[()[\]]/.test(p), id);
+    assert.ok(!/\b(?:young|youthful|teen|girl|baby|doll|child)\b/i.test(p.replace("babydoll", "")), id);
+    // Rien ne contredit le bonnet
+    if (/[A-C]/.test(ph.bonnet)) assert.ok(!/large|huge|enormous|gigantic|full bust|heavy, an?/.test(who.bust), id); else assert.ok(!/\bsmall\b|flat|medium/.test(who.bust) && who.bust.includes(ph.bonnet + "-cup"), id);
+    // Cheveux, teint et yeux de la fiche
+    for (const w of [/([a-z]+)(?:[^,()]*) hair\b/i, /([a-z]+) eyes\b/i, /([a-z]+) skin\b/i]) { const m = String(ph.prompt_en).match(w); if (m) assert.ok((who.who + who.looks).toLowerCase().includes(m[1].toLowerCase()), m[0] + " " + id); }
+    if (/\bhair\b/.test(ph.prompt_en)) assert.ok(p.split(". ")[0].includes(" hair"), id);
   }
-  assert.ok(n > 1900);
+});
+test("Cloudflare : une silhouette = une description, chaque bonnet = un volume, du plus petit au plus grand", () => {
+  const base = solo.find((c) => c.physique.morph === "mince" && !c.style), mk = (morph, bonnet) => ctx.leaCfPerson(Object.assign({}, base, { physique: Object.assign({}, base.physique, { morph, bonnet }) }));
+  const morphs = [...new Set(solo.map((c) => c.physique.morph))]; assert.equal(new Set(morphs.map((m) => mk(m, "C").body)).size, morphs.length);
+  assert.equal(new Set([..."ABCDEFGH"].map((b) => mk("mince", b).bust)).size, 8); assert.match(mk("ronde", "F").bust, /tummy stays clearly smaller/); assert.match(mk("sablier", "B").bust, /small and light/);
+});
+test("Cloudflare : fiche sans physique (importée) — silhouette et poitrine lues dans ses textes ; gros plan demandé respecté", () => {
+  const p = cf({ id: "imp", name: "Mia", age: 34, appearance: "Femme très ronde, cheveux roux, 110F", looks_en: "red hair, green eyes, fair skin" }, { pose: "mur" });
+  assert.match(p, /34-year-old adult woman with red hair\. She is very plus-size/); assert.match(p, /F-cup breasts/); assert.match(p, /red hair/);
+  assert.match(cf(solo[0], { pose: "selfie" }), /^Photograph of a/); assert.ok(!/head to shoes|room visible/.test(cf(solo[0], { pose: "decollete" })));
+});
+test("Cloudflare : la 2e étape garde les cheveux, le teint et le corps de la fiche ; modèle de secours signalé", () => {
+  const c = solo.find((x) => x.name === "Noélie Rocher"); assert.match(cf(c, {}).split(". ")[0], /strawberry blonde.*chin-length bob hair/);
+  assert.ok(!/hair colou?r and skin tone\)/.test(src + java)); assert.match(java, /cf\.optString\("keep"\)/); assert.match(java, /"fluxError/); assert.match(src, /keep: duo \? "" : cfKeepText\(char\)/);
+});
+test("Silhouette : aucune étiquette « gros buste » pour un bonnet A à C, aucun « small bust » pour un gros bonnet (Horde compris)", () => {
+  for (const c of solo) {
+    const m = ctx.__m(c), h = ctx.__b(c, "", "horde", { outfit: "robe", place: "salon", pose: "mur" }).split(" ### ")[0];
+    if (/[A-C]/.test(c.physique.bonnet)) assert.ok(!/(?:full|heavy) bust|bust and hips/.test(m.label + m.prompt.split("Preserve")[0] + h), c.name + m.label); else assert.ok(!/small bust/.test(m.prompt + h), c.name);
+  }
+});
+test("File Android : toute photo Cloudflare passe en 2 étapes, visage seul en référence (rondes comprises)", () => {
+  const q = src.slice(src.indexOf("async function startHordePipeline"), src.indexOf("async function waitHordeJob"));
+  assert.match(q, /twoStep: faceOnlyB64\.length > 500/); assert.ok(!/Preserve|CANONICAL|gray silhouette/.test(q)); assert.ok(!/plusSizeChar/.test(src.slice(src.indexOf("async function cloudflarePromptAndRef"), src.indexOf("CF_EDIT_ONE"))));
 });
 test("Android : retouche jamais envoyée sans image, marqueurs lus avant le prompt, aucune relance après censure", () => {
   assert.match(java, /if \(!isFlux2 && promptSafe\.contains\("\[\[edit\]\]"\)\) continue;/);
@@ -100,7 +133,7 @@ test("Cloudflare : scène sans référence, puis retouche ; cadrage perdu ou ret
     return { img, log, del };
   };
   const a = await go(true, true);
-  assert.equal(a.log.length, 2); assert.equal(a.log[0].ref, ""); assert.ok(!/input_image/.test(a.log[0].prompt)); assert.match(a.log[1].prompt, /^\[\[edit\]\]/); assert.match(a.log[1].ref, /^C+$/); assert.equal(a.log[1].face, "");
+  assert.equal(a.log.length, 2); assert.equal(a.log[0].ref, ""); assert.ok(!/input_image/.test(a.log[0].prompt)); assert.match(a.log[1].prompt, /^\[\[edit\]\]/); assert.match(a.log[1].ref, /^C+$/); assert.equal(a.log[1].face, ""); assert.match(a.log[1].prompt, /Her hair stays [^.]+\. Her skin stays [^.]+\. Her bust and body shape stay/);
   assert.equal(a.img, "gallery:x/edit.jpg"); assert.deepEqual(a.del, ["gallery:x/scene.jpg"]);
   const b = await go(false, true); assert.equal(b.img, "gallery:x/scene.jpg"); assert.deepEqual(b.del, ["gallery:x/edit.jpg"]);
   assert.equal((await go(true, false)).img, "gallery:x/scene.jpg");
