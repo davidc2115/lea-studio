@@ -1433,3 +1433,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .real-row input { width: 100%; accent-color: var(--pink); }
 .real-row output { text-align: right; font-variant-numeric: tabular-nums; }
 #real-reset { margin-top: 10px; width: 100%; }
+
+.journal-list { margin: 10px 0 0; padding-left: 2.4em; max-height: 320px; overflow: auto; font-size: .92rem; line-height: 1.45; }
+.journal-list li { margin-bottom: 8px; overflow-wrap: anywhere; }
+#real-import { width: 100%; margin-bottom: 14px; }

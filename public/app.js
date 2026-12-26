@@ -2752,6 +2752,19 @@ function updateImgQueueBadge() {
   b.title = n ? n + " image(s) en cours ou en file d'attente" : "Image de la scène";
 }
 /** Mémoire et messages d'un personnage donné (pas forcément celui affiché : la file tourne en arrière-plan). */
+/** Journal de l'histoire (onglet Mémoire) : une ligne par échange, la plus récente en haut. */
+function journalHtml() {
+  try {
+    const id = String((state.character && state.character.id) || "lea");
+    const msgs = chatMessagesFor(id), l = window.leaLong ? window.leaLong.journal(msgs) : [];
+    if (!l.length) return "";
+    const ch = window.leaLong.chapters(id, msgs);
+    return `<details class="set-adv"><summary>📖 Journal de l’histoire · ${l.length} échange${l.length > 1 ? "s" : ""}</summary>
+      <p class="hint">Toute la conversation, gardée sur ton téléphone. Elle le relit avant chaque réponse, avec les anciens passages dont tu reparles.</p>
+      ${ch.map((c, i) => `<p class="hint"><strong>Chapitre ${i + 1}</strong> ${escapeHtml(c.t)}</p>`).join("")}
+      <ol class="journal-list" reversed>${l.slice().reverse().slice(0, 300).map((x) => `<li>${escapeHtml(x.t)}</li>`).join("")}</ol></details>`;
+  } catch (_) { return ""; }
+}
 function loadRoleplayMemoryFor(charId) {
   if (state.character && String(state.character.id) === String(charId)) return loadRoleplayMemory();
   try {
@@ -2886,6 +2899,7 @@ async function sendMessage(opts) {
         am.altIndex = am.alts.length - 1;
       }
       if (lastSrv && Array.isArray(lastSrv.suggest)) am.suggest = lastSrv.suggest;
+      if (lastSrv && lastSrv.resume && window.leaLong) window.leaLong.tag(am, lastSrv.resume);
       conv.messages.push(am);
       if (isHere()) state.revealTs = replyTs;
       replyArrived(replyChar, reply);
@@ -3400,7 +3414,8 @@ function renderSettings() {
           <summary>Scénario d’origine</summary>
           <p class="memory-origin">${escapeMemoryMarkup(origin)}</p>
         </details>
-        <div class="settings-block"><label>Histoire jusqu’ici <span class="hint">(résumé auto des échanges anciens, mis à jour tous les 20 messages)</span></label><textarea class="edit-area" id="memory-story" rows="4" placeholder="Se remplit tout seul quand la conversation dépasse ~28 messages.">${escapeMemoryMarkup(memory.story || "")}</textarea></div>
+        ${journalHtml()}
+        <div class="settings-block"><label>Résumé du début <span class="hint">(à toi : note ici ce qu’elle doit toujours savoir de votre histoire)</span></label><textarea class="edit-area" id="memory-story" rows="4" placeholder="Ex. : on s’est rencontrés à Lyon, elle ne sait pas que je suis marié…">${escapeMemoryMarkup(memory.story || "")}</textarea></div>
         <div class="settings-block"><label>Scène actuelle</label><textarea class="edit-area" id="memory-scene" rows="3" placeholder="Lieu, moment, action en cours…">${escapeMemoryMarkup(memory.scene)}</textarea></div>
         <div class="settings-block"><label>Tenue actuelle</label><textarea class="edit-area" id="memory-wardrobe" rows="2" placeholder="Ce qui est porté maintenant…">${escapeMemoryMarkup(memory.wardrobe)}</textarea></div>
         <div class="settings-block"><label>Vêtements retirés</label><textarea class="edit-area" id="memory-clothesLocation" rows="2" placeholder="Où ils se trouvent…">${escapeMemoryMarkup(memory.clothesLocation || "")}</textarea></div>
