@@ -13,6 +13,7 @@
  */
 const fs = require("fs");
 const path = require("path");
+const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
 const SRC = path.join(ROOT, "android/app/src/main/assets/www");
@@ -32,8 +33,7 @@ for (const f of catalogs) {
   if (!arr) {
     // Catalogue avec du code en plus du tableau (ex. migrations) : recopié tel quel, jamais reformaté
     global.window = global.window || {};
-    const before = new Set(Object.keys(global.window));
-    require(fp);
+    vm.runInNewContext(text, { window: global.window });
     for (const k of Object.keys(global.window)) if (Array.isArray(global.window[k])) for (const c of global.window[k]) if (c && c.id && !byId.has(String(c.id))) byId.set(String(c.id), c);
     fs.writeFileSync(path.join(WEB, f), text);
     sizeAfter += Buffer.byteLength(text);

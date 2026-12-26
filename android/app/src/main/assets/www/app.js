@@ -683,6 +683,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
         window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY,
+        window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -930,9 +931,14 @@ function formatMessageHtml(text, options) {
       ["demi-soeur", "Demi-sœur (par alliance)", /demi soeur/],
       ["tante", "Tante", /tante/],
       ["amie-mere", "Amie de ta mère", /amie de ta mere/],
-      ["ex", "Ex", /^(?:ton )?ex$/],
+      ["amie-copine", "Amie de ta femme / copine", /amie de ta (?:femme|compagne|petite amie|copine)|meilleure amie de ta (?:femme|compagne|petite amie|copine)/],
+      ["ex", "Ex", /^(?:ton )?ex\b|ex[- ]?petite[- ]?amie|meilleure amie de ton ex/],
       ["patronne", "Patronne", /patronne/],
       ["amie-soeur", "Amie de ta sœur", /amie de ta soeur/],
+      ["soeur-ami", "Sœur d’un ami", /soeur d un ami|soeur d ami|soeur de ton (?:meilleur )?ami/],
+      ["fille-ami", "Fille d’un ami", /fille d un ami|fille d ami|fille de ton (?:meilleur )?ami/],
+      ["etudiante", "Étudiante", /\betudiante\b/],
+      ["professeur", "Professeur", /\bprofesseure?\b|\bprof\b/],
       ["colocataire", "Colocataire", /colocataire/],
       ["commercante", "Commerçante", /commercante|barista|fleuriste|libraire/],
       ["voisine", "Voisine", /voisine/],
@@ -1017,6 +1023,14 @@ function formatMessageHtml(text, options) {
         "tante-alliance": "tante", "tante alliance": "tante",
         "amie-de-ta-mere": "amie-mere", "amie de ta mere": "amie-mere",
         "amie-de-ta-soeur": "amie-soeur", "amie de ta soeur": "amie-soeur",
+        "amie-de-ta-femme": "amie-copine", "amie de ta femme": "amie-copine",
+        "amie-de-ta-compagne": "amie-copine", "amie de ta compagne": "amie-copine",
+        "amie de ta petite amie": "amie-copine", "meilleure amie de ta petite amie": "amie-copine",
+        "amie de ta copine": "amie-copine", "amie-copine": "amie-copine",
+        "soeur d un ami": "soeur-ami", "soeur-d-un-ami": "soeur-ami", "soeur-ami": "soeur-ami",
+        "fille d un ami": "fille-ami", "fille-d-un-ami": "fille-ami", "fille-ami": "fille-ami",
+        "ex-petite-amie": "ex", "ex petite amie": "ex",
+        "etudiante": "etudiante", "professeur": "professeur", "professeure": "professeur",
         "patronne": "patronne", "colocataire": "colocataire", "commercante": "commercante", "ex": "ex",
       };
       const directKey = roleAliases[roleHint] || roleHint;
@@ -3815,6 +3829,7 @@ function mergeAllCasts() {
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
     window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY,
+    window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -3990,7 +4005,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY, window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);
