@@ -8199,13 +8199,12 @@
     // Tout texte hors *geste*, « parole » et (pensée) est de la narration : mis entre astérisques (avant, une phrase
     // nue après une réplique restait en blanc, comme si elle était dite)
     const hasSpeech = /«[^»]+»/.test(text);
-    paras = paras.map((p) => p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).map((seg) => {
-      if (!seg.trim() || /^(\*|«|\()/.test(seg)) return seg;
+    const dress = (seg) => {
       const t = seg.trim().replace(/^[,;]\s*/, "");
       if (!/[A-Za-zÀ-ÿ]{2,}/.test(t)) return t;
       // Texte nu : réplique sans guillemets (« Laisse-moi te toucher… », « Dis-moi, tu es prêt ? ») → « … » ;
       // narration (« Je pose mon front contre le tien. ») → *…*
-      const narr = /^(je|j['’]|mes|mon|ma|nos|notre|ses|son|sa|elle|il|un|une|le|la|les|l['’]|du|des|puis|alors|lentement|doucement)(?![\wÀ-ÿ])/i.test(t);
+      const narr = /^(?:[jl]['’]|(?:je|mes|mon|ma|nos|notre|ses|son|sa|elle|il|un|une|le|la|les|du|des|puis|alors|lentement|doucement)(?![\wÀ-ÿ]))/i.test(t);
       const vocative = /,\s*(mon grand|mon chéri|chéri|mon cœur|mon amour|mon ange|beau gosse)\b/i.test(t);
       const second = /(?<![\wÀ-ÿ])(tu|te|t['’]|toi|ton|ta|tes|vous)(?![\wÀ-ÿ])/i.test(t);
       // incise après une réplique (« souffle-je, la tête qui tourne… », « gémit-elle ») : narration
@@ -8213,9 +8212,19 @@
       // La réplique a déjà ses paroles entre « » : une suite en minuscule (« … » en te regardant) est un geste, une phrase
       // nue en « tu » (« Tu ne recules pas, tant mieux. ») est sa pensée — pas une parole de plus
       if (hasSpeech && /^[a-zà-ÿ]/.test(t)) return "*" + t + "*";
+      if (hasSpeech && /^(?:pourquoi|comment|est-ce que|qu'est-ce que|et si) (?:je |j'|il |elle )/i.test(t)) return "(" + t + ")"; // question qu'elle se pose
       if (hasSpeech && !narr && second && !vocative && !/\?\s*$/.test(t) && !/^[A-ZÀ-Ý][^ ]*-(moi|toi|nous|le|la)\b/.test(t)) return "(" + t + ")";
       const speech = /\?\s*$/.test(t) || vocative || (!narr && (second || /^[A-ZÀ-Ý][^ ]*-(moi|toi|nous|le|la)\b/.test(t)));
       return speech ? "« " + t + " »" : "*" + t + "*";
+    };
+    paras = paras.map((p) => p.split(/(\*[^*]+\*|«[^»]*»|\([^()]{2,}\))/).map((seg) => {
+      if (!seg.trim() || /^(\*|«|\()/.test(seg)) return seg;
+      // Une pensée suivie d'un geste dans le même bloc (« C'est bizarre… Je pousse la porte. ») : phrase par phrase
+      const ss = hasSpeech ? (seg.trim().match(/(?:[^.!?…]|(?:…|\.\.\.)(?=\s*[a-zà-ÿ]))+[.!?…]*/g) || [seg]).map((x) => x.trim()).filter(Boolean) : [seg];
+      if (ss.length < 2) return dress(seg);
+      const kinds = ss.map((x) => dress(x)), out = [];
+      kinds.forEach((x) => { const last = out[out.length - 1], a = x[0], b = last && last[0]; if (last && a === b && /[*(«]/.test(a)) out[out.length - 1] = a === "«" ? last.replace(/\s*»$/, " ") + x.replace(/^«\s*/, "") : last.slice(0, -1) + " " + x.slice(1); else out.push(x); });
+      return out.join(" ");
     }).join(" ").replace(/\*\s*\*/g, " ").replace(/[ \t]+/g, " ").trim());
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
@@ -8990,7 +8999,7 @@
       // Geste déjà fait (« je défais ta ceinture » une 2e fois), ordre déjà donné, geste usé : retiré sur place, sans regénérer
       const sceneFix = (t) => { try { return longOn && sceneOn() ? window.leaScene.fix(t, rawMsgs, { role: roleKeyOf(char, char && char.personality), first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim() }) : t; } catch (_) { return t; } };
       // Entrer deux fois dans la même pièce, geste ou remerciement répété à chaque réponse, « il » ou passé simple
-      const flowFix = (t) => { try { const rk = roleKeyOf(char, char && char.personality); return longOn && window.leaFil ? window.leaFil.fix(t, rawMsgs, { user: String((st && st.userName) || "").trim(), woman: playerIsWoman(st), known: !!rk && !/^(?:rencontre|autre|commercante)$/.test(rk), intimate: !!(sceneNow(rawMsgs) || {}).phase }) : t; } catch (_) { return t; } };
+      const flowFix = (t) => { try { const rk = roleKeyOf(char, char && char.personality); return longOn && window.leaFil ? window.leaFil.fix(t, rawMsgs, { first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim(), woman: playerIsWoman(st), known: !!rk && !/^(?:rencontre|autre|commercante)$/.test(rk), intimate: !!(sceneNow(rawMsgs) || {}).phase }) : t; } catch (_) { return t; } };
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
       const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0)))), earlierT); };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique

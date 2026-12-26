@@ -51,6 +51,15 @@ test("langue : passé simple, « il » et « chez lui » pour le joueur, 3e pers
   assert.match(F.fix("« Je vais m'essayer les cheveux, d'abord, si ça ne te gêne pas. »", h, O), /m'essuyer les cheveux/);
   for (const t of ["« Mon ex habitait là-bas. Il m'appelait tous les soirs, et chez lui il faisait froid. »", "« Je viendrai demain, promis. Je serai là vers huit heures et j'apporterai le vin. »", "*La porte claque derrière moi.* « Il me semble qu'on a de la visite, non ? »"]) assert.equal(F.fix(t, h, O), t);
 });
+test("qui fait quoi : ses gestes à lui ne sont pas refaits par elle, « il » devient « tu », position juste", async () => {
+  const c = chars.find((x) => x.id === "au_af_04"), h = [A("*Je te suce plus fort, ma main serrée autour de la base.* « L'amie de ta fille, oui. »"), U("puis je te relève , me mettant a mon tour a genoux , descendant lentement ta culotte , pour te léché le clito")];
+  const r = await ask(c, h, "« Tu te mets à genoux pour moi ? » *Je me laisse descendre sur le sol, je saisis ma culotte et je la fais glisser jusqu'à mes chevilles avant de l'écarter d'un pied.* « Vas-y, goûte-moi, j'attends que ça. » (Tu as une voix grave quand il est excité.) J'écarte un peu les cuisses, je pose une main sur ton épaule pour garder l'équilibre.");
+  assert.ok(!/culotte|sol|chevilles/.test(r.out), r.out); assert.match(r.out, /quand tu es excité/); assert.match(r.out, /\*J'écarte un peu les cuisses/); assert.equal(ctx.__n, 1);
+  assert.match(r.last, /tu es DEBOUT, lui à genoux devant toi/i); assert.match(r.last, /C'est LUI qui te lèche/); assert.match(r.last, /ta culotte baissée/); assert.match(r.last, /« je te relève », « me mettant a mon tour a genoux », « descendant lentement ta culotte »/);
+  const I = Object.assign({ intimate: true, first: "Maëlle" }, O), fix = (t) => F.fix(t, h, I);
+  assert.match(fix("*Je ferme les yeux, une main dans tes cheveux.* (Mon Dieu, il est si proche. J'ai envie de lui, il va me rendre folle.)"), /tu es si proche\. J'ai envie de toi, tu vas me rendre folle/);
+  for (const t of ["*Le silence s'installe dans la pièce, il me pèse un peu.* « Dis quelque chose. »", "*Mon cœur bat si fort que j'ai peur qu'il s'arrête.* « Reste là, encore un peu. »", "(Mon ex ne m'a jamais regardée comme ça. Il me rendait transparente, c'est tout.)"]) assert.equal(fix(t), t);
+});
 test("scènes ordinaires jamais lues comme intimes", () => {
   const S = ctx.leaScene;
   for (const m of [A("*Je m'enfonçai plus profondément dans le canapé.*"), A("*Je m'agenouille près du feu et je remets une bûche.*"), U("tu viens de finir ton café ?"), A("« On a bien mérité une pause, non ? »"), U("mets ça dans ta bouche, c'est du chocolat"), A("*Le va-et-vient des essuie-glaces me berce.*"), U("je suis à genoux devant toi pour ramasser le verre")]) { assert.equal(S.state([m]).phase, "", m.content); assert.equal(S.happened([m]), false, m.content); }

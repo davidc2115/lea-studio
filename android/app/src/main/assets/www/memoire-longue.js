@@ -162,6 +162,8 @@
     const out = []; let m;
     const push = (kind, det, obj, md, at, len) => { const o = norm(obj.toLowerCase()), w = owner(det, obj.toLowerCase(), role); if (md) out.push({ o, w, st: kind, md, at, len }); };
     const a = new RegExp(ACT.source, "gi"); while ((m = a.exec(sent))) push(m[1] ? "ouvert" : m[2] ? "baissé" : "retiré", m[5], m[6], mode(sent, m.index, said, role), m.index, m[0].length);
+    const pr = new RegExp(B + "(?:je |j')(?:saisis|prends|attrape|agrippe|empoigne|tire(?: sur)?)\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,40}?(?:je |et |puis )(?:la|le|les|l')\\s?(fai[st] (?:glisser|descendre|tomber)|retir\\w*|enl[eè]v\\w*|baiss\\w*|descend\\w*|ôt\\w*|arrach\\w*|défai\\w*|ouvr\\w*)", "gi");
+    while ((m = pr.exec(sent))) push(/^(?:défai|ouvr)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend|fai)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], mode(sent, m.index + 3, said, role), m.index, -m[0].length); // longueur négative : geste en deux propositions
     const s = new RegExp(STATE.source, "gi"); while ((m = s.exec(sent))) if (!NEG.test(sent.slice(0, m.index)) && !/\?\s*$/.test(sent.trim())) push(/^(?:défai|ouver|détach|débout|dégraf|cède|s'ouvre)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], "fait", m.index, m[0].length);
     return out;
   }
@@ -276,7 +278,9 @@
             return x.md === "ordre" && ((d && d.by === "assistant" && R.n - d.i <= 6) || askedNow[k]);
           });
           if (!bad) break;
-          const n = dropClause(t, bad.at, said); gone += words(t) - words(n); hit = true;
+          let n = dropClause(t, bad.at, said);
+          if (bad.len < 0) { const end = bad.at - bad.len, k = t.slice(end).search(/(?:,\s*|\s+et\s+|\s+puis\s+)(?=(?:je |j'))/), L0 = t.slice(0, bad.at).replace(/(?:[,\s]|(?<![\wÀ-ÿ])(?:et|puis))+$/, ""), R0 = k < 0 ? "" : t.slice(end + k).replace(/^(?:[,\s]|(?:et|puis)\s)+/, ""), tl = (t.match(/[.!?…*]*\s*$/) || [""])[0]; n = words(L0) ? (R0 ? L0 + " et " + R0 : L0 + tl) : R0 ? cap(R0) : /\n/.test(tl) ? "\n" : ""; }
+          gone += words(t) - words(n); hit = true;
           if (total - gone < 8) { gone -= words(t) - words(n); break; }
           t = n; if (!t.trim()) break;
         }

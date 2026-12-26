@@ -139,8 +139,10 @@
   const PLAN = /^(?:je |j')(?:vais|veux|voudrais|peux|pourrais|crois|pense|sais|suis sur|aimerais|dois|comprends|vois|t'aime|adore|aime|trouve|espere|imagine|n'|ne )/;
   function hisActs(messages) {
     const last = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m && m.role === "user" && clean(m.content)); if (!last) return [];
+    // « me mettant à genoux », « descendant ta culotte » : gestes aussi, écrits au participe
+    const part = (clean(last.content).match(/(?:^|[\s,])((?:(?:me|te|m'|t') ?)?[a-zà-ÿ]{3,}ant (?:à |a |sur |dans |contre |de |lentement |doucement |tes? |ta |ton |mon |ma |mes )[^,.!?]{3,60})/gi) || []).map((x) => x.replace(/^[\s,]+/, "").replace(/\s+(?:pour|et|puis)\s.*$/, "").trim()).filter((x) => !/^(?:pendant|avant|devant|pourtant|maintenant|autant|durant|tant|quant|instant)(?![\wÀ-ÿ])/i.test(x)).slice(0, 3);
     return clean(last.content).replace(/[«][^»]*[»]|\[[^\]]*\]/g, " ").split(/[.!?;\n,]+|\s+(?:puis|et)\s+(?=je |j')/).map((x) => x.replace(/\*/g, "").trim()).map((x) => { const m = x.match(/(?:^|\s)((?:je |j')[^]*)$/i); return m ? m[1] : ""; })
-      .filter((x) => words(x) >= 3 && !PLAN.test(fold(x))).map((x) => x.slice(0, 90)).slice(0, 3);
+      .filter((x) => words(x) >= 3 && !PLAN.test(fold(x))).map((x) => x.slice(0, 90)).slice(0, 3).concat(part);
   }
 
   /** Rappel pour la consigne. opts : { scenario, over } */
@@ -153,7 +155,7 @@
     if (at.length) out.push("OÙ VOUS ÊTES : " + at.join(" ; ") + ". Un déplacement se fait une seule fois, jusqu'au bout.");
     const put = Object.keys(s.held).filter((k) => s.held[k] === "posé").map((k) => ({ telephone: "téléphone", cles: "clés" }[k] || k));
     if (put.length) out.push("Déjà posé : " + put.join(", ") + ".");
-    const ha = hisActs(messages); if (ha.length) out.push("Il vient de le FAIRE (accompli, n'autorise pas et ne propose pas) : " + ha.map((x) => "« " + x + " »").join(", ") + ".");
+    const ha = hisActs(messages); if (ha.length) out.push("C'est LUI qui vient de le FAIRE (accompli : ne le refais pas toi-même, ne l'autorise pas, réagis) : " + ha.map((x) => "« " + x + " »").join(", ") + ".");
     const l = hers(messages, 6), count = {}; usedKeys(l).forEach((k) => k.forEach((x) => { count[x] = (count[x] || 0) + 1; }));
     const g = Object.keys(count).filter((k) => count[k] >= 2 && NAMES[k]).sort((a, b) => count[b] - count[a]).slice(0, 5).map((k) => NAMES[k]);
     if (g.length) out.push("Gestes usés, interdits cette fois : " + g.join(", ") + ".");
@@ -174,16 +176,35 @@
     return je + pr + v;
   });
   const TYPO = [[/m'essayer (les cheveux|le visage|les mains|les pieds|le corps)/gi, "m'essuyer $1"], [/qu'elle me veuille (?=pour|de)/gi, "qu'elle m'en veuille "], [/(?<![\wÀ-ÿ])(affaires|vêtements|robe|pull|chambre|placards|jean) à (ta|ma|sa) (fille|mère|sœur|femme)(?![\wÀ-ÿ])/gi, "$1 de $2 $3"], [/(?<![\wÀ-ÿ])des (affaires|vêtements|habits) de (ta|ma|sa) (fille|mère|sœur|femme)/gi, "des $1 de $2 $3"]];
-  const MAN = /(?<![\wÀ-ÿ])(?:il|(?:mon|ton|son|notre|le|un) (?:ex|mari|père|papa|fils|frère|beau-père|patron|chef|copain|mec|oncle|cousin|collègue|voisin|ami|médecin|chien|chat|livreur|serveur|téléphone|feu|chocolat|temps|orage))(?![\wÀ-ÿ])/i;
+  const MAN = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|notre|le|un) (?:ex|mari|père|papa|fils|frère|beau-père|patron|chef|copain|mec|oncle|cousin|collègue|voisin|ami|médecin|chien|chat|livreur|serveur))(?![\wÀ-ÿ])/i;
+  const THINGS = /(?<![\wÀ-ÿ])(?:mon|ton|son|le|un|ce) (?:téléphone|feu|chocolat|temps|orage|vent|froid|silence|café|thé|alcool|vin|pull|sweat)(?![\wÀ-ÿ])/i;
   const V2 = { a: "as", avait: "avais", aura: "auras", est: "es", fait: "fais", dit: "dis", voit: "vois", prend: "prends", tient: "tiens", sent: "sens", veut: "veux", connaît: "connais", comprend: "comprends", rend: "rends", met: "mets", croit: "crois", doit: "dois", attend: "attends", plaît: "plais", suit: "suis", répond: "réponds" };
   /** « Il m'a vraiment laissé faire », « mouillée chez lui », « seule dans sa maison » : c'est le joueur. */
   function heIsYou(t, ctx) {
     if (ctx.man) return t;
     // Dans une réplique, « il » peut parler de quelqu'un d'autre : seules la narration et les pensées sont corrigées
-    return t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : heIsYou1(g))).join("");
+    return t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : ctx.close ? closeHe(heIsYou1(g, ctx.thing)) : g.split(/(\([^()]*\))/).map((q) => (/^\(/.test(q) ? closeHe(heIsYou1(q, ctx.thing)) : heIsYou1(q, ctx.thing))).join(""))).join("");
   }
-  function heIsYou1(t) {
-    return t.replace(/(^|[*(]\s*|[.!?…]\s+)Il (ne |n')?(me |m')([a-zà-ÿ]+)(?![\wÀ-ÿ'])(?! (?:fallu|semblé|paru|manqué|suffi|resté|arrivé))/g, (m, b, ng, me, v) => { if (/^(?:faut|semble|reste|manque|arrive|tarde|suffit|vient|paraît|faudra|faudrait|restait)$/.test(v)) return m; const w = V2[v] || (/e$/.test(v) ? v + "s" : /ait$/.test(v) ? v.replace(/t$/, "s") : ""); return w ? b + "Tu " + (ng || "") + me + w : m; })
+  const conj = (v) => V2[v] || ({ va: "vas", peut: "peux", sait: "sais", vient: "viens" }[v]) || (/(?:e|end|and|ond|ord|erd)$/.test(v) ? v + "s" : /[^s]t$/.test(v) ? v.replace(/t$/, "s") : "");
+  // Un nom masculin juste avant : « le silence s'installe, il me pèse » ne parle pas de lui
+  const THINGM = /(?<![\wÀ-ÿ])(?:(?:le|un|ce|cet|mon|ton|son|du|au)\s|l')(?!dieu)[a-zà-ÿ]{3,}/i;
+  /** « Mon Dieu, il est si proche », « il va me faire jouir », « j'ai envie de lui » : le joueur, dans ses pensées ou pendant une scène intime. */
+  function closeHe(t) {
+    let prev = "";
+    return t.replace(/[^.!?…\n]+[.!?…]*\s*/g, (sent) => {
+      const before = prev; prev = sent; const m0 = sent.search(/(?<![\wÀ-ÿ])(?:il|lui)(?![\wÀ-ÿ])/i);
+      if (m0 < 0 || THINGM.test(sent.slice(0, m0)) || /^\s*[*(]*\s*il(?![\wÀ-ÿ])/i.test(sent) && THINGM.test(before)) return sent;
+      const C = (m, to) => (/^I/.test(m) ? cap(to) : to);
+      return sent
+        .replace(/(?<![\wÀ-ÿ])(qu')?il (ne |n')?(va|peut|veut|sait|vient de|continue de) (me |m')(?=[a-zà-ÿ])/gi, (m, q, ng, v, me) => C(m, (q ? "que " : "") + "tu " + (ng || "") + (/^(?:vient|continue) de$/.test(v) ? conj(v.split(" ")[0]) + " de" : conj(v)) + " " + me))
+        .replace(/(?<![\wÀ-ÿ])(qu')?il (ne |n')?(me |m')([a-zà-ÿ]+)(?![\wÀ-ÿ'])/gi, (m, q, ng, me, v) => { if (/^(?:faut|semble|reste|manque|arrive|tarde|suffit|vient|paraît|faudra|faudrait|restait)$/.test(v)) return m; const w = conj(v); return w ? C(m, (q ? "que " : "") + "tu " + (ng || "") + me + w) : m; })
+        .replace(/(?<![\wÀ-ÿ])(qu')?il est (?=(?:(?:si|trop|tellement|déjà|encore|vraiment) )?(?:grand|proche|profond|fort|doux|dur|beau|gentil|excité|tendre|en moi|au fond de moi|à moi|derrière moi|contre moi|sur moi|sous moi|nu)(?![\wÀ-ÿ]))/gi, (m, q) => C(m, (q ? "que " : "") + "tu es "))
+        .replace(/(?<![\wÀ-ÿ])il prend son temps/gi, (m) => C(m, "tu prends ton temps")).replace(/(?<![\wÀ-ÿ])qu'il a sur moi/gi, "que tu as sur moi")
+        .replace(/(?<![\wÀ-ÿ])((?:avec|envie de|besoin de|contre|sans|près de|loin de|folle de) )lui(?![\wÀ-ÿ-])/gi, "$1toi");
+    });
+  }
+  function heIsYou1(t, thing) {
+    return t.replace(/(^|[*(]\s*|[.!?…]\s+)Il (ne |n')?(me |m')([a-zà-ÿ]+)(?![\wÀ-ÿ'])(?! (?:fallu|semblé|paru|manqué|suffi|resté|arrivé))/g, (m, b, ng, me, v) => { if (thing || /^(?:faut|semble|reste|manque|arrive|tarde|suffit|vient|paraît|faudra|faudrait|restait)$/.test(v)) return m; const w = V2[v] || (/e$/.test(v) ? v + "s" : /ait$/.test(v) ? v.replace(/t$/, "s") : ""); return w ? b + "Tu " + (ng || "") + me + w : m; })
       .replace(/(?<![\wÀ-ÿ])chez lui(?![\wÀ-ÿ])/g, "chez toi")
       .replace(/(?<![\wÀ-ÿ])(sa|son|ses) (maison|canapé|salon|cuisine|appartement|cheminée|porte d'entrée)(?![\wÀ-ÿ])/g, (m, d, w, i, all0) => (/(?<![\wÀ-ÿ])[Tt]u(?![\wÀ-ÿ])/.test(all0.slice(0, i)) ? ({ sa: "ta ", son: "ton ", ses: "tes " }[d]) + w : m));
   }
@@ -231,7 +252,11 @@
     const list = (Array.isArray(messages) ? messages : []).filter(talk), users = list.filter((m) => m.role === "user"), lastU = fold(clean((users[users.length - 1] || {}).content));
     let t = presentTense(src); TYPO.forEach(([re, to]) => { t = t.replace(re, to); });
     if (o.known) t = t.replace(/(?<![\wÀ-ÿ])((?:avec|laisser|accueillir|héberger) )une inconnue(?= (?:trempée|mouillée|sur (?:leur|son|ton) seuil|à (?:leur|sa|ta) porte|chez))/gi, "$1une invitée");
-    const ctx = { man: MAN.test(src.replace(/(^|[*(]\s*|[.!?…]\s+)Il (?=(?:ne |n')?m)/g, "$1")) || MAN.test(clean((users[users.length - 1] || {}).content)), woman: /(?<![a-z])(?:elle|ma fille|ma femme|ma mere|ma soeur)(?![a-z])/.test(lastU) || /(?:ta|ma) (?:fille|mère|sœur|femme|meilleure amie)/i.test(src) };
+    // Un autre homme (ou un prénom) cité dans la réponse ou les derniers messages : « il » peut être lui, on n'y touche pas
+    const near = [src].concat(list.slice(-5).map((m) => clean(m.content))).join(" \n").replace(/(?:le|du|au) père de (?:ta|ma|ton|mon)(?: meilleure)? (?:amie|copine|pote)/gi, " ");
+    const mine = new RegExp("^(?:" + [o.user, o.first, "Dieu", "Putain", "Oh"].filter(Boolean).map((x) => String(x).replace(/[^A-Za-zÀ-ÿ-]/g, "")).join("|") + ")$", "i");
+    const named = (near.match(/(?<=[a-zà-ÿ,;] )[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).some((x) => !mine.test(x));
+    const ctx = { man: MAN.test(near) || named, thing: THINGS.test(src.replace(/«[^»]*»/g, " ")), close: !!o.intimate, woman: /(?<![a-z])(?:elle|ma fille|ma femme|ma mere|ma soeur)(?![a-z])/.test(lastU) || /(?:ta|ma) (?:fille|mère|sœur|femme|meilleure amie)/i.test(src) };
     if (!o.woman) t = heIsYou(t, ctx);
     t = sheIsMe(t, ctx);
 
