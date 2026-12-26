@@ -1414,3 +1414,22 @@ button:disabled { opacity: .6; cursor: wait; }
 .intro-diff small { color: #c4b5fd; margin-left: 6px; }
 .intro-free { font-style: italic; color: #ddd6fe; }
 .intro-page .btn { width: 100%; margin-top: 8px; }
+
+/* Réglages › Réalisme */
+.real-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
+.real-grid .hint { grid-column: 1 / -1; }
+.real-thumb { aspect-ratio: 2 / 3; padding: 0; border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.06); color: var(--text); }
+.real-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.real-thumb.is-on { border-color: var(--pink); }
+.real-view { position: relative; border-radius: 16px; overflow: hidden; line-height: 0; }
+.real-view img, .real-view canvas { width: 100%; height: auto; display: block; }
+.real-view canvas { position: absolute; inset: 0; height: 100%; }
+.real-view.is-busy canvas { opacity: .4; }
+.real-view i { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+.real-tag { position: absolute; top: 10px; left: 10px; padding: 4px 10px; border-radius: 99px; background: rgba(0,0,0,.6); color: #fff; font-size: .8rem; line-height: 1.3; }
+.real-tag.is-right { left: auto; right: 10px; }
+#real-split { width: 100%; margin: 12px 0 0; accent-color: var(--pink); }
+.real-row { display: grid; grid-template-columns: 8.5em 1fr 2.2em; align-items: center; gap: 10px; min-height: 44px; }
+.real-row input { width: 100%; accent-color: var(--pink); }
+.real-row output { text-align: right; font-variant-numeric: tabular-nums; }
+#real-reset { margin-top: 10px; width: 100%; }
