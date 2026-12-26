@@ -8277,6 +8277,8 @@
         if (words(keep) >= 3) got.push((a === "«" ? "« " : a) + keep.trim() + z);
         break;
       }
+      // « *J'hésite, puis j'ajoute :* » sans la suite : retiré aussi
+      while (got.length > 1 && /[:,;]\s*[*»)]?$/.test(got[got.length - 1])) got.pop();
       return got.join(" ");
     };
     const out = []; let n = 0;
