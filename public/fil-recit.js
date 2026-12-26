@@ -182,6 +182,9 @@
   /** « Il m'a vraiment laissé faire », « mouillée chez lui », « seule dans sa maison » : c'est le joueur. */
   function heIsYou(t, ctx) {
     if (ctx.man) return t;
+    // « ses chaussures », « pour qu'il ne pense pas » : les siennes, quand personne d'autre n'est en scène
+    if (!ctx.woman) t = t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : g.replace(/[^.!?…\n*]+[.!?…\n*]*/g, (q) => !/(?<![\wÀ-ÿ])(?:je(?![\wÀ-ÿ])|j')/i.test(q) ? q : q.replace(/(?<![\wÀ-ÿ])(sa|son|ses) (chaussures|carrelage|canapé|salon|maison|cuisine|pull|veste|manteau|chemise|serviettes?|cheminée|table|fauteuil|paillasson|tapis|épaule|main|mains|regard|yeux|voix|visage|bras|torse)(?![\wÀ-ÿ])/g, (m, d, w) => ({ sa: "ta ", son: "ton ", ses: "tes " }[d]) + w)
+      .replace(/(?<![\wÀ-ÿ])qu'il (ne |n')?(se |s')?(pense|voie|croie|remarque|sache|comprenne|entende|parte|reste|rie|moque|fâche|imagine|devine)(?![\wÀ-ÿ])/g, (m, ng, r, v) => "que tu " + (ng || "") + (r ? (r === "se " ? "te " : "t'") : "") + v + "s")))).join("");
     // Dans une réplique, « il » peut parler de quelqu'un d'autre : seules la narration et les pensées sont corrigées
     return t.split(/(«[^»]*»?)/).map((g) => (/^«/.test(g) ? g : ctx.close ? closeHe(heIsYou1(g)) : g.split(/(\([^()]*\))/).map((q) => (/^\(/.test(q) ? closeHe(heIsYou1(q)) : heIsYou1(q))).join(""))).join("");
   }
@@ -250,7 +253,9 @@
   function fix(reply, messages, opts) {
     const o = opts || {}, src = String(reply || "").replace(/[’‘ʼ]/g, "'"); if (words(src) < 4) return reply;
     const list = (Array.isArray(messages) ? messages : []).filter(talk), users = list.filter((m) => m.role === "user"), lastU = fold(clean((users[users.length - 1] || {}).content));
-    let t = presentTense(src); TYPO.forEach(([re, to]) => { t = t.replace(re, to); });
+    // « Je rit », « je tient » → « Je ris », « je tiens »
+    const V = (window.leaVoix && window.leaVoix.V31) || {};
+    let t = presentTense(src).replace(/(?<![\wÀ-ÿ])([Jj]e |[Jj]')((?:ne |n')?(?:me |m'|te |t'|le |la |l'|les |lui |y |en )?)([a-zà-ÿ]+)(?![\wÀ-ÿ])/g, (m, je, pr, v) => (V[v] && V[v] !== v && !/^(?:est|a|écrit|dit)$/.test(v) ? je + pr + V[v] : m)); TYPO.forEach(([re, to]) => { t = t.replace(re, to); });
     if (o.known) t = t.replace(/(?<![\wÀ-ÿ])((?:avec|laisser|accueillir|héberger) )une inconnue(?= (?:trempée|mouillée|sur (?:leur|son|ton) seuil|à (?:leur|sa|ta) porte|chez))/gi, "$1une invitée");
     // Un autre homme (ou un prénom) cité dans la réponse ou les derniers messages : « il » peut être lui, on n'y touche pas
     const near = [src].concat(list.slice(-5).map((m) => clean(m.content))).join(" \n").replace(/(?:le|du|au) père de (?:ta|ma|ton|mon)(?: meilleure)? (?:amie|copine|pote)/gi, " ");

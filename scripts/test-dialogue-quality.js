@@ -61,7 +61,7 @@ test("Gemini timeout budget is reduced for faster fallback", () => {
 test("character reactions are always included independently of personality bullet count", () => {
   assert.match(native, /if \(c\.reactions\) L\.push\("- Réactions propres à ce personnage/);
   assert.doesNotMatch(native, /c\.reactions && bullets\.length < 3/);
-  assert.match(native, /INCARNATION DU TEMPÉRAMENT/);
+  assert.match(native, /V\.system\(c, tg, playerName\)/); assert.match(native, /Ce caractère s'entend dans CHAQUE réponse/);
 });
 test("v2 prompt receives progression, cliché and turn-focus guidance", () => {
   assert.match(native, /compactMemoryRule\(\) \+ "\\n" \+ \[progressBlock\(histClean, char, charId\), clicheBlock\(histClean\), turnFocusBlock\(histClean\)\]/);
