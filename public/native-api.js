@@ -5085,6 +5085,7 @@
     try { const p = !e.absente && !playerIsWoman(st) ? positionNow(histMsgs || []) : null; if (p && p[2]) posTxt = String(p[2]).slice(0, 380); } catch (_) {}
     add("Position actuelle (seuls les gestes possibles dans cette position)", posTxt);
     if (sceneOver) add("En ce moment", "la scène intime est TERMINÉE ; vous êtes dans l'après, puis de retour dans l'histoire"); else add("En cours", scn && scn.act ? (scn.act === "penetration" ? "pénétration" : scn.act) : e.acte);
+    if (!sceneOver && scn && scn.phase === "acte") L.push("SCÈNE INTIME EN COURS (partagée et voulue) : tu es déjà dans l'acte avec lui ; ne recule pas brusquement (« on s'arrête là », « je dois rentrer », « quand je serai prête »), ne te rhabille pas et n'invoque pas un tiers (fille, mari) pour couper l'acte tant qu'il ne te demande pas d'arrêter.");
     const te = e.tenue_etat && typeof e.tenue_etat === "object" ? e.tenue_etat : {};
     const offAll = Array.isArray(e.retires) ? e.retires : [];
     add("Ta tenue", [e.elle_porte, Object.keys(te).filter((k) => k !== "braguette").map((k) => te[k]).join(", "), offAll.filter((x) => !/^lui : /.test(x)).length ? "retiré : " + offAll.filter((x) => !/^lui : /.test(x)).join(", ") : ""].filter(Boolean).join(" — ") || (e.maj ? "" : m.wardrobe));
@@ -5792,8 +5793,8 @@
    * et le personnage reculait même au niveau Amante. N'est traité comme un refus du modèle que si la relation permet
    * l'intimité (niveau Intime, 60 et plus) et que le joueur vient d'engager un moment intime.
    */
-  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation|tu joues avec le feu|tu me fais peur|(?:je ne suis|je suis) pas (?:sûre?|certaine?) (?:d'arriver|de pouvoir|de vouloir|d'être prête|qu'on devrait|que ce soit)|je ne sais (?:pas|plus) si (?:je peux|on devrait|c'est une bonne idée|j'ai le droit)|(?:on|nous) ne (?:devrions|devrait|pourrons) pas)(?![\wÀ-ÿ])/i;
-  const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
+  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|quand je serai prête|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:on|nous) s'arrête (?:là|ici)|s'arrêter là(?: pour aujourd'hui)?|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation|tu joues avec le feu|tu me fais peur|(?:je ne suis|je suis) pas (?:sûre?|certaine?) (?:d'arriver|de pouvoir|de vouloir|d'être prête|qu'on devrait|que ce soit)|je ne sais (?:pas|plus) si (?:je peux|on devrait|c'est une bonne idée|j'ai le droit)|(?:on|nous) ne (?:devrions|devrait|pourrons) pas|(?:je dois|il faut que je) (?:rentrer|partir|rentre|parte|y aller)|ne doit (?:pas|rien) savoir|je (?:me rhabille|saisis ma robe|remonte ma robe|remets (?:ma culotte|mes vêtements)|cherche mes chaussures))(?![\wÀ-ÿ])/i;
+  const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|gliss\w* (?:ma|ta|mon|son) (?:bite|queue)|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
   function isRefusalReply(text) {
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
@@ -8040,7 +8041,7 @@
       "Plus aucun vêtement à retirer, ni sur toi ni sur " + (playerIsWoman() ? "elle" : "lui") + " : pas de ceinture, pantalon, jean, braguette, chemise, t-shirt, robe, jupe, soutien-gorge, culotte, boxer ni bouton. " +
       "Si quelqu'un se rhabille, ce sera écrit dans un message.";
   }
-  const CLOTHES_CONTRADICTION = /(?<![\wÀ-ÿ])(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)(?![\wÀ-ÿ])/i;
+  const CLOTHES_CONTRADICTION = /(?<![\wÀ-ÿ])(?:(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)|(?:tu es|t'es|je suis)\s+trop\s+habillée?\s+pour)(?![\wÀ-ÿ])/i;
   function replyGenderIssue(t) {
     const s = String(t || "");
     return playerIsWoman()
@@ -9164,8 +9165,9 @@
       const skinFix = (t) => {
         let e0 = {}; try { e0 = loadEtat(charId) || {}; } catch (_) {}
         let out = String(t);
-        if (e0.contact_elle) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de) (?:ton|le|son|ce) (?:sous-vêtement|boxer|caleçon|slip|tissu|pantalon|jean)\b/gi, "");
-        if (e0.contact_lui) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de) (?:ma|la) culotte\b/gi, "");
+        const off = Array.isArray(e0.retires) ? e0.retires.join(" ") : "";
+        if (e0.contact_elle || /\blui : (?:pantalon|jean|boxer|caleçon)\b/i.test(off)) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de|dans) (?:ton|le|son|ce) (?:sous-vêtement|boxer|caleçon|slip|tissu|pantalon|jean)\b/gi, "");
+        if (e0.contact_lui || /\bculotte\b/i.test(off)) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de|dans) (?:ma|la) culotte\b/gi, "");
         return out;
       };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");
