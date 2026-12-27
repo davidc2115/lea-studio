@@ -83,3 +83,8 @@ test("blocage : « je me relève sur toi » n'est pas la fin de la scène ; son 
   // après sa fin à lui, un geste explicite relance ; un geste tendre, non
   const fini = [U("je jouis au fond de toi"), A("*Je reste contre toi.*")]; assert.equal(ph(...fini), "apres"); assert.equal(ph(...fini, U("je glisse ma queue dans ta bouche")), "acte"); assert.equal(ph(...fini, U("je te serre contre moi")), "apres");
 });
+test("position : dite en faits, jamais en suggestions de gestes, et en deux mots quand rien n'a bougé", () => {
+  const d = [A("*Je suis allongée sur le canapé.*"), U("je t'allonge sur le dos et je te pénètre"), A("*Je gémis.*")], s1 = S.state(d.slice(0, 2)); assert.ok(!/tu peux|t'agripper|serrer tes jambes/.test(S.position(s1)[2]), S.position(s1)[2]); assert.equal(S.brief(s1), "");
+  const s2 = S.state(d.concat([U("je continue plus fort"), A("« Oui. »"), U("hmm")])); assert.match(S.brief(s2), /Vous n'avez pas bougé, sur le canapé : toi allongée SUR LE DOS/);
+  const list = fs.readFileSync("android/app/src/main/assets/www/native-api.js", "utf8").match(/const POS_LIST = \[[\s\S]*?\n  \];/)[0]; assert.ok(!/Tu peux l'embrasser|croiser les jambes|agripper les draps/.test(list));
+});

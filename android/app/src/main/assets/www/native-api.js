@@ -5275,7 +5275,7 @@
       if (e.absente) state.push("Tu es partie, tu n'es plus avec lui.");
       else {
         const at = []; if (e.lieu) at.push(String(e.lieu)); const p = playerIsWoman(st) || over ? null : positionNow(msgs);
-        const pos = p && p[2] ? String(p[2]).slice(0, 420) : over ? "" : e.position && !(sc && window.leaScene.position(sc)) ? String(e.position).slice(0, 160) : "";
+        const pos = p && p[2] ? (sc && window.leaScene.brief(sc)) || String(p[2]).slice(0, 420) : over ? "" : e.position && !(sc && window.leaScene.position(sc)) ? String(e.position).slice(0, 160) : "";
         if (at.length || pos) state.push("OÙ VOUS ÊTES : " + at.concat(pos ? [pos] : []).join(" — ").replace(/\.$/, "") + "." + (pos && sc && sc.fresh ? " C'est LUI qui vient de vous mettre ainsi : tu y es déjà." : ""));
       }
       const offAll = Array.isArray(e.retires) ? e.retires.map(String) : [], hisOff = offAll.filter((x) => /^lui : /.test(x)).map((x) => x.slice(6)), off = offAll.filter((x) => !/^lui : /.test(x));
@@ -5296,7 +5296,7 @@
       } catch (_) {}
       let phase = ""; if (over) phase = window.leaScene.phaseNote(sc);
       const refus = keptRefusals(e.refus, sc && sc.phase === "acte" && C.given(msgs)).slice(-2).join(" ; "); if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
-      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", intimate: !!(sc && sc.phase), initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
+      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", intimate: !!(sc && sc.phase), pos: (sc && sc.pos) || "", act: (sc && sc.act) || "", initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -7684,27 +7684,27 @@
       /(?<![\wÀ-ÿ])(?:tes épaules|ton visage|ton cou|ton torse|ta nuque|tes cheveux|nos lèvres|je t'embrasse|tu m'embrasses|tes lèvres sur les miennes|tes yeux dans les miens|face à face)(?![\wÀ-ÿ])/i],
     // Positions ajoutées : placées AVANT la levrette (« par derrière » est lu au même endroit, la première de la liste gagne)
     ["debout par derrière", /(?:(?<=(?:debout|penchée (?:sur|contre|en avant)|appuyée (?:sur|contre)|sous la douche|contre le lavabo|contre la porte|contre le mur)[^.!?]{0,50})(?:par derrière|derrière (?:moi|toi))|(?:je te retourne|tu me retournes|retournée?|je me retourne) (?:contre|face (?:au|à la)|vers) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|porte|lavabo|évier|meuble|fenêtre)|penchée? (?:sur|contre) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|lavabo|évier|meuble)|(?:je te retourne|tu me retournes)(?=[^.!?]{0,80}(?:mains|paumes|fesses|cul|comptoir|bureau|mur|table|lavabo))|(?:tes|mes) (?:mains|paumes) (?:à plat )?(?:contre|sur) (?:le |la |l')?(?:comptoir|plan de travail|bureau|table|mur|lavabo|évier)(?=[^.!?]{0,60}(?:fesses|cul|derrière|reins))|(?:tes|mes) fesses (?:tendues? |offertes? )?(?:vers|à|contre) (?:moi|toi)|dos à (?:moi|toi)(?=[^.!?]{0,60}(?:queue|bite|pénètr|glisse|enfonce)))(?![\wÀ-ÿ])/i,
-      "debout par derrière : vous êtes debout ; tu es penchée en avant (appuyée sur un meuble, contre le mur, sous la douche…), dos à lui, il est debout derrière toi et te tient par les hanches. Tu ne vois pas son visage ; tu peux tourner la tête par-dessus ton épaule, te cambrer, t'agripper au meuble. Pas de lit, personne n'est allongé.",
+      "debout par derrière : vous êtes debout ; tu es penchée en avant (appuyée sur un meuble, contre le mur, sous la douche…), dos à lui, il est debout derrière toi et te tient par les hanches. Tu ne vois pas son visage. Pas de lit, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|face à face|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|je te regarde dans les yeux|mes seins contre ton torse|je te chevauche|allongée sous toi)(?![\wÀ-ÿ])/i],
     ["sur le ventre", /(?<![\wÀ-ÿ])(?:allongée sur le ventre|à plat ventre|sur le ventre,? (?:tu|il|je)|étendue sur le ventre)(?![\wÀ-ÿ])/i,
-      "allongée sur le ventre : tu es à plat ventre, il est allongé sur ton dos et te prend par derrière, son torse contre ton dos, son souffle dans ton cou. Ton visage est dans l'oreiller ou tourné sur le côté, tes mains agrippent les draps ; tu ne peux ni l'embrasser vraiment ni toucher son torse.",
+      "allongée sur le ventre : tu es à plat ventre, il est allongé sur ton dos et te prend par derrière, son torse contre ton dos, son souffle dans ton cou. Tu ne peux ni l'embrasser vraiment ni toucher son torse.",
       /(?<![\wÀ-ÿ])(?:mes mains sur ton torse|je caresse ton torse|je te regarde dans les yeux|tes yeux dans les miens|face à face|je t'embrasse à pleine bouche|nos lèvres|à quatre pattes|je te chevauche|mes jambes autour de ta taille|allongée sous toi,? face)(?![\wÀ-ÿ])/i],
     ["cuillère", /(?<![\wÀ-ÿ])(?:(?<=(?:cuillère|sur le côté)[^.!?]{0,60})(?:par derrière|derrière (?:moi|toi))|en cuillère|cuillère|allongés? sur le côté|(?:lovée|blottie|collée) dos contre toi|ton torse contre mon dos|mon torse contre ton dos)(?![\wÀ-ÿ])/i,
-      "en cuillère : vous êtes allongés sur le côté, toi devant, dos à lui, lui derrière toi, son torse contre ton dos. Sa main peut caresser tes seins, ton ventre ou ton clito ; tu peux tourner la tête par-dessus ton épaule pour l'embrasser, reculer tes fesses contre lui. Tu n'es ni face à lui, ni sur lui, ni à quatre pattes.",
+      "en cuillère : vous êtes allongés sur le côté, toi devant, dos à lui, lui derrière toi, son torse contre ton dos. Tu n'es ni face à lui, ni sur lui, ni à quatre pattes.",
       /(?<![\wÀ-ÿ])(?:face à face|je te chevauche|à quatre pattes|mes seins contre ton torse|je te regarde dans les yeux|tes yeux dans les miens|allongée sous toi|tu es au-dessus de moi|sous ton poids)(?![\wÀ-ÿ])/i],
     // Un CORPS sur le meuble (avant : « je pose mon sac sur la table d'entrée » = position « table » + pénétration)
     ["table", /(?<![\wÀ-ÿ])(?:(?:assise?|allongée?|installée?|perchée?|je m'assois|je m'assieds|je m'installe|je t'assois|tu m'assois|je te pose|tu me poses|je te soulève|tu me soulèves|soulevée?|mes fesses|tes fesses)[^.!?«»]{0,30}(?:sur|au bord (?:de|du)) (?:la table|le bureau|le plan de travail|le comptoir|la commode|bureau|comptoir)|au bord (?:de la table|du bureau|du comptoir|du plan de travail))(?![\wÀ-ÿ'])/i,
-      "au bord d'un meuble (table, bureau, plan de travail) : tu es assise ou allongée sur le meuble, jambes écartées autour de lui, il est debout entre tes jambes, face à toi. Tu peux l'embrasser, l'enlacer, croiser les jambes autour de sa taille, t'appuyer sur tes mains. Pas de lit, pas de draps.",
+      "au bord d'un meuble (table, bureau, plan de travail) : tu es assise ou allongée sur le meuble, jambes écartées autour de lui, il est debout entre tes jambes, face à toi. Pas de lit, pas de draps.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|sur le lit|les draps|l'oreiller|je te chevauche|allongée sous toi sur le lit|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["assise sur son visage", /(?<![\wÀ-ÿ])(?:assise sur ton visage|assise sur mon visage|je m'assois sur ton visage|tu t'assois sur mon visage|sur ton visage,? je|à califourchon sur ton visage)(?![\wÀ-ÿ])/i,
-      "assise sur son visage : tu es à califourchon sur son visage, sa langue sur ta chatte ; c'est toi qui bouges des hanches. Tes mains sont sur sa tête, ses cheveux, son torse ou la tête de lit. Tu ne peux ni l'embrasser ni le sucer (ce serait un 69), et il n'est pas en toi.",
+      "assise sur son visage : tu es à califourchon sur son visage, sa langue sur ta chatte ; c'est toi qui bouges des hanches. Tu ne peux ni l'embrasser ni le sucer (ce serait un 69), et il n'est pas en toi.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|je te suce|ta queue dans ma bouche|tu es en moi|chaque poussée|tes coups de reins|à quatre pattes|allongée sous toi)(?![\wÀ-ÿ])/i],
     ["levrette", /(?<![\wÀ-ÿ])(?:levrette|à quatre pattes|par derrière|derrière moi,? (?:tu|il) (?:me|m')|en chien|(?:je te retourne|tu me retournes|retourne-toi|je me retourne)(?![^.!?«»]{0,40}sur (?:le|ton|mon) dos)[^.!?«»]{0,40}(?:fauteuil|canapé|lit|chaise|accoudoir|dossier|banquette|matelas)|à genoux sur (?:le|la) (?:fauteuil|canapé|lit|chaise|banquette))(?![\wÀ-ÿ])/i,
-      "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse ; tu peux tourner la tête par-dessus ton épaule, cambrer, reculer contre lui, agripper les draps.",
+      "levrette : tu es à quatre pattes (ou penchée), dos à lui, il est derrière toi. Tu ne vois pas son visage et tu ne peux ni l'embrasser ni toucher son torse.",
       // Dos à lui : ses seins ne touchent ni ses épaules ni son torse, ses bras ne sont pas autour de son cou
       /(?<![\wÀ-ÿ])(?:ton torse|je t'embrasse|tu m'embrasses|nos lèvres|tes yeux dans les miens|face à face|je te regarde dans les yeux|mes seins[^.!?*]{0,30}(?:tes épaules|ta poitrine|contre toi|ton visage)|mes bras autour de (?:ton cou|tes épaules)|mes yeux (?:dans|accrochés? (?:aux|à)) (?:les tiens|tes yeux)|mes lèvres (?:sur|contre) (?:les tiennes|tes lèvres|ta bouche)|mes doigts[^.!?*]{0,25}autour de tes cuisses)(?![\wÀ-ÿ])/i],
     ["missionnaire", /(?<![\wÀ-ÿ])(?:missionnaire|allongée sous (?:toi|lui)|sur le dos,? (?:les )?jambes écartées|(?:tu es|tu te mets|il est) (?:sur|au-dessus de) moi|allongé sur moi)(?![\wÀ-ÿ])/i,
-      "missionnaire : tu es allongée sur le dos, il est sur toi, face à face. Tu peux l'embrasser, l'enlacer, croiser les jambes dans son dos, griffer son dos ; tu n'es ni à quatre pattes, ni sur lui, ni dos à lui.",
+      "missionnaire : tu es allongée sur le dos, il est sur toi, face à face. Tu vois son visage ; tu n'es ni à quatre pattes, ni sur lui, ni dos à lui.",
       /(?<![\wÀ-ÿ])(?:à quatre pattes|par-dessus mon épaule|je te tourne le dos|dos à toi|je te chevauche|sur toi,? je (?:bouge|ondule|remue|monte)|je m'assois sur toi|mes genoux de chaque côté|tu es sous moi)(?![\wÀ-ÿ])/i],
     ["assise sur tes cuisses", /(?<![\wÀ-ÿ])(?:(?:je )?m'assois|(?:je )?m'installe|assise|à califourchon) sur tes (?:cuisses|genoux)(?![\wÀ-ÿ])/i,
       "assise sur tes cuisses : tu es assise sur lui, face à lui, à califourchon ou de côté ; vos visages et vos mains sont proches. Pas de pénétration tant qu'elle n'est pas écrite.",
@@ -7722,20 +7722,20 @@
       "debout contre le mur : vous êtes debout, toi plaquée contre le mur (ou la porte), il te tient ; pas de lit, pas de draps, personne n'est allongé.",
       /(?<![\wÀ-ÿ])(?:allongée?|les draps|l'oreiller|sur le lit|à quatre pattes|sous les couvertures|le matelas)(?![\wÀ-ÿ])/i],
     ["fellation", POS_FELLATIO,
-      "fellation : tu as sa queue dans la bouche, à genoux (ou penchée) DEVANT lui, ton visage à hauteur de son bas-ventre. Tes mains sont sur sa queue, ses couilles, ses cuisses, ses hanches ou ses fesses ; ses mains à lui sont dans tes cheveux, sur ta tête ou tes épaules. Rien de lui n'est contre ton dos, il n'est pas en toi. Pas de baiser sur sa bouche tant que tu le suces ; tu peux lever les yeux vers lui.",
+      "fellation : tu as sa queue dans la bouche, à genoux (ou penchée) DEVANT lui, ton visage à hauteur de son bas-ventre. Rien de lui n'est contre ton dos, il n'est pas en toi. Pas de baiser sur sa bouche tant que tu le suces.",
       // À genoux devant lui, bouche sur sa queue : rien de lui n'est contre son dos, elle n'est ni sur lui ni sous lui
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ma bouche sur la tienne|contre mon dos|dans mon dos|derrière moi|tes fesses[^.!?*]{0,30}(?:contre|sur) (?:moi|mon)|ton torse contre|tu es en moi|je te chevauche|je m'empale|par derrière|allongée sous toi|tes coups de reins|chaque poussée en moi|mes seins contre ton torse|face à face|nos corps (?:collés|enlacés))(?![\wÀ-ÿ])/i],
     ["cunnilingus", POS_CUNNI,
-      "cunnilingus : sa tête est entre tes cuisses, sa bouche sur ta chatte. Tu peux tenir sa tête ou ses cheveux, écarter les cuisses, te cambrer ; tu ne peux pas l'embrasser ni toucher son torse.",
+      "cunnilingus : sa tête est entre tes cuisses, sa bouche sur ta chatte. Tu ne peux pas l'embrasser ni toucher son torse.",
       /(?<![\wÀ-ÿ])(?:je t'embrasse|tu m'embrasses|nos lèvres|tes lèvres sur les miennes|ton torse)(?![\wÀ-ÿ])/i],
     ["branlette espagnole", /(?<![\wÀ-ÿ])(?:branlette espagnole|(?:ma|ta) queue entre (?:tes|mes) seins|entre mes seins,? (?:ta|je))(?![\wÀ-ÿ])/i,
-      "branlette espagnole : sa queue est entre tes seins, tu les presses autour d'elle et tu bouges de haut en bas ; tu es à genoux ou penchée devant lui. Il n'est pas en toi ; tu peux lécher son gland quand il remonte, lever les yeux vers lui.",
+      "branlette espagnole : sa queue est entre tes seins, tu les presses autour d'elle et tu bouges de haut en bas ; tu es à genoux ou penchée devant lui. Il n'est pas en toi.",
       /(?<![\wÀ-ÿ])(?:tu es en moi|chaque poussée en moi|tes coups de reins|tu me pénètres|je te chevauche|nos lèvres|je t'embrasse|par derrière|à quatre pattes)(?![\wÀ-ÿ])/i],
     ["branlette", /(?<![\wÀ-ÿ])(?:je te branle|tu me branles|branlette|je te masturbe|tu me masturbes|(?:ma|ta) main (?:autour de|sur) (?:ta|ma) queue,? (?:je|tu) (?:fais|monte|descend)|(?:je|tu) (?:caresse|fais aller et venir) (?:ma|ta) main sur (?:ta|ma) queue)(?![\wÀ-ÿ])/i,
-      "masturbation : ta main est autour de sa queue et fait des va-et-vient ; il n'est pas en toi. Tu peux l'embrasser, le regarder, caresser ses couilles de l'autre main.",
+      "masturbation : ta main est autour de sa queue et fait des va-et-vient ; il n'est pas en toi.",
       /(?<![\wÀ-ÿ])(?:tu es en moi|chaque poussée en moi|tes coups de reins|tu me pénètres|je te chevauche|ma chatte autour de ta queue|ta queue (?:en moi|dans ma chatte))(?![\wÀ-ÿ])/i],
     ["doigtage", /(?<![\wÀ-ÿ])(?:je te doigte|tu me doigtes|mes doigts (?:en toi|dans ta chatte|dans ton cul)|tes doigts (?:en moi|dans ma chatte|dans mon cul)|je glisse (?:un|deux|mes) doigts? (?:en toi|dans ta chatte)|tu glisses (?:un|deux|tes) doigts? (?:en moi|dans ma chatte))(?![\wÀ-ÿ])/i,
-      "doigtage : ses doigts sont en toi (pas sa queue) ; tu sens ses doigts aller et venir, son pouce sur ton clito. Tu peux l'embrasser, t'agripper à lui, bouger le bassin contre sa main.",
+      "doigtage : ses doigts sont en toi (pas sa queue) ; tu sens ses doigts aller et venir, son pouce sur ton clito.",
       /(?<![\wÀ-ÿ])(?:ta queue (?:en moi|dans ma chatte|me remplit|me pénètre)|tes coups de reins|chaque coup de reins|tu me pénètres avec ta queue|je te chevauche)(?![\wÀ-ÿ])/i],
   ];
   const POS_STOP = /(?<![\wÀ-ÿ])(?:on se rhabille|je me rhabille|(?:on|nous) reprenons notre souffle|on reprend notre souffle|blottie? contre (?:toi|moi)|allongés? côte à côte|je jouis|tu jouis|on jouit|tu te retires|je me redresse|je me relève|tu te relèves|je remonte (?:vers|jusqu'à) (?:toi|ton visage)|tu remontes vers moi)(?![\wÀ-ÿ])/i;
