@@ -148,7 +148,7 @@
     const before = sent.slice(0, at), end = sent.trim();
     if (NEG.test(before)) return "";
     if (WISH.test(before)) return "envie";
-    const subj = /(?:^|[^\wÀ-ÿ-])(?:je|j'|en|elle|mes doigts|mes mains|tes doigts|tes mains|ma main|ta main)(?![\wÀ-ÿ])/i.test(before) || /(?:^|\s)j'$/i.test(before), you = /(?:^|[^\wÀ-ÿ-])tu(?![\wÀ-ÿ])/i.test(before);
+    const subj = /(?:^|[^\wÀ-ÿ-])(?:je|j'|en|elle|mes doigts|mes mains|tes doigts|tes mains|ma main|ta main|(?:mon|ton|l')\s?autre mains?)(?![\wÀ-ÿ])/i.test(before) || /(?:^|\s)j'$/i.test(before), you = /(?:^|[^\wÀ-ÿ-])tu(?![\wÀ-ÿ])/i.test(before);
     if (/\?\s*$/.test(end)) return "ordre";
     if (/ant$/i.test((sent.slice(at).match(/^[^\s]+/) || [""])[0])) return "fait";
     if (subj) return "fait";
@@ -164,15 +164,23 @@
     const a = new RegExp(ACT.source, "gi"); while ((m = a.exec(sent))) push(m[1] ? "ouvert" : m[2] ? "baissé" : "retiré", m[5], m[6], mode(sent, m.index, said, role), m.index, m[0].length);
     const pr = new RegExp(B + "(?:je |j')(?:saisis|prends|attrape|agrippe|empoigne|tire(?: sur)?)\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,40}?(?:je |et |puis )(?:la|le|les|l')\\s?(fai[st] (?:glisser|descendre|tomber)|retir\\w*|enl[eè]v\\w*|baiss\\w*|descend\\w*|ôt\\w*|arrach\\w*|défai\\w*|ouvr\\w*)", "gi");
     while ((m = pr.exec(sent))) push(/^(?:défai|ouvr)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend|fai)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], mode(sent, m.index + 3, said, role), m.index, -m[0].length); // longueur négative : geste en deux propositions
+    // « ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête » : le vêtement repris par « le / la »
+    const p2 = new RegExp(B + "(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,30}?(?:je |et |puis |pour )(?:je )?(la |le |les |l')(fai[st] (?:glisser|passer|tomber)|faire (?:glisser|passer|tomber)|pass\\w*|retir\\w*|enl[eè]v\\w*|ôt\\w*|arrach\\w*)([^.!?]*)", "gi");
+    while ((m = p2.exec(sent))) { const o = norm(m[2].toLowerCase()), d = m[3].trim().toLowerCase(), off = /par-dessus|au sol|sur le sol|par terre|à (?:mes|tes) pieds|tomb/i.test(m[4] + m[5]); if (d === "les" ? !PLUR.test(o) : d !== "l'" && (d === "la") !== FEM.test(o)) continue; if (/^(?:fai|pass)/i.test(m[4]) && !off) continue; push("retiré", m[1], m[2], mode(sent, m.index + m[0].length - m[4].length - m[5].length, said, role), m.index, -m[0].length); }
+    // « Je tire ma robe par-dessus mes épaules… jusqu'à tomber au sol »
+    const p3 = new RegExp(B + "(?:tire|passe|soulève|remonte|fais passer)\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,90}?(?:par-dessus (?:ma|ta|mes|tes)|au sol|par terre|à (?:mes|tes) pieds)", "gi");
+    while ((m = p3.exec(sent))) push("retiré", m[1], m[2], mode(sent, m.index, said, role), m.index, m[0].length);
     const s = new RegExp(STATE.source, "gi"); while ((m = s.exec(sent))) if (!NEG.test(sent.slice(0, m.index)) && !/\?\s*$/.test(sent.trim())) push(/^(?:défai|ouver|détach|débout|dégraf|cède|s'ouvre)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], "fait", m.index, m[0].length);
     return out;
   }
+  // Le joueur écrit souvent sans accents (« deboutonne mon pantalon », « j'enleve ») : le geste n'était pas suivi
+  const accents = (t) => t.replace(/(?<![\wÀ-ÿ])([Dd])e(bouton|graf|tach|fai|zipp|bouc|nou|sserr)(?=[a-zà-ÿ])/g, "$1é$2").replace(/(?<![\wÀ-ÿ])([Ee])nleve/g, "$1nlève").replace(/déssé?rr/g, "desserr");
   const CONSENT = /(?<![\wÀ-ÿ])(?:voilà|c'est fait|je le fais|ok|oui|d'accord|comme tu veux|avec plaisir|je m'exécute|j'obéis|je t'obéis|tout de suite)(?![\wÀ-ÿ])/i;
   /** Registre à jour : { fait: {"lui|ceinture": {st, i}}, demande: {"lui|ceinture": {n, i}} }. */
   function register(messages) {
     const R = { fait: {}, demande: {} }, list = (Array.isArray(messages) ? messages : []).filter(talk).slice(-80);
     list.forEach((m, i) => {
-      const t = clean(m.content); if (!t) return;
+      const t = m.role === "user" ? accents(clean(m.content)) : clean(m.content); if (!t) return;
       // Se rhabiller, ou nouvelle journée : on repart de zéro
       if (/(?<![\wÀ-ÿ])(?:(?:se|me|te|nous) rhabill\w*|on se rhabille|rhabillée?s?|le lendemain|le jour suivant|plus tard dans la (?:journée|soirée)|quelques jours)(?![\wÀ-ÿ])/i.test(t)) { R.fait = {}; R.demande = {}; }
       // Demande acceptée sans être décrite (« ok », « voilà ») : elle est faite

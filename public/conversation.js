@@ -254,7 +254,7 @@
   /** Où est sa main à elle, d'après ses deux dernières réponses. */
   function herHand(messages) {
     const h = talk(messages).filter((m) => m.role === "assistant").slice(-2).map((m) => fold(bare(m.content))).join(" ");
-    return /je te (?:branle|masturbe)|ma main[^.!?]{0,60}(?:ta (?:queue|bite|verge)|ton (?:sexe|membre))/.test(h) ? "sur sa queue" : /ma main[^.!?]{0,40}sous ton (?:tee-shirt|t-shirt|pull|haut)|mes (?:mains|doigts|paumes)[^.!?]{0,30}(?:ton torse|ta peau)/.test(h) ? "sur son torse" : /mes (?:mains|doigts|bras)[^.!?]{0,30}(?:ta nuque|ton cou|tes cheveux)/.test(h) ? "sur sa nuque" : "";
+    return /je te (?:branle|masturbe)|(?:je (?:saisis|prends|empoigne|serre|caresse|tiens|enserre) |(?:ma|une|mon autre|l'autre) (?:main|paume)[^.!?]{0,60})(?:ta (?:queue|bite|verge)|ton (?:sexe|membre))/.test(h) ? "sur sa queue" : /ma main[^.!?]{0,40}sous ton (?:tee-shirt|t-shirt|pull|haut)|mes (?:mains|doigts|paumes)[^.!?]{0,30}(?:ton torse|ta peau)/.test(h) ? "sur son torse" : /mes (?:mains|doigts|bras)[^.!?]{0,30}(?:ta nuque|ton cou|tes cheveux)/.test(h) ? "sur sa nuque" : "";
   }
   /** Son corps à elle prêté au joueur (« je te branle tout en te caressant le clito ») : remis à la bonne personne. */
   const HERS = "clito(?:ris)?|chatte|vagin|vulve|fente|petite culotte|culotte|soutien-gorge", P31 = { caresse: "caresses", lèche: "lèches", suce: "suces", touche: "touches", frotte: "frottes", doigte: "doigtes", effleure: "effleures", masse: "masses", embrasse: "embrasses", titille: "titilles", stimule: "stimules" };

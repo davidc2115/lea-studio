@@ -155,3 +155,12 @@ test("corrections de personne : rien ne change dans les 2 806 accueils, et une j
   assert.equal(C.youFix("*Je prends tes mains gelées dans les siennes.*"), "*Je prends tes mains gelées dans les miennes.*"); assert.equal(C.youFix("*Je tourne ma cuillère sans la quitter des yeux.*"), "*Je tourne ma cuillère sans la quitter des yeux.*");
   assert.equal(C.ownFix("*Je retire ma robe et je pose mes mains sur tes épaules.*", []), "*Je retire ma robe et je pose mes mains sur tes épaules.*"); assert.equal(C.ownFix("*Je défais ta ceinture et j'ouvre ta chemise.*", []), "*Je défais ta ceinture et j'ouvre ta chemise.*");
 });
+
+test("vêtement repris par « le » (« ton tee-shirt et je le fais glisser par-dessus ta tête ») : retiré, plus jamais redemandé ; « deboutonne » sans accent suivi", () => {
+  const R = (...l) => ctx.leaLong.register(l).fait, y = by((all.find((c) => c.name === "Yolande Bureau") || {}).id);
+  assert.equal(R(A("*Je glisse ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête, le laissant tomber sur le sol.*"))["lui|t-shirt"].st, "retiré");
+  assert.equal(R(U("mon pouce caressant ton clito , alors que mon autre mains deboutonne mon pantalon"))["lui|pantalon"].st, "ouvert"); assert.equal(R(A("*Je tire ma robe de soirée par-dessus mes épaules, le tissu glissant jusqu'à tomber au sol.*"))["elle|robe"].st, "retiré");
+  assert.ok(!R(A("*Je glisse ma main sous ta chemise et je la laisse là.*"))["lui|chemise"]); assert.ok(!R(A("*Je pose ma main sur ton pull et je le sens battre.*"))["lui|pull"]);
+  const M = [A(y.greeting), U("je t'embrasse"), A("*Je glisse mes mains sous ton tee-shirt.* « Continue. »"), U("oui"), A("*Je glisse ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête.* « Viens. »"), U("hmm"), A("*Je saisis ta queue et je la caresse.*"), U("oh oui")];
+  assert.ok(!C.pending(M) || C.pending(M).o !== "t-shirt"); assert.equal(C.herHand(M), "sur sa queue");
+});
