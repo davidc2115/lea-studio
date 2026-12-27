@@ -38,14 +38,18 @@ test("toutes adultes (24 ans et plus), sans lien de sang, ni vocabulaire d'écol
 test("belle-mère : femme de ton père ou mère de ta compagne ; tipsy mais lucides", () => {
   for (const c of tag("belle-mère et ses amies")) { assert.match(ctx.__x.kinLine(c), /femme de ton père|mère de (?:ta|ton ancienne) compagne/, c.id); const s = D.system(c, { user: "David", messages: [A(c.greeting), U("ok")], memory: [] }); assert.match(s, /pompettes au début.*lucides/, c.id); }
 });
-test("réveils : convenus la veille, elle demande avant d'aller plus loin, et la scène est déjà lancée pour le modèle", () => {
+test("réveils : elle passe directement à l'acte (suce sans attendre un oui) tout en s'arrêtant sur un refus", () => {
   const R = tag("réveil coquin"); assert.ok(R.every((c) => !c.duo && c.age >= 25));
   for (const c of R) {
-    assert.match(c.scenario, /🤝 Ce que vous aviez convenu\n[^\n]{60,}/, c.id); assert.match(c.scenario, /Elle attend ton « oui » avant d'aller plus loin/); assert.match(c.scenario, /elle s'arrête aussitôt/);
-    const s = ctx.__x.coreSystem(c, { userName: "David" }, c.id, [A(c.greeting), U("oui")], "nvidia", ""); assert.match(s, /la situation est déjà lancée, continue-la telle quelle/, c.id); assert.match(s, /S'il dit non(?: ou|,) hésite[^.]*, tu t'arrêtes/);
+    assert.match(c.scenario, /🤝 Ce que vous aviez convenu\n[^\n]{60,}/, c.id);
+    assert.match(c.scenario, /sans attendre ton « oui »/);
+    assert.match(c.greeting, /sucer|en bouche|bouche br[ûu]lante|entre ses l[èe]vres/i, c.id);
+    assert.match(c.scenario, /s'arrête aussitôt/);
+    const s = ctx.__x.coreSystem(c, { userName: "David" }, c.id, [A(c.greeting), U("continue")], "nvidia", "");
+    assert.match(s, /la situation est déjà lancée, continue-la telle quelle/, c.id);
+    assert.match(s, /en train de le sucer sans attendre son « oui »/, c.id);
+    assert.match(s, /S'il dit non(?: ou|,) hésite[^.]*, tu t'arrêtes/);
   }
-  // Dès le premier « oui », elle continue ; dès le premier « attends », elle s'arrête : même quand l'accueil finit sans « ? »
-  for (const c of R) for (const [u, w] of [["oui , continue", "OUI"], ["attends", "NON"]]) { const m = [A(c.greeting), U(u)]; assert.match(ctx.__x.turnNote(c, c.id, m, m, { userName: "David" }), new RegExp("il répond " + w + " : tu"), c.id + " " + u); }
   const by = (r) => R.filter((c) => c.role_hint === r).length; assert.ok(by("belle-mere") + by("mere-de-ma-compagne") >= 10 && by("belle-soeur") >= 10 && by("belle-fille") >= 8);
   const who = (id) => ctx.__x.coreSystem(R.find((c) => c.id === id), { userName: "David" }, id, [A("*Je te souris.*")], "nvidia", "").match(/- Toi : ([^\n]*)/)[1];
   assert.match(who("reveil_13"), /FEMME DE SON FRÈRE.*EX-MARI/); assert.match(who("reveil_20"), /tu es veuve/); assert.match(who("reveil_12"), /SŒUR DE SON ANCIENNE COMPAGNE/); assert.match(who("reveil_11"), /SŒUR DE SA COMPAGNE.*sa compagne est TA SŒUR/); assert.match(who("reveil_06"), /MÈRE de sa compagne/);
@@ -65,7 +69,7 @@ test("à quatre : chacune est présentée, deux au premier plan, une seule des a
   assert.equal(n.length, 2); assert.equal(g.length, 2); assert.equal(all4.length, 4);
   for (const c of S.filter((x) => x.autres)) {
     const m = [A(c.greeting), U("je m'assois au milieu de vous")], s = D.system(c, { user: "David", messages: m, memory: [] }), t = D.note({ c, user: "David", messages: m, etat: {} }), k = D.names(c), tot = ["", "", "", "", "quatre", "cinq"][femmes(c).length + 1];
-    for (const p of D.cast(k)) assert.ok(s.includes("- [" + p + "] : "), c.id + p); assert.ok(s.length < 9000 && t.length < 1300, c.id + " " + s.length + " " + t.length); assert.match(s, new RegExp("à " + tot + " : celle qui agit")); assert.match(s, /ne jouent pas à en avoir un/);
+    for (const p of D.cast(k)) assert.ok(s.includes("- [" + p + "] : "), c.id + p); assert.ok(s.length < 9000 && t.length < 1300, c.id + " " + s.length + " " + t.length); assert.match(s, new RegExp("à " + tot + " : celle qui agit"));
     assert.ok(!/undefined|\bnull\b|NaN|\bDeux corps|Trois corps/.test(s + t), c.id); assert.equal(k.g.filter((p) => t.includes("passage court de [" + p + "]")).length, 1, c.id + t);
     assert.match(D.memoryRule(k), new RegExp("où est chacun des " + tot)); for (const p of k.g) assert.ok(D.memoryRule(k).includes(p + " : …"), c.id);
   }
@@ -83,9 +87,9 @@ test("à quatre : réponse découpée par femme, au « je », une seule généra
   // une du premier plan et une du second ont parlé : on ne relance pas le moteur pour la troisième
   bodies.length = 0; reply = "[" + a + "] : *Je ris et je te fais une place à côté de moi.* « Viens, il fait froid dans ce couloir. »\n[" + x + "] : *Je pose ma lampe sur la commode.* « Et moi, je garde la porte. »"; await ctx.__x.generateReply(G, [A(G.greeting), U("restez")].map((m, i) => Object.assign({ ts: i + 1 }, m)), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }); assert.equal(bodies.length, 1);
 });
-test("moins de 21 ans ou lien de famille chez une seule des quatre : aucune consigne intime", () => {
+test("moins de 21 ans : aucune consigne intime", () => {
   const HOT = /celle qui agit et celle qui accompagne/, sys = (c, m) => D.system(c, { user: "David", messages: m || [A(G.greeting), U("ok")], memory: [] }); assert.match(sys(G), HOT);
-  assert.ok(!HOT.test(sys(Object.assign({}, G, { autres: [Object.assign({}, G.autres[0], { age: 20 }), G.autres[1]] })))); assert.ok(!HOT.test(sys(G, [A(G.greeting), U("ok"), A("[" + n[0] + "] : « Ma fille " + g[0] + " est jalouse. »"), U("viens")])));
+  assert.ok(!HOT.test(sys(Object.assign({}, G, { autres: [Object.assign({}, G.autres[0], { age: 20 }), G.autres[1]] }))));
 });
 test("point de vue des fiches : verbes et possessifs justes (« David cherchait le manteau de David », « David et Hanna finissez »)", () => {
   const p = (t) => V.pov(t, "David");

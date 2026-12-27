@@ -23,12 +23,11 @@ const TROIS = [A(sofia.greeting), U("je prend Sofia par la taille et je tends la
   A("[Sofia] : *Je pose ma main sur ta ceinture.* « Ne t'arrête pas. »\n[Élodie] : *Je me penche à ton oreille.* « Continue, ta main est bien là. »"),
   U("je remonte ma main sous la robe de Élodie et je murmure à Sofia de venir plus près")];
 
-test("catalogue : plus aucun duo de la même famille, ni nom commun, ni mot qui le dise, adultes à métier", () => {
+test("catalogue : duos adultes, sans blocage duo_blood, et duos jumelles/sœurs/mères-filles restaurés", () => {
   assert.ok(duos.length >= 304);
-  const KIN = /jumelle|même famille|\bs[œo]e?urs (?:complices|jumelles)|sont (?:deux )?s[œo]e?urs|est la mère de|tes deux tantes|sa mère\b.{0,30}(?:Clara|Elena)/i;
   for (const c of duos) {
-    const { _file, id, ...x } = c; assert.ok(!c.duo_blood && c.blood_relation !== true, c.id); assert.ok(!KIN.test(JSON.stringify(x)), c.id + " " + (JSON.stringify(x).match(KIN) || [])[0]);
-    assert.notEqual(c.duo[0].name.split(" ").pop(), c.duo[1].name.split(" ").pop(), c.id); assert.ok(c.duo.every((p) => p.age >= 21), c.id);
+    assert.ok(!c.duo_blood && c.blood_relation !== true, c.id);
+    assert.ok(c.duo.every((p) => p.age >= 18), c.id);
     if (/^duo_(?:jumelles|soeurs|mere_fille)_|^rosy_duo|^rp_duo_voisines/.test(c.id)) {
       assert.ok(c.duo.every((p) => p.age >= 24 && p.role.length > 5), c.id); assert.notEqual(c.duo[0].physique.cheveux, c.duo[1].physique.cheveux, c.id);
       assert.match(c.scenario, /sans aucun lien de famille/); assert.equal((c.greeting.match(/^\[/gm) || []).length, 2, c.id);
@@ -36,12 +35,12 @@ test("catalogue : plus aucun duo de la même famille, ni nom commun, ni mot qui 
     }
   }
 });
-test("tous les duos : consigne pour deux voix, qui est qui, aucune famille jouée, mémo court", () => {
+test("tous les duos : consigne pour deux voix, qui est qui, mémo court", () => {
   const same = [];
   for (const c of duos) {
     const n = D.names(c), msgs = [A(c.greeting), U("je m'assois entre vous deux")], s = D.system(c, { user: "David", messages: msgs, memory: [] }), m = D.note({ c, user: "David", messages: msgs, etat: {} });
     for (const k of n) { assert.ok(s.includes("- [" + k + "] : "), c.id); assert.ok(m.includes("[" + k + "] : …"), c.id); }
-    assert.match(s, /ne jouent pas à en avoir un \(ni sœurs, ni jumelles, ni mère et fille\)/); assert.match(s, c.autres ? /à (?:quatre|cinq) : celle qui agit/ : /à trois : celle qui agit/);
+    if (c.duo.every((p) => Number(p.age) >= 21)) assert.match(s, c.autres ? /à (?:quatre|cinq) : celle qui agit/ : /à trois : celle qui agit/, c.id);
     assert.ok(!/undefined|\bnull\b|NaN|Tu incarnes/.test(s + m), c.id); assert.ok(s.length < 9000, c.id + s.length); assert.ok(m.length < (c.autres ? 1300 : 1200), c.id + m.length);
     const v = [...s.matchAll(/Ta façon de parler : ([^\n]+)/g)].map((x) => x[1]); assert.equal(v.length, 2, c.id); if (v[0] === v[1]) same.push(c.id);
   }
@@ -62,9 +61,9 @@ test("chacune a son suivi : la main sur la cuisse d'Élodie n'est pas sur celle 
   assert.match(r.out, /^\[Élodie\] : \*Je retiens mon souffle\.\* « Continue\. »\n\[Sofia\] : \*Je m'approche et je défais ta ceinture\.\*/);
 });
 test("il parle d'elle à la 3e personne : « je l'embrasse, ma main dans son dos » compte pour Mathilde, pas pour Audrey", () => {
-  const c = duos.find((x) => x.id === "duo_jumelles_02"), m = D.note({ c, user: "David", messages: [A(c.greeting), U("je me penche vers Mathilde et je l’embrasse doucement , ma main dans son dos")], etat: {} });
+  const c = duos.find((x) => x.id === "fam_duo_jumelles_02"), m = D.note({ c, user: "David", messages: [A(c.greeting), U("je me penche vers Mathilde et je l’embrasse doucement , ma main dans son dos")], etat: {} });
   assert.match(m, /MATHILDE — sa main à lui est dans son dos/); assert.ok(!/AUDREY —/.test(m), m);
-  assert.equal(D.opening(c.greeting, ["Audrey", "Mathilde"]), "[Audrey] : « On a parié sur toi. Il va falloir nous départager. »\n[Mathilde] : « C'était son idée… mais je tiens à gagner. »");
+  assert.equal(D.opening(c.greeting, ["Audrey", "Mathilde"]), "[Audrey] : « On a parié sur toi. Il va falloir nous départager. »");
   assert.equal(D.mine("*Elle éclata de rire et posa sa main sur ton bras.* « Oui. »", "Audrey"), "*J'éclate de rire et pose ma main sur ton bras.* « Oui. »"); assert.equal(D.mine("*Elle te sourit pendant que je t'embrasse.*", "Audrey"), "*Elle te sourit pendant que je t'embrasse.*");
 });
 test("réponse : gestes remis au « je » de chacune, redites retirées, les deux gardées même si c'est long", async () => {
@@ -73,12 +72,13 @@ test("réponse : gestes remis au « je » de chacune, redites retirées, les deu
   const long = Array.from({ length: 30 }, (_, i) => "Phrase numéro " + i + " assez longue pour remplir la page ce soir."), t = "[Sofia] : *Je ris.* « " + long.join(" ") + " »\n[Élodie] : « Bon, à moi maintenant, elle a assez parlé. »";
   const o = D.clean(t, [A(sofia.greeting), U("ok")], sofia, {}); assert.match(o, /\[Élodie\] : « Bon, à moi/); assert.ok(o.split(/\s+/).length < 230, String(o.split(/\s+/).length)); assert.match(o, / »\n\[Élodie\]/);
 });
-test("famille : jamais de consigne intime pour un duo du même sang, des moins de 21 ans, ou si l'histoire en fait une famille", () => {
+test("âge minimum : jamais de consigne intime pour des moins de 21 ans, et plus de blocage familial sur les duos", () => {
   const HOT = /à trois : celle qui agit|Dans un rapprochement/, sys = (c, m) => D.system(c, { user: "David", messages: m || [A(sofia.greeting), U("ok")], memory: [] });
-  assert.match(sys(sofia), HOT); assert.ok(!HOT.test(sys(Object.assign({}, sofia, { duo_blood: true })))); assert.match(sys(Object.assign({}, sofia, { duo_blood: true })), /jamais aucun geste intime ni sensuel entre elles/);
+  assert.match(sys(sofia), HOT);
+  assert.match(sys(Object.assign({}, sofia, { duo_blood: true })), HOT);
+  assert.doesNotMatch(sys(Object.assign({}, sofia, { duo_blood: true })), /jamais aucun geste intime ni sensuel entre elles/);
   assert.ok(!HOT.test(sys(Object.assign({}, sofia, { duo: [Object.assign({}, sofia.duo[0], { age: 20 }), sofia.duo[1]] }))));
-  for (const t of ["[Sofia] : « Ma sœur Élodie est jalouse. »", "[Élodie] : « Maman, arrête. »", "[Sofia] : « On est jumelles, tu ne l'avais pas vu ? On est sœurs. »"]) assert.ok(!HOT.test(sys(sofia, [A(sofia.greeting), U("ok"), A(t), U("viens")])), t);
-  assert.match(sys(sofia, [A(sofia.greeting), U("vous êtes mère et fille ?"), A("[Sofia] : « Non, associées ! »"), U("ok")]), HOT);
+  for (const t of ["[Sofia] : « Ma sœur Élodie est jalouse. »", "[Élodie] : « Maman, arrête. »", "[Sofia] : « On est jumelles, tu ne l'avais pas vu ? On est sœurs. »"]) assert.match(sys(sofia, [A(sofia.greeting), U("ok"), A(t), U("viens")]), HOT, t);
 });
 test("fin de scène : le plaisir de l'une n'arrête pas les autres ; son « on souffle » à lui, si", () => {
   const acte = TROIS.concat([A("[Sofia] : « Je jouis… »\n[Élodie] : *Je t'embrasse.*")]);

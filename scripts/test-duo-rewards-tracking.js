@@ -87,8 +87,7 @@ const parts = helpersCtx.duoMangaParts(twoWomen, "lingerie");
 assert.ok(Array.isArray(parts) && parts.length === 2, "duoMangaParts doit gérer les deux femmes");
 
 assert.match(helpersCtx.buildAnimePrompt(twoWomen, "lingerie"), /###/);
-// Duo familial (importé) : aucune image intime
-assert.match(nativeCode, /duo_blood === true && \(animeStageNeedsNsfwFlag\(stage, extra\)/);
+assert.doesNotMatch(nativeCode, /pas d'image intime pour deux personnes de la même famille/, "Aucun blocage familial sur les images duo");
 
 // 2) Récompenses adaptées au scénario / rôle et au tempérament
 const def30 = ctx.leaLevelReward(30);

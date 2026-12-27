@@ -78,3 +78,10 @@ test("repeated rhetorical questions inside a paragraph are detected", () => {
   const previous = [{ role: "assistant", content: "Je te plais vraiment ? Tu es certain de vouloir continuer ?" }];
   assert.equal(context.window.questionLoop(previous, "*Je souris.* Tu es vraiment certain de vouloir continuer ?"), "question répétée");
 });
+
+test("mid-act NSFW backoff and already-naked clothing contradictions are caught", () => {
+  assert.match(native, /SCÈNE INTIME EN COURS/);
+  assert.match(native, /on\|nous\) s'arrête/);
+  assert.match(native, /quand je serai prête/);
+  assert.match(native, /trop\\s\+habillée\?\\s\+pour/);
+});

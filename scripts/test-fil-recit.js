@@ -75,7 +75,7 @@ test("tous les personnages : lien connu, consigne complète, accueil intact et j
     if (ctx.__n !== 1) no("générations " + ctx.__n); if (/undefined|\[object|NaN/.test(r.sys + r.last)) no("texte cassé");
     if (!(Number(c.age) >= 18)) no("âge"); if (duo) continue;
     if (!role) no("sans lien"); if (!/- Toi : [^\n]* ; /.test(r.sys)) no("QUI EST QUI"); if (!/TON CARACTÈRE/.test(r.sys) || !/DÉPART DE L'HISTOIRE/.test(r.sys) || !/TON CORPS :/.test(r.sys)) no("fiche incomplète");
-    if (/En cours : |déjà eu un moment intime|SCÈNE INTIME EST/.test(r.sys + r.last)) no("accueil lu comme intime"); if (F.fix(g, [], O) !== g) no("accueil modifié");
+    if (!(Array.isArray(c.tags) && c.tags.includes("réveil coquin")) && /En cours : |déjà eu un moment intime|SCÈNE INTIME EST/.test(r.sys + r.last)) no("accueil lu comme intime"); if (F.fix(g, [], O) !== g) no("accueil modifié");
   }
   assert.deepEqual(bad, []);
   const l = await ask(lea, tour, "« Ça ira. »"); assert.match(l.sys, /tu es la MEILLEURE AMIE de sa fille/); assert.match(l.last, /OÙ VOUS ÊTES : toi, tu es DÉJÀ dans la chambre/);

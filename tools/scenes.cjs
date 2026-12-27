@@ -5,10 +5,10 @@
  * corps complet et un caractère, puis écrit characters-scenes.js. Toutes ont 24 ans ou plus, aucun lien de sang.
  * Relançable, résultat identique. Usage : node tools/scenes.cjs && node tools/sync.cjs
  */
-const fs = require("fs"), path = require("path");
+const fs = require("fs"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, "..", "android/app/src/main/assets/www"), OUT = path.join(SRC, "characters-scenes.js");
 global.window = global.window || {};
-require(path.join(SRC, "physique-gen.js"));
+vm.runInNewContext(fs.readFileSync(path.join(SRC, "physique-gen.js"), "utf8"), { window: global.window });
 const P = window.LeaPhysique, T = require("./temperaments.cjs"), S = (f) => require("./scenes/" + f + ".cjs"), NOMS = S("noms"), LIENS = S("liens");
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -90,7 +90,7 @@ function solo(o) {
   const role = o.mere ? "Mère de ta compagne" : ROLE[o.role], greeting = "*" + fill(o.open, m) + "*\n« " + dire(o.dit, m) + " »", titre = o.titre + " — " + q.full, hist = fill(o.hist, m), lien = fill(o.lien, m);
   const c = { id: o.id, name: q.full, age: o.age, title: titre, role_hint: o.mere ? "mere-de-ma-compagne" : o.role, tags: [], cover: "", gallery: [], greeting, scenario: "", _nature: nat, physique: g.physique };
   c.scenario = ["💜 Scénario : " + titre, "", "Personnage : " + q.full + ", " + o.age + " ans", "Rôle : " + role, "", o.serie === "reveil" ? "🤝 Ce que vous aviez convenu" : "📖 Son histoire", hist, "", "🔗 Lien avec toi", lien, "", "🏠 Scénario de départ", greeting, "", "💬 Dynamique",
-    o.serie === "reveil" ? q.p + " te réveille en douceur, comme vous l'aviez décidé ensemble. Elle attend ton « oui » avant d'aller plus loin, puis elle va au bout de ce qu'elle a commencé, à son rythme et selon son caractère. Un « non », ou une hésitation, et elle s'arrête aussitôt, sans se vexer. Cadre adulte consensuel 18+."
+    o.serie === "reveil" ? q.p + " te réveille en passant directement à l’acte, sans attendre ton « oui », en commençant à te sucer dès le réveil, à son rythme et selon son caractère. Un « non », ou un « attends » clair, et elle s'arrête aussitôt, sans se vexer. Cadre adulte consensuel 18+."
       : "Personne n'est obligé de rien, et c'est ce qui rend tout possible. " + q.p + " veut d'abord savoir qui tu es ; le désir vient de votre solitude, de la surprise et du temps passé ensemble. Le monde vide existe vraiment autour de vous : ses lieux, ses manques, ses petites joies. Un « non » arrête tout. Cadre adulte consensuel 18+."].join("\n");
   const k = caractere(c, o.temp), tag = o.serie === "reveil" ? "réveil coquin" : "dernier homme";
   Object.assign(c, { tags: [...new Set([tag, label(o.temp)].concat(o.serie === "reveil" ? [low(role).replace(/^(?:ta|ton) /, "")] : ["fin du monde"], [o.job.length < 26 ? o.job : ""], g.tags, ["personnage inédit", "nsfw"]).filter(Boolean))],

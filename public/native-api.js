@@ -1835,7 +1835,7 @@
       (duoT ? stageTags + (rewardCustom ? ", " + rewardCustom : "") : stageTags + (rewardCustom ? ", " + rewardCustom : "") + ", " + soloDescForAnime(c, desc).slice(0, 200));
     // Protections contre toute apparence de mineure : toujours présentes (ne jamais les retirer pour passer un filtre)
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, burnt colors, color bleeding, muddy colors, (sepia, yellow tint, green tint, blue tint, orange tint, color cast, monochromatic palette:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi, ugly man, fat man, ugly bastard, " +
-      (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") + (c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "") : "multiple people, extra woman");
+      (duoT ? "solo, merged bodies, fused bodies" + duoBustNeg(c) + ", (3women:1.2), three women, extra woman, extra person, crowd" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "multiple people, extra woman");
     if (!duoT) neg += soloBustNeg(c) + soloHairNeg(c); // tailles au-dessus de la fiche exclues (personnage seul)
     return pos + " ### " + neg;
   }
@@ -1986,7 +1986,7 @@
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, mood. " +
       "OUTFIT: never invent a costume from the place or the event — at a wedding she is a GUEST (elegant guest dress) unless the messages say she is the bride; no wedding dress, veil or tiara otherwise; same for hospital, office, school… Use only garments named in the latest messages, the memory or her usual outfit. " +
       "LIGHTING: write a light only if the messages name a light source (lamp, candles, sunlight, fireplace…); otherwise write \"soft natural light\". Never invent coloured, neon, TV, moonlit or dark lighting. " +
-      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition." + (char.duo_blood ? "; they are relatives: they never touch each other intimately, each interacts only with the man" : "") + ". " : "") +
+      (window.leaIsDuo(char) ? "IMPORTANT: there are TWO adult women in this scene and BOTH must be in the picture: " + String(char.duo[0].name || "").split(" ")[0] + " is the LEFT woman, " + String(char.duo[1].name || "").split(" ")[0] + " is the RIGHT woman. Use \"2women\", never girl/boy terms, never solo/1woman/couple. In outfit AND action, describe EACH woman separately, written as \"left woman ..., right woman ...\". For ordinary/non-explicit scenes, show both women naturally and do not show the viewer or any man. ONLY when the current action is explicitly sexual/intimate, use first-person POV and describe the viewer's interacting hands/forearms if needed; never show the viewer's face, head or full body. Keep the two women visible in either composition. " : "") +
       ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "The player is an ADULT WOMAN (not a man): never draw a man; if she is physically present, the view is her first-person POV (her feminine hands only). " : window.leaIsDuo(char) ? "" : "If the man is physically present in the moment, include \"1man, adult man, hetero\"; otherwise only the woman. ") + "Explicit tags are allowed only when the current scene is explicit. Never use child/teen/loli tags. " +
       "NEVER describe the women's physical appearance (no hair colour or style, eyes, skin, breasts, body type, age): it is already known and added separately; describe only clothing, action, place, lighting and mood. " +
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
@@ -2230,7 +2230,7 @@
       ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + "both women in the scene, female focus"
       : head + (sc.withMan ? "1woman, (pov:1.2), first-person view, " + (sc.held ? "" : "pov hands, ") + "hetero, " : "1woman, solo, ") + scenePart + soloAnimeBody(c) + ", " + (sc.withMan ? "" : manPart) + rest;
     let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, " + "oversaturated, neon colors, muddy colors, (sepia, yellow tint, green tint, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, missing fingers, extra limbs, deformed, text, watermark, signature, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, text bubble, japanese text, english text, sound effects, comic, multiple panels, manga page, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
-      (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "") + (c && c.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+      (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
     // Personnage seul : une seule femme à l'image (un baiser « avec lui » en vue subjective faisait dessiner une seconde femme)
@@ -2308,7 +2308,7 @@
       ? ", (second woman beside the viewer, at the side of the frame, fully visible:1.4), " + otherLook + ", " + oAct
       : ", (second woman in the background, fully visible:1.4), " + otherLook + (oAct ? ", " + oAct : ", watching") + ", smaller in the background");
     // Exclusions propres à une femme seule retirées (seconde femme, couleurs de cheveux de l'autre)
-    neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men" + (char.duo_blood ? ", yuri, women kissing each other, women touching each other" : "");
+    neg = neg.replace(/, \(2girls, 2women, multiple girls, yuri, another woman, second woman:1\.35\)/, "").replace(/, \([^()]*hair[^()]*:1\.25\)/, "") + ", (3women:1.2), two men";
     return (pos + " ### " + neg).slice(0, 2030);
   }
 
@@ -2377,8 +2377,6 @@
 
   async function startAnimeJob(char, stage, kind, promptOverride, extra) {
     if (!hordePipelineAvailable()) throw new Error("Illustrations manga : appli Android requise.");
-    // Deux femmes de la même famille (duo importé ou créé) : aucune image intime
-    if (char && char.duo_blood === true && (animeStageNeedsNsfwFlag(stage, extra) || /lingerie|topless|nude/.test(String(stage)))) throw new Error("pas d'image intime pour deux personnes de la même famille.");
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
@@ -5071,7 +5069,7 @@
     // personnage mène ou se laisse mener
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1];
     if (dyn && !sceneOver) L.push("CE QUI SE JOUE ENTRE VOUS : " + POV(dyn.replace(/Cadre adulte[^.]*\.?/i, "").split(/(?<=[.!?])\s+/).filter((x) => !/(?:Ne décide jamais|Le personnage prend|respecte (?:une gêne|immédiatement)|chacun peut faire machine arrière)/i.test(x)).join(" ").trim()));
-    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold || started ? "la situation est déjà lancée, continue-la telle quelle" + (started ? " ; il est allongé, à peine réveillé, et tu es contre lui" : "") : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
+    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold || started ? "la situation est déjà lancée, continue-la telle quelle" + (started ? " ; il est allongé, à peine réveillé, et tu es déjà en train de le sucer sans attendre son « oui » (continue directement sauf s'il dit clairement non ou stop)" : "") : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
     // MÉMOIRE PAR CATÉGORIE
     let e = {}, m = {};
     try { e = loadEtat(charId) || {}; } catch (_) {}
@@ -5089,6 +5087,7 @@
     try { const p = !e.absente && !playerIsWoman(st) ? positionNow(histMsgs || []) : null; if (p && p[2]) posTxt = String(p[2]).slice(0, 380); } catch (_) {}
     add("Position actuelle (seuls les gestes possibles dans cette position)", posTxt);
     if (sceneOver) add("En ce moment", "la scène intime est TERMINÉE ; vous êtes dans l'après, puis de retour dans l'histoire"); else add("En cours", scn && scn.act ? (scn.act === "penetration" ? "pénétration" : scn.act) : e.acte);
+    if (!sceneOver && scn && scn.phase === "acte") L.push("SCÈNE INTIME EN COURS (partagée et voulue) : tu es déjà dans l'acte avec lui ; ne recule pas brusquement (« on s'arrête là », « je dois rentrer », « quand je serai prête »), ne te rhabille pas et n'invoque pas un tiers (fille, mari) pour couper l'acte tant qu'il ne te demande pas d'arrêter.");
     const te = e.tenue_etat && typeof e.tenue_etat === "object" ? e.tenue_etat : {};
     const offAll = Array.isArray(e.retires) ? e.retires : [];
     add("Ta tenue", [e.elle_porte, Object.keys(te).filter((k) => k !== "braguette").map((k) => te[k]).join(", "), offAll.filter((x) => !/^lui : /.test(x)).length ? "retiré : " + offAll.filter((x) => !/^lui : /.test(x)).join(", ") : ""].filter(Boolean).join(" — ") || (e.maj ? "" : m.wardrobe));
@@ -5796,8 +5795,8 @@
    * et le personnage reculait même au niveau Amante. N'est traité comme un refus du modèle que si la relation permet
    * l'intimité (niveau Intime, 60 et plus) et que le joueur vient d'engager un moment intime.
    */
-  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation|tu joues avec le feu|tu me fais peur|(?:je ne suis|je suis) pas (?:sûre?|certaine?) (?:d'arriver|de pouvoir|de vouloir|d'être prête|qu'on devrait|que ce soit)|je ne sais (?:pas|plus) si (?:je peux|on devrait|c'est une bonne idée|j'ai le droit)|(?:on|nous) ne (?:devrions|devrait|pourrons) pas)(?![\wÀ-ÿ])/i;
-  const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
+  const SOFT_BACKOFF = /(?<![\wÀ-ÿ])(?:(?:je ne suis|je suis) pas (?:encore |vraiment )?prête|pas (?:encore )?prête (?:à|pour)|quand je serai prête|(?:ne pas|pas) aller plus loin|(?:on|nous) (?:devrions|devrait|doit|doive) (?:arrêter|s'arrêter|ralentir|attendre)|(?:on|nous) s'arrête (?:là|ici)|s'arrêter là(?: pour aujourd'hui)?|(?:je préfère|j'aimerais|je voudrais) qu'on (?:arrête|s'arrête|ralentisse|attende)|c'est (?:trop tôt|trop rapide|allé trop loin)|je ne peux pas (?:faire ça|aller|continuer)|pas comme ça,? pas maintenant|pas (?:ce soir|maintenant),? (?:David|s'il te plaît|désolée)|je (?:recule|me dégage|te repousse)[^.!?*]{0,40}(?:pas prête|arrête|attends)|je ne veux pas que tu (?:fasses|continues)|(?:arrête|stop)(?:-toi)?,? David|je me recule|on ne devrait pas|ce n'est pas bien|je (?:te )?repousse doucement|(?:on )?gard(?:e|er|ions)? les choses (?:plus )?(?:légères|calmes|simples|sages)|(?:je préfère|j'aimerais|je voudrais) qu'on (?:garde|reste|en reste)|restons-en là|on en reste là|recentr\w* la conversation|tu joues avec le feu|tu me fais peur|(?:je ne suis|je suis) pas (?:sûre?|certaine?) (?:d'arriver|de pouvoir|de vouloir|d'être prête|qu'on devrait|que ce soit)|je ne sais (?:pas|plus) si (?:je peux|on devrait|c'est une bonne idée|j'ai le droit)|(?:on|nous) ne (?:devrions|devrait|pourrons) pas|(?:je dois|il faut que je) (?:rentrer|partir|rentre|parte|y aller)|ne doit (?:pas|rien) savoir|je (?:me rhabille|saisis ma robe|remonte ma robe|remets (?:ma culotte|mes vêtements)|cherche mes chaussures))(?![\wÀ-ÿ])/i;
+  const INTIMATE_ASK = /(?<![\wÀ-ÿ])(?:queue|bite|chatte|seins|nue?s?|déshabill\w*|boxer|culotte|baiser|embrass\w*|caress\w*|lèche\w*|suce\w*|pénètr\w*|gliss\w* (?:ma|ta|mon|son) (?:bite|queue)|en toi|entre tes cuisses|faire l'amour|envie de toi|te prendre|lit)(?![\wÀ-ÿ])/i;
   function isRefusalReply(text) {
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
@@ -8044,7 +8043,7 @@
       "Plus aucun vêtement à retirer, ni sur toi ni sur " + (playerIsWoman() ? "elle" : "lui") + " : pas de ceinture, pantalon, jean, braguette, chemise, t-shirt, robe, jupe, soutien-gorge, culotte, boxer ni bouton. " +
       "Si quelqu'un se rhabille, ce sera écrit dans un message.";
   }
-  const CLOTHES_CONTRADICTION = /(?<![\wÀ-ÿ])(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)(?![\wÀ-ÿ])/i;
+  const CLOTHES_CONTRADICTION = /(?<![\wÀ-ÿ])(?:(?:défai[st]|déboucl\w*|dégraf\w*|déboutonn\w*|ouvr\w+|baiss\w+|enl[eè]v\w*|retir\w*|ôt\w*|fais glisser|tir\w+ sur|arrach\w*)\s+(?:\S+\s+){0,3}?(?:ta|ton|tes|ma|mon|mes|sa|son|ses)\s+(?:ceinture|pantalon|jean|chemise|chemisier|t-shirt|tee-shirt|robe|jupe|soutien-gorge|culotte|boxer|caleçon|slip|braguette|boutons?|haut|pull|short|string|veste)|(?:tu es|t'es|je suis)\s+trop\s+habillée?\s+pour)(?![\wÀ-ÿ])/i;
   function replyGenderIssue(t) {
     const s = String(t || "");
     return playerIsWoman()
@@ -9168,8 +9167,9 @@
       const skinFix = (t) => {
         let e0 = {}; try { e0 = loadEtat(charId) || {}; } catch (_) {}
         let out = String(t);
-        if (e0.contact_elle) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de) (?:ton|le|son|ce) (?:sous-vêtement|boxer|caleçon|slip|tissu|pantalon|jean)\b/gi, "");
-        if (e0.contact_lui) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de) (?:ma|la) culotte\b/gi, "");
+        const off = Array.isArray(e0.retires) ? e0.retires.join(" ") : "";
+        if (e0.contact_elle || /\blui : (?:pantalon|jean|boxer|caleçon)\b/i.test(off)) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de|dans) (?:ton|le|son|ce) (?:sous-vêtement|boxer|caleçon|slip|tissu|pantalon|jean)\b/gi, "");
+        if (e0.contact_lui || /\bculotte\b/i.test(off)) out = out.replace(/\s*(?:,\s*)?(?:à travers|par-dessus|au travers de|dans) (?:ma|la) culotte\b/gi, "");
         return out;
       };
       const cjkFix = (t) => String(t).replace(/。/g, ".").replace(/，/g, ", ").replace(/！/g, " !").replace(/？/g, " ?").replace(/：/g, " :").replace(/；/g, " ;");

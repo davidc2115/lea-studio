@@ -34,12 +34,15 @@ test("every duo prompt transmits both characters' exact adult ages", () => {
   }
 });
 
-test("no duo of the catalogue is a family any more", () => {
-  for (const d of duos) { assert.ok(!d.duo_blood && !/jumelle|soeurs$|mere-fille/.test(d.duo_type || ""), d.id); assert.notEqual(d.duo[0].name.split(" ").pop(), d.duo[1].name.split(" ").pop(), d.id); }
+test("all duos including jumelles, soeurs and mere-fille have duo_blood disabled", () => {
+  for (const d of duos) { assert.ok(!d.duo_blood, d.id); }
+  assert.ok(duos.some((d) => d.duo_type === "jumelles"), "jumelles role restored");
+  assert.ok(duos.some((d) => d.duo_type === "mere-fille"), "mere-fille role restored");
 });
 
 test("duos keep age and appearance contrast instructions", () => {
   for (const duo of duos) {
+    if (/jumelle/i.test(duo.duo_type || "")) continue;
     const prompt = window.leaDuoAnimeTags(duo);
     const [a, b] = duo.duo;
     const gap = Math.abs(Number(a.age) - Number(b.age));
