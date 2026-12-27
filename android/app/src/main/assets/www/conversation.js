@@ -734,7 +734,9 @@
       if (/(?<![\wÀ-ÿ])(?:son|sa|ses|siens?|siennes?)(?![\wÀ-ÿ])/i.test(b)) { if (other) ok = false; else b = b.replace(/(?<![\wÀ-ÿ])([Ss])(on|a|es)(?= )/g, (z, S, r) => (S === "S" ? "T" : "t") + r).replace(/(?<![\wÀ-ÿ])sien(ne)?(s)?(?![\wÀ-ÿ])/g, "tien$1$2"); }
       b = b.replace(/(?<![\wÀ-ÿ])(?:le |l')(?=(?:regarder|voir|revoir|sentir|toucher|embrasser|retenir|quitter|perdre|serrer|garder|suivre|écouter|entendre|croire|aimer|désirer|laisser)(?![\wÀ-ÿ]))/g, (z, at, all) => t2(all.slice(at + z.length)))
         .replace(/((?:qui|ça|cela|rien ne) )l'(?=(?:attend|attendait|arrête|amuse|inquiète|excite|empêche|intéresse|agace)(?![\wÀ-ÿ]))/g, "$1t'")
-        .replace(/(?<![\wÀ-ÿ])([Jj]e (?:ne )?)(?:le |l')(?=(?:regarde|vois|veux|désire|aime|touche|connais|trouve|déteste|embrasse|garde|suis|écoute|attends)(?![\wÀ-ÿ]))/g, (z, j, at, all) => j + t2(all.slice(at + z.length)));
+        .replace(/(?<![\wÀ-ÿ])([Jj]e (?:ne )?)(?:le |l')(?=(?:regarde|vois|veux|désire|aime|touche|connais|trouve|déteste|embrasse|garde|suis|écoute|attends|suce|lèche|prends|serre|caresse|retiens|chevauche|guide|laisse|quitte|cherche|rejoins|adore)(?![\wÀ-ÿ]))/g, (z, j, at, all) => j + t2(all.slice(at + z.length)));
+      // « je l'ai… », « je le <verbe inconnu> » : lui ou une chose ? Dans le doute, la pensée reste entière
+      if (/(?<![\wÀ-ÿ])[Jj]e (?:ne )?(?:le |l')(?!(?:sais|savais|dis|dirai|pense|pensais|regrette|jure|fais|ferai|ferais|refais|admets|avoue|cache|nie)(?![\wÀ-ÿ]))[a-zà-ÿ]/.test(b)) ok = false;
       return ok ? "(" + b.replace(/\u0001/g, "").replace(/(^|[.!?…]\s*)il /g, "$1Il ") + ")" : m;
     });
   }
