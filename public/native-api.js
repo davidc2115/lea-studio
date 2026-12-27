@@ -5014,6 +5014,8 @@
     const V = c.blood_relation === true ? null : window.leaVoix, playerName = userName === "toi" ? "le joueur" : userName, POV = (t) => { try { return V && V.pov ? V.pov(t, playerName) : String(t || ""); } catch (_) { return String(t || ""); } };
     const lien = (String(c.scenario || "").match(/Lien avec toi\s*\n+([^\n]{10,300})/i) || [])[1];
     if (lien && !/Votre lien est(?: celui indiqué par le rôle)? ?:/i.test(lien)) L.push("- Ton lien avec lui (fait établi) : " + POV(lien.trim()));
+    // « Ma fille ne t'a pas quitté pour rien », « tourner la page » : la fiche ne parle que d'une dispute
+    if (/^(?:mere-de-ma-compagne|belle-soeur|amie-de-ta-compagne)$/.test(role) && /(?:disput\w*|désaccord|tensions?|querelle)[^.\n]{0,40}(?:ta (?:compagne|femme|petite amie)|votre couple)/i.test(String(c.title || "") + "\n" + String(c.scenario || "")) && !/sépar[ée]|rupture|ancienne compagne|divorc/i.test(kinLine(c) + " " + ((String(c.scenario || "").match(/Scénario de départ\s*\n([^\n]+)/) || [])[1] || ""))) L.push("- Lui et sa compagne sont TOUJOURS ENSEMBLE : ils se sont disputés, ce n'est pas une rupture, sauf si l'histoire l'a dit depuis.");
     // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
     if (role && !/^(?:rencontre|autre|duo|commercante|)$/.test(role)) L.push("- Vous vous CONNAISSEZ DÉJÀ par ce lien : tu sais qui il est et tu connais son prénom ; ne fais pas comme si tu le découvrais ou si on t'avait seulement parlé de lui.");
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
@@ -9179,10 +9181,10 @@
       // Geste commencé plusieurs fois (main sur sa ceinture) : mené au bout AVANT l'anti-répétition, qui l'effaçait
       const endGesture = (t) => { try { return window.leaConv && !window.leaIsDuo(char) && !playerIsWoman(st) && window.leaConv.grown(char) ? window.leaConv.finish(String(t || ""), rawMsgs) : t; } catch (_) { return t; } };
       // Duo : chaque passage est corrigé pour SA femme (les corrections des personnages seuls prenaient « elle » pour « je »)
-      const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), format: normalizeRpFormat }); } catch (_) { return t; } };
+      const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), user: String((st && st.userName) || "").trim(), format: normalizeRpFormat }); } catch (_) { return t; } };
       const unify = (t00) => { if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
-      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st) }) : t; } catch (_) { return t; } };
+      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim() }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /(?:\n\[|• )Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;

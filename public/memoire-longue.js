@@ -161,7 +161,7 @@
   function acts(sent, said, role) {
     const out = []; let m;
     const push = (kind, det, obj, md, at, len) => { const o = norm(obj.toLowerCase()), w = owner(det, obj.toLowerCase(), role); if (md) out.push({ o, w, st: kind, md, at, len }); };
-    const a = new RegExp(ACT.source, "gi"); while ((m = a.exec(sent))) push(m[1] ? "ouvert" : m[2] ? "baissé" : "retiré", m[5], m[6], mode(sent, m.index, said, role), m.index, m[0].length);
+    const a = new RegExp(ACT.source, "gi"); while ((m = a.exec(sent))) if (!(m[1] && /le bouton/i.test(m[4]) && /^(?:chemis|gilet|robe|cardigan|veste|blouse)/i.test(m[6]))) push(m[1] ? "ouvert" : m[2] ? "baissé" : "retiré", m[5], m[6], mode(sent, m.index, said, role), m.index, m[0].length);
     const pr = new RegExp(B + "(?:je |j')(?:saisis|prends|attrape|agrippe|empoigne|tire(?: sur)?)\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,40}?(?:je |et |puis )(?:la|le|les|l')\\s?(fai[st] (?:glisser|descendre|tomber)|retir\\w*|enl[eè]v\\w*|baiss\\w*|descend\\w*|ôt\\w*|arrach\\w*|défai\\w*|ouvr\\w*)", "gi");
     while ((m = pr.exec(sent))) push(/^(?:défai|ouvr)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend|fai)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], mode(sent, m.index + 3, said, role), m.index, -m[0].length); // longueur négative : geste en deux propositions
     // « ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête » : le vêtement repris par « le / la »
@@ -230,6 +230,7 @@
   // ---------- Correction locale de la réponse ----------
   const words = (t) => (String(t).match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length;
   const cap = (t) => t.replace(/^([\s*«(]*)([a-zà-ÿ])/, (m, a, b) => a + b.toUpperCase());
+  const DEP = /^(?:une? (?:à|par|après) une?|l'une? après l'autre|jusqu'(?:à|au)|lentement|doucement|en [a-zà-ÿ]+ant|sans |d'(?:un|une) (?:geste|main|coup|mouvement)|découvrant|dévoilant|révélant|laissant|libérant|complètement|entièrement)(?![\wÀ-ÿ])/i;
   const LINKED = /^(?:le |la |un |d'un )?(?:métal|cuir|boucle|cliquetis|clic|tissu qui tombe|zip|bruit)/i;
   /** Infinitif → « je » (glisser → glisse, libérer → libère). */
   const toJe = (v) => (/^(?:[a-zà-ÿ]+)er$/.test(v) ? v.replace(/er$/, "e").replace(/é([bcdfglmnprstv]{1,2}e)$/, "è$1") : "");
@@ -244,6 +245,8 @@
     let pos = 0, hit = -1; segs.forEach((g, k) => { pos += g.j.length; if (hit < 0 && at >= pos && at < pos + g.t.length) hit = k; pos += g.t.length; });
     if (hit < 0) return "";
     let n = 1; while (segs[hit + n] && LINKED.test(segs[hit + n].t.trim())) n++;
+    // « je défais les boutons de ta chemise, un à un, jusqu'à ce qu'elle soit ouverte » : il restait « Je me lève, un à un, jusqu'à ce qu'elle soit ouverte »
+    if (!said) while (segs[hit + n] && !/pour|avant de|puis|et/.test(segs[hit + n].j) && DEP.test(segs[hit + n].t.trim())) n++;
     // Parole : le prénom ou le mot doux qui suivait l'ordre part avec lui (« Défais ta ceinture, David, … »)
     if (said) while (segs[hit + n] && /^\s*(?:[A-ZÀ-Ý][a-zà-ÿ-]+|mon (?:cœur|chéri|amour|grand|beau)|chéri|vite|allez|maintenant|s'il te plaît)\s*$/.test(segs[hit + n].t)) n++;
     const lead = (sent.match(/^[\s*«(]*/) || [""])[0], tail = (sent.match(/[\s.!?…»)*]*$/) || [""])[0];

@@ -85,3 +85,8 @@ test("fin de scène : le plaisir de l'une n'arrête pas les autres ; son « on s
   assert.equal(D.phase(acte.concat([U("je continue de caresser Élodie")])), "acte"); assert.equal(D.phase(acte.concat([U("je jouis avec vous , on souffle")])), "apres");
   assert.match(D.note({ c: sofia, user: "David", messages: acte.concat([U("je jouis avec vous , on souffle")]), etat: {} }), /TERMINÉE : vous reprenez votre souffle tous les trois/);
 });
+test("pensée : demandée chez l'une des deux tant qu'elles n'en ont pas", () => {
+  const m = D.note({ c: sofia, user: "David", messages: TROIS, etat: {} }); assert.match(m, /Une \(pensée\) entre parenthèses, chez (?:Sofia|Élodie) : une phrase courte, ce qu/); assert.ok(!/ta vie|que tu /.test(m.match(/Une \(pensée\)[^\n]*/)[0]), m);
+  const av = [A(sofia.greeting), U("ok"), A("[Sofia] : *Je ris.* (Enfin.. il ose.)\n[Élodie] : « Oui. »"), U("ok"), A("[Sofia] : *Je souris.*\n[Élodie] : « Non. » (Je mens très mal.)"), U("ok")]; assert.ok(!/\(pensée\)/.test(D.note({ c: sofia, user: "David", messages: av, etat: {} })));
+  const o = D.clean("[Sofia] : *Je prends ta main.* « Viens. » (Il tremble autant que moi.)\n[Élodie] : *Je ferme la porte.* « Enfin seuls. »", [A(sofia.greeting), U("ok")], sofia, {}); assert.match(o, /\(.{3,12}tremble/);
+});
