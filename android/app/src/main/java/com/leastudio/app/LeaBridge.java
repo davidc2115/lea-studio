@@ -891,87 +891,42 @@ public class LeaBridge {
     static volatile String LAST_CF_ERROR = "";
     @JavascriptInterface public String lastCloudflareError() { return LAST_CF_ERROR; }
 
-    private static volatile String HORDE_ANIME_CACHE = "";
-    private static volatile long HORDE_ANIME_AT = 0;
-    /** Modèles anime SDXL (Illustrious), classés par attente annoncée puis workers actifs. */
-    private JSONArray hordeAnimeModels(String apiKey) throws Exception {
+    private static volatile String HORDE_NAMES_CACHE = "";
+    private static volatile long HORDE_NAMES_AT = 0;
+    /**
+     * Modèles de la liste que le réseau AI Horde connaît, TOUS envoyés dans la même demande : la première machine libre
+     * qui en sert un la prend. L'attente annoncée par modèle ne sert plus à en écarter : elle est trompeuse (les mêmes
+     * machines servent plusieurs modèles) et la machine la plus rapide du réseau change de modèle toutes les quelques
+     * minutes selon les demandes en file. Le filtre « moins de 2 min 30 » vidait la liste HD aux heures chargées et
+     * renvoyait l'image vers les modèles SD 1.5, servis par une seule petite carte (plus d'une heure de travail devant elle).
+     */
+    private JSONArray hordeKnownModels(String[] wanted, String apiKey) throws Exception {
         long now = System.currentTimeMillis();
-        // La disponibilité Horde évolue vite : ne pas conserver une liste de workers obsolète pendant 5 minutes.
-        if (!HORDE_ANIME_CACHE.isEmpty() && now - HORDE_ANIME_AT < 90 * 1000L) return new JSONArray(HORDE_ANIME_CACHE);
-        JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        // Ordre de qualité (rendu, couleurs, mains) : WAI et Nova Anime d'abord, NTR MIX (rendu terne, couleurs plates) en dernier recours
-        String[] preferred = new String[] { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "Nova Flat XL", "HolyMix ILXL", "Rag Illustrious Mix", "NTR MIX IL-Noob XL",
-            // Horde très chargée (déc. 2026 : 11 workers image au total) : modèles anime SDXL servis par d'autres workers, en dernier.
-            // Seulement de la famille Illustrious / NoobAI (mêmes tags, mêmes négatifs) : Animagine XL ignorait la scène et
-            // rendait un visage au style trop juvénile ; les modèles Pony ne lisent pas ces prompts. Retirés.
-            "KaynegIllustriousXL", "noobEvo" };
-        java.util.List<Object[]> found = new java.util.ArrayList<>();
-        for (int pi = 0; pi < preferred.length; pi++) {
-            for (int i = 0; i < available.length(); i++) {
-                JSONObject model = available.optJSONObject(i);
-                if (model == null || !preferred[pi].equalsIgnoreCase(model.optString("name", ""))) continue;
-                int workers = model.optInt("count", 0);
-                if (workers > 0) found.add(new Object[] { model.optString("name"), model.optInt("eta", 900), workers, pi });
-                break;
-            }
+        String names = HORDE_NAMES_CACHE;
+        if (names.isEmpty() || now - HORDE_NAMES_AT > 10 * 60 * 1000L) {
+            JSONArray all = new JSONArray(hordeRequest("GET", "/api/v2/status/models?type=image", null, apiKey));
+            JSONArray n = new JSONArray();
+            for (int i = 0; i < all.length(); i++) { JSONObject m = all.optJSONObject(i); if (m != null) n.put(m.optString("name", "")); }
+            names = n.toString();
+            HORDE_NAMES_CACHE = names; HORDE_NAMES_AT = now;
         }
-        // L'ETA est le meilleur indicateur de délai ; le nombre de workers départage les ETA identiques.
-        java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
-            @Override public int compare(Object[] a, Object[] b) {
-                // ETA par tranches de 1 min : à délai comparable, le modèle de meilleure qualité passe devant (3 min
-                // faisait choisir WAI avec 2 min d'attente plutôt que Nova Anime immédiat)
-                int eta = Integer.compare((Integer) a[1] / 60, (Integer) b[1] / 60);
-                if (eta != 0) return eta;
-                int pref = Integer.compare((Integer) a[3], (Integer) b[3]);
-                if (pref != 0) return pref;
-                int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
-                return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
-            }
-        });
-        JSONArray out = new JSONArray();
-        for (Object[] item : found) out.put((String) item[0]);
-        HORDE_ANIME_CACHE = out.toString(); HORDE_ANIME_AT = now;
+        JSONArray known = new JSONArray(names), out = new JSONArray();
+        for (String w : wanted) for (int i = 0; i < known.length(); i++) if (w.equalsIgnoreCase(known.optString(i))) { out.put(known.optString(i)); break; }
         return out;
     }
 
-    private static volatile String HORDE_XL_CACHE = "";
-    private static volatile long HORDE_XL_AT = 0;
-    /** Modèles photo SDXL (1024 px), classés par ETA puis nombre de workers. */
-    private JSONArray hordeXlModels(String apiKey) throws Exception {
-        long now = System.currentTimeMillis();
-        if (!HORDE_XL_CACHE.isEmpty() && now - HORDE_XL_AT < 90 * 1000L) return new JSONArray(HORDE_XL_CACHE);
-        JSONArray available = new JSONArray(hordeRequest("GET", "/api/v2/status/models", null, apiKey));
-        String[] preferred = new String[] { "Juggernaut XL", "AlbedoBase XL (SDXL)", "ICBINP XL", "AlbedoBase XL 3.1", "SDXL 1.0" };
-        java.util.List<Object[]> found = new java.util.ArrayList<>();
-        for (int pi = 0; pi < preferred.length; pi++) {
-            for (int i = 0; i < available.length(); i++) {
-                JSONObject model = available.optJSONObject(i);
-                if (model == null || !preferred[pi].equalsIgnoreCase(model.optString("name", ""))) continue;
-                int workers = model.optInt("count", 0);
-                int eta = model.optInt("eta", 900);
-                // Au-delà de 2 min 30 annoncées, le pipeline photo revient au SD 1.5 (des modèles photo y ont souvent un
-                // worker libre, file vide) : avec peu de kudos, une file annoncée à 6 min durait 30 min en réalité.
-                if (workers > 0 && eta <= 150) found.add(new Object[] { model.optString("name"), eta, workers, pi });
-                break;
-            }
-        }
-        java.util.Collections.sort(found, new java.util.Comparator<Object[]>() {
-            @Override public int compare(Object[] a, Object[] b) {
-                // ETA par tranches de 1 min : à délai comparable, le modèle de meilleure qualité passe devant (3 min
-                // faisait choisir WAI avec 2 min d'attente plutôt que Nova Anime immédiat)
-                int eta = Integer.compare((Integer) a[1] / 60, (Integer) b[1] / 60);
-                if (eta != 0) return eta;
-                int pref = Integer.compare((Integer) a[3], (Integer) b[3]);
-                if (pref != 0) return pref;
-                int workers = Integer.compare((Integer) b[2], (Integer) a[2]);
-                return workers != 0 ? workers : Integer.compare((Integer) a[3], (Integer) b[3]);
-            }
-        });
-        JSONArray out = new JSONArray();
-        for (Object[] item : found) out.put((String) item[0]);
-        HORDE_XL_CACHE = out.toString(); HORDE_XL_AT = now;
-        return out;
-    }
+    /** Modèles manga : seulement la famille Illustrious / NoobAI (mêmes tags, mêmes négatifs). Animagine XL ignorait la scène
+     *  et rendait un visage au style trop juvénile ; les modèles Pony ne lisent pas ces prompts. */
+    static final String[] HORDE_ANIME = { "WAI-NSFW-illustrious-SDXL", "Nova Anime XL", "Hassaku XL", "Nova Flat XL", "HolyMix ILXL",
+        "Rag Illustrious Mix", "NTR MIX IL-Noob XL", "KaynegIllustriousXL", "noobEvo" };
+    /** Modèles photo SDXL (1024 px) qui lisent des phrases normales. */
+    static final String[] HORDE_XL = { "Juggernaut XL", "AlbedoBase XL (SDXL)", "ICBINP XL", "AlbedoBase XL 3.1", "SDXL 1.0",
+        "NatViS", "Ultraspice", "ZavyChromaXL" };
+
+    /** Heure limite de TOUTE l'image (1re passe, visage…), héritée par les fils lancés pour un duo. Avant, chaque passe avait
+     *  son propre délai et repartait en bout de file : 15 + 8 + 20 + 20 + 9 + 20 min, soit plus d'une heure et demie. */
+    private static final InheritableThreadLocal<Long> HORDE_UNTIL = new InheritableThreadLocal<>();
+    private static long hordeLeft() { Long u = HORDE_UNTIL.get(); return u == null ? Long.MAX_VALUE : u - System.currentTimeMillis(); }
 
     private JSONArray hordePhotoModels(String apiKey) throws Exception {
         long now = System.currentTimeMillis();
@@ -1110,9 +1065,10 @@ public class LeaBridge {
 
     // ---------- Génération en arrière-plan (file série + service au premier plan) ----------
 
-    // Deux images en parallèle avec une clé AI Horde ; une seule en anonyme (sinon refus « too many prompts »)
-    private static final ExecutorService GEN_QUEUE = Executors.newFixedThreadPool(2);
-    private static final java.util.concurrent.Semaphore GEN_ANON = new java.util.concurrent.Semaphore(1, true);
+    // Quatre images attendent en même temps avec une clé AI Horde (deux en anonyme) : la priorité monte avec l'attente, une
+    // image qui patiente dans le téléphone au lieu d'être envoyée perd ce temps-là
+    private static final ExecutorService GEN_QUEUE = Executors.newFixedThreadPool(4);
+    private static final java.util.concurrent.Semaphore GEN_ANON = new java.util.concurrent.Semaphore(2, true);
     private static final java.util.Set<String> GEN_QUEUED = ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> GEN_CANCELLED = ConcurrentHashMap.newKeySet();
     private static final Object INBOX_LOCK = new Object();
@@ -1165,6 +1121,7 @@ public class LeaBridge {
         final boolean upscale = spec.optBoolean("upscale", false); // « Améliorer » : image ×2 plus nette
         final boolean cfFirst = spec.optBoolean("cfFirst", false); // Cloudflare (FLUX) d'abord, AI Horde en secours
         final boolean hd = spec.optBoolean("hd", false); // AI Horde HD : modèles SDXL
+        final boolean faceXl = spec.optBoolean("faceXl", hd); // visage en gros plan : SDXL aussi pour une image de la galerie
         final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
         final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène manga (compatibilité : true par défaut)
         HTTP_JOBS.put(id, "pending:queued");
@@ -1179,6 +1136,11 @@ public class LeaBridge {
                     GEN_QUEUED.remove(id);
                     if (GEN_CANCELLED.remove(id)) throw new java.io.IOException("Retirée de la file.");
                     GenService.current(ctx, label);
+                    // Une seule horloge pour toute l'image. Photo habillée avec Cloudflare configuré : 12 min au plus, puis Cloudflare
+                    // (quelques secondes). Sinon 21 min : AI Horde abandonne de lui-même une demande que personne n'a prise en 20 min.
+                    final long t0 = System.currentTimeMillis();
+                    final boolean cfReady = cfFallback != null && !cfFallback.optString("token").isEmpty();
+                    HORDE_UNTIL.set(t0 + (cfReady && !cfFirst && !(anime && animeNsfw) ? 12 : 21) * 60 * 1000L);
                     HordeProgress prog = (queue, wait) -> {
                         HTTP_JOBS.put(id, "pending:queue=" + queue + ",wait=" + wait + "s");
                         GenService.progress(ctx, queue, wait);
@@ -1294,10 +1256,9 @@ public class LeaBridge {
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (hordeStop(xlErr)) throw xlErr;
-                                    // File saturée : pas d'autre attente AI Horde (SD 1.5) derrière, on passe à Cloudflare s'il est configuré
-                                    if (String.valueOf(xlErr.getMessage()).contains("saturée") || String.valueOf(xlErr.getMessage()).contains("saturé")) {
-                                        if (cfFallback != null && !cfFallback.optString("token").isEmpty()) throw xlErr;
-                                    }
+                                    // File saturée : jamais d'autre attente AI Horde derrière (la demande suivante repartirait en
+                                    // bout de file). La version standard ne sert que si la HD est refusée tout de suite.
+                                    if (String.valueOf(xlErr.getMessage()).contains("saturé") || hordeLeft() < 6 * 60 * 1000L) throw xlErr;
                                     key = null;
                                 }
                             }
@@ -1308,6 +1269,7 @@ public class LeaBridge {
                                     key = hordeGenerateBlocking("[[control:openpose]] " + prompt1, charId, charId, controlMap, hordeKey, registered, 1.0, prog);
                                 } catch (Exception controlErr) {
                                     if (hordeStop(controlErr)) throw controlErr;
+                                    if (hordeLeft() < 4 * 60 * 1000L) throw controlErr;
                                     key = null;
                                 }
                             }
@@ -1334,7 +1296,9 @@ public class LeaBridge {
                     // Visage hors du cadre (récompense « selfie » coupée à la bouche) : un seul nouvel essai, la meilleure des deux est gardée
                     final boolean wantFace = spec.optBoolean("wantFace", false) && !anime && !upscale && !baseKey.startsWith("gallery:") && key != null;
                     boolean faceSeen = !wantFace || hasFace(key);
-                    if (!faceSeen) {
+                    // Refaire la photo = une nouvelle attente entière : seulement si la première a été rapide (toujours avec Cloudflare)
+                    final boolean quickFirst = System.currentTimeMillis() - t0 < 6 * 60 * 1000L;
+                    if (!faceSeen && (quickFirst || provider.startsWith("Cloudflare"))) {
                         try {
                             GenService.status(ctx, "Visage hors du cadre, je refais la photo…");
                             String k2;
@@ -1343,7 +1307,10 @@ public class LeaBridge {
                                 String cp = "Her whole head, hair and face are inside the picture, with space above her head. " + c2.optString("prompt");
                                 c2.put("prompt", cp.length() > 2048 ? cp.substring(0, 2048) : cp);
                                 k2 = cloudflareBlocking(c2, charId);
-                            } else k2 = hordeGenerateBlocking(spec.optString("promptHead", prompt1), charId, charId, ref, hordeKey, registered, ref.length() > 100 ? 0.9 : 1.0, prog);
+                            } else {
+                                HORDE_UNTIL.set(System.currentTimeMillis() + 7 * 60 * 1000L);
+                                k2 = hordeGenerateBlocking((hd ? "[[xl]] " : "") + spec.optString("promptHead", prompt1), charId, charId, ref, hordeKey, registered, ref.length() > 100 ? 0.9 : 1.0, prog);
+                            }
                             if (k2 != null && k2.startsWith("gallery:")) {
                                 faceSeen = hasFace(k2);
                                 try { deleteGalleryImage(faceSeen ? key : k2); } catch (Exception ignored) {}
@@ -1361,11 +1328,14 @@ public class LeaBridge {
                         try { JSONObject mo = metaOut.isEmpty() ? new JSONObject() : new JSONObject(metaOut); mo.put("face", faceSeen); metaOut = mo.toString(); } catch (Exception ignoredMeta) {}
                     }
                     if (faceFix && !upscale && "AI Horde".equals(provider)) {
+                        // L'image est déjà faite : le visage fidèle a 8 min au plus (les deux méthodes ensemble), jamais plus de 27 en tout.
+                        // Au-delà, l'image est livrée telle quelle ; « Retoucher le visage » reste possible depuis la galerie.
+                        HORDE_UNTIL.set(baseKey.startsWith("gallery:") ? t0 + 19 * 60 * 1000L : Math.min(t0 + 27 * 60 * 1000L, System.currentTimeMillis() + 8 * 60 * 1000L));
                         try {
                             String detailed = null;
                             if (faceDetail) {
                                 GenService.status(ctx, "Visage fidèle (gros plan)…");
-                                detailed = faceDetailPass(key, cover, prompt2, charId, hordeKey, registered, strength2, prog);
+                                detailed = faceDetailPass(key, cover, prompt2, charId, hordeKey, registered, strength2, faceXl, prog);
                             }
                             if (detailed != null) {
                                 deleteGalleryImage(key);
@@ -1374,10 +1344,11 @@ public class LeaBridge {
                             }
                             // Gros plan impossible (visage non détecté, contrôle qualité) : on tente quand même
                             // le collage du visage de référence + 2e passe, plutôt que de garder un visage inconnu
-                            String composite = detailed == null ? composeFaceOnto(loadGalleryImage(key), cover) : null;
+                            // (jamais après une attente trop longue : ce serait une 2e attente complète)
+                            String composite = detailed == null && hordeLeft() > 5 * 60 * 1000L ? composeFaceOnto(loadGalleryImage(key), cover) : null;
                             if (composite != null) {
                                 GenService.status(ctx, "Visage fidèle (2e passe)…");
-                                String second = hordeGenerateBlocking(prompt2, charId, charId, composite, hordeKey, registered, strength2, prog);
+                                String second = hordeGenerateBlocking((faceXl ? "[[xl]] " : "") + prompt2, charId, charId, composite, hordeKey, registered, strength2, prog);
                                 if (second != null && second.startsWith("gallery:")) {
                                     deleteGalleryImage(key);
                                     key = second;
@@ -1409,6 +1380,7 @@ public class LeaBridge {
                     if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
                     else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
                 } finally {
+                    HORDE_UNTIL.remove();
                     if (anonHeld) GEN_ANON.release();
                     GenService.end(ctx);
                 }
@@ -1689,36 +1661,20 @@ public class LeaBridge {
         throw new java.io.IOException("délai dépassé");
     }
 
-    /** Modèle photo attitré : choisi une fois (ordre de préférence fixe), gardé tant qu'il a des workers. */
-    private String pinnedModelFor(String charId, JSONArray available) {
-        try {
-            if (available == null || available.length() == 0) return null;
-            android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
-            String key = "m_" + charId;
-            String saved = sp.getString(key, "");
-            // Modèles notés 👎 pour ce personnage : écartés même s'ils étaient précédemment épinglés.
-            String bad = "|" + sp.getString("bad_" + charId, "") + "|";
-            if (!saved.isEmpty() && !bad.contains("|" + saved + "|")) {
-                for (int i = 0; i < available.length(); i++) if (available.getString(i).equals(saved)) return saved;
-            }
-            JSONArray ok = new JSONArray();
-            for (int i = 0; i < available.length(); i++) if (!bad.contains("|" + available.getString(i) + "|")) ok.put(available.getString(i));
-            if (ok.length() > 0) available = ok;
-            String[] order = new String[] { "ICBINP - I Can't Believe It's Not Photography", "Realistic Vision", "Photon", "AbsoluteReality" };
-            for (String m : order) {
-                for (int i = 0; i < available.length(); i++) {
-                    if (available.getString(i).equalsIgnoreCase(m)) {
-                        sp.edit().putString(key, available.getString(i)).apply();
-                        return available.getString(i);
-                    }
-                }
-            }
-            String first = available.getString(0);
-            sp.edit().putString(key, first).apply();
-            return first;
-        } catch (Exception e) {
-            return null;
-        }
+    /** Modèles notés 👎 pour ce personnage : retirés de la liste envoyée, sauf s'il ne reste rien. */
+    private JSONArray withoutBadModels(String charId, JSONArray models) {
+        String bad = "|" + ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE).getString("bad_" + charId, "") + "|";
+        JSONArray ok = new JSONArray();
+        for (int i = 0; i < models.length(); i++) if (!bad.contains("|" + models.optString(i) + "|")) ok.put(models.optString(i));
+        return ok.length() > 0 ? ok : models;
+    }
+
+    /** Modèle standard fixé par l'utilisateur (👍) pour ce personnage, s'il est servi en ce moment. */
+    private JSONArray lockedModel(String charId, JSONArray models) {
+        android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_models", Context.MODE_PRIVATE);
+        String m = sp.getLong("lock_" + charId, 0) > 0 ? sp.getString("m_" + charId, "") : "";
+        for (int i = 0; i < models.length(); i++) if (!m.isEmpty() && m.equals(models.optString(i))) return new JSONArray().put(m);
+        return models;
     }
 
     private File galleryFile(String key) {
@@ -2151,7 +2107,9 @@ public class LeaBridge {
      * puis le recolle en fondu. Le corps de la 1re passe reste intact ; le visage est net et ressemblant.
      */
     private String faceDetailPass(String genKey, String coverDataUrl, String prompt, String charId, String hordeKey,
-                                  boolean registered, double strength, HordeProgress prog) throws Exception {
+                                  boolean registered, double strength, boolean xl, HordeProgress prog) throws Exception {
+        // HD : gros plan de 832 px par les modèles SDXL (mêmes machines rapides que l'image) ; standard : 512 px en SD 1.5
+        final int side0 = xl ? 832 : 512;
         android.graphics.Bitmap gen = null, ref = null, crop = null, res = null, patch = null;
         try {
             gen = decodeDataUrl(loadGalleryImage(genKey), true);
@@ -2166,13 +2124,13 @@ public class LeaBridge {
             int cx = Math.round(g.centerX() - side / 2f), cy = Math.round(g.centerY() - side / 2f);
             cx = Math.max(0, Math.min(W - side, cx));
             cy = Math.max(0, Math.min(H - side, cy));
-            crop = android.graphics.Bitmap.createBitmap(512, 512, android.graphics.Bitmap.Config.ARGB_8888);
+            crop = android.graphics.Bitmap.createBitmap(side0, side0, android.graphics.Bitmap.Config.ARGB_8888);
             new android.graphics.Canvas(crop).drawBitmap(gen, new android.graphics.Rect(cx, cy, cx + side, cy + side),
-                new android.graphics.RectF(0, 0, 512, 512), FILTER);
-            float k = 512f / side;
+                new android.graphics.RectF(0, 0, side0, side0), FILTER);
+            float k = (float) side0 / side;
             android.graphics.RectF gIn = new android.graphics.RectF((g.left - cx) * k, (g.top - cy) * k, (g.right - cx) * k, (g.bottom - cy) * k);
             if (!pasteFace(crop, gIn, ref, r)) return null;
-            String key2 = hordeGenerateBlocking("[[mode:face]] " + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered, strength, prog);
+            String key2 = hordeGenerateBlocking("[[mode:face]] " + (xl ? "[[xl]] " : "") + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered, strength, prog);
             res = decodeDataUrl(loadGalleryImage(key2), false);
             deleteGalleryImage(key2);
             if (res == null) return null;
@@ -2709,7 +2667,8 @@ public class LeaBridge {
             try {
                 String key = hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + (noWai ? "[[nowai]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
                 // Teinte trop forte pour être corrigée : une seule nouvelle image, sur un autre serveur (et sans WAI si possible)
-                String cast = colorRetried ? "" : colorCastProblem(key);
+                // (une nouvelle image = une nouvelle attente : seulement s'il reste assez de temps, sinon les couleurs sont corrigées ici)
+                String cast = colorRetried || hordeLeft() < 8 * 60 * 1000L ? "" : colorCastProblem(key);
                 if (!cast.isEmpty()) {
                     colorRetried = true;
                     String w = LAST_WORKER.get();
@@ -2725,7 +2684,7 @@ public class LeaBridge {
             } catch (Exception e) {
                 String w = LAST_NSFW_CENSOR_WORKER.get();
                 LAST_NSFW_CENSOR_WORKER.set("");
-                if (attempt >= 2 || w == null || w.isEmpty() || !w.matches("[A-Za-z0-9-]+")) throw e;
+                if (attempt >= 2 || w == null || w.isEmpty() || !w.matches("[A-Za-z0-9-]+") || hordeLeft() < 4 * 60 * 1000L) throw e;
                 if (skip.length() > 0) skip.append(',');
                 skip.append(w);
                 GenService.status(ctx, "Image censurée par un serveur AI Horde, nouvel essai sur un autre…");
@@ -2925,8 +2884,9 @@ public class LeaBridge {
             // au lieu d'être refusée. L'appli ne modifie rien elle-même pour passer le filtre.
             payload.put("replacement_filter", true);
             if (skipWorkers.length() > 0) { payload.put("workers", skipWorkers); payload.put("worker_blacklist", true); }
-            // Un modèle photo attitré par personnage (cohérence) ; liste complète en cas de file bloquée
-            JSONArray pmAll = animeMode ? hordeAnimeModels(hordeKey) : xlMode ? hordeXlModels(hordeKey) : hordePhotoModels(hordeKey);
+            JSONArray pmAll = animeMode ? hordeKnownModels(HORDE_ANIME, hordeKey) : xlMode ? hordeKnownModels(HORDE_XL, hordeKey) : hordePhotoModels(hordeKey);
+            pmAll = withoutBadModels(charId, pmAll);
+            if (!xlMode && !faceMode) pmAll = lockedModel(charId, pmAll);
             if (noWaiMode && pmAll.length() > 1) {
                 // Nouvel essai après des couleurs faussées : sans WAI, s'il reste un autre modèle
                 JSONArray f2 = new JSONArray();
@@ -2944,45 +2904,45 @@ public class LeaBridge {
                 // 24 pas (dpmpp_2m karras converge avant) : travail plus court pour le worker, coût en kudos plus bas
                 params.put("steps", fastMode ? 18 : 24); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
                 params.put("clip_skip", animeMode ? 2 : 1);
-                if (animeMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
+                // Jamais de retouche CodeFormers en HD : la machine la plus rapide du réseau (près de la moitié des images) refuse
+                // toute demande avec retouche. Le visage est refait ensuite en gros plan.
+                params.remove("post_processing"); params.remove("facefixer_strength");
+                if (faceMode) { params.put("width", 832); params.put("height", 832); params.put("cfg_scale", 5.0); }
             }
-            // Modèle attitré, mémorisé par personnage : même rendu de corps et de poitrine d'une image à l'autre
-            JSONArray charModel = new JSONArray();
-            String pinned = xlMode ? null : pinnedModelFor(charId, photoModels);
-            if (pinned != null) charModel.put(pinned);
-            payload.put("models", charModel.length() > 0 ? charModel : photoModels);
-
-            // Itinéraires : d'abord le modèle attitré (cohérence), puis tous les modèles photo si sa file
-            // est bloquée ou impossible. Le gros plan visage passe directement par tous les modèles (plus rapide).
-            java.util.List<JSONArray> routes = new java.util.ArrayList<>();
-            if (!faceMode && !xlMode && charModel.length() > 0 && photoModels.length() > 1) routes.add(charModel);
-            routes.add(photoModels);
-            // Délais bornés : le manga utilise plusieurs passes pour les duos, donc une attente de 25 min par passe
-            // pouvait dépasser une heure. 12 min par image gardent une marge aux workers lents sans bloquer indéfiniment.
-            // Les photos HD et les autres modes conservent leurs délais dédiés.
-            // Délais : ramenés à 12 min partout (a8776e5e), les images tombaient presque toujours en « délai dépassé »
-            // dès que la file AI Horde s'allonge (WAI : 200+ images en attente). Valeurs qui fonctionnaient avant :
-            // manga 20 min, photo HD 15 (le pipeline repasse en SD 1.5 ensuite), photo SD 1.5 20, visage 9, pose 8.
-            final long overallDeadline = System.currentTimeMillis() + (animeMode ? (quickMode ? 8 : 20) : faceMode ? 9 : controlMode ? 8 : xlMode ? 15 : 20) * 60 * 1000L;
+            // Tous les modèles dans UNE seule demande, jamais annulée pour en changer : sur AI Horde la priorité d'une demande
+            // monte de 50 toutes les 10 s d'attente ; l'annuler et la renvoyer (modèle attitré, puis tous, puis taille réduite…)
+            // la remettait chaque fois au bout de la file.
+            payload.put("models", photoModels);
+            // AI Horde supprime une demande non prise au bout de 20 min : inutile d'attendre plus. La limite de l'image entière
+            // (HORDE_UNTIL) passe avant.
+            final long started = System.currentTimeMillis();
+            final long overallDeadline = started + Math.min(hordeLeft(), (quickMode ? 12 : controlMode ? 8 : 19) * 60 * 1000L);
+            if (overallDeadline - started < 45 * 1000L) throw new java.io.IOException("AI Horde est saturé : plus assez de temps pour une nouvelle demande.");
             int lastQueue = -1, lastWait = -1;
             String requestId = null;
             boolean done = false;
-            // « Aucun worker ne peut faire cette image » : avant d'abandonner, on allège ce que peu de workers acceptent
-            // (1 : retouche visage / agrandissement ; 2 : taille plus petite). Le prompt et le NSFW ne changent jamais.
-            int relaxStep = 0;
-            int stuckResubmits = 0; // worker bloqué sur le dernier itinéraire : demande renvoyée (2 fois max)
-            for (int route = 0; route < routes.size() && !done; route++) {
-                final boolean lastRoute = route == routes.size() - 1;
-                payload.put("models", routes.get(route));
+            // Une nouvelle demande n'est envoyée que si la première est morte : aucune machine ne peut la faire (elle est
+            // allégée, sans toucher au prompt ni au NSFW), ou le serveur l'a déclarée en échec.
+            int relaxStep = 0, faults = 0, eligible = -1;
+            while (!done) {
+                boolean resend = false;
                 String acceptedRaw = null;
                 JSONObject accepted = null;
                 Exception lastSubmit = null;
                 for (int attemptSubmit = 0; attemptSubmit < 4; attemptSubmit++) {
-                    // HD refusée (kudos d'avance, file) : pas de version réduite en XL, on laisse le pipeline repasser en SD 1.5
-                    if (xlMode && attemptSubmit >= 1) throw new java.io.IOException("HD indisponible : " + (lastSubmit != null ? lastSubmit.getMessage() : "refus"));
+                    // HD refusée (kudos d'avance) : un essai plus léger, puis le pipeline repasse en standard
+                    final boolean netOnly = lastSubmit != null && !(lastSubmit instanceof HordeHttpException) && !String.valueOf(lastSubmit.getMessage()).startsWith("AI Horde");
+                    if (xlMode && attemptSubmit >= 2 && !netOnly) throw new java.io.IOException("HD indisponible : " + (lastSubmit != null ? lastSubmit.getMessage() : "refus"));
                     try {
                         if (attemptSubmit >= 2 && !upscaleMode) { params.remove("post_processing"); params.remove("facefixer_strength"); }
-                        if (attemptSubmit == 1) {
+                        if (netOnly) {
+                            payload.put("params", params); // coupure réseau : même demande, pas de version réduite
+                        } else if (xlMode && attemptSubmit >= 1) {
+                            params.put("steps", 20);
+                            if (!faceMode) { params.put("width", animeMode ? 640 : 704); params.put("height", animeMode ? 1088 : 1024); }
+                            payload.put("params", params);
+                            Thread.sleep(3000);
+                        } else if (attemptSubmit == 1) {
                             params.put("steps", controlMode ? 18 : (registered ? 24 : 22));
                             // Plus petit : quand la file est longue, AI Horde exige des kudos d'avance au-delà
                             // d'environ 576×576 pixels. 448×640 reste proche du 2:3 (silhouette non écrasée).
@@ -3106,116 +3066,72 @@ public class LeaBridge {
                 }
                 requestId = accepted.optString("id", "");
                 if (requestId.isEmpty()) throw new java.io.IOException("AI Horde n’a pas retourné d’identifiant: " + acceptedRaw.substring(0, Math.min(200, acceptedRaw.length())));
-                long routeStart = System.currentTimeMillis();
-                long lastProgress = routeStart;
-                int firstQueue = -1;
-                int bestQueue = Integer.MAX_VALUE;
-                int netFailures = 0;
-                long processingSince = 0;
-                boolean reroute = false;
-                while (System.currentTimeMillis() < overallDeadline) {
-                    Thread.sleep(8000);
+                long sentAt = System.currentTimeMillis();
+                int firstQueue = -1, netFailures = 0, impossible = 0;
+                boolean processing = false;
+                // Prise en charge juste avant la limite : on lui laisse 3 min pour finir (une image prend 1 à 2 min)
+                while (System.currentTimeMillis() < overallDeadline + (processing ? 3 * 60 * 1000L : 0)) {
+                    Thread.sleep(processing ? 4000 : 8000);
                     JSONObject check;
                     try {
                         check = new JSONObject(hordeRequest("GET", "/api/v2/generate/check/" + requestId, null, hordeKey));
                         netFailures = 0;
+                    } catch (HordeHttpException gone) {
+                        // 404 : demande supprimée par AI Horde (20 min sans machine) ; avant, l'appli insistait encore 4 min
+                        if (gone.statusCode == 404) { requestId = null; break; }
+                        if (++netFailures >= 30) throw new java.io.IOException("Connexion perdue avec AI Horde pendant plus de 4 min.");
+                        continue;
                     } catch (Exception netErr) {
                         // Réseau coupé un moment (écran verrouillé, changement Wi-Fi/4G) : on attend au lieu d'échouer
                         if (++netFailures >= 30) throw new java.io.IOException("Connexion perdue avec AI Horde pendant plus de 4 min.");
                         continue;
                     }
                     if (check.optBoolean("faulted", false)) {
-                        if (!lastRoute) { reroute = true; break; }
-                        // Panne d'un serveur : même demande renvoyée à un autre (2 fois max) au lieu d'abandonner
-                        if (stuckResubmits < 2) { stuckResubmits++; route--; reroute = true; break; }
+                        // Panne : AI Horde a déjà essayé plusieurs machines. Même demande renvoyée une seule fois.
+                        if (++faults < 2) { resend = true; break; }
                         throw new java.io.IOException("Le worker AI Horde a échoué.");
                     }
-                    if (!check.optBoolean("is_possible", true)) {
-                        if (!lastRoute) { reroute = true; break; }
+                    if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
+                    processing = check.optInt("processing", 0) > 0;
+                    eligible = check.optInt("eligible_workers", eligible);
+                    // Les machines entrent et sortent sans arrêt : « impossible » n'est cru qu'après 5 réponses de suite (40 s)
+                    impossible = processing || check.optBoolean("is_possible", true) ? 0 : impossible + 1;
+                    if (impossible >= 5) {
                         if (relaxStep < 2 && !upscaleMode) {
-                            relaxStep++;
-                            if (relaxStep == 1) {
-                                params.remove("post_processing"); params.remove("facefixer_strength");
-                            } else {
-                                // Beaucoup de workers plafonnent la taille (≈ 768×768 px) : format portrait plus petit
-                                if (xlMode) { params.put("width", animeMode ? 640 : 704); params.put("height", animeMode ? 1088 : 1024); }
-                                else { params.put("width", 448); params.put("height", 640); }
-                            }
+                            relaxStep = params.has("post_processing") ? 1 : 2;
+                            if (relaxStep == 1) { params.remove("post_processing"); params.remove("facefixer_strength"); }
+                            // Beaucoup de machines plafonnent la taille : format portrait plus petit
+                            else if (faceMode) { params.put("width", xlMode ? 640 : 448); params.put("height", xlMode ? 640 : 448); }
+                            else if (xlMode) { params.put("width", animeMode ? 640 : 704); params.put("height", animeMode ? 1088 : 1024); }
+                            else { params.put("width", 448); params.put("height", 640); }
                             payload.put("params", params);
-                            if (progress != null) progress.update(0, 0);
-                            route--; // même itinéraire, demande allégée
-                            reroute = true; break;
+                            resend = true; break;
                         }
                         throw new java.io.IOException(requestNsfw
                             ? "Aucun worker AI Horde n’accepte cette image en ce moment (peu de workers photo acceptent le NSFW). Réessaie plus tard ou désactive la nudité réaliste."
                             : "Aucun worker AI Horde ne peut faire cette image pour l’instant (très peu de workers photo en ligne). Réessaie plus tard.");
                     }
-                    if (check.optBoolean("done", false) || check.optInt("finished", 0) > 0) { done = true; break; }
-                    int wait = check.optInt("wait_time", 0);
-                    int queue = check.optInt("queue_position", 0);
-                    boolean processing = check.optInt("processing", 0) > 0;
-                    if (progress != null) progress.update(queue, wait);
-                    lastQueue = queue; lastWait = wait;
-                    long now = System.currentTimeMillis();
-                    if (processing) { if (processingSince == 0) processingSince = now; } else processingSince = 0;
-                    if (processing || queue < bestQueue) { bestQueue = Math.min(bestQueue, queue); lastProgress = now; }
-                    // Modèle attitré bloqué : autre itinéraire. Changer d'itinéraire annule la demande et repart en fin de
-                    // file : pas avant 3 min sans progression (ou 2 min avec une attente annoncée de plus de 10 min).
-                    // Loin dans la file (position > 20) : changer d'itinéraire ANNULE la demande et la renvoie tout au bout
-                    // (« position 155, 5 min » pendant 30 min : elle repartait de zéro à chaque changement). On ne
-                    // change que si la demande est presque servie mais bloquée (worker en panne, modèle sans worker).
-                    boolean stuck = !processing && queue <= 20 && (now - lastProgress > (animeMode ? 5 : 3) * 60 * 1000L
-                        || (wait > 600 && now - routeStart > 2 * 60 * 1000L));
+                    int queue = check.optInt("queue_position", 0), wait = check.optInt("wait_time", 0);
                     if (firstQueue < 0 && queue > 0) firstQueue = queue;
-                    // File qui n'avance pas : avec peu de kudos, les demandes des comptes mieux classés passent devant.
-                    // Après 7 min sans gagner au moins un quart des places, on arrête avec une explication claire.
-                    if (!processing && queue > 40 && now - routeStart > 7 * 60 * 1000L && firstQueue > 0 && queue > firstQueue * 0.75) {
-                        try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
-                        throw new java.io.IOException("AI Horde est saturé : ta demande n'avance pas dans la file (position " + firstQueue + " → " + queue
-                            + " en " + ((now - routeStart) / 60000) + " min). Les comptes qui ont plus de kudos passent devant ; réessaie plus tard (tôt le matin ou tard le soir, la file est plus courte).");
-                    }
-                    // Worker qui « travaille » sans jamais finir (position 0, attente 0 jusqu'au délai de 20 min) : une
-                    // image prend 1 à 2 min, au-delà de 4 min (5 en photo) il est bloqué
-                    boolean stuckProcessing = processing && now - processingSince > (animeMode ? 4 : 5) * 60 * 1000L;
-                    if ((stuck || stuckProcessing) && !lastRoute) { reroute = true; break; }
-                    // File bloquée sur le DERNIER itinéraire (position 48 qui ne bouge plus jusqu'au délai de 20 min) :
-                    // demande allégée (sans retouche visage, puis plus petite) que davantage de workers acceptent, et on
-                    // repart du premier itinéraire (modèles à l'attente la plus courte) au lieu d'attendre la fin
-                    if (stuck && lastRoute && relaxStep < 2 && !upscaleMode
-                            && overallDeadline - now > 4 * 60 * 1000L) {
-                        relaxStep++;
-                        if (relaxStep == 1) {
-                            params.remove("post_processing"); params.remove("facefixer_strength");
-                            params.put("steps", Math.min(params.optInt("steps", 25), animeMode ? 24 : 22));
-                        } else {
-                            if (xlMode) { params.put("width", animeMode ? 640 : 704); params.put("height", animeMode ? 1088 : 1024); }
-                            else { params.put("width", 448); params.put("height", 640); }
-                        }
-                        payload.put("params", params);
-                        if (progress != null) progress.update(0, 0);
-                        route = -1; // la boucle repart au premier itinéraire
-                        reroute = true; break;
-                    }
-                    if (stuckProcessing && lastRoute && stuckResubmits < 2) {
-                        // Dernier itinéraire : même demande renvoyée, un autre worker la prendra
-                        stuckResubmits++;
-                        route--;
-                        reroute = true; break;
-                    }
+                    // L'attente annoncée ignore la priorité qui monte (34 min annoncées, image reçue en 4) : on affiche celle
+                    // que donne la vitesse réelle à laquelle la demande remonte, si elle est plus courte
+                    long waited = (System.currentTimeMillis() - sentAt) / 1000;
+                    if (!processing && waited > 60 && firstQueue - queue > 20) wait = (int) Math.min(wait, queue * waited / (firstQueue - queue));
+                    lastQueue = queue; lastWait = wait;
+                    if (progress != null) progress.update(processing ? 0 : queue, processing ? 0 : (int) Math.min(wait, Math.max(60, (overallDeadline - System.currentTimeMillis()) / 1000)));
                 }
-                if (reroute) {
-                    try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
-                    continue;
-                }
-                if (!done) break;
+                if (!resend) break;
+                try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
+                if (overallDeadline - System.currentTimeMillis() < 60 * 1000L) break;
             }
             if (!done) {
                 if (requestId != null) { try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {} }
-                // Où en était la demande : aide à distinguer une file saturée d'un worker bloqué
-                String where = lastQueue >= 0 ? " (dernière position " + lastQueue + (lastWait > 0 ? ", attente annoncée " + (lastWait / 60) + " min" : "") + ")" : " (jamais prise en charge)";
-                throw new java.io.IOException(registered
-                    ? "AI Horde est saturé en ce moment (délai dépassé" + where + "). Réessaie un peu plus tard."
-                    : "File AI Horde anonyme saturée (délai dépassé" + where + "). Une clé AI Horde gratuite (aihorde.net) rend la file bien plus rapide.");
+                // Combien de temps, et combien de machines pouvaient la prendre : dit si c'est la file ou le manque de machines
+                String where = " Personne n'a pris la demande en " + Math.max(1, (System.currentTimeMillis() - started) / 60000) + " min"
+                    + (eligible >= 0 ? " (" + eligible + (eligible > 1 ? " machines compatibles" : " machine compatible") + " sur le réseau" + (lastQueue > 0 ? ", place " + lastQueue : "") + ")" : "") + ".";
+                throw new java.io.IOException("AI Horde est saturé en ce moment." + where + (registered
+                    ? " Réessaie plus tard, ou choisis Cloudflare pour une photo habillée."
+                    : " Une clé AI Horde gratuite (aihorde.net) passe avant les demandes anonymes."));
             }
             JSONObject status = new JSONObject(hordeRequest("GET", "/api/v2/generate/status/" + requestId, null, hordeKey));
             JSONArray generations = status.optJSONArray("generations");

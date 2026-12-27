@@ -929,7 +929,7 @@ function generateMangaScene(c) { enqueueImageJob("manga", c); }
 async function runMangaSceneJob(c) {
   const charId = String(c.id);
   const typing = document.getElementById("chat-typing");
-  if (typing) { typing.classList.remove("hidden"); typing.textContent = "🎨 Illustration de la scène en cours… (AI Horde, 1 à 5 min)"; }
+  if (typing) { typing.classList.remove("hidden"); typing.textContent = "🎨 Illustration de la scène en cours… (AI Horde, 5 à 20 min aux heures chargées)"; }
   try {
     const st = Object.assign({}, loadSettings() || {});
     const res = await api("/api/image/anime-scene", { method: "POST", body: JSON.stringify({
@@ -2410,7 +2410,7 @@ function imageSpeedHtml() {
         <button type="button" class="dsc-chip${eng === "horde" ? " is-on" : ""}" data-imgengine="horde">🐎 AI Horde</button>
         ${String(st.nvidiaKeys || "").trim() ? `<button type="button" class="dsc-chip${eng === "nvidia" ? " is-on" : ""}" data-imgengine="nvidia">🟩 NVIDIA (FLUX)</button>` : ""}
       </div>
-      <label class="hint gen-check"><input type="checkbox" id="horde-hd"${(localStorage.getItem("lea.hordeHd") || "1") === "1" ? " checked" : ""} /> AI Horde en HD (modèles SDXL, 832×1216 : rendu proche de Cloudflare ; plus de kudos, repli automatique en standard si refusé)</label>
+      <label class="hint gen-check"><input type="checkbox" id="horde-hd"${(localStorage.getItem("lea.hordeHd") || "1") === "1" ? " checked" : ""} /> AI Horde en HD (modèles SDXL, 832×1216 : rendu proche de Cloudflare ; recommandé : le mode standard n’est presque plus servi par AI Horde)</label>
       <div class="btn-row"><button type="button" class="btn btn-secondary" data-x="cf-add">➕ Ajouter un compte Cloudflare</button></div>
       <p class="hint">Cloudflare : visage et silhouette bien plus fidèles à la photo de référence ; AI Horde prend le relais si Cloudflare échoue. ${nCf ? "<strong>" + nCf + " clé(s) Cloudflare</strong> : quand le quota du jour d’une clé est épuisé, l’appli passe automatiquement à la suivante." : "<strong>Aucune clé Cloudflare</strong> : ajoute-les dans l’onglet Clés (une par ligne, format <code>accountId|token</code> pour des comptes différents)."}</p>
     </div>
@@ -2435,17 +2435,17 @@ async function fillHordeStatus() {
   try {
     const perf = await xGet("https://aihorde.net/api/v2/status/performance", "Accept: application/json\nClient-Agent: LeaStudio:1.2:android");
     if (perf && !perf.error) {
-      html += `File d’attente mondiale : <strong>${perf.queued_requests || 0}</strong> demandes · ${perf.worker_count || 0} workers d’images.<br>`;
+      html += `File d’attente mondiale : <strong>${perf.queued_requests || 0}</strong> demandes · ${perf.worker_count || 0} machines d’images. Attends-toi à ${perf.queued_requests > 800 ? "10 à 20 min par image (heure chargée)" : perf.queued_requests > 300 ? "5 à 10 min par image" : "quelques minutes par image"}.<br>`;
     }
   } catch (_) {}
   if (key && key !== "0000000000") {
     try {
       const u = await xGet("https://aihorde.net/api/v2/find_user", "Accept: application/json\napikey: " + key + "\nClient-Agent: LeaStudio:1.2:android");
-      if (u && !u.error && u.username) html += `✓ Clé valide : <strong>${escapeHtml(u.username)}</strong> · ${Math.round(u.kudos || 0)} kudos (plus de kudos = passage plus rapide).`;
+      if (u && !u.error && u.username) html += `✓ Clé valide : <strong>${escapeHtml(u.username)}</strong> · ${Math.round(u.kudos || 0)} kudos, soit environ ${Math.max(0, Math.round((u.kudos || 0) / 300))} min d’avance dans la file (1 000 kudos ≈ 3 min).`;
       else html += "⚠ Clé refusée par AI Horde : vérifie-la plus bas.";
     } catch (_) { html += "Clé enregistrée (vérification impossible pour l’instant)."; }
   } else {
-    html += `<strong>Pas de clé : file anonyme, la plus lente.</strong> Clé gratuite en 3 étapes :<br>
+    html += `<strong>Pas de clé : tes demandes passent en dernier.</strong> Clé gratuite en 3 étapes :<br>
       1. Ouvre aihorde.net/register et choisis un nom d’utilisateur.<br>
       2. Copie la clé API affichée (garde-la, elle n’est montrée qu’une fois).<br>
       3. Colle-la dans le champ « Clé AI Horde » de cet onglet.
