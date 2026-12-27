@@ -3110,10 +3110,21 @@ async function generateProfileImage() {
     if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…" + (provider === "horde" ? " " + BG_HINT : ""), "");
     try {
       if (queued[n] && queued[n].enqueueError) throw queued[n].enqueueError;
-      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : provider === "nvidia" ? "/api/image/nvidia" : "/api/image/cloudflare", {
-        method: "POST",
-        body: JSON.stringify(genBody(n)),
-      });
+      let res = null;
+      try {
+        res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : provider === "nvidia" ? "/api/image/nvidia" : "/api/image/cloudflare", {
+          method: "POST",
+          body: JSON.stringify(genBody(n)),
+        });
+      } catch (cfErr) {
+        // Clés Cloudflare refusées ou quota du jour épuisé : AI Horde prend le relais, comme annoncé dans les Réglages.
+        // Une image refusée par un filtre n'est jamais renvoyée ailleurs.
+        const why = String((cfErr && cfErr.message) || cfErr);
+        if (provider !== "cloudflare" || /filtre|3030|flagged/i.test(why) || !/401|403|429|quota|Configure Cloudflare/i.test(why)) throw cfErr;
+        setGenBanner("⏳ " + imageErrorText(why, 200) + " → AI Horde prend le relais. " + BG_HINT, "");
+        try { res = await hordeAwait(await hordeEnqueue(Object.assign(genBody(n), { noCf: true }))); }
+        catch (hErr) { throw new Error(String((hErr && hErr.message) || hErr) + " | " + why); }
+      }
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
       const dataUrl = res.image;
       const targetId = String(jobChar.id || "lea");

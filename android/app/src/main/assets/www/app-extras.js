@@ -843,7 +843,7 @@ function imageErrorText(e, max) {
   const motif = m.match(/Motif AI Horde : « ([\s\S]*?) »/);
   // « Cloudflare : clé… » était coupé avant la raison (clé refusée ? quota ? filtre ?) : chaque moteur a sa phrase, entière
   const cf = m.match(/(?:\| |^)Cloudflare\s*:\s*([\s\S]+)$/);
-  const cfTxt = cf ? "Cloudflare : " + cf[1].trim().slice(0, 220) + (/filtre/.test(cf[1]) ? " (tenue ou pose qu'il n'accepte pas)" : "") : "";
+  const cfTxt = cf ? "Cloudflare : " + cf[1].trim().slice(0, 420) + (/filtre/.test(cf[1]) ? " (tenue ou pose qu'il n'accepte pas)" : "") : "";
   const horde = motif ? (/nsfw/.test(motif[1]) ? "AI Horde a censuré l'image (« nsfw » : trop osée pour une photo habillée, essaie une autre tenue ou une autre pose)" : "refus d'AI Horde — " + motif[1])
     : cf ? m.slice(0, cf.index).replace(/^AI Horde:\s*/, "").trim().slice(0, 200) : "";
   if (motif || cf) return [horde, cfTxt].filter(Boolean).join(" · ");
@@ -1868,7 +1868,7 @@ async function runKeyTest() {
   // Chaque token est associé à SON compte (retrouvé automatiquement), puis testé sur Workers AI :
   // « token actif » ne prouvait pas que le couple compte/token marchait
   let resolved = [];
-  try { resolved = window.leaResolveCfAccounts ? await window.leaResolveCfAccounts(s) : []; } catch (_) {}
+  try { resolved = window.leaResolveCfAccounts ? await window.leaResolveCfAccounts(s, true) : []; } catch (_) {}
   let cfN = 0;
   for (const l of cfLines.slice(0, 12)) {
     let acc, tok;
@@ -1878,7 +1878,7 @@ async function runKeyTest() {
     if (!acc) { line("❌ Cloudflare n°" + cfN + " · " + mask(tok) + " · compte introuvable : ajoute-le avec « ➕ Ajouter un compte Cloudflare »"); continue; }
     const r = await xGet("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(acc) + "/ai/models/search?per_page=1", "Accept: application/json\nAuthorization: Bearer " + tok);
     const ok = r && r.success;
-    line((ok ? "✅" : "❌") + " Cloudflare n°" + cfN + " · compte " + escapeHtml(acc.slice(0, 6) + "…") + " · " + mask(tok) + (ok ? " · Workers AI OK" : " · " + errText(r) + " (token et compte ne vont pas ensemble ?)"));
+    line((ok ? "✅" : "❌") + " Cloudflare n°" + cfN + " · compte " + escapeHtml(acc.slice(0, 6) + "…") + " · " + mask(tok) + (ok ? " · Workers AI OK" : " · " + errText(r) + " — jeton sans droit « Workers AI », expiré, ou d'un autre compte : recrée-le avec le modèle « Workers AI », puis « ➕ Ajouter un compte Cloudflare »"));
   }
   const hk = (typeof resolveHordeApiKey === "function" && resolveHordeApiKey()) || "";
   if (hk && hk !== "0000000000") {

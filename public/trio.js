@@ -233,7 +233,7 @@
       t = fmt(t); try { t = mine(t, s.who); } catch (_) {}
       try { if (!o.woman && grown(c, messages)) t = K.finish(t, vw); } catch (_) {}
       const about = new RegExp("(?<![\\wÀ-ÿ])" + esc(oth) + "(?![\\wÀ-ÿ])").test(t);
-      try { if (words(t) > 8) { const k = K.clean(t, vw, { man: !o.woman && !about, keep: 7 }); if (words(k) >= Math.min(8, words(t))) t = k; } } catch (_) {}
+      try { if (words(t) > 8) { const k = K.clean(t, vw, { man: !o.woman && !about, other: about, keep: 7 }); if (words(k) >= Math.min(8, words(t))) t = k; } } catch (_) {}
       return { who: s.who, text: String(t).trim() };
     }).filter((s) => s.text && words(s.text));
     // Même femme deux fois de suite : une seule bulle

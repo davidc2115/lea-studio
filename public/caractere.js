@@ -119,11 +119,13 @@
   const OTHERW = /(?<![\wÀ-ÿ])(?:ta|ton|tes|sa|son|une?|la|leur|ma|mon) (?:[a-zà-ÿ]+ )?(?:fille|compagne|femme|mère|sœur|amie|copine|collègue|voisine|patronne|cliente|cousine|tante|belle-[a-zœè]+)(?![\wÀ-ÿ])/i;
   const MINE = "cheveux|yeux|lèvres|mains?|doigts?|joues?|épaules?|bras|jambes?|regard|tête|voix|visage|bouche|hanches|dos|cou|nuque|corps|robe|veste|manteau|sac|valise|verre|tasse|chemisier|chemise|jupe|jean|pantalon|pull|peignoir|serviette|chaussures|talons|vêtements|pieds|front|menton|souffle|sourire|poitrine|décolleté|ceinture|foulard|écharpe|parapluie|téléphone|carnet|livre|lunettes|clés|bague|tablier|tenue|blouse|top|débardeur|cœur|respiration";
   /** Accueil à la 3e personne (« *Maëlle te tend le dos, sa robe ouverte* ») → « je » dans l'historique envoyé au modèle. */
+  // « *Je te ouvre en robe…* » dans l'accueil remis au « je » : le modèle recopiait la faute (« je te embrasse »)
+  const elide = (t) => String(t).replace(/(?<![\wÀ-ÿ-])([Tt]|[Mm]|[Jj]|[Nn])e (?=[aàâeéèêiîoôuœ][a-zà-ÿ]{2,}(?![\wÀ-ÿ]))(?!onz|ouist|oui(?![a-z]))/g, "$1'");
   function self1(text, first) {
     // Hors des *gestes*, c'est elle qui parle : « Elle arrive samedi, c'est ça ? » (la fille du joueur) ou « Elle s'appelle
     // Gérard » (la plante) devenaient « J'arrive samedi » et « Je m'appelle Gérard »
-    const t = String(text || ""); if (!/\*[^*]+\*/.test(t)) return self1b(t, first);
-    return t.replace(/\*[^*]+\*/g, (b) => self1b(b, first));
+    const t = String(text || ""); if (!/\*[^*]+\*/.test(t)) return elide(self1b(t, first));
+    return t.replace(/\*[^*]+\*/g, (b) => elide(self1b(b, first)));
   }
   const INF = "(viens|reviens|vais|veux|peux|dois|ose|fais|pour|sans|avant de|lieu de|point de|train de|mine de|essaie de|continue de|manque de|finis par|commence à|hésite à|recommence à|penche pour)";
   function self1b(text, first) {

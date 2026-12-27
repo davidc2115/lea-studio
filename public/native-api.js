@@ -232,30 +232,62 @@
    */
   function cfTokenKey(tok) { let h = 0; for (let i = 0; i < tok.length; i++) h = (h * 31 + tok.charCodeAt(i)) | 0; return "lea.cfAcct." + (h >>> 0).toString(36); }
   function cachedCfAccount(tok) { try { return String(localStorage.getItem(cfTokenKey(tok)) || ""); } catch (_) { return ""; } }
-  async function resolveCloudflareAccounts(st) {
+  /** Jeton refusé (401) il y a moins de 6 h : mis de côté tant qu'une autre clé marche. */
+  function cfBad(tok) { try { return Date.now() - Number(localStorage.getItem(cfTokenKey(String(tok || "").trim()) + ".bad") || 0) < 6 * 3600 * 1000; } catch (_) { return false; } }
+  function cfMark(tok, bad) { try { const k = cfTokenKey(String(tok || "").trim()); if (bad) { localStorage.setItem(k + ".bad", String(Date.now())); localStorage.removeItem(k); localStorage.removeItem(k + ".vu"); } else localStorage.removeItem(k + ".bad"); } catch (_) {} }
+  /** Comptes déjà connus de l'appli : Account ID des réglages et des lignes « compte|jeton ». */
+  function knownCfAccounts(st) {
+    const l = [String((st && st.cfAccount) || "")].concat(String((st && st.cfKeys) || "").split(/[\n;]+/).map((x) => (/[|:]/.test(x) ? x.split(/[|:]/)[0] : "")));
+    return Array.from(new Set(l.map((x) => x.trim().replace(/\s+/g, "").toLowerCase()).filter((x) => /^[0-9a-f]{32}$/.test(x))));
+  }
+  /** Le couple compte + jeton ouvre-t-il Workers AI ? true, false (refusé), ou null (pas de réponse : on ne conclut rien). */
+  async function cfPairOk(acc, tok) {
+    const r = await httpGetJson("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(acc) + "/ai/models/search?per_page=1", { Accept: "application/json", Authorization: "Bearer " + tok }, 12000);
+    if (r && r.json && r.json.success === true) return true;
+    const t = JSON.stringify((r && (r.json || r.text)) || "") + String((r && r.error) || "") + String((r && r.status) || "");
+    return /401|403|10000|9109|1000[01]|7003|authenti|unauthori/i.test(t) ? false : null;
+  }
+  async function resolveCloudflareAccounts(st, force) {
     st = st || settings();
     const toks = [];
     String(st.cfKeys || "").split(/[\n;]+/).forEach((line) => {
       line = String(line || "").trim();
-      if (line && !line.startsWith("#") && line.indexOf("|") < 0 && !(line.indexOf(":") >= 0 && !/\s/.test(line))) toks.push(line);
+      if (!line || line.startsWith("#")) return;
+      if (line.indexOf("|") < 0 && !(line.indexOf(":") >= 0 && !/\s/.test(line))) toks.push(line);
+      // « compte|jeton » refusé : le jeton est peut-être celui d'un autre compte de la liste
+      else { const k = line.split(/[|:]/).slice(1).join("|").trim(); if (cfBad(k)) toks.push(k); }
     });
     if (st.cfToken) toks.push(String(st.cfToken).trim());
     const out = [];
     for (const tok of toks) {
       if (tok.length < 8) continue;
-      let acc = cachedCfAccount(tok);
-      if (!acc) {
-        const r = await httpGetJson("https://api.cloudflare.com/client/v4/accounts?per_page=5", { Accept: "application/json", Authorization: "Bearer " + tok }, 12000);
-        const list = r && r.json && Array.isArray(r.json.result) ? r.json.result : [];
-        if (list.length && /^[0-9a-f]{32}$/i.test(String(list[0].id || ""))) {
-          acc = String(list[0].id);
-          try { localStorage.setItem(cfTokenKey(tok), acc); } catch (_) {}
-        }
+      let acc = force ? "" : cachedCfAccount(tok);
+      // Un jeton créé avec le modèle « Workers AI » n'a pas le droit de lister les comptes : /accounts répondait vide et le
+      // jeton partait avec l'Account ID d'un AUTRE compte (401). On essaie alors chaque compte connu, et on garde le bon.
+      const seen = cfTokenKey(tok) + ".vu";
+      if (!acc && (force || Date.now() - Number(localStorage.getItem(seen) || 0) > 6 * 3600 * 1000)) {
+        const r = await httpGetJson("https://api.cloudflare.com/client/v4/accounts?per_page=20", { Accept: "application/json", Authorization: "Bearer " + tok }, 12000);
+        const list = (r && r.json && Array.isArray(r.json.result) ? r.json.result : []).map((x) => String((x && x.id) || "")).filter((x) => /^[0-9a-f]{32}$/i.test(x));
+        const tries = Array.from(new Set(list.concat(knownCfAccounts(st)))).slice(0, 12); let unsure = false;
+        for (const c of tries) { const ok = await cfPairOk(c, tok); if (ok) { acc = c; break; } if (ok === null) unsure = true; }
+        if (!acc && unsure && list.length) acc = list[0];
+        else if (acc) { try { localStorage.setItem(cfTokenKey(tok), acc); } catch (_) {} cfMark(tok, false); }
+        if (!unsure) { try { localStorage.setItem(seen, String(Date.now())); } catch (_) {} } // aucun compte ne va : on ne recherche pas à chaque image
       }
       out.push({ token: tok, account: acc });
     }
     return out;
   }
+  /** Raison lisible d'un échec, clé par clé. */
+  function cfReason(raw) {
+    const s = String(raw || "");
+    if (/3030|flagged|filtre|choose another prompt/i.test(s)) return "image refusée par le filtre";
+    if (/4006|429|daily|quota|neurons|rate.?limit/i.test(s)) return "quota gratuit du jour épuisé";
+    if (/401|403|10000|authenti|unauthori/i.test(s)) return "jeton refusé (401)";
+    if (/timeout|délai/i.test(s)) return "pas de réponse à temps";
+    return s.replace(/\s+/g, " ").slice(0, 90) || "erreur inconnue";
+  }
+  window.leaCfReason = cfReason; window.leaCfCreds = (s) => parseCloudflareCreds(s);
   window.leaResolveCfAccounts = resolveCloudflareAccounts;
 
   function parseCloudflareCreds(st) {
@@ -271,14 +303,14 @@
       const k = acc + "|" + tok;
       if (seen.has(k)) return;
       seen.add(k);
-      creds.push({ account: acc, token: tok });
+      creds.push({ account: acc, token: tok, n: creds.length + 1 });
     }
     String(st.cfKeys || "").split(/[\n;]+/).forEach((line) => {
       line = String(line || "").trim();
       if (!line || line.startsWith("#")) return;
       if (line.indexOf("|") >= 0) {
-        const parts = line.split("|");
-        push(parts[0], parts.slice(1).join("|"));
+        const parts = line.split("|"), tk = parts.slice(1).join("|");
+        push(cachedCfAccount(tk.trim()) || parts[0], tk);
       } else if (line.indexOf(":") >= 0 && !/\s/.test(line)) {
         const parts = line.split(":");
         push(parts[0], parts.slice(1).join(":"));
@@ -287,6 +319,9 @@
       }
     });
     if (st.cfToken) push(cachedCfAccount(String(st.cfToken).trim()) || defaultAccount, st.cfToken);
+    // Clés refusées récemment : essayées seulement s'il n'y a rien d'autre (chacune faisait perdre un essai par image)
+    const good = creds.filter((c) => !cfBad(c.token)), aside = creds.filter((c) => cfBad(c.token)).map((c) => c.n);
+    if (good.length && aside.length) { good.aside = aside; return good; }
     return creds;
   }
 
@@ -4480,6 +4515,7 @@
         && typeof window.LeaAndroid.httpPostJsonPoll === "function") {
       let lastErr = "délai d'attente dépassé";
       let attempted = 0;
+      const why = []; // une raison PAR clé : seule la dernière erreur s'affichait (« 401 » alors que la 1re clé était au quota)
       for (let offset = 0; offset < creds.length; offset++) {
         const i = (start + offset) % creds.length, cred = creds[i];
         attempted++;
@@ -4509,7 +4545,7 @@
               let data = null;
               try { data = JSON.parse(raw); } catch (_) {}
               if (data && data.galleryKey) {
-                cfNoteModel(data, false);
+                cfNoteModel(data, false); cfMark(cred.token, false);
                 const again = !referenceB64 && !(options && options._again) ? cfDecorAgain(rawPrompt0) : "";
                 if (again && cfPlain1(data.galleryKey)) {
                   try {
@@ -4530,11 +4566,16 @@
           lastErr = String(e.message || e);
           credentialFailure = /401|403|429|quota|limit|unauthori[sz]ed|forbidden|rate.?limit/i.test(lastErr);
         }
+        why.push("clé " + (cred.n || i + 1) + " : " + cfReason(lastErr));
+        // Jeton refusé : mis de côté, et la recherche de son vrai compte est refaite à la prochaine image
+        if (/401|403|10000/.test(lastErr)) cfMark(cred.token, true);
         // Uniquement les erreurs d'authentification/quota déclenchent un essai sur une autre clé.
         if (!credentialFailure) break;
         try { localStorage.setItem("lea.cfKeyIndex", String((i + 1) % creds.length)); } catch (_) {}
       }
-      throw new Error((lastErr || "Cloudflare natif indisponible") + (attempted > 1 ? " (comptes testés : " + attempted + ")" : ""));
+      if (creds.aside) why.push("clé" + (creds.aside.length > 1 ? "s " : " ") + creds.aside.join(", ") + " : jeton refusé (401)");
+      const allBad = why.length && why.every((x) => /refusé \(401\)/.test(x));
+      throw new Error("Cloudflare : " + (why.join(" · ") || lastErr) + (allBad ? ". Aucun jeton n'est accepté : crée-les avec le modèle « Workers AI » et colle « accountId|jeton » (Réglages › Clés IA › ➕ Ajouter un compte Cloudflare), puis « Tester mes clés »." : ""));
     }
 
     throw new Error("La génération avec photo de référence requiert le pont natif Android.");
@@ -8326,7 +8367,7 @@
     if (!/\([^)]{6,}\)/.test(paras.join(" "))) {
       for (let i = paras.length - 1; i >= 0; i--) {
         // phrase intérieure en fin de geste, qui COMMENCE par une tournure de pensée (« je me mords la lèvre, je sens… » reste un geste)
-        const m = paras[i].match(/^\*(.*?[.!?…]\s+|)((?:je me demande|j'espère|je réalise|je sais|j'ai l'impression|il a l'air|il est si|peut-être|pourvu qu)[^.!?…]*[.!?…])\*$/i);
+        const m = paras[i].match(/^\*(.*?[.!?…]\s+|)((?:je me demande|j'espère|je réalise|je sais(?![a-zà-ÿ])|j'ai l'impression|il a l'air|il est si|peut-être|pourvu qu)[^.!?…]*[.!?…])\*$/i);
         if (m && m[1].trim()) { paras[i] = "*" + m[1].trim() + "*\n(" + m[2].trim() + ")"; break; }
         if (m) { paras[i] = "(" + m[2].trim() + ")"; break; }
       }
@@ -8897,6 +8938,8 @@
     if (!oldNotes && !duoNew && realMsgs[0] && realMsgs[0].role === "assistant" && window.leaVoix) { try { realMsgs[0] = Object.assign({}, realMsgs[0], { content: window.leaVoix.self1(realMsgs[0].content, String((char && char.name) || "").split(" ")[0]) }); } catch (_) {} }
     const all = (oldNotes ? realMsgs : realMsgs.filter((m) => !window.leaConv.photo(m))).slice(longOn ? -30 : -24);
     // Le modèle imite ce qu'il relit : ses propres redites sortent de l'historique envoyé (la conversation affichée ne change pas)
+    // …et ses inversions passées (« ta robe » pour la sienne) aussi, sinon elles reviennent
+    if (!oldNotes && !duoNew && !playerIsWoman(st)) { try { for (let k = 0; k < all.length; k++) if (all[k].role === "assistant" && all[k].content) { const f = window.leaConv.ownFix(all[k].content, rawMsgs); if (f !== String(all[k].content).replace(/[’‘]/g, "'")) all[k] = Object.assign({}, all[k], { content: f }); } } catch (_) {} }
     const slim = oldNotes ? all : window.leaConv.thin(all);
     const hist = all.map((m0, i) => {
       const m = slim[i] === m0 ? m0 : Object.assign({}, slim[i]);
@@ -9895,7 +9938,7 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : (() => {
+              cfPrompt: nudeScene || body.noCf ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : (() => {
                 // Ce que l'appli a tiré au hasard pour AI Horde n'est pas envoyé à Cloudflare : il a sa tenue et sa pose
                 const au = body._auto || {}, o = Object.assign({}, imgOpts), pk = (l) => l[Math.floor(Math.random() * l.length)];
                 if (body.kind !== "scene" && au.pose) { o.pose = ""; o.poseEn = pk(CF_POSES); }
