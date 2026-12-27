@@ -82,3 +82,36 @@ test("carnet du modèle : balises oubliées, coupé ou rangé en objets, il est 
 test("Hélène est chez lui, et « ma fille » reste la sienne", async () => {
   const r = await ask(helene, HEL, "*Je baisse les yeux un moment, les mains sur mon sac.*\n« Quand j'ai vu ta fille avec toi la première fois, je me suis dit qu'elle avait de la chance. »"); assert.match(r.sys, /Au départ, vous êtes chez LUI/); assert.match(r.out, /j'ai vu ma fille avec toi/);
 });
+
+// ---------- Retour du 27/12 au matin : boucles et inversion des corps dans les scènes proches ----------
+const manon = by("sty_geek_voisine_10"); // timide, 30 ans
+const LOOP = [A(manon.greeting), U("viens on se pose sur le canapé"), A("*Je m'assois près de toi, et je ris nerveusement.*\n« Tu me fais de l'effet, David. »"), U("Oui toi aussi tu me fais de l'effet"), A("*Je croise les jambes, mal à l'aise, et je ris nerveusement.*\n« Je me sens bien avec toi. »"), U("je pose ma mains sur ta cuisse"),
+  A("« C'est nouveau pour moi. »\n« Je ne veux pas que tu t'arrêtes. »"), U("je remonte légèrement ma mains sous ta jupe"), A("« C'est nouveau pour moi. J'ai peur, mais… je ne veux pas que tu t'arrêtes. »\n*Je te regarde, et je ris nerveusement.*"), U("je remonte encore un peu ma mains sur ta cuisse")];
+test("boucle : contact, accord donné et redites sont connus ; l'historique envoyé n'est plus une suite de copies", async () => {
+  const r = await ask(manon, LOOP, "*Je croise les jambes et je pose mon front contre ton épaule, le souffle court.*\n« C'est nouveau pour moi. Embrasse-moi, avant que je me mette à parler pour ne rien dire. »\n*Ma main trouve la tienne et la garde là, tout contre moi.*");
+  assert.match(r.last, /Contact en cours : sa main est sur ta cuisse, sous ta jupe/); assert.match(r.last, /Tu lui as déjà dit oui \(« je ne veux pas que tu t'arrêtes »\)/); assert.match(r.last, /Il le sait déjà[^\n]*C'est nouveau pour moi/); assert.match(r.last, /déjà beaucoup fait « je ris nerveusement/); assert.match(r.last, /Ta timidité|ta timidité/); assert.match(r.last, /pas encore embrassés/);
+  assert.equal(r.hist.filter((m) => m.role === "assistant" && /nouveau pour moi/.test(m.content)).length, 1);
+  assert.ok(!/nouveau pour moi|croise les jambes/.test(r.out), r.out); assert.match(r.out, /Embrasse-moi/); assert.equal(r.n, 1);
+});
+test("un refus à elle efface l'accord ; sa main retirée efface le contact", () => {
+  assert.equal(C.given([...LOOP, A("« Non, arrête. Pas maintenant. »")]), ""); assert.equal(C.given([...LOOP, A("*Je souris.*"), U("je retire ma main et je me lève")]), "");
+  assert.equal(C.contact([...LOOP, U("je retire ma main")]), ""); assert.equal(C.contact([U("je pose la main sur la table")]), "");
+});
+test("Maëlle : son corps ne passe plus au joueur (« en te caressant le clito »)", async () => {
+  const r = await ask(maelle, [A(maelle.greeting), U("je te caresse le clito"), A("*Ma main referme ta queue et je te branle en même temps que tu me caresses.*"), U("puis je glisse mes doigts dans ta chatte")], "*Je gémis contre ta bouche. Ma main continue sur ta queue, je te branle tout en te caressant le clito, le souffle court et les yeux dans les tiens.*\n« Continue, David. »");
+  assert.match(r.out, /pendant que tu me caresses le clito/); assert.match(r.last, /ta main à toi est sur sa queue/); assert.match(r.last, /À qui est quoi/);
+  assert.equal(C.bodyFix("Je te lèche la chatte. Ton clito gonfle. Ta main sur ma hanche, je te caresse la nuque."), "Tu me lèches la chatte. Mon clito gonfle. Ta main sur ma hanche, je te caresse la nuque.");
+});
+test("relances courtes comprises : « Nouveau ? », « Mais …? », « toi aussi »", () => {
+  assert.match(C.answer([A("« C'est… nouveau pour moi. »"), U("Nouveau ?")]), /relance sur ton « nouveau »/); assert.match(C.answer([A("« Je ne sais pas si je devrais te le dire, mais… »"), U("Mais ...?")]), /va au bout de ta pensée/); assert.match(C.answer([A("« Tu me plais, David. »"), U("Eh bien je dois dire que ...toi aussi")]), /réciproque/);
+});
+test("les 2 806 dans une scène proche : une façon d'être par tempérament, jamais avant 21 ans ni avec un lien de sang", async () => {
+  const bad = [], ways = {};
+  for (const c of all.filter((x) => !ctx.leaIsDuo(x))) {
+    const r = await ask(c, [A(c.greeting || "*Je te regarde.*"), U("viens"), A("*Je m'approche de toi.*\n« Ne t'arrête pas. »"), U("je pose ma main sur ta cuisse")]), no = (x) => bad.push(c.id + " : " + x), ok = Number(c.age) >= 21 && c.blood_relation !== true, w = (r.last.match(/Ta façon d'être dans ce moment : ([^\n]*)/) || [])[1];
+    if (!/Contact en cours : sa main est sur ta cuisse|SUR LE DOS|QUATRE PATTES|lui derrière toi/i.test(r.last)) no("contact"); if (ok !== !!w) no(ok ? "façon d'être absente" : "scène intime"); if (!ok && /crus|déjà dit oui/.test(r.sys + r.last)) no("consigne intime");
+    if (w) ways[C.arcOf(c, ctx.__x.tempGroup(c))] = w; if (r.last.length > 2300) no("mémo long " + r.last.length);
+    if (Number(c.age) < 28 && !/femme adulte avec sa vie d'adulte/.test(r.sys)) no("adulte");
+  }
+  assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)"); assert.equal(new Set(Object.values(ways)).size, 6);
+});
