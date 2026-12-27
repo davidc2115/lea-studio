@@ -102,3 +102,31 @@ test("duos : réponses trop courtes et mots d'ordre qui passent de l'une à l'au
   const o = D.clean("[Sofia] : *J'attrape ton bras et je t'attire vers la fenêtre.* « Ne t'arrête pas. »\n[Élodie] : *Je tire le rideau d'un coup sec et je viens dans ton dos.* « Ne t'arrête pas. On a toute la nuit. »", [A(sofia.greeting), U("ok")], sofia, { user: "David" }); assert.equal((o.match(/Ne t'arrête pas/g) || []).length, 1, o); assert.match(o, /On a toute la nuit/);
   const q = D.clean("[Sofia] : *Ma main quitte ton poignet pour remonter vers ton poignet, et je me penche vers ton oreille.* « Tu as trouvé ? »\n[Élodie] : *Ma main quitte ton bras pour pousser la porte de la chambre.* « C'est ici. »", [A(sofia.greeting), U("ok")], sofia, { user: "David" }); assert.ok(!/quitte/.test(q), q); assert.match(q, /Je pousse la porte de la chambre/);
 });
+const DUO2 = duos.find((c) => c.id === "duo_jumelles_02"), [K1, K2] = D.names(DUO2);
+const PRIS = [A(DUO2.greeting), U("je vous embrasse toutes les deux"), A(`[${K1}] : *Je t'embrasse.* « Encore. »\n[${K2}] : *Je défais ta ceinture.* « Continue. »`), U(`je glisse ma queue dans la chatte de ${K1} et mes doigts dans ${K2}`)];
+test("duos : qui le sent où, suivi séparé pour chacune et tenu d'un message à l'autre", () => {
+  const n = [K1, K2], b = J(D.bodies(PRIS, n)); assert.equal(b.q, 0); assert.ok(b.hand[1]); assert.ok(!b.hand[0]);
+  assert.equal(D.phase(PRIS, n), "acte");
+  const m = D.note({ c: DUO2, user: "David", messages: PRIS, etat: {} }); assert.match(m, new RegExp("QUI LE SENT OÙ[^\\n]*EN " + K1.toUpperCase())); assert.match(m, /Elles font quelque chose ENSEMBLE/);
+  const plus = PRIS.concat([A(`[${K1}] : « Oui. »\n[${K2}] : « Encore. »`), U(`je glisse ma bitte dans le cul de ${K2}`)]); assert.equal(D.bodies(plus, n).q, 1);
+  const suite = plus.concat([A(`[${K1}] : « Oui. »\n[${K2}] : « Encore. »`), U("je continue plus fort")]); assert.equal(D.bodies(suite, n).q, 1);
+});
+test("duos : celle qui n'est pas prise ne dit pas qu'elle le sent", () => {
+  const o = D.clean(`[${K1}] : *Je m'accroche à la table et je ferme les yeux.* « Oui, comme ça. »\n[${K2}] : « Je sens ta queue au fond de moi. » *Je caresse les cheveux de ${K1} et je lui souris.* « Regarde-la, elle tremble. »`, PRIS.slice(0, 3).concat([U(`je glisse ma queue dans la chatte de ${K1}`)]), DUO2, {});
+  assert.ok(!/au fond de moi/.test(o), o); assert.match(o, /elle tremble/);
+});
+test("duos avec lien de famille : ni suivi intime ni travail à deux ajoutés", () => {
+  const fam = duos.filter((c) => /^(?:jumelles|mere-fille|soeurs)$/.test(String(c.duo_type || ""))); assert.ok(fam.length);
+  for (const c of fam) { const [a, b] = D.names(c), msgs = [A(c.greeting), U(`je glisse ma queue dans la chatte de ${a} et mes doigts dans ${b}`)]; assert.ok(!/QUI LE SENT OÙ|font quelque chose ENSEMBLE/.test(D.note({ c, user: "David", messages: msgs, etat: {} })), c.id); }
+});
+test("tous les duos sans lien de famille : chacune garde sa place, sans mélange de prénoms", () => {
+  for (const c of duos.filter((c) => !/^(?:jumelles|mere-fille|soeurs)$/.test(String(c.duo_type || "")) && c.duo.every((p) => Number(p.age) >= 21))) {
+    const n = D.names(c), msgs = [A(c.greeting), U("je vous embrasse"), A(`[${n[0]}] : « Encore. »\n[${n[1]}] : « Continue. »`), U(`je glisse ma queue dans la chatte de ${n[1]} , ma main sur les seins de ${n[0]}`)], b = D.bodies(msgs, n);
+    assert.equal(b.q, 1, c.id); const m = D.note({ c, user: "David", messages: msgs, etat: {} }); assert.ok(m.includes("EN " + n[1].toUpperCase()), c.id + m); assert.ok(!m.includes("EN " + n[0].toUpperCase() + " "), c.id); assert.ok(!/undefined|NaN/.test(m), c.id);
+  }
+});
+test("duos : la même pose sans verbe ne passe pas de l'une à l'autre, la même pensée non plus", () => {
+  const H = [A(DUO2.greeting), U("ok"), A(`[${K1}] : *Ma main sur ton poignet, je ris.* « Tu as fini ? » (Mon verre, il est où ?)\n[${K2}] : *Ma main sur ton poignet.* « Presque. »`), U("je vous regarde")];
+  const o = D.clean(`[${K1}] : *Ma main sur ton poignet.* « On va marcher un peu, le bar me donne chaud. » *Je prends mon manteau sur la chaise.*\n[${K2}] : *Je pousse la porte et je sors la première.* « Venez, il ne pleut plus. » (Mon verre, il est où ?)`, H, DUO2, {});
+  assert.ok(!/main sur ton poignet/.test(o), o); assert.ok(!/Mon verre/.test(o), o); assert.match(o, /il ne pleut plus/);
+});

@@ -12,7 +12,8 @@
   "use strict";
   // Même longueur, sans accents : les index restent valables sur le texte d'origine
   const MAP = { à: "a", â: "a", ä: "a", é: "e", è: "e", ê: "e", ë: "e", î: "i", ï: "i", ô: "o", ö: "o", ù: "u", û: "u", ü: "u", ç: "c", "’": "'", "‘": "'" };
-  const fold = (t) => String(t || "").toLowerCase().replace(/[àâäéèêëîïôöùûüç’‘]/g, (c) => MAP[c]);
+  // « j ai envie », « t embrasse » : l'espace vaut une apostrophe (même longueur)
+  const fold = (t) => String(t || "").toLowerCase().replace(/[àâäéèêëîïôöùûüç’‘]/g, (c) => MAP[c]).replace(/(^|[^a-z'])([jcdlmnst]) (?=[aeiouyh])/g, "$1$2'");
   const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Mémo pour toi|Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris|Il ACCEPTE|ÉTAT)[\s\S]*$/i, "").trim();
   const words = (t) => (String(t).match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length;
   const FURN = "canape|sofa|lit|matelas|table|bureau|comptoir|plan de travail|fauteuil|chaise|tapis|sol|parquet|banquette|commode|lavabo|siege|escalier|baignoire|douche";
@@ -29,8 +30,8 @@
     ["cunni", /te (?:lech\w*|suc\w*)[^.!?]{0,15}(?:le clito|la chatte|la fente|entre les (?:cuisses|jambes))|(?:lech|suc)\w*[^.!?]{0,25}(?:ton clito|ta chatte|ton sexe|ta fente|entre ?-?jambes?)|(?:ma langue|ma bouche|embrasser?|embrassant)[^.!?]{0,30}(?:ton clito|ta chatte|ton sexe|entre ?-?jambes?)|a genoux[^.!?]{0,20}entre tes (?:cuisses|jambes)/],
     ["fellation", /tu (?:me suces?|suces? (?:ma|mon) (?:queue|bite|sexe|gland|verge))|suce-moi|(?:queue|bite|gland|verge|mon sexe)[^.!?]{0,25}(?:dans|entre|sur) (?:ta bouche|tes levres)/],
     ["genoux", /a genoux devant moi/],
-    ["portee", /je te (?:souleve|porte)(?! plainte)/],
-    ["mur", /(?:te |t')(?:plaque|colle|adosse|pousse)[^.!?]{0,20}contre (?:le mur|la porte)/],
+    ["portee", /je te (?:souleve|porte)(?! plainte)|(?:^|[^a-z])te soulev(?:e|er|ant)(?![a-z])/],
+    ["mur", /(?:te |t')(?:re)?(?:plaqu|coll|adoss|pouss|coinc|bloqu)(?:e|er|ant)[^.!?]{0,20}(?:(?:contre|sur) (?:le |un |ce )?mur|au mur|contre la porte)|(?:prends|penetre|baise|enfonce|glisse|continue)[^.!?]{0,60}contre (?:le|ce) mur/],
     ["cuillere", /en cuillere|(?:colle|allonge)[^.!?]{0,15}dans ton dos/],
     ["fin", /te laisse (?:te )?(?:relever|souffler|respirer)|on se rhabille|je me rhabille|on (?:s')?arrete(?![a-z])(?! pas)|(?:m'allonge|me laisse tomber|m'effondre)[^.!?]{0,20}(?:a cote|pres|contre toi)|on souffle|reprendre (?:mon|ton|notre) souffle|va (?:prendre|se) (?:une |la )?douche/],
     ["bouge", /on se (?:releve|leve)|je me (?:retire|releve|leve)/], // un changement de place, pas une fin
@@ -49,13 +50,13 @@
   ];
   const HIMDOWN = /je te (?:bascule|renverse|pousse|allonge|plaque|fais (?:basculer|rouler))[^.!?]{0,40}(?:sur le dos|en arriere|vers l'arriere)/;
 // « je te prends dans mes bras », « je m'enfonce dans le canapé » ne sont pas des actes
-  const PEN = /(?:te|me) percut|penetr(?!er dans (?:la|le|l'))|enfonc\w*[^.!?]{0,40}(?:queue|bite|en toi|en moi|ta chatte|ton cul)|te prends(?= (?:plus|fort|encore|par derriere|violemment|sauvagement|lentement|brutalement|en levrette|debout|sur (?:le|la|ton))|[\s.,!*]*$)|(?:mes|tes|nos) va-et-vient|coups? de (?:reins|bassin)|(?:queue|bite) (?:en|dans|au fond de) (?:toi|moi|ta chatte|ma chatte|ton cul|mon cul)|(?:te|me) baise(?! (?:la|le|les) )|(?:te|me) defonc|m'empale/;
+  const PEN = /(?:te|me) percut|penetr(?!er dans (?:la|le|l'))|enfonc\w*[^.!?]{0,40}(?:queue|bite|en toi|en moi|ta chatte|ton cul)|te prends(?= (?:plus|fort|encore|par derriere|violemment|sauvagement|lentement|brutalement|en levrette|debout|sur (?:le|la|ton))|[\s.,!*]*$)|(?:mes|tes|nos) va-et-vient|coups? de (?:reins|bassin)|(?:queue|bite|verge) (?:[^.!?,]{0,22} )?(?:en|dans|au fond de) (?:toi|moi|ta chatte|ma chatte|ton cul|mon cul)|(?:te|me) baise(?! (?:la|le|les) )|(?:te|me) defonc|m'empale|chevauche[- ]moi|retomb\w* sur (?:ta queue|ton sexe|ma queue|mon sexe)/;
   // Mots ambigus (« percute plus fort », « va-et-vient », « si serré ») : comptés seulement pendant une scène déjà intime
   const PEN2 = /percut\w* (?:plus|encore|dure|profond)|va-et-vient|si serree?(?![a-z])|enfonc\w*[^.!?]{0,25}profond/;
   // Seul SON orgasme à lui (ou celui des deux ensemble) finit la scène : le sien à elle l'arrêtait net (« je jouis » pendant
   // un cunnilingus, puis « AUCUN nouveau geste sexuel » alors que le joueur continuait)
   const WANT = /(?:veux|voudrais|envie de|vais|vas|avant (?:de|que)|pas encore|retiens|retenir|sans|presque|pour que|jusqu'a ce que|donne[- ]moi|attends?|imagine|fais[- ]moi|faire)[^.!?]{0,24}$/;
-  const HISEND = { user: /(?:jusqu'a|dans) (?:mon|notre) orgasme|(?:je|on) jouit?s?(?![a-z])|nous jouissons|j'ai joui|mon orgasme|nos orgasmes|j'ejacule|mon sperme|(?:me|m'y) (?:vide|repands?|deverse) (?:en|dans|sur|au fond)|je (?:decharge|gicle)|je finis (?:en toi|dans ta|sur (?:tes|ton))|explos\w*[^.!?]{0,20}(?:en toi|au fond|ensemble|dans ta)|jouissant (?:en toi|dans|avec toi|au fond|ensemble|a mon tour)|nous faisant (?:jouir|explos\w*)|je viens (?:en toi|dans ta (?:chatte|bouche)|sur (?:tes seins|ton ventre|ton visage))/g,
+  const HISEND = { user: /(?:jusqu'a|dans) (?:mon|notre) orgasme|(?:je|on) jouit?s?(?![a-z])|nous jouissons|j'ai joui|mon orgasme|nos orgasmes|j'ejacule|mon sperme|(?:me|m'y) (?:vide|repands?|deverse) (?:en|dans|sur|au fond)|je (?:decharge|gicle)|je finis (?:en toi|dans ta|sur (?:tes|ton))|explos\w*[^.!?]{0,20}(?:en toi|au fond|ensemble|dans ta)|jouissant (?:en toi|dans|avec toi|au fond|ensemble|a mon tour)|(?:nous|me) faisant (?:jouir|explos\w*)|orgasmes? (?:simultanee?s?|commun)|je viens (?:en toi|dans ta (?:chatte|bouche)|sur (?:tes seins|ton ventre|ton visage))/g,
     assistant: /(?:jusqu'a|dans) (?:ton|notre) orgasme|(?:tu|on) jouis?t?(?![a-z])|nous jouissons|ton orgasme|nos orgasmes|tu ejacules|ton sperme|tu te (?:vides|repands|deverses)/g };
   const CLIMAX2 = { user: /mes spasmes|viens de finir|on a bien merite une pause/, assistant: /tes spasmes|viens de finir|on a bien merite une pause/ }; // seulement si la scène était déjà intime
   // « Ta queue pulse dans ma main » : il est excité, il n'a pas fini
@@ -65,6 +66,14 @@
   const LEAVE = /(?:chercher|prendre) (?:de l'eau|un verre|a boire|une? (?:verre|biere|cigarette|serviette|douche)|deux verres)|(?:boire|manger|fumer) (?:un|une|quelque)|vais (?:a la|dans la|sous la|prendre)|(?:remets|remonte|reboutonne|renfile|ramasse) (?:mon|ma|mes)|m'en vais|je pars|je rentre|on (?:frappe|sonne)|(?:telephone|porte) sonne|le (?:cafe|repas)/;
   // Vraie relance du joueur après la fin : un verbe d'action sexuelle, pas une simple mention du corps
   const RELAUNCH = /(?:je (?:te |t')?(?:re)?(?:penetre|percute|prends(?= (?:plus|fort|encore|par derriere|violemment|sauvagement|lentement|brutalement|en levrette|debout|sur (?:le|la|ton))|[\s.,!*]*$)|baise(?! (?:la|le|les) )|lech|leche|suce|doigte|masturbe|retourne|chevauche|enfonce)|je (?:recommence|continue de te|glisse (?:ma main|mes doigts)[^.!?]{0,20}(?:entre|dans|chatte|culotte)|caresse (?:tes seins|ta chatte|ton clito|tes fesses)|j'embrasse tes seins)|je continue (?:de|a|encore|plus|mes|toujours)(?![a-z])|je continue\s*$|mes (?:coups de|va-et-vient)|pas (?:encore )?(?:joui|fini)|encore une fois|j'ai (?:encore|deja) envie|on (?:recommence|remet ca)|(?:gliss|enfonc|rentr|entr|plong|remet|frott)\w* [^.!?]{0,20}(?:ma (?:queue|bite|verge|langue)|mon sexe|mes doigts)[^.!?]{0,25}(?:en toi|dans ta (?:chatte|culotte|bouche)|dans ton cul|entre tes (?:cuisses|jambes|fesses|levres)|sur ton clito|contre ta chatte)|(?:ma langue|ma bouche) sur (?:ton clito|ta chatte)|je te (?:fais (?:encore )?l'amour|deshabille)|(?:suces?|branles?|leches?|chevauches?|prends)[- ]moi|ecarte tes (?:cuisses|jambes)|j'ai envie de toi|j'en veux encore|deuxieme (?:round|fois)|suce-moi|chevauche-moi|viens sur moi|a quatre pattes|^(?:h+m+|oui|oh|,|\s)*(?:encore|continue)[\s.!]*$)/;
+  // Une envie dite (« j'ai encore envie que ça recommence ») n'est pas un geste : elle ne relance la scène que si rien ne la retient
+  const WISH = /encore une fois|j'(?:ai|en ai) (?:encore|deja) envie|j'ai envie de toi|j'en veux encore|on (?:recommence|remet ca)/g, HELD = /ne (?:doit|peut|faut|devrait|doi[st]|peux|devrais)[^.!?]{0,14}(?:plus|pas)(?![a-z])|un jour|plus tard|la prochaine fois|pas maintenant/;
+  const relaunch = (t) => RELAUNCH.test(t) && (RELAUNCH.test(t.replace(WISH, " ")) || !HELD.test(t) || /(?<![a-z])(?:maintenant|tout de suite)(?![a-z])/.test(t));
+  // Remonter sur lui à sa demande, le plaquer au mur : la scène repart
+  const UPON = /(?:^|[ ,])(?:re)?monte (?:sur moi|encore|donc|alors|vite|belle)|^(?:alors |allez |oui )*remonte[ .!]*$/, AGAIN = /(?:te |t')(?:re)?(?:plaqu|coll)(?:e|er)[^.!?]{0,20}(?:au|contre le) mur/;
+  // Au revoir : ce n'est plus une scène intime, même si une envie vient d'être dite
+  const BYE = /(?<![a-z])(?:bonne (?:soiree|nuit|journee|fin de (?:soiree|journee)|route)|au revoir|a (?:demain|bientot|la prochaine)|rentre bien|(?:va|cas|vas|file) (?:vite |donc )?(?:le |la )?(?:retrouver|rejoindre))(?![a-z])/;
+  const STOPHER = /c'est (?:termine|fini)(?! de)|on (?:arrete|s'arrete) (?:la|ici)|je (?:dois|devrais|vais devoir) (?:y aller|rentrer|partir|m'en aller)|il faut que (?:je (?:rentre|parte|file)|j'y aille)|je rentre (?:chez|maintenant|retrouver)|(?:marc|mon mari|il) (?:m'attend|attendra)/;
   const talk = (m) => m && (m.role === "user" || m.role === "assistant") && clean(m.content);
   const evs = (list, t) => { const out = []; for (const [k, re] of list) { const r = new RegExp(re.source, "g"); let m; while ((m = r.exec(t))) { out.push({ k, at: m.index }); if (!m[0]) r.lastIndex++; } } return out.sort((a, b) => a.at - b.at); };
   const supIn = (t, body) => { const r = new RegExp("(?:sur|contre|bord (?:du|de la)|dossier du|bras du|dans)(?: (?:le|la|l'|un|une|ce|cette))? ?(" + FURN + ")(?![a-z])", "g"); let m, k = ""; while ((m = r.exec(t))) { const s = t.slice(Math.max(0, m.index - 90), m.index + m[0].length); if (body.test(s)) k = m[1]; } return k ? FKEY[k] || k : ""; };
@@ -90,11 +99,13 @@
       if (e.k === "cunni") { n.act = "cunni"; if (!/^(?:assise|face|debout|mur)$/.test(n.pos)) n.pos = n.pos === "derriere" ? n.pos : "assise"; n.by = role; n.i = i; if (n.phase !== "apres" || role === "user") n.phase = "acte"; continue; }
       if (role === "assistant" && n.phase === "apres") { if (e.k === "assise" || e.k === "face") continue; if (e.k !== "derriere") continue; }
       if (e.k === "derriere" && role === "assistant" && n.phase === "") continue;
+      n.lift = e.k === "portee" || (e.k === "mur" && n.lift && /^(?:portee|mur)$/.test(n.pos)); // soulevée PUIS plaquée au mur
+      if (/^(?:portee|mur|debout)$/.test(e.k)) { n.sup = ""; n.supBy = ""; }
       n.pos = e.k; n.by = role; n.i = i;
       if (e.k === "fellation") { n.act = "fellation"; n.phase = "acte"; } else if (/^(?:cunni|fellation)$/.test(n.act)) n.act = "";
     }
     if (role === "assistant" && HIMDOWN.test(narr) && n.phase === "acte" && n.pos !== "dessus") { n.pos = "dessus"; n.by = role; n.i = i; }
-    if ((PEN.test(narr) || (n.phase === "acte" && PEN2.test(narr))) && !(role === "assistant" && n.phase === "apres")) { if (!(role === "user" && n.phase === "apres" && !RELAUNCH.test(t))) { n.act = "penetration"; n.phase = "acte"; } }
+    if ((PEN.test(narr) || (n.phase === "acte" && PEN2.test(narr))) && !(role === "assistant" && n.phase === "apres")) { if (!(role === "user" && n.phase === "apres" && !relaunch(t) && !PEN.test(narr))) { n.act = "penetration"; n.phase = "acte"; } }
     // Meuble : le joueur fait foi ; elle peut en nommer un premier, ou s'y déplacer s'il existe déjà dans l'histoire
     const f = supIn(narr, role === "user" ? BODY_U : BODY_A);
     if (f && (role === "user" || !n.sup || (known.has(f) && n.supBy !== "user") || /(?:chambre|t'entraine|t'emmene|on va|on roule|on glisse)/.test(narr))) { n.sup = f; n.supBy = role; }
@@ -103,12 +114,15 @@
     else if (n.phase === "climax") { n.phase = "apres"; n.since = i; }
     // Son plaisir à elle : la scène est bien intime, et elle continue
     else if (n.phase === "" && (role === "assistant" ? /(?:je jouis|mon orgasme)(?![a-z])/ : /(?:tu jouis|(?:ton|vos) orgasmes?)(?![a-z])/).test(t)) n.phase = "acte";
-    if (role === "user" && n.phase === "apres" && RELAUNCH.test(t) && n.since !== i) { n.phase = "acte"; n.since = -1; }
+    if (role === "user" && n.phase === "apres" && (relaunch(t) || AGAIN.test(t) || UPON.test(t)) && n.since !== i) { n.phase = "acte"; n.since = -1; }
+    if (role === "user" && UPON.test(t) && n.phase === "acte") { n.pos = "dessus"; n.by = role; n.i = i; }
+    // Elle dit que c'est fini, ou l'un des deux dit au revoir, sans acte en cours : retour au calme
+    if (n.phase === "acte" && !n.act && (BYE.test(t) || role === "assistant" && STOPHER.test(t) && !/je veux que tu|prends-moi/.test(t))) { n.phase = ""; n.pos = ""; n.since = -1; n.climax = -1; }
     if (n.phase === "apres" && n.since < 0) n.since = i;
     if (n.phase === "apres") n.act = "";
     return n;
   }
-  const EMPTY = { pos: "", by: "", i: -1, sup: "", supBy: "", act: "", phase: "", since: -1, climax: -1 };
+  const EMPTY = { pos: "", by: "", i: -1, sup: "", supBy: "", act: "", phase: "", since: -1, climax: -1, lift: false };
   function known(list) { const k = new Set(); list.forEach((m) => { const r = new RegExp("(?<![a-z])(" + FURN + ")(?![a-z])", "g"); let x; const t = fold(clean(m.content)); while ((x = r.exec(t))) k.add(FKEY[x[1]] || x[1]); }); return k; }
   function state(messages) {
     const list = (Array.isArray(messages) ? messages : []).filter(talk).slice(-40);
@@ -120,6 +134,30 @@
     s.n = list.length; s.last = list.length ? list[list.length - 1].role : "";
     s.fresh = s.i === list.length - 1 && s.by === "user"; // position posée par son tout dernier message
     return s;
+  }
+
+  // ---------- Présence ----------
+  // « Je sors par la porte, sans me retourner », puis à la réponse suivante « je retire ma main de ton torse » : son départ
+  // n'était suivi que pour quelques tournures.
+  const LEFT = /je sors(?= *(?:[.,;!*]|$|par la porte|sans|dehors|en (?:claquant|courant|silence)|sur le palier|dans (?:le couloir|la rue|la nuit|l'escalier)|de (?:chez toi|l'appartement|ton appartement|la maison|l'immeuble|ton bureau|la piece)|et (?:je )?(?:(?:re)?ferme|claque|m'en vais|pars|descends)))|je pars(?= *(?:[.,;!*]|$|sans|maintenant|vite|en (?:claquant|courant|silence)|de chez|et (?:je )?(?:ferme|referme)))|je m'en vais(?! (?:chercher|preparer|te |nous |voir|faire|prendre))|je quitte (?:la piece|l'appartement|ton appartement|la maison|chez toi|les lieux)/;
+  // « La porte se referme derrière moi » : elle est partie, sauf si elle vient d'entrer
+  const LEFT2 = /je (?:franchis (?:la porte|le seuil)|(?:re)?ferme la porte derriere moi|disparais(?= *(?:[.,;!*]|$|dans (?:la nuit|l'escalier|la rue))))|la porte (?:se referme|claque) (?:derriere|sur) moi/, ENTERS = /j'entre(?![a-z])|j'atteins la porte|je (?:rentre|penetre|m'avance|avance|me glisse|suis entree) (?:dans|a l'interieur|chez)|je passe le seuil|(?:m'ouvres|me fais entrer|m'invites|m'appelle\w*)|j'arrive|a l'interieur|face a toi|devant toi|vers toi/;
+  const leftAt = (f) => LEFT.exec(f) || (ENTERS.test(f) ? null : LEFT2.exec(f));
+  const BACK = /je (?:reviens|rouvre la porte|refrappe|fais demi-tour|remonte les marches|rentre a nouveau|te rejoins|frappe a (?:ta|la) porte|sonne)|tu (?:reviens|me rattrapes)|on se retrouve|j'ouvre la porte/;
+  // Il la touche, ou il dit l'avoir encore contre lui : elle est là
+  const HOLDS = /(?<![a-z])(?:te |t')(?:rattrap|retien|retens|attrap|embrass|serr|prend|plaqu|soulev|caress|enlac|tir|coll)\w*|(?:ma|mes) mains? (?:[a-z]+ ){0,2}(?:sur|sous|dans|contre) (?:ta|ton|tes) (?!main)|je retiens (?:ta|tes) mains?|(?:contre|dans) (?:moi|mes bras)/;
+  /** { gone: elle est sortie, bye: son dernier message à lui est un au revoir, left: sa phrase de départ } */
+  function presence(messages) {
+    const l = (Array.isArray(messages) ? messages : []).filter(talk).slice(-14); let gone = false, left = "", heard = false;
+    l.forEach((m) => {
+      if (m.role === "user") heard = true; else if (!heard) return; // son accueil plante le décor (« je m'en vais… enfin, dès que »)
+      const raw = clean(m.content), t = fold(raw), narr = m.role === "user" ? t : t.replace(/«[^»]*»/g, (x) => " ".repeat(x.length)).replace(/\([^()]*\)/g, (x) => " ".repeat(x.length));
+      if (m.image || /t'envoie une photo/.test(t)) return;
+      if (m.role === "user") { if (/(?<![a-z])(?:le lendemain|quelques jours|plus tard)(?![a-z])/.test(t) || HOLDS.test(t.replace(/baiser[^.!?]{0,12} (?:de la main|de loin)/, " ")) || BACK.test(t)) { gone = false; left = ""; } return; }
+      const e = leftAt(narr), b = BACK.exec(narr); if (b && (!e || b.index > e.index)) { gone = false; left = ""; } else if (e) { gone = true; left = (raw.slice(e.index).match(/^[^.!?…*]{3,80}/) || [""])[0].trim(); }
+    });
+    const u = l.filter((m) => m.role === "user").pop();
+    return { gone, left, bye: !!u && BYE.test(fold(clean(u.content))) };
   }
 
   // ---------- Rappel pour la consigne ----------
@@ -142,7 +180,7 @@
   const SHORT = { face: "toi allongée SUR LE DOS, lui au-dessus, face à face", derriere: "lui derrière toi, tu lui tournes le dos", dessus: "toi SUR lui, face à lui, c'est toi qui bouges", assise: "toi assise au bord, lui entre tes cuisses, face à toi", debout: "debout, face à face", fellation: "toi à genoux devant lui, ta bouche sur lui", portee: "il te porte, face à face", mur: "debout, toi dos au mur, lui face à toi", cuillere: "allongés sur le côté, lui derrière toi" };
   function brief(s) {
     if (!s || s.phase !== "acte" || !SHORT[s.pos] || s.n - 1 - s.i < 2) return "";
-    const w = where(s), t = s.act === "cunni" ? "sa bouche est sur toi, tu reçois" : SHORT[s.pos]; return "Vous n'avez pas bougé" + (w ? ", " + w : "") + " : " + t + ".";
+    const w = where(s), t = s.act === "cunni" ? "sa bouche est sur toi, tu reçois" : s.lift ? "il te porte" + (s.pos === "mur" ? ", dos au mur" : "") + ", ses mains sous tes fesses, tes jambes autour de lui" : SHORT[s.pos]; return "Vous n'avez pas bougé" + (w ? ", " + w : "") + " : " + t + ".";
   }
   const where = (s) => { const f = SUP[s.sup]; return f ? "sur " + (f[1] === "f" ? "la " : "le ") + f[0] : ""; };
   /** Description de la position (null si rien d'établi). */
@@ -156,6 +194,7 @@
     // Qui fait quoi : le modèle renvoyait au joueur ses propres gestes
     const who = { cunni: "C'est LUI qui te lèche, toi tu reçois : tu ne le suces pas et tu ne descends pas au sol", fellation: "C'est TOI qui le suces, lui reçoit", penetration: s.pos === "dessus" ? "C'est TOI qui bouges sur lui" : "C'est LUI qui bouge en toi, toi tu reçois ses coups" }[s.act];
     if (who) t += ". " + who;
+    if (s.lift && /^(?:mur|portee)$/.test(s.pos)) t = (s.pos === "mur" ? "tu es dos au mur, SOULEVÉE : " : "") + "ses mains te portent sous les fesses, tes jambes sont autour de sa taille, face à face ; tu tiens à ses épaules, tu ne touches pas le sol et ses mains ne sont pas libres" + (who ? ". " + who : "");
     return [s.act === "cunni" ? "cunnilingus" : s.phase === "" && s.pos === "dessus" ? "assise sur tes cuisses" : LABEL[s.pos], null, (w ? "Vous êtes " + w + (s.sup !== "lit" ? " (pas de lit, pas de matelas, pas de draps)" : "") + ". " : "") + t.charAt(0).toUpperCase() + t.slice(1) + "."];
   }
   /** Fin de scène : ce qu'elle doit faire maintenant. */
@@ -177,7 +216,7 @@
     derriere: [["(?:je te regarde|en te regardant|je te fixe)(?: droit)? dans les yeux", "je te regarde par-dessus mon épaule"], ["les mains (?:posées |agrippées )?(?:sur|à) (?:tes épaules|ton torse|tes pectoraux)", "les mains agrippées devant moi"], ["(?:mes|les) jambes (?:autour|nouées autour|serrées autour) de (?:ta taille|toi|tes hanches)", "les cuisses écartées"], ["mes bras autour de (?:ton cou|tes épaules)", "mes doigts crispés devant moi"], ["tu es (?:sur|au-dessus de) moi", "tu es derrière moi"]],
     dessus: [["je tourne la tête (?:vers toi )?par-dessus mon épaule", "je baisse les yeux vers toi"], [",? ?par-dessus mon épaule", ""], ["(?<=(?:toi|tu es|tu restes|là|te sentir|te sens|sentir),? (?:là,? )?)(?:juste )?derrière moi", "sous moi"], ["(?:sous|écrasée sous) ton poids", "contre toi"], ["tu es (?:sur|au-dessus de) moi", "tu es sous moi"], ["(?:reculant|en reculant) contre toi", "ondulant contre toi"]],
   };
-  SWAP.mur = [["(?<=(?:toi|tu es|tu restes|là|te sentir|te sens|sentir),? (?:là,? )?)(?:juste )?derrière moi", "contre moi"], [",? ?par-dessus mon épaule", ""]]; SWAP.portee = SWAP.mur;
+  SWAP.mur = [["je me recroqueville contre le mur", "je me cambre contre le mur"], ["je me recroqueville", "je m'accroche à toi"], ["(?<=(?:toi|tu es|tu restes|là|te sentir|te sens|sentir),? (?:là,? )?)(?:juste )?derrière moi", "contre moi"], [",? ?par-dessus mon épaule", ""]]; SWAP.portee = SWAP.mur;
   const SOFT = { canape: ["les coussins", "le coussin"], lit: ["les draps", "l'oreiller"], fauteuil: ["les accoudoirs", "le dossier"] };
   /** « le matelas » → « le canapé », « du lit » → « de la table »… avec les articles. */
   function furniture(t, s, userTxt) {
@@ -244,6 +283,8 @@
         if (!a && s.pos === "dessus" && s.phase === "acte") { const m = HIMDOWN.exec(fold(t)); if (m) cut(drop(t, m.index, false)); }
         // Il est à genoux et la lèche : elle ne s'agenouille pas, ne descend pas au sol, ne le suce pas en même temps
         if (!a && s.act === "cunni" && s.by === "user" && !/69|tete-beche/.test(fold(lastU))) { const m = /je (?:me (?:laisse (?:descendre|glisser|tomber)|mets|baisse)[^.!?,]{0,14}(?:a genoux|sol|par terre)|m'agenouille|descends (?:a genoux|sur le sol|au sol)|te suce|(?:re)?prends (?:ton sexe|ta queue|ta bite))/.exec(fold(t)); if (m) cut(drop(t, m.index, false)); }
+        // Il la porte : ses mains à lui sont prises, elle ne peut ni les saisir ni les poser ailleurs
+        if (!a && s.lift && /^(?:mur|portee)$/.test(s.pos) && s.phase === "acte") { const m = /je (?:saisis|prends|attrape|retiens|guide|entrelace|pose)[^.!?,]{0,14}(?:tes (?:poignets|mains|doigts)|ta main)(?! sur ma)/.exec(fold(t)); if (m) cut(/(?:,|(?<![a-z])(?:et|puis)) (?:je |j')/.test(fold(t.slice(m.index))) || m.index > 3 && /(?<![a-z])(?:je |j')/.test(fold(t.slice(0, m.index))) ? drop(t, m.index, false) : /\n/.test(t) ? "\n" : ""); }
         // Vrai mouvement de sa part : la suite de la réponse se lit dans la nouvelle position
         const before = s; if (!a && t.trim()) s = Object.assign(step(s, "assistant", t, list.length, kn), { since: s.since });
         const moved = s.pos !== before.pos && s.pos;
@@ -278,5 +319,5 @@
   /** Un moment intime a-t-il déjà eu lieu dans cette conversation ? */
   const happened = (messages) => { const l = (Array.isArray(messages) ? messages : []).filter(talk), none = new Set(); let st = Object.assign({}, EMPTY); return l.some((m, i) => { st = step(st, m.role, m.content, i, none); return st.phase !== ""; }); };
 
-  window.leaScene = { hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
+  window.leaScene = { presence, isBack: (t) => { const f = fold(clean(t)); return BACK.test(f) || HOLDS.test(f.replace(/baiser[^.!?]{0,12} (?:de la main|de loin)/, " ")); }, hasLeft: (t) => !!leftAt(fold(clean(t)).replace(/«[^»]*»|\([^()]*\)/g, " ")), hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
 })();

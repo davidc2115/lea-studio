@@ -4887,10 +4887,11 @@
     // répondre comme si elle était encore là pendant que le joueur pensait seul
     {
       const R0 = String(reply || ""), U0 = String(userText || "");
-      const left = /(?:je sors(?=\s*(?:[.,;!*]|$|sans|en (?:claquant|courant|silence)|et |de (?:la (?:pi[èe]ce|maison|chambre)|chez|l'appartement|ta chambre|ton appartement)))|je pars(?! (?:en arri[èe]re|d'un|dans un|vers toi))|je m'en vais|je quitte (?:la pièce|l'appartement|ton appartement|la maison|chez toi)|je disparais(?! (?:sous|entre|contre|dans tes))|je franchis la porte|la porte se referme (?:derrière moi|sur moi))/i.test(R0) || (/(?:je (?:ferme|referme) la porte derrière elle(?! et)|elle (?:part|est partie|s'en va|sort)\b|je te laisse partir|je la laisse partir)/i.test(U0) || /je (?:ferme|referme) la porte derrière toi/i.test(U0) && /(?:tu (?:pars|t'en vas|sors)|partir|au revoir|à (?:demain|bientôt|plus)|bonne (?:nuit|soirée|route))/i.test(U0)) && !/derrière moi|on est seuls|nous sommes seuls/i.test(U0);
+      const S1 = window.leaScene, left = (S1 && S1.hasLeft ? S1.hasLeft(R0) : /(?:je sors(?=\s*(?:[.,;!*]|$|sans|en (?:claquant|courant|silence)|et |de (?:la (?:pi[èe]ce|maison|chambre)|chez|l'appartement|ta chambre|ton appartement)))|je pars(?! (?:en arri[èe]re|d'un|dans un|vers toi))|je m'en vais|je quitte (?:la pièce|l'appartement|ton appartement|la maison|chez toi)|je disparais(?! (?:sous|entre|contre|dans tes))|je franchis la porte|la porte se referme (?:derrière moi|sur moi))/i.test(R0)) || (/(?:je (?:ferme|referme) la porte derrière elle(?! et)|elle (?:part|est partie|s'en va|sort)\b|je te laisse partir|je la laisse partir)/i.test(U0) || /je (?:ferme|referme) la porte derrière toi/i.test(U0) && /(?:tu (?:pars|t'en vas|sors)|partir|au revoir|à (?:demain|bientôt|plus)|bonne (?:nuit|soirée|route))/i.test(U0)) && !/derrière moi|on est seuls|nous sommes seuls/i.test(U0);
       const back = /(?:je reviens|je frappe à (?:ta|la) porte|je sonne|on se retrouve|je te rejoins|tu reviens|elle revient|j'ouvre la porte (?:à|sur) (?:elle|toi)|reviens)/i.test(R0 + " " + U0) && !/ne reviens pas|pas revenir/i.test(R0);
+      const back1 = back || !!(S1 && S1.isBack && !left && S1.isBack(U0));
       if (left && !back) { if (!e.absente) ev.push("elle est partie"); e.absente = 1; delete e.position; e.acte = "elle est partie, il est seul"; }
-      else if (back) { if (e.absente) ev.push("elle est revenue"); delete e.absente; }
+      else if (back1) { if (e.absente) ev.push("elle est revenue"); delete e.absente; }
     }
     // Actes intimes déjà vécus (sodomie, fellation…) : une position ne les disait pas, et le lendemain elle répondait
     // « pas par là, je n'ai jamais fait ça ». Notés seulement s'ils ont lieu (pas une question, pas un refus).
@@ -5288,7 +5289,8 @@
       if (/\([^()]{2,400}\)|\[pensée/.test(txt)) state.push("Ce qui est noté comme sa pensée intime est dans SA tête : tu ne l'as pas entendu.");
       // Photo envoyée depuis sa dernière réplique
       { const l = Array.isArray(rawList) ? rawList : []; for (let i = l.length - 2; i >= 0 && l[i] && l[i].role === "assistant"; i--) if (C.photo(l[i])) { state.push("Juste avant son message, tu lui as aussi envoyé une photo de toi ; n'en parle que s'il en parle."); break; } }
-      if (e.absente) state.push("Tu es partie, tu n'es plus avec lui.");
+      const pr = window.leaScene && window.leaScene.presence ? window.leaScene.presence(msgs) : { gone: false, bye: false }, away = pr.gone || !!e.absente && !(window.leaScene && window.leaScene.isBack(txt));
+      if (away) state.push("TU ES PARTIE" + (pr.left ? " (« " + pr.left.replace(/^./, (z) => z.toLowerCase()) + " »)" : "") + " : tu n'es plus dans la même pièce que lui, vos corps ne se touchent pas, vous ne vous voyez plus ou de loin. Soit tu écris ce que tu vis de ton côté (l'escalier, la voiture, chez toi) et tu peux lui envoyer un message ; soit tu reviens, et alors tu le montres (tu fais demi-tour, tu frappes) avant de le toucher.");
       else {
         const at = []; if (e.lieu) at.push(String(e.lieu)); const p = playerIsWoman(st) || over ? null : positionNow(msgs);
         const pos = p && p[2] ? (sc && window.leaScene.brief(sc)) || String(p[2]).slice(0, 420) : over ? "" : e.position && !(sc && window.leaScene.position(sc)) ? String(e.position).slice(0, 160) : "";
@@ -5296,7 +5298,7 @@
       }
       const offAll = Array.isArray(e.retires) ? e.retires.map(String) : [], hisOff = offAll.filter((x) => /^lui : /.test(x)).map((x) => x.slice(6)), off = offAll.filter((x) => !/^lui : /.test(x));
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
-      const wr = C.wear(msgs), uniq = (a) => Array.from(new Set(a)), gone = (w, o) => o.concat(wr.off[w]).some((x) => x && fold1(w0).indexOf(fold1(x).split(" ")[0]) >= 0); let w0 = "";
+      const wr = away ? { elle: [], lui: [], off: { elle: [], lui: [] } } : C.wear(msgs), uniq = (a) => Array.from(new Set(a)), gone = (w, o) => o.concat(wr.off[w]).some((x) => x && fold1(w0).indexOf(fold1(x).split(" ")[0]) >= 0); let w0 = "";
       // Tenue décrite par le modèle (plus précise) ou, à défaut, relevée dans les messages ; ce qui a été retiré depuis en sort
       const on = (w, txt0, o) => (txt0 ? String(txt0).split(/\s*[,;·]\s*/) : wr[w]).filter((x) => { w0 = x; return x && (/(?:nue?|retiré|enlevé|baissé|ouvert)/i.test(x) || !gone(w, o)); });
       const mine = [on("elle", e.elle_porte, off).join(", "), te.join(", "), uniq(off.concat(wr.off.elle)).length ? "retiré : " + uniq(off.concat(wr.off.elle)).join(", ") : ""].filter(Boolean).join(" ; "), his = [on("lui", e.il_porte, hisOff).join(", "), uniq(hisOff.concat(wr.off.lui)).length ? "retiré : " + uniq(hisOff.concat(wr.off.lui)).join(", ") : ""].filter(Boolean).join(" ; ");
@@ -5312,7 +5314,7 @@
       } catch (_) {}
       let phase = ""; if (over) phase = window.leaScene.phaseNote(sc);
       const refus = keptRefusals(e.refus, sc && sc.phase === "acte" && C.given(msgs)).slice(-2).join(" ; "); if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
-      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", intimate: !!(sc && sc.phase), pos: (sc && sc.pos) || "", act: (sc && sc.act) || "", initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
+      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", away, bye: pr.bye, intimate: !away && !!(sc && sc.phase), pos: (sc && sc.pos) || "", act: (sc && sc.act) || "", initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -9211,7 +9213,7 @@
       const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), user: String((st && st.userName) || "").trim(), format: normalizeRpFormat }); } catch (_) { return t; } };
       const unify = (t00) => { if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
-      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim(), kin: roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "" }) : t; } catch (_) { return t; } };
+      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim(), age: Number(char && char.age) || 0, mate: window.leaConv.mateOf(char), kin: roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "" }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /(?:\n\[|• )Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
