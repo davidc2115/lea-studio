@@ -269,3 +269,58 @@ test("trois (pensées) de suite sur le même remords : la suivante sort, le mém
   const v = [A("(Je ne sais pas ce qu'il pense de ma robe.) *Je souris.*"), U("ok"), A("(Il a gardé ma photo.) *Je m'assois.*"), U("ok")]; assert.equal(C.wornThoughts(v).length, 0);
   assert.match(C.thoughtLine(TIC(1).slice(0, 1).concat([A("*Je souris.*"), U("ok")]), "timide"), /sujet : /);
 });
+
+// ---------- Hélène Robert, 27/12 vers 20 h 45 : la suite après la reprise, puis une nouvelle conversation ----------
+const S1 = ctx.leaScene, PH = Object.assign({}, P0, { man: true, user: "David", kin: "mere", age: 50, mate: "Marc" });
+test("sa main retirée ne revient pas : elle l'a enlevée, il a dit au revoir, ou plus rien n'en parle", () => {
+  const on = [A("*Je te regarde.*"), U("je glisse mes mains délicatement sur tes hanches")]; assert.equal(C.contact(on), "sur tes hanches");
+  const off = on.concat([A("*Je te prends les poignets et je retire tes mains de mes hanches.* « Pas ce soir. »"), U("Tu as raison Hélène")]); assert.equal(C.contact(off), "");
+  assert.equal(C.contact(on.concat([A("*Je ne retire pas ta main.*"), U("hmm")])), "sur tes hanches"); assert.equal(C.contact(on.concat([A("*Je souris.*"), U("Bonne soirée , un baiser de la main")])), "");
+  assert.equal(C.contact(on.concat([A("a b c"), U("oui"), A("a b c"), U("oui"), A("a b c"), U("oui"), A("a b c"), U("oui")])), ""); assert.equal(C.contact([A("*Je souris.*"), U("Moi non plus Hélène ma mains toujours sur ta hanches")]), "sur tes hanches");
+  const o = C.clean("*Je pose mes mains sur tes épaules et je retire tes mains de mes hanches, une par une.* « Bonne soirée. » *Je prends mon sac sur la chaise et je cherche mes clés au fond, sans me presser, parce que partir me coûte.*", off, PH); assert.ok(!/retire tes mains/.test(o), o); assert.match(o, /Je prends mon sac/);
+});
+test("elle est partie : le mémo le dit, aucun contact dans la réponse, sauf si l'un des deux revient", () => {
+  const g = [A("*Je te souris.*"), U("bonne soirée"), A("« Bonne soirée, David. » *Je tourne les talons et je sors par la porte, sans me retourner.*"), U("Bonne soirée , ma belle Hélène t envoyant un baiser de la main")];
+  assert.ok(S1.presence(g).gone); const o = C.clean("*Je retire ma main de ton torse et je recule d'un pas vers la porte. Je ne retire pas ta main de mes hanches tout de suite.* « Je ne pourrai pas te le cacher longtemps, même si je veux que ce soit notre secret. »", g, PH);
+  assert.ok(!/torse|hanches/.test(o), o); assert.match(o, /me retourne|m'arrête dehors/); assert.match(o, /notre secret/);
+  assert.ok(!S1.presence(g.concat([A("« À demain. »"), U("je te rattrape par le bras")])).gone); assert.ok(!S1.presence(g.concat([A("*Je fais demi-tour.* « Et puis zut. »"), U("ah ?")])).gone);
+  for (const [t, y] of [["*Je sors mon téléphone.*", 0], ["*Je sors de la cuisine avec deux verres.*", 0], ["*Je passe le seuil. La porte se referme derrière moi.*", 0], ["*La porte se referme derrière moi.*", 1], ["*Je pars chercher un verre d'eau.*", 0], ["*Je quitte la pièce.*", 1], ["« Je sors ce soir. »", 0]]) assert.equal(!!S1.hasLeft(t), !!y, t);
+});
+test("mémo réel : parti = dit, au revoir = choisir, téléphone tendu = montrer ce qu'il y a dessus", async () => {
+  const g = [A(helene.greeting), U("je t'embrasse"), A("*Je recule.* « Bonne soirée, David. » *Je sors par la porte, sans me retourner.*"), U("Bonne soirée ma belle")], r = await ask(helene, g);
+  assert.match(r.last, /TU ES PARTIE \(« je sors par la porte, sans me retourner »\)/); assert.ok(!/Contact en cours|Tenues :|GESTE COMMENCÉ|OÙ VOUS ÊTES/.test(r.last), r.last);
+  const b = await ask(helene, [A(helene.greeting), U("je pose ma main sur ta joue"), A("*Je baisse les yeux.* « Il faut que j'y aille. »"), U("alors bonne soirée Hélène")]); assert.match(b.last, /Il te dit au revoir : tu lui réponds et tu choisis/); assert.ok(!/Contact en cours/.test(b.last));
+  const t = await ask(helene, [A(helene.greeting), U("merci de m'écouter"), A("*Je sors mon téléphone de ma poche, l'écran allumé, et je te le tends.* « Tiens. »"), U("je regarde ton téléphone")]); assert.match(t.last, /Il regarde ton téléphone, que tu viens de lui montrer : dis-lui précisément/); assert.ok(!/TU ES PARTIE/.test(t.last));
+});
+test("faits de la fiche : son âge, son mari, un lien que tous deux connaissent, aucune comparaison avec une adolescente", () => {
+  const f = (t, o) => C.factFix(t, o || PH); assert.equal(f("(J'ai quarante-neuf ans et je n'ai jamais osé.)"), "(J'ai cinquante ans et je n'ai jamais osé.)"); assert.equal(f("« J'ai 45 ans, David. »"), "« J'ai 50 ans, David. »");
+  for (const t of ["« Ma fille a trente ans. »", "« J'ai cinquante ans. »", "« J'ai vingt ans de mariage derrière moi. »", "« J'avais trente ans. »", "« À vingt ans, je dansais. »"]) assert.equal(f(t), t);
+  assert.match(f("« C'est le numéro de mon fils Marc. »"), /mon mari Marc/); assert.equal(f("« C'est le numéro de mon fils Paul. »"), "« C'est le numéro de mon fils Paul. »"); assert.equal(C.mateOf(helene), "Marc");
+  assert.ok(!/ignore/.test(f("(J'ignore totalement que ma fille est ta compagne, et c'est pour ça que je ne m'arrête pas.) *Je serre ton bras et je ris tout bas dans ton cou.*"))); assert.equal(f("« Tu ne sais pas que je suis fatiguée. »"), "« Tu ne sais pas que je suis fatiguée. »");
+  assert.equal(C.typoFix("(Je suis ridicule, je me laisse toucher comme une adolescente alors que j'ai un mari.)"), "(Je suis ridicule, je me laisse toucher alors que j'ai un mari.)");
+  assert.deepEqual([21, 50, 61, 71, 77, 80, 81, 91].map(C.inWords), ["vingt et un", "cinquante", "soixante et un", "soixante et onze", "soixante-dix-sept", "quatre-vingts", "quatre-vingt-un", "quatre-vingt-onze"]);
+});
+test("verbes déformés, mains de l'autre, haut unique, question rendue pendant l'acte", () => {
+  const T = C.typoFix; assert.equal(T("*Je halte contre ton cou.* « Une halte ? »"), "*Je halète contre ton cou.* « Une halte ? »"); assert.match(T("*Je les recroquevis derrière une oreille.*"), /Je les glisse derrière mon oreille/); assert.match(T("un rythme qui me coupe la ressource"), /respiration/); assert.match(T("« Quand tu me serras eu. »"), /Quand tu m'auras eue/); assert.equal(T("« Dis-le moi. »"), "« Dis-le-moi. »");
+  assert.equal(C.bodyYou("*Je repose doucement ma main sur son avant-bras, sans te quitter des yeux.*"), "*Je repose doucement ma main sur ton avant-bras, sans te quitter des yeux.*"); assert.match(C.bodyYou("*Je pose ma main sur son épaule, et ma fille sursaute.*"), /son épaule/);
+  const m = [U("je déboutonne ma chemise"), A("*Je souris.*"), U("oui")]; assert.equal(C.topFix("*Je froisse ton t-shirt.*", m).fix, "*Je froisse ta chemise.*"); const n = [U("oui"), A("*Je caresse ton torse nu.*"), U("viens")]; assert.equal(C.topFix("*Mes doigts se crispent à ton t-shirt.*", n).fix, "*Mes doigts se crispent à tes épaules.*");
+  const w = [A("*Je te tire vers moi.*"), U("je te soulève et je te plaque au mur"), A("*Je noue mes jambes autour de toi.*"), U("je glisse ma queue a nouveau dans ta chatte")], s = S1.state(w); assert.deepEqual([s.pos, s.act, s.phase, s.lift], ["mur", "penetration", "acte", true]); assert.match(S1.position(s)[2], /SOULEVÉE.*ses mains ne sont pas libres/);
+  const o = C.clean("*Je mords ton épaule et je ris de la lampe qui tremble au-dessus de nous, accrochée à toi de toutes mes forces.* « Tu me fais perdre la tête. » « Qu'est-ce que tu vas faire maintenant que tu m'as ? » « Vas-y. Dis-le moi. »", w, PH); assert.ok(!/Qu'est-ce que tu vas|Dis-le/.test(o), o); assert.match(o, /perdre la tête/);
+});
+test("la scène s'arrête à l'au revoir et repart quand il la relance vraiment", () => {
+  const e = [A("*Je te chevauche sur le canapé.*"), U("hmm , je jouis en toi Hélène"), A("*Je retombe contre toi.*"), U("c'était incroyable")]; assert.equal(S1.state(e).phase, "apres");
+  assert.equal(S1.state(e.concat([A("« Personne ne doit savoir. »"), U("je sais que ça ne doit plus arriver mais j ai encore envie que ça recommence")])).phase, "apres");
+  assert.equal(S1.state(e.concat([A("« Oui. »"), U("j ai envie de toi , encore , ici , maintenant")])).phase, "acte"); const r = S1.state(e.concat([A("« Oui. »"), U("Alors remonte belle-maman")])); assert.equal(r.phase + "|" + r.pos, "acte|dessus");
+  assert.equal(S1.state([A("*Je souris.*"), U("j'ai envie de toi"), A("« Moi aussi. »"), U("bonne nuit Hélène")]).phase, "");
+});
+test("tout le catalogue : âge et mari exacts, départ et téléphone suivis, aucune réponse vidée", async () => {
+  const bad = []; let mates = 0;
+  for (const c of all) {
+    const mate = C.mateOf(c), age = Number(c.age); if (mate) { mates++; if (!/^[A-ZÀ-Ý][a-zà-ÿ-]+$/.test(mate)) bad.push(c.id + " mari " + mate); }
+    const t = C.factFix("« J'ai " + C.inWords(age === 40 ? 41 : 40) + " ans. »" + (mate ? " « Mon fils " + mate + " arrive. »" : ""), { age, mate }); if (!t.includes("J'ai " + C.inWords(age) + " ans")) bad.push(c.id + " âge " + t); if (mate && !t.includes("Mon mari " + mate)) bad.push(c.id + " " + t);
+    if (S1.presence([A(c.greeting), U("oui")]).gone) bad.push(c.id + " partie dès l'accueil");
+  }
+  assert.deepEqual(bad.slice(0, 8), []); assert.ok(mates >= 300, String(mates));
+  const solo = all.filter((c) => !c.duo).filter((_, i) => i % 23 === 0); for (const c of solo) { const r = await ask(c, [A(c.greeting), U("je pose ma main sur ta joue"), A("*Je recule.* « Bonne nuit. » *Je quitte la pièce.*"), U("bonne nuit")]); if (!/TU ES PARTIE/.test(r.last) || /Contact en cours/.test(r.last)) bad.push(c.id + " mémo"); if ((r.out.match(/[A-Za-zÀ-ÿ]+/g) || []).length < 8) bad.push(c.id + " vide " + r.out); }
+  assert.deepEqual(bad.slice(0, 8), []);
+});
