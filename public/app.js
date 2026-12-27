@@ -276,11 +276,11 @@ function adoptBackgroundResults() {
     try {
       const c = r.galleryKey ? findCharacterById(r.charId) : null;
       if (c) {
-        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" });
         try {
           let m = r.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
           if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, Object.assign({}, m || {}, { faceFixed: !!r.faceFixed }));
         } catch (_) {}
+        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" || r.kind === "reward" });
         if (r.kind === "scene" || r.kind === "reward") appendSceneImageToChat(String(r.charId), r.galleryKey);
         adopted++;
       }
@@ -608,7 +608,10 @@ function persistActiveCharacter(next) {
 }
 
 function persistImageToCharacter(charId, stored, fallbackCharacter, opts) {
-  const noAutoCover = !!(opts && opts.noAutoCover);
+  // Photo où le visage n'a pas été trouvé (récompense coupée à la bouche) : jamais photo de profil d'office
+  let faceless = false;
+  try { faceless = (typeof imgMeta === "function" && imgMeta(stored) || {}).face === false; } catch (_) {}
+  const noAutoCover = faceless || !!(opts && opts.noAutoCover);
   const id = String(charId || "lea");
   const target = id === "lea"
     ? ((state.character && String(state.character.id) === id && state.character) || state.leaCharacter || fallbackCharacter)
@@ -683,7 +686,7 @@ function findBundledCharacterForPrompt(id) {
         window.LEA_CAST_TAQUIN,
         window.LEA_CAST_CHAMBRE,
         window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY,
-        window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400,
+        window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400, window.LEA_CAST_SCENES,
       ];
       for (const list of lists) {
         if (!Array.isArray(list)) continue;
@@ -731,6 +734,7 @@ function findBundledCharacterForPrompt(id) {
         gallery: Array.isArray(bundled.gallery) && bundled.gallery.length ? bundled.gallery : c.gallery,
         physique: bundled.physique || c.physique || null,
         duo: Array.isArray(bundled.duo) ? bundled.duo : c.duo,
+        autres: Array.isArray(bundled.autres) ? bundled.autres : c.autres,
         duo_blood: typeof bundled.duo_blood === "boolean" ? bundled.duo_blood : c.duo_blood,
         duo_type: bundled.duo_type || c.duo_type || "",
       }) : c;
@@ -764,6 +768,8 @@ function findBundledCharacterForPrompt(id) {
         estimatedAge: source.estimatedAge || null,
         // Duo : les deux fiches physiques (images où les deux apparaissent, dialogue à deux voix)
         duo: Array.isArray(source.duo) ? source.duo : undefined,
+        // Soirées à plusieurs : une ou deux autres femmes au second plan (dialogue seulement)
+        autres: Array.isArray(source.autres) ? source.autres : undefined,
         duo_blood: source.duo_blood === true,
         duo_type: source.duo_type || "",
         system_extra: source.system_extra,
@@ -849,7 +855,7 @@ function formatMessageHtml(text, options) {
   const activeName = typeof state !== "undefined" && state.character ? String(state.character.name || "") : "";
   // Duo : chacune des deux a sa propre bulle (avant, « [Ambre] » était confondue avec « Ambre & Nora »)
   const duoNames = typeof state !== "undefined" && state.character && Array.isArray(state.character.duo)
-    ? state.character.duo.map((p) => String(p && p.name || "").split(/\s+/)[0]).filter(Boolean) : [];
+    ? state.character.duo.concat(Array.isArray(state.character.autres) ? state.character.autres : []).map((p) => String(p && p.name || "").split(/\s+/)[0]).filter(Boolean) : [];
   const nrm = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const duoOf = (name) => duoNames.find((d) => nrm(d) === nrm(name) || nrm(name).split(" ")[0] === nrm(d)) || "";
   const bubbleTurns = !!(options && options.bubbleTurns);
@@ -905,7 +911,7 @@ function formatMessageHtml(text, options) {
       // Duo : un début sans prénom appartient à celle qui ne parle pas juste après (sinon à celle qui est nommée)
       let lead = activeName;
       // (seulement pour ses messages à elle : tes propres messages ne sont jamais attribués à Ambre ou Nora)
-      if (bubbleTurns && duoNames.length === 2 && String(parts[0] || "").trim()) {
+      if (bubbleTurns && duoNames.length >= 2 && String(parts[0] || "").trim()) {
         const next = duoOf(String(parts[1] || "").trim());
         if (next) lead = duoNames.find((d) => d !== next) || duoNames[0];
         else {
@@ -923,6 +929,8 @@ function formatMessageHtml(text, options) {
 
     // ---------- Découvrir : recherche, filtres rapides, chargement progressif ----------
     const DISCOVER_PAGE = 30;
+    // Séries de scènes : étiquette de la fiche → bouton
+    const DISCOVER_SCENES = [["trio", "👯 Trio"], ["orgie", "🔥 Orgie"], ["dernier homme", "🌍 Dernier homme sur Terre"], ["belle-mère et ses amies", "👠 Belle-mère et ses amies"], ["réveil coquin", "☀️ Réveil coquin"]];
     const DISCOVER_ROLES = [
       ["amie-fille", "Amie de ta fille", /meilleure amie de ta fille|amie de ta fille/],
       ["mere-compagne", "Mère de ma compagne", /mere de ta compagne|mere de ma compagne/],
@@ -1170,7 +1178,7 @@ function formatMessageHtml(text, options) {
   const tagFreq = new Map();
   meta.forEach((m) => m.tags.forEach((t) => { const n = normText(t); const e = tagFreq.get(n) || { label: t, n: 0 }; e.n++; tagFreq.set(n, e); }));
   const topTags = [...tagFreq.values()].filter((e) => e.n >= 3).sort((a, b) => b.n - a.n).slice(0, 40);
-  const f = state.discover = Object.assign({ q: "", role: "", tag: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false, sort: "pertinence", open: false }, state.discover || {});
+  const f = state.discover = Object.assign({ q: "", role: "", tag: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, scene: "", fav: false, sort: "pertinence", open: false }, state.discover || {});
   const favorites = loadFavorites();
   let recent = [];
   try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
@@ -1241,6 +1249,7 @@ function formatMessageHtml(text, options) {
         <button type="button" class="dsc-chip dsc-create" data-x="creator">＋ Créer</button>
         ${chip("role", "", "Tous", !f.role)}
         ${chip("fav", "1", "⭐ Favoris", f.fav)}
+        ${DISCOVER_SCENES.map(([k, l]) => chip("scene", k, l, f.scene === k)).join("")}
         ${chip("chambre", "1", "🛏️ Erreur de chambre", f.chambre)}
         ${chip("reve", "1", "✨ Silhouettes de rêve", f.reve)}
         ${chip("audacieuse", "1", "🔥 Audacieuse", f.audacieuse)}
@@ -1321,6 +1330,7 @@ function formatMessageHtml(text, options) {
       if (hashTags.length && !hashTags.every((h) => [...m.tagset].some((t) => t === h || t.startsWith(h)))) continue;
       if (f.audacieuse && !isAudaciousProfile(item)) continue;
       if (f.style && item.style !== f.style) continue;
+      if (f.scene && m.ix.tags.indexOf(normText(f.scene)) < 0) continue;
       if (f.morph && m.morph !== f.morph) continue;
       if (f.hair && m.hair !== f.hair) continue;
       if (f.trait && m.ix.tags.indexOf(normText(f.trait)) < 0 && m.ix.rest.indexOf(normText(f.trait)) < 0) continue;
@@ -1358,7 +1368,7 @@ function formatMessageHtml(text, options) {
     grid.innerHTML = "";
     renderMore();
     while (shown < target && shown < results.length) renderMore();
-    const active = [f.role, f.tag, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
+    const active = [f.role, f.tag, f.audacieuse ? "1" : "", f.morph, f.hair, f.trait, f.photo ? "1" : "", f.chambre ? "1" : "", f.scene, f.reve ? "1" : "", f.fav ? "1" : ""].filter(Boolean).length;
     const resume = $("dsc-resume");
     if (resume) resume.classList.toggle("hidden", !recent.length || !!f.q || active > 0);
     const featEl = $("dsc-featured");
@@ -1376,7 +1386,7 @@ function formatMessageHtml(text, options) {
   }
 
   function resetFilters() {
-    Object.assign(f, { q: "", role: "", tag: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, fav: false });
+    Object.assign(f, { q: "", role: "", tag: "", audacieuse: false, morph: "", hair: "", trait: "", photo: false, chambre: false, scene: "", fav: false });
     renderDiscover();
   }
 
@@ -1602,7 +1612,8 @@ function renderProfile() {
       </dl>
     </div>` : "";
   // Duo : une présentation pour CHACUNE des deux femmes (avant : seule la première, via c.physique / c.appearance)
-  const duoList = Array.isArray(c.duo) && c.duo.length === 2 ? c.duo : null;
+  // … et pour les autres femmes de la soirée, quand il y en a (c.autres)
+  const duoList = Array.isArray(c.duo) && c.duo.length === 2 ? c.duo.concat(Array.isArray(c.autres) ? c.autres : []) : null;
   const duoFirst = (p) => String((p && p.name) || "").split(/\s+/)[0] || "Elle";
   const chipsOf = (p2) => {
     const q = (p2 && p2.physique) || null;
@@ -1629,7 +1640,7 @@ function renderProfile() {
   const duoChips = duoList ? duoList.map((p2) => { const h = chipsOf(p2); return h ? `<div class="prof-chips prof-chips--duo"><span class="prof-chip prof-chip--name">${escapeHtml(duoFirst(p2))}${p2.age ? " · " + escapeHtml(p2.age + " ans") : ""}</span>${h}</div>` : ""; }).join("") : "";
   const duoPhysique = duoList ? duoList.map((p2) => physCardOf(p2.physique, duoFirst(p2) + (p2.age ? " — " + p2.age + " ans" : "")) +
     (p2.appearance ? `<div class="section"><h2>✨ ${escapeHtml(duoFirst(p2))} — descriptif physique</h2><div class="body-text">${escapeHtml(p2.appearance)}</div></div>` : "")).join("") : "";
-  const duoTemper = duoList ? `<div class="section"><h2>👯 Les deux</h2><div class="body-text">${duoList.map((p2) =>
+  const duoTemper = duoList ? `<div class="section"><h2>👯 ${duoList.length > 2 ? "Chacune d'elles" : "Les deux"}</h2><div class="body-text">${duoList.map((p2) =>
     escapeHtml(String(p2.name || duoFirst(p2)) + (p2.age ? ", " + p2.age + " ans" : "") + (p2.role ? " — " + p2.role : "") + (p2.temperament ? " · tempérament : " + String(p2.temperament).replace(/_/g, " et ").replace(/\bfiere\b/g, "fière").replace(/\bpudique\b/g, "pudique") : ""))).join("<br>")}</div></div>` : "";
   const TABS = [["histoire", "Histoire"], ["physique", "Physique"], ["caractere", "Caractère"], ["galerie", "Galerie (" + gallery.length + ")"], ["images", "Créer"]];
 
@@ -3065,14 +3076,16 @@ async function generateProfileImage() {
   const session = !!state.genSession;
   const total = session ? Math.max(3, Math.min(4, Number(state.genCount) || 4)) : Math.max(1, Math.min(4, Number(state.genCount) || 1));
   // Séance photo : une tenue et un lieu tirés une fois, des poses différentes, la même graine (même corps)
-  const SESSION_POSES = ["bretelle", "decollete", "penchee", "fesses", "assise", "mur", "lit", "miroir", "cambree"].sort(() => Math.random() - 0.5);
+  // Cloudflare : séance et goûts retenus sans lingerie ni gros plan, que son filtre refuse (un choix explicite reste envoyé tel quel)
+  const cfSage = provider === "cloudflare", sage = (k, v) => cfSage && (k === "outfit" ? /^(?:lingerie|nuit|plage)$/ : /^(?:bretelle|decollete|penchee|fesses|cambree)$/).test(String(v || "")) ? "" : v;
+  const SESSION_POSES = (cfSage ? ["selfie", "assise", "mur", "miroir"] : ["bretelle", "decollete", "penchee", "fesses", "assise", "mur", "lit", "miroir", "cambree"]).sort(() => Math.random() - 0.5);
   const sessionSeed = 1 + Math.floor(Math.random() * 8);
-  const SESSION_OUTFITS = ["lingerie", "nuit", "soiree"];
+  const SESSION_OUTFITS = cfSage ? ["soiree", "bureau", "decontracte"] : ["lingerie", "nuit", "soiree"];
   if (typeof recordTaste === "function") recordTaste({ outfit: state.genOutfit, pose: state.genPose, place: state.genPlace }, 1);
-  const outfitChoice = state.genOutfit || (provider !== "nvidia" && typeof tastePick === "function" && tastePick("outfit")) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
+  const outfitChoice = state.genOutfit || (provider !== "nvidia" && typeof tastePick === "function" && sage("outfit", tastePick("outfit"))) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
   const placeChoice = state.genPlace || (typeof tastePick === "function" && tastePick("place")) || (session ? "chambre" : "");
   // Goûts retenus : jamais un gros plan sans choix explicite, ni une tenue ou pose que NVIDIA refuse
-  const tasteFit = (k) => { const v = typeof tastePick === "function" ? tastePick(k) : ""; return provider === "nvidia" || (k === "pose" && /^(?:decollete|fesses)$/.test(v)) ? "" : v; };
+  const tasteFit = (k) => { const v = typeof tastePick === "function" ? tastePick(k) : ""; return provider === "nvidia" || (k === "pose" && /^(?:decollete|fesses)$/.test(v)) ? "" : sage(k, v); };
   const poseChoice = state.genPose || (!session && tasteFit("pose")) || "";
   const sessionOutfitEn = session && window.leaChoiceText ? window.leaChoiceText("outfit", outfitChoice) : "";
   const sessionPlaceEn = session && window.leaChoiceText ? window.leaChoiceText("place", placeChoice) : "";
@@ -3105,10 +3118,21 @@ async function generateProfileImage() {
     if (total > 1) setGenBanner("⏳ Image " + (n + 1) + "/" + total + "…" + (provider === "horde" ? " " + BG_HINT : ""), "");
     try {
       if (queued[n] && queued[n].enqueueError) throw queued[n].enqueueError;
-      const res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : provider === "nvidia" ? "/api/image/nvidia" : "/api/image/cloudflare", {
-        method: "POST",
-        body: JSON.stringify(genBody(n)),
-      });
+      let res = null;
+      try {
+        res = provider === "horde" ? await hordeAwait(queued[n]) : await api(provider === "mnn" ? "/api/image/mnn" : provider === "nvidia" ? "/api/image/nvidia" : "/api/image/cloudflare", {
+          method: "POST",
+          body: JSON.stringify(genBody(n)),
+        });
+      } catch (cfErr) {
+        // Clés Cloudflare refusées ou quota du jour épuisé : AI Horde prend le relais, comme annoncé dans les Réglages.
+        // Une image refusée par un filtre n'est jamais renvoyée ailleurs.
+        const why = String((cfErr && cfErr.message) || cfErr);
+        if (provider !== "cloudflare" || /filtre|3030|flagged/i.test(why) || !/401|403|429|quota|Configure Cloudflare/i.test(why)) throw cfErr;
+        setGenBanner("⏳ " + imageErrorText(why, 200) + " → AI Horde prend le relais. " + BG_HINT, "");
+        try { res = await hordeAwait(await hordeEnqueue(Object.assign(genBody(n), { noCf: true }))); }
+        catch (hErr) { throw new Error(String((hErr && hErr.message) || hErr) + " | " + why); }
+      }
       if (!res || !res.image) throw new Error((res && res.error) || "Pas d'image renvoyée");
       const dataUrl = res.image;
       const targetId = String(jobChar.id || "lea");
@@ -3133,9 +3157,9 @@ async function generateProfileImage() {
    }
     state.genRunning = false;
     if (failed) {
-      setGenBanner((done ? "✓ " + done + " ok, " : "") + "✗ " + failed + " échec(s) : " + lastError.slice(0, 140), done ? "" : "bad");
+      setGenBanner((done ? "✓ " + done + " ok, " : "") + "✗ " + failed + " échec(s) : " + imageErrorText(lastError, 300), done ? "" : "bad");
       const status = $("gen-status");
-      if (status) status.innerHTML = '<span class="status-pill bad">✗ ' + escapeHtml(lastError.slice(0, 280)) + "</span>";
+      if (status) status.innerHTML = '<span class="status-pill bad">✗ ' + escapeHtml(imageErrorText(lastError, 400)) + "</span>";
     }
     if (state.view === "profile") { try { renderProfile(); } catch (_) {} }
     const b = $("btn-gen-img");
@@ -3165,7 +3189,7 @@ function batchSectionHtml() {
         <select class="dsc-sort" id="batch-count">${[5, 10, 25, 50].map((n) => `<option value="${n}">${n} personnages</option>`).join("")}<option value="0">Tous (${missing})</option></select>
       </div>
       <button type="button" class="btn btn-primary" id="batch-start" style="margin-top:10px"${missing ? "" : " disabled"}>📸 Générer les photos manquantes</button>
-      ${b.total ? `<p class="hint">Dernière série : ✓ ${b.done} · ✗ ${b.failed}${b.lastError ? " — " + escapeHtml(b.lastError.slice(0, 120)) : ""}</p>` : ""}
+      ${b.total ? `<p class="hint">Dernière série : ✓ ${b.done} · ✗ ${b.failed}${b.lastError ? " — " + escapeHtml(imageErrorText(b.lastError, 160)) : ""}</p>` : ""}
     `}`;
 }
 function refreshBatchUi() {
@@ -3830,7 +3854,7 @@ function mergeAllCasts() {
     window.LEA_CAST_TAQUIN,
     window.LEA_CAST_CHAMBRE,
     window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY,
-    window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400,
+    window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400, window.LEA_CAST_SCENES,
   ];
   const byId = new Map();
   for (const list of lists) {
@@ -3868,6 +3892,8 @@ function mergeAllCasts() {
       ["role-expansion-v2", ["scenario", "greeting", "title", "personality", "temperament", "opening_action", "age", "appearance", "looks_en", "outfits", "places"], /^role_/],
       // Scènes « un peu ivre » : elle reste pompette, mais lucide ; ses « oui » comptent vraiment
       ["lucide-v1", ["scenario", "greeting", "title", "system_extra", "personality", "reactions"], /^(?:rp400_(?:097|101|105|109|113|187|189|191|192|193|195|197|199|201|202|203|205|207|209)|game_18|rp_mereami_estelle|rp_mereami_diane)$/],
+      // Jumelles, sœurs, mère et fille, tantes : devenues deux amies, colocataires, voisines ou associées, sans lien de famille
+      ["duos-sans-famille-v1", ["name", "scenario", "greeting", "title", "system_extra", "personality", "appearance", "looks_en", "physique", "body", "Poitrine", "poitrine", "ethnicity", "tags", "age", "duo", "duo_type", "duo_blood", "blood_relation", "temperament", "opening_action"], /^(?:duo_(?:jumelles|soeurs|mere_fille)_|rosy_duo_harper_sarah$|rosy_duo_elena_clara$|rp_duo_voisines_juliette_laure$)/],
       ["married-accueil-v2", ["scenario", "greeting", "title", "system_extra"], /^married_(?:secretaire|autre)_/],
     ];
     if (ov && typeof ov === "object") {
@@ -4011,7 +4037,7 @@ function findCharacterById(id) {
   if (fromCast) return fromCast;
   // Fallback catalogue si le cast mémoire est vide / partiel
   const lists = [window.CAST, window.EXTRA_CAST, window.LEA_CAST_NEW, window.LEA_CAST_SPECIAL,
-    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY, window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400];
+    window.LEA_CAST_DIRECT, window.LEA_CAST_CUPS, window.LEA_CAST_COLLEGUES, window.LEA_CAST_TAQUIN, window.LEA_CAST_CHAMBRE, window.LEA_CAST_PARFAITES, window.LEA_CAST_AUDACIEUSES, window.LEA_CAST_MARRIED, window.LEA_CAST_ROLE_EXPANSION, window.LEA_CAST_DUOS, window.LEA_CAST_STYLES, window.LEA_CAST_ROSY, window.LEA_CAST_ROSYTALK, window.LEA_CAST_RP_PACK, window.LEA_CAST_400, window.LEA_CAST_SCENES];
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     const hit = list.find((x) => x && String(x.id) === sid);

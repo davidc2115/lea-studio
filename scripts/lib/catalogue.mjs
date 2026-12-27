@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
-export const TOTAL_MIN = 2806;
+export const TOTAL_MIN = 3006;
 export function loadCatalogue(dir = "android/app/src/main/assets/www") {
   const html = fs.readFileSync(path.join(dir, "index.html"), "utf8");
   const files = [...html.matchAll(/<script[^>]*src="(characters[^"?]*\.js)/g)].map((m) => m[1]);

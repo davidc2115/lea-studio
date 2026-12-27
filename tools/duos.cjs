@@ -4,6 +4,9 @@
  * Spec : tools/duos-spec.cjs. Chaque duo a sa scène unique ; la fiche physique de CHACUNE est gardée
  * (champ duo[]) pour que les images montrent bien les deux. Usage : node tools/duos.cjs && node tools/sync.cjs
  */
+// characters-duos.js a depuis été retouché à la main (accueils, 33 anciens duos familiaux devenus amies, voisines ou
+// associées : tools/duos-amies.cjs). Le régénérer remettrait les liens de famille : refusé.
+console.error("characters-duos.js n'est plus généré : modifie-le directement (voir tools/duos-amies.cjs)."); process.exit(1);
 const fs = require("fs"), path = require("path");
 const SRC = path.join(__dirname, "..", "android/app/src/main/assets/www");
 global.window = {};

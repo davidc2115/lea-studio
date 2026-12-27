@@ -158,3 +158,47 @@ test("Scène : « appuyée contre le coussin du canapé » = assise, robe tombé
   const s3 = ctx.__leaImg.fixSceneDesc({ outfitEn: "blue dress", placeEn: "terrace", poseEn: "leaning against the railing" }, [{ role: "assistant", content: "*Je m'appuie à la rambarde.*" }], "zz");
   assert.equal(s3.poseEn, "leaning against the railing"); assert.equal(s3.outfitEn, "blue dress");
 });
+test("Selfie de récompense : tête entière demandée, plus de « plein pied » contradictoire, visage vérifié côté Android", () => {
+  for (const c of solo) {
+    const r = ctx.leaLevelReward(10, c); assert.ok(!/[éèêàùç]|\b(?:son|sa|ton|le|la|les|du|des|une|dans|chez)\b/i.test(r.placeEn.replace(/café/gi, "")), c.name + " : " + r.placeEn);
+    if (r.pose !== "selfie") continue;
+    const [pos, neg] = ctx.__b(c, r.moodEn, "horde", { pose: r.pose, outfitEn: r.outfitEn, placeEn: r.placeEn }).split(" ### ");
+    assert.match(pos, /^\[\[frame:selfie\]\] \([^)]*whole head, hair and face/); assert.ok(!/full body shot|head to feet|wide angle/.test(pos), c.name); assert.match(neg, /headless, head cut off/); assert.ok(!/close-up, portrait crop, headshot/.test(neg));
+    assert.ok(pos.includes("eyes visible") && !/undefined/.test(pos), c.name); assert.equal(pos.split("(").length, pos.split(")").length, c.name);
+  }
+  assert.match(java, /selfieFrame \? "waist-up selfie, whole head in frame, "/); assert.match(java, /Visage hors du cadre, je refais la photo/); assert.match(java, /mo\.put\("face", faceSeen\)/);
+  assert.ok(java.indexOf('contains("[[frame:selfie]]")') < java.indexOf("String positivePart = promptWork;")); assert.match(src, /wantFace: !o\.baseKey && !duo/);
+});
+test("Photo sans choix du joueur : habillée d'emblée ; choix explicite envoyé tel quel ; lieu français traduit", async () => {
+  const c = solo.find((x) => x.name === "Yolande Bureau"), RISK = /lingerie|nightie|babydoll|\bbra\b|panties|strap off|biting|provocative|sexy/i;
+  for (let i = 0; i < 40; i++) for (const x of solo.slice(i * 7, i * 7 + 2)) if (!x.style) assert.ok(!RISK.test(ctx.__b(x, "confident playful expression", "cloudflare", { poseEn: "standing with one hand on her hip" })), x.name);
+  assert.match(cf(c, { outfit: "lingerie", pose: "mur" }), /lingerie|bra/); // ce que le joueur choisit n'est pas changé en douce
+  assert.match(ctx.__b(c, "", "horde", { pose: "mur", placeEn: "son grand salon éclairé par une lampe basse" }), /living room/); assert.ok(!/grand salon|lampe basse/.test(ctx.__b(c, "", "cloudflare", { pose: "mur", placeEn: "son grand salon éclairé par une lampe basse" })));
+  assert.ok(!/Math\.random\(\) < 0\.6 \? "lingerie"/.test(src));
+});
+test("Refus : la même demande n'est pas renvoyée à Cloudflare, chaque moteur dit pourquoi, une photo sans visage n'est pas mise en profil", () => {
+  assert.match(java, /if \(!cfFirstWhy\.isEmpty\(\) && !cfFirstWhy\.contains\("délai"\)/);
+  const x = fs.readFileSync(W + "app-extras.js", "utf8"), app = fs.readFileSync(W + "app.js", "utf8"), a = x.indexOf("function imageErrorText("), f = vm.runInNewContext("(" + x.slice(a, x.indexOf("\n}", a) + 2) + ")");
+  const m = f("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée. Motif AI Horde : « censorship : nsfw » | Cloudflare : clé 1 : clé refusée · clé 2 : image refusée par le filtre", 300);
+  assert.match(m, /^AI Horde a censuré l'image/); assert.match(m, /Cloudflare : clé 1 : clé refusée · clé 2 : image refusée par le filtre/); assert.match(f("AI Horde a refusé. Motif AI Horde : « censorship : csam »"), /censorship : csam/); assert.equal(f("quota épuisé", 5), "quota");
+  assert.ok(!/lastError\.slice\(0, 140\)/.test(app)); assert.match(app, /\.face === false/); assert.ok(app.indexOf('faceFixed: !!r.faceFixed') < app.indexOf('noAutoCover: r.kind === "portrait" || r.kind === "reward"'));
+});
+test("Cloudflare : chaque jeton retrouve son compte, une raison par clé, jeton refusé mis de côté, aucun jeton dans le message", async () => {
+  const A1 = "a".repeat(32), A2 = "b".repeat(32), T1 = "jeton-un-0123456789", T2 = "jeton-deux-0123456789", T3 = "jeton-trois-0123456789", own = { [T1]: A1, [T2]: A2 };
+  reset(); const save = Object.assign({}, ctx.LeaAndroid), gets = []; let quota = {}; ctx.LeaAndroid.httpPostJsonPoll = () => ctx.LeaAndroid.r;
+  ctx.LeaAndroid.httpGetStart = (url, h) => { const tok = h.match(/Bearer (\S+)/)[1], acc = (url.match(/accounts\/([^/?]+)\/ai/) || [])[1]; gets.push(acc || "liste"); ctx.LeaAndroid.r = acc ? (own[tok] === acc ? 'done:{"success":true,"result":[]}' : 'error:{"error":"http 401","body":"{\\"errors\\":[{\\"code\\":10000}]}"}') : 'done:{"success":true,"result":[]}'; return "g"; };
+  ctx.LeaAndroid.cloudflareImageStart = (acc, tok) => { ctx.LeaAndroid.r = own[tok] !== acc ? "error:" + JSON.stringify({ error: "flux-2-klein-9b HTTP 401: 10000 Authentication error" }) : quota[tok] ? "error:" + JSON.stringify({ error: "HTTP 429: 4006 daily free allocation" }) : "done:" + JSON.stringify({ galleryKey: "gallery:x/ok.jpg" }); return "c"; };
+  const run1 = async (st) => { const r = await ctx.leaNativeApi("/api/image/cloudflare", { method: "POST", body: JSON.stringify({ character: { id: "x", name: "Mia", age: 34, looks_en: "red hair" }, settings: st, kind: "profile", outfit: "bureau", pose: "mur", faceFix: false }) }); return r; };
+  // Le 2e jeton, collé seul, partait avec le compte du 1er (401) : son compte est retrouvé parmi les comptes connus
+  const st = { cfAccount: A1, cfKeys: T1 + "\n" + A2 + "|" + T3 + "\n" + T2 };
+  const res = await ctx.leaResolveCfAccounts(st); assert.equal(res.find((x) => x.token === T2).account, A2); assert.equal(res.find((x) => x.token === T1).account, A1);
+  assert.equal(ctx.leaCfCreds(st).find((x) => x.token === T2).account, A2); const n0 = gets.length; await ctx.leaResolveCfAccounts(st); assert.equal(gets.length, n0); // gardé en mémoire
+  // Quota sur les deux bonnes clés, 3e jeton refusé : trois raisons, une par clé
+  quota = { [T1]: 1, [T2]: 1 }; await assert.rejects(run1(st), (e) => /clé 1 : quota gratuit du jour épuisé/.test(e.message) && /clé 2 : jeton refusé \(401\)/.test(e.message) && /clé 3 : quota/.test(e.message) && !/jeton-(?:un|deux|trois)/.test(e.message));
+  assert.deepEqual(Array.from(ctx.leaCfCreds(st), (c) => c.n), [1, 3]); // refusé il y a moins de 6 h : plus essayé
+  quota = {}; assert.equal((await run1(st)).image, "gallery:x/ok.jpg");
+  // Tout refusé : la marche à suivre
+  Object.keys(own).forEach((k) => delete own[k]); reset(); await assert.rejects(run1(st), /Aucun jeton n'est accepté : crée-les avec le modèle « Workers AI »/);
+  for (const k of ["httpGetStart", "cloudflareImageStart"]) delete ctx.LeaAndroid[k]; Object.assign(ctx.LeaAndroid, save); reset();
+  const app = fs.readFileSync(W + "app.js", "utf8"); assert.match(app, /provider !== "cloudflare" \|\| \/filtre\|3030\|flagged\//); assert.match(app, /noCf: true/); assert.match(src, /cfPrompt: nudeScene \|\| body\.noCf \? ""/);
+});

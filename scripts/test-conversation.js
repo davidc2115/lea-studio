@@ -13,7 +13,7 @@ const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", sea
   fetch: async (u, o) => { if (!/chat\/completions/.test(u)) return { ok: false, status: 404, text: async () => "", json: async () => ({}), headers: { get: () => "" } }; bodies.push(JSON.parse(o.body)); const t = JSON.stringify({ choices: [{ message: { content: reply }, finish_reason: "stop" }] }); return { ok: true, status: 200, text: async () => t, json: async () => JSON.parse(t), headers: { get: () => "" } }; },
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "trio.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const C = ctx.leaConv, A = (content, x) => Object.assign({ role: "assistant", content }, x), U = (content) => ({ role: "user", content }), by = (id) => all.find((c) => c.id === id);
 const ask = async (c, msgs, r) => { bodies.length = 0; reply = r || "*Je pose mon sac.*\n« Je te crois. Elle est comme ça avec tout le monde, même avec son père. »"; Object.keys(store).forEach((k) => { if (/memory|etat|bond/i.test(k)) delete store[k]; }); const out = await ctx.__x.generateReply(c, msgs.map((m, i) => Object.assign({ ts: i + 1 }, m)), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, c.id); const b = bodies[0], h = b.messages; return { out: out.reply, b, sys: h[0].content, hist: h.slice(1), last: h[h.length - 1].content, n: bodies.length }; };
@@ -134,4 +134,33 @@ test("les 22 « un peu ivres » restent pompettes mais lucides, dans la fiche et
   assert.equal(l.length, 22); assert.deepEqual(l.filter((c) => !/lucide|tête claire/.test(txt(c)) || /trop (?:ivre|éméchée|bu)/i.test(txt(c))).map((c) => c.id), []);
   for (const c of l) { const r = await ask(c, [A(c.greeting), U("bonsoir")]); assert.match(r.sys, /un peu pompette au début de l'histoire[^\n]*tu es lucide/, c.id); }
   assert.ok(!/pompette/.test((await ask(helene, HEL)).sys));
+});
+
+test("Yolande (27/12, 11 h 59) : sa robe reste la sienne, le joueur est un homme et reste « tu », tics de geste et fautes retirés", async () => {
+  const y = by((all.find((c) => c.name === "Yolande Bureau") || {}).id), H = (u, a) => [U(u), A(a)];
+  const deb = await ask(y, [A(y.greeting), U("je sers un verre que je te tend et m'en serré un également")], "*Je prends le verre du bout des doigts, le mien qui frôle le sien. Je le porte à mes lèvres, sans le quitter des yeux.*\n« C'est rare de savoir servir sans renverser. Je bois aux filles qui savent prendre leur temps... » *Je détourne le regard, lent.* « Il est tard. Mon fils ne rentrera pas avant demain. »");
+  assert.match(deb.out, /le mien qui frôle le tien/); assert.match(deb.out, /sans te quitter des yeux/); assert.match(deb.out, /Je bois aux hommes qui savent prendre leur temps/); assert.match(deb.out, /le regard, lentement/); assert.match(deb.last, /lui \(un homme\) en « tu »/);
+  const M = [A(y.greeting), ...H("on a une soirée juste tous les deux", "*Je fais un pas vers toi.* « Oui. » *Je relève le regard vers toi, lascive.* « J'ai chaud, tout à coup. »"), ...H("moi aussi", "*L'air devient épais.* « Moi aussi. » *Je relève le regard vers toi, les yeux mi-clos.* « Ce n'est pas le vin. »"),
+    ...H("je glisse ma main sous ta robe , mon autre main deboutonne mon pantalon", "*Je me serre contre toi, le souffle court.* « Continue. »"), U("ta mains est chaude , l'autre mains faisant glisser les bretelles de ta robe , mes baisers descendants sur tes seins")];
+  const r = await ask(y, M, "*Je tire ta robe de soirée par-dessus tes épaules, le tissu glissant le long de tes bras jusqu'à tomber au sol. Tes seins se libèrent enfin, et je les presse contre toi.*\n« Tu es prête ? » *Je relève le regard vers toi, les lèvres entrouvertes.* « Ta queue est dure, David. »\n*Je saisis ta nuque et je te embrasse, une main sur ton torre, l'autre sur mon pantalon.*");
+  assert.match(r.out, /Je tire ma robe de soirée par-dessus mes épaules, le tissu glissant le long de mes bras/); assert.match(r.out, /Mes seins se libèrent/); assert.match(r.out, /Tu es prêt \?/); assert.match(r.out, /Ta queue est dure/);
+  assert.ok(!/Je relève le regard/.test(r.out), r.out); assert.match(r.out, /\*Je saisis ta nuque et je t'embrasse, une main sur ton torse, l'autre sur ton pantalon\.\*/); assert.match(r.last, /À qui est quoi : clito, chatte, seins, robe/);
+  // Inversion déjà écrite : corrigée dans ce que le modèle relit
+  const r2 = await ask(y, M.concat([A("*Je tire ta robe par-dessus tes épaules.* « Viens. »"), U("hmm viens")]), "*Je souris.* « Oui, viens là, contre moi, tout de suite. »"); assert.ok(r2.hist.some((m) => /Je tire ma robe par-dessus mes épaules/.test(m.content)));
+});
+test("corrections de personne : rien ne change dans les 2 806 accueils, et une joueuse reste au féminin", () => {
+  const n = (s) => s.replace(/[’‘]/g, "'");
+  for (const c of all) { if (c.duo) continue; const g = n(ctx.leaVoix.self1(String(c.greeting || ""), c.name.split(" ")[0])); assert.equal(C.ownFix(g, []), g, c.id); assert.equal(n(C.genderFix(g, false)), g, c.id); assert.equal(n(C.typoFix(g)), g, c.id); }
+  assert.equal(C.genderFix("« Tu es vraiment beau ce soir. »", true), "« Tu es vraiment belle ce soir. »"); assert.equal(C.genderFix("« J'aime les filles qui osent. »", true), "« J'aime les filles qui osent. »");
+  assert.equal(C.youFix("*Je prends tes mains gelées dans les siennes.*"), "*Je prends tes mains gelées dans les miennes.*"); assert.equal(C.youFix("*Je tourne ma cuillère sans la quitter des yeux.*"), "*Je tourne ma cuillère sans la quitter des yeux.*");
+  assert.equal(C.ownFix("*Je retire ma robe et je pose mes mains sur tes épaules.*", []), "*Je retire ma robe et je pose mes mains sur tes épaules.*"); assert.equal(C.ownFix("*Je défais ta ceinture et j'ouvre ta chemise.*", []), "*Je défais ta ceinture et j'ouvre ta chemise.*");
+});
+
+test("vêtement repris par « le » (« ton tee-shirt et je le fais glisser par-dessus ta tête ») : retiré, plus jamais redemandé ; « deboutonne » sans accent suivi", () => {
+  const R = (...l) => ctx.leaLong.register(l).fait, y = by((all.find((c) => c.name === "Yolande Bureau") || {}).id);
+  assert.equal(R(A("*Je glisse ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête, le laissant tomber sur le sol.*"))["lui|t-shirt"].st, "retiré");
+  assert.equal(R(U("mon pouce caressant ton clito , alors que mon autre mains deboutonne mon pantalon"))["lui|pantalon"].st, "ouvert"); assert.equal(R(A("*Je tire ma robe de soirée par-dessus mes épaules, le tissu glissant jusqu'à tomber au sol.*"))["elle|robe"].st, "retiré");
+  assert.ok(!R(A("*Je glisse ma main sous ta chemise et je la laisse là.*"))["lui|chemise"]); assert.ok(!R(A("*Je pose ma main sur ton pull et je le sens battre.*"))["lui|pull"]);
+  const M = [A(y.greeting), U("je t'embrasse"), A("*Je glisse mes mains sous ton tee-shirt.* « Continue. »"), U("oui"), A("*Je glisse ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête.* « Viens. »"), U("hmm"), A("*Je saisis ta queue et je la caresse.*"), U("oh oui")];
+  assert.ok(!C.pending(M) || C.pending(M).o !== "t-shirt"); assert.equal(C.herHand(M), "sur sa queue");
 });

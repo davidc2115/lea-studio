@@ -45,14 +45,14 @@ const ctx = {
 ctx.window = ctx;
 ctx.globalThis = ctx;
 vm.runInNewContext(duosCode, ctx, { filename: "characters-duos.js" });
-for (const f of ["caractere.js", "conversation.js"]) vm.runInNewContext(fs.readFileSync(path.join(root, "public", f), "utf8"), ctx, { filename: f });
+for (const f of ["caractere.js", "conversation.js", "trio.js"]) vm.runInNewContext(fs.readFileSync(path.join(root, "public", f), "utf8"), ctx, { filename: f });
 vm.runInNewContext(nativeCode, ctx, { filename: "native-api.js" });
 
 const duos = ctx.LEA_CAST_DUOS || [];
-const bloodDuo = duos.find((d) => d && d.duo_blood === true);
-assert.ok(bloodDuo, "Un duo familial (duo_blood) doit exister dans characters-duos.js");
+assert.ok(duos.length && !duos.some((d) => d.duo_blood), "Plus aucun duo familial dans characters-duos.js");
+const twoWomen = duos[0];
 
-// 1) Duos avec lien familial : images intimes / sexy autorisées (en gardant le filtre anti-yuri entre elles)
+// 1) Images de scène d'un duo
 const sceneSlice = nativeCode.slice(
   nativeCode.indexOf("  function animeTraitTags("),
   nativeCode.indexOf("  window.leaLevelReward =")
@@ -65,30 +65,30 @@ const intimateMsgs = [
   { role: "user", content: "Je t'embrasse et tu te mets à genoux devant moi." },
   { role: "assistant", content: "[Femme 1] : *Je prends ta queue en bouche pendant que je te suce doucement.*" },
 ];
-const extractedAct = helpersCtx.sceneActTags(bloodDuo, intimateMsgs);
-assert.match(extractedAct, /fellatio|blowjob/i, "sceneActTags doit lire l'acte intime avec le joueur pour un duo familial");
+const extractedAct = helpersCtx.sceneActTags(twoWomen, intimateMsgs);
+assert.match(extractedAct, /fellatio|blowjob/i, "sceneActTags doit lire l'acte intime avec le joueur pour un duo");
 
 const restMsgs = [{ role: "assistant", content: "*Je reste blottie contre toi sur le lit après l'amour, encore tout contre toi.*" }];
-const extractedRest = helpersCtx.sceneRestTags(bloodDuo, restMsgs);
-assert.ok(extractedRest.length > 0, "sceneRestTags doit détecter la pose après-amour pour un duo familial");
+const extractedRest = helpersCtx.sceneRestTags(twoWomen, restMsgs);
+assert.ok(extractedRest.length > 0, "sceneRestTags doit détecter la pose après-amour pour un duo");
 
-const focus = helpersCtx.duoFocusPrompt(bloodDuo, {
+const focus = helpersCtx.duoFocusPrompt(twoWomen, {
   action: "LEFT woman: fellatio; RIGHT woman: kneeling beside him smiling",
   outfit: "LEFT woman: nude; RIGHT woman: lace lingerie",
   place: "bedroom, soft light",
   withMan: true,
   nsfw: true,
 }, intimateMsgs);
-assert.ok(focus.length > 50, "duoFocusPrompt doit produire un prompt intime pour un duo familial");
+assert.ok(focus.length > 50, "duoFocusPrompt doit produire un prompt intime pour un duo");
 const [focusPos, focusNeg] = focus.split(" ### ");
-assert.match(focusPos, /fellatio|blowjob/i, "Le prompt focus duo familial doit contenir l'acte intime");
-assert.match(focusNeg, /yuri/i, "Le négatif duo familial doit toujours exclure yuri / contacts entre elles");
+assert.match(focusPos, /fellatio|blowjob/i, "Le prompt focus duo doit contenir l'acte intime");
 
-const parts = helpersCtx.duoMangaParts(bloodDuo, "lingerie");
-assert.ok(Array.isArray(parts) && parts.length === 2, "duoMangaParts doit gérer les deux femmes même pour duo_blood");
+const parts = helpersCtx.duoMangaParts(twoWomen, "lingerie");
+assert.ok(Array.isArray(parts) && parts.length === 2, "duoMangaParts doit gérer les deux femmes");
 
-const duoAnimeNude = helpersCtx.buildAnimePrompt(bloodDuo, "nude");
-assert.match(duoAnimeNude, /both completely nude[\s\S]*###[\s\S]*yuri/i, "Le manga récompense nude d'un duo familial doit rester autorisé avec garde-fou anti-yuri");
+assert.match(helpersCtx.buildAnimePrompt(twoWomen, "lingerie"), /###/);
+// Duo familial (importé) : aucune image intime
+assert.match(nativeCode, /duo_blood === true && \(animeStageNeedsNsfwFlag\(stage, extra\)/);
 
 // 2) Récompenses adaptées au scénario / rôle et au tempérament
 const def30 = ctx.leaLevelReward(30);

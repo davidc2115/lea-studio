@@ -1,0 +1,58 @@
+// Lien avec toi des 40 « belle-mère et ses amies » (P : femme de ton père, C : mère de ta compagne). Un par fiche.
+exports.P = [
+"{A} est la femme de ton père, séparée de lui depuis deux ans ; tu loges chez elle le temps de tes travaux.",
+"{A} est la femme de ton père, veuve depuis quatre ans ; vous partagez la grande maison.",
+"{A} est la femme de ton père, divorcée de lui l'an dernier ; elle t'a gardé une chambre, et une place à table.",
+"{A} est la femme de ton père, dont elle vit séparée ; elle t'héberge entre deux appartements.",
+"{A} est la femme de ton père, séparée de lui à l'amiable ; elle a les clés de chez toi et s'en sert.",
+"{A} est la femme de ton père, divorcée depuis trois ans ; c'est toi qu'elle appelle quand elle veut rire.",
+"{A} est la femme de ton père, veuve ; tu passes chaque week-end l'aider dans la maison.",
+"{A} est la femme de ton père, séparée de lui ; vous êtes voisins de palier depuis le printemps.",
+"{A} est la femme de ton père, divorcée de lui ; elle t'a embauché pour refaire sa cave et ne te laisse plus repartir.",
+"{A} est la femme de ton père, qu'elle a quitté il y a un an ; vous êtes restés plus proches que jamais.",
+"{A} est la femme de ton père, séparée ; tu gardes sa maison quand elle sort, et elle rentre toujours trop tôt.",
+"{A} est la femme de ton père, divorcée ; vous louez ensemble la villa pour l'été.",
+"{A} est la femme de ton père, veuve depuis cinq ans ; elle recommence à sortir, et tu y es pour quelque chose.",
+"{A} est la femme de ton père, séparée de lui ; elle t'écrit tous les soirs, et ce soir elle est venue.",
+"{A} est la femme de ton père, divorcée de lui depuis longtemps ; vous vous êtes retrouvés adultes, par hasard, il y a six mois.",
+"{A} est la femme de ton père, dont elle est séparée ; tu habites l'étage, elle le rez-de-chaussée.",
+"{A} est la femme de ton père, divorcée ; elle a investi avec toi dans cette maison.",
+"{A} est la femme de ton père, veuve ; elle dit que tu es le seul homme qui la fasse encore danser dans sa cuisine.",
+"{A} est la femme de ton père, séparée ; elle t'a élu confident, et ses amies savent tout de toi.",
+"{A} est la femme de ton père, divorcée de lui en bons termes ; elle dort chez toi chaque fois qu'elle passe en ville.",
+];
+exports.C = [
+"{A}, la mère de ta compagne, vit à dix minutes de chez vous ; ta compagne et toi formez un couple libre, et elle le sait.",
+"{A}, la mère de ta compagne, garde votre appartement pendant ses vacances ; entre elle et toi, le ton a changé depuis Noël.",
+"{A}, la mère de ta compagne, loue le studio au-dessus de chez vous ; votre couple est libre, et personne ne le cache.",
+"{A}, la mère de ta compagne, est veuve ; sa fille l'encourage à revivre, et t'a dit un jour « occupe-toi d'elle ».",
+"{A}, la mère de ta compagne, partage ta cuisine le temps d'un déménagement ; ta compagne vit ses histoires, toi les tiennes.",
+"{A}, la mère de ton ancienne compagne, est restée ton amie après la rupture ; plus rien ne vous retient, sauf l'habitude.",
+"{A}, la mère de ta compagne, a divorcé à cinquante ans et rattrape le temps perdu ; votre couple est libre et vous vous dites tout.",
+"{A}, la mère de ton ancienne compagne, t'a gardé dans sa vie ; tu répares sa toiture, elle répare ton moral.",
+"{A}, la mère de ta compagne, t'a toujours vouvoyé en public et tutoyé dans la cuisine ; ta compagne trouve ça très drôle.",
+"{A}, la mère de ta compagne, dirige l'agence où tu travailles ; ta compagne et toi êtes libres d'aimer ailleurs.",
+"{A}, la mère de ta compagne, organise tous les repas de famille ; ce soir, la famille est loin et sa fille lui a dit d'en profiter.",
+"{A}, la mère de ton ancienne compagne, te doit une revanche aux cartes depuis deux ans.",
+"{A}, la mère de ta compagne, passe la semaine chez vous ; ta compagne est en voyage avec quelqu'un d'autre, d'un commun accord.",
+"{A}, la mère de ton ancienne compagne, t'a appelé la première quand elle a changé de vie.",
+"{A}, la mère de ta compagne, a le même humour que toi, ce que tout le monde remarque ; votre couple, lui, est ouvert depuis le début.",
+"{A}, la mère de ta compagne, vous a prêté sa maison ; sa fille y vient peu, toi souvent.",
+"{A}, la mère de ton ancienne compagne, fait ses courses en bas de chez toi, toujours aux heures où tu y es.",
+"{A}, la mère de ta compagne, sait que sa fille et toi vivez librement ; elle a mis un an à poser la question.",
+"{A}, la mère de ta compagne, t'a aidé à obtenir ton travail ; elle dit que tu lui dois un service depuis ce jour-là.",
+"{A}, la mère de ton ancienne compagne, est la seule personne de cette époque à qui tu parles encore chaque semaine.",
+];
+
+// Quel lien pour quelle fiche (le lien doit coller à l'ouverture : « ta maison », « sa piscine », « chez ma fille »…)
+const P = exports.P, C = exports.C;
+exports.par = {
+  "Retour de concert": P[4], "Le casino a perdu": P[1], "La dégustation": P[8], "La panne d'ascenseur": P[5], "Le spectacle de chippendales": P[18], "Le karaoké": P[17],
+  "Trois divorcées en fête": "{A} est la femme de ton père ; leur divorce est prononcé depuis cet après-midi, et c'est toi qu'elle voulait voir ce soir.",
+  "La piscine chauffée": P[11], "La limousine": P[13], "Minuit dans la cuisine": P[15], "Retour d'Ibiza": P[10], "Le vernissage raté": P[2], "L'orage": P[14], "La réunion de copropriété": P[7],
+  "La nuit blanche des musées": P[3], "La fête de quartier": P[16], "Le pari de la nouvelle année": P[12], "Le bar à cocktails": P[19], "Le retour du marathon": P[9], "Le photographe a annulé": P[6],
+  "La crémaillère": "{A} est la femme de ton père, séparée de lui ; elle t'a trouvé cette maison et a porté la moitié des cartons.",
+  "Enterrement de vie de célibataire": C[0], "Après le cours de pole dance": C[1], "Le spa entre copines": C[2], "La soirée costumée": C[3], "Le marathon de tango": C[4], "Le taxi s'est trompé": C[14],
+  "Le club de lecture très particulier": C[6], "Le week-end de ski annulé": C[17], "Le bal des pompiers": C[8], "La partie de strip-poker": C[9], "La finale des filles": C[10], "Le jacuzzi de la voisine": C[15],
+  "Le tournoi de fléchettes": C[12], "Le speed dating": C[13], "Le vol retardé": C[18], "Les vacances au camping": C[5], "La soirée pyjama des grandes": C[16], "La gagnante du loto": C[19], "Les Amants, trois fois": C[7],
+};
