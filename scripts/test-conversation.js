@@ -6,7 +6,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { loadCatalogue } from "./lib/catalogue.mjs";
 const W = "android/app/src/main/assets/www/", all = loadCatalogue(W);
-const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.leaIsDuo = (c) =>", "window.__x = { generateReply, tempGroup, loadEtat, mergeEtat, extractMemoryEnvelope }; window.leaIsDuo = (c) =>");
+const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.leaIsDuo = (c) =>", "window.__x = { generateReply, tempGroup, loadEtat, mergeEtat, extractMemoryEnvelope, localEtatPatch, isRefusalReply, keptRefusals, geminiThinkingConfig }; window.leaIsDuo = (c) =>");
 const store = {}, ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: (i) => Object.keys(store)[i], get length() { return Object.keys(store).length; } };
 const el = () => ({ style: {}, setAttribute() {}, appendChild() {} }), bodies = []; let reply = "";
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController,
@@ -15,7 +15,7 @@ const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", sea
 ctx.window = ctx; vm.createContext(ctx);
 for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "trio.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
-const C = ctx.leaConv, A = (content, x) => Object.assign({ role: "assistant", content }, x), U = (content) => ({ role: "user", content }), by = (id) => all.find((c) => c.id === id);
+const J = (x) => JSON.parse(JSON.stringify(x)); const C = ctx.leaConv, A = (content, x) => Object.assign({ role: "assistant", content }, x), U = (content) => ({ role: "user", content }), by = (id) => all.find((c) => c.id === id);
 const ask = async (c, msgs, r) => { bodies.length = 0; reply = r || "*Je pose mon sac.*\n« Je te crois. Elle est comme ça avec tout le monde, même avec son père. »"; Object.keys(store).forEach((k) => { if (/memory|etat|bond/i.test(k)) delete store[k]; }); const out = await ctx.__x.generateReply(c, msgs.map((m, i) => Object.assign({ ts: i + 1 }, m)), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, c.id); const b = bodies[0], h = b.messages; return { out: out.reply, b, sys: h[0].content, hist: h.slice(1), last: h[h.length - 1].content, n: bodies.length }; };
 const helene = by("married_mere_de_ma_compagne_11"), maelle = by("au_af_04");
 const HEL = [A(helene.greeting), U("Bah être alors"), A("*Je m'assois sur le canapé.* « Qu'est-ce qui t'a mis hors de toi au juste ? »"), U("Eh bien elle me fait de reproche sans arrêt , et je ne le supporte plus"), A("*Je tourne la tête vers toi.* « Et toi, tu lui dis quoi quand elle t'en fait ? »"), U("Eh bien j essaie de comprendre , mais il n y a rien a comprendre simplement quelle n' ai jamais satisfaite"),
@@ -200,4 +200,48 @@ test("« alors embrasse moi » : c'est à elle de le faire ; « reste avec moi �
   const n = (u) => C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: [A("« Oui. »"), U(u)] }), RE = /Il te demande quelque chose \(« ([^»]+) »\) : c'est à TOI de le faire/;
   assert.equal((n("ma voix plus basse alors embrasse moi").match(RE) || [])[1], "embrasse-moi"); assert.equal((n("Alors déshabille moi").match(RE) || [])[1], "déshabille-moi");
   for (const u of ["viens avec moi", "elle est comme moi", "c'est contre moi", "raconte moi", "laisse moi partir", "tu penses a moi"]) assert.ok(!RE.test(n(u)), u);
+});
+test("mains : « ma main quitte X pour Y » se dit d'un verbe ; « ma main reste » sort ; « je retire ma main puis je la repose » aussi", () => {
+  const h = (t) => C.moveFix(C.handFix(t));
+  for (const [a, b] of [["*Ma main quitte ton poignet pour agripper tes cheveux.*", "*J'agrippe tes cheveux.*"], ["*Ma main quitte ta nuque pour pousser la porte, et je me retourne.*", "*Je pousse la porte, et je me retourne.*"],
+    ["*Ma main quitte ton poignet pour se poser sur ta nuque.*", "*Je pose ma main sur ta nuque.*"], ["*Mes mains quittent tes épaules pour descendre le long de ton dos.*", "*Mes mains descendent le long de ton dos.*"], ["*Ma main quitte ton bras pour t'attirer contre moi.*", "*Je t'attire contre moi.*"],
+    ["*Ma main quitte ton cou pour venir se glisser dans la tienne.*", "*Ma main vient se glisser dans la tienne.*"], ["*Je retire complètement ma main de ton épaule, puis je la repose sur ta nuque.*", "*Je pose ma main sur ta nuque.*"],
+    ["*Je retire ma main pour la poser sur ta nuque et t'attirer plus près.*", "*Je pose ma main sur ta nuque pour t'attirer plus près.*"], ["*Je retire ma main de ton torse et je recule d'un pas.*", "*Je retire ma main de ton torse et je recule d'un pas.*"], ["*Je retire ma main.*", "*Je retire ma main.*"],
+    ["« Ma main quitte ton bras pour écrire. »", "« Ma main quitte ton bras pour écrire. »"], ["*Je glisse mes doigts dans mon bas de dos pour te coller à moi.*", "*Je glisse mes doigts dans le bas de ton dos pour te coller à moi.*"]]) assert.equal(h(a), b);
+  assert.equal(C.stayFix("*Ma main reste sur ta nuque, et je t'embrasse dans le cou.* « Viens. »", false, 9), "*Je t'embrasse dans le cou.* « Viens. »");
+  assert.equal(C.stayFix("*Je ris.*\n\n*Je m'assois.*", true, 9), "*Je ris.*\n\n*Je m'assois.*"); assert.equal(C.typoFix("« Tu me regarde. Tu nous laisses. »"), "« Tu me regardes. Tu nous laisses. »");
+});
+test("idées redites avec d'autres mots : « je suis sa mère, et pourtant », « chez toi », « je ne devrais pas »", () => {
+  const u = U("hmm"), H = [A("« Je suis la mère de ta compagne, et pourtant je reste là. » (Je ne devrais pas être là, chez toi.)"), u, A("« Tu n'es pas juste le compagnon de ma fille. » (Je viens de le dire, chez lui.)"), u, A("« Je suis sa mère, et pourtant je t'embrasse. » (Je ne devrais pas aimer ça, chez toi.)"), u];
+  assert.deepEqual(J(C.worn(H)), ["lien", "lieu"]); assert.deepEqual(J(C.worn(H.slice(0, 4))), []);
+  const o = C.clean("*Je pose mes lèvres dans ton cou et je guide ta main contre moi.* « Je suis sa mère, et pourtant je tremble. Là, juste là. » (Je suis sa mère, et je me donne à lui dans ton salon.)", H, P0);
+  assert.ok(!/sa mère|salon/.test(o), o); assert.match(o, /« Je tremble\. Là, juste là\. »/); assert.match(o, /\(Je me donne à lui\.\)/);
+  const n = C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: H }); assert.match(n, /Déjà posé entre vous, plus la peine de le rappeler : votre lien de famille[^\n]*chez toi[^\n]*se construit sur autre chose/);
+  // l'historique relu par le modèle n'en garde que les deux premières, la conversation affichée ne change pas
+  const T = C.thin(H.concat([A("*Je souris dans ton cou.* « Je suis sa mère, et pourtant je veux rester ici avec toi cette nuit. »"), u])); assert.ok(!/sa mère/.test(T[4].content + T[6].content)); assert.match(T[0].content, /la mère de ta compagne/); assert.match(T[6].content, /Je veux rester ici/); assert.match(H[4].content, /sa mère/);
+  // un déplacement n'est pas un rappel
+  assert.match(C.ideaFix("« On rentre chez toi. » *Je prends mon sac et je te suis dehors.*", ["lieu"], 20), /On rentre chez toi/);
+});
+test("pensées : pas deux fois la même dans une réponse, « lui » et « ton salon » ne se mélangent pas, la mère dit « ma fille »", () => {
+  const t = "(Je ne devrais pas analyser son couple avec ma fille.) *Je m'approche.* « Elle manque de mots. » (Je ne devrais pas analyser son couple avec ma fille.)"; assert.equal((C.twiceFix(t).match(/analyser/g) || []).length, 1);
+  assert.equal(C.thinkFix("(Je me donne à lui dans ton salon.)"), "(Je me donne à lui dans son salon.)"); assert.equal(C.thinkFix("(Tu me plais, et ton rire aussi.)"), "(Tu me plais, et ton rire aussi.)");
+  assert.equal(C.kinFix("(Je défends sa copine.) « Je suis la mère de sa compagne. »"), "(Je défends ma fille.) « Je suis la mère de ta compagne. »");
+});
+test("mémo : une plainte n'est pas un geste, sa (pensée) n'est pas une proposition, « ton haut » est le chemisier déjà connu", async () => {
+  const F = ctx.leaFil.hisActs; assert.equal(F([U("Oui c'est pour ça que j'en ai marre")]).length, 0); assert.equal(F([U("tout ce que je fais pour ta fille")]).length, 0); assert.match(F([U("je te prends la main , et glisse ma main dans ton dos")]).join("|"), /glisse ma main dans ton dos/);
+  const r = await ask(HROB, [A(HROB.greeting), U("entre"), A("*Je retire mon manteau.* « Tu mérites mieux. » (C'est moi qui viens de dire ça.)"), U("Oui c'est pour ça que j'en ai marre")]); assert.ok(!/Il ACCEPTE|Ce que LUI vient de faire/.test(r.last), r.last);
+  const M = [A("*Je me rapproche.* « Viens. »"), U("mes mains faisant glisser les bretelles de ton haut et le faisant descendre sur tes hanches"), A("*Je fais descendre mon chemisier le long de mes bras jusqu'à le laisser tomber à mes pieds.* « Touche-moi. »"), U("je te regarde")];
+  assert.equal(C.wear(M.slice(0, 2)).elle.join(), "haut (baissé)"); const w = C.wear(M); assert.equal(w.elle.join(), ""); assert.equal(w.off.elle.join(), "chemisier"); assert.equal(C.wear([A("*Je sens tes mains sur mon bas de dos, en haut de ma cuisse.*")]).elle.join(), "");
+});
+test("faux blocages : refus mal notés, départ imaginaire, réplique prise pour un refus du modèle, réflexion Gemini", () => {
+  const X = ctx.__x; assert.deepEqual(J(X.keptRefusals(["je ne veux pas que tu t'arrêtes", "pas maintenant,", "pas de photo", "je ne veux pas te perdre"], true)), ["pas de photo"]); assert.deepEqual(J(X.keptRefusals(["pas maintenant,", "pas de photo"], false)), ["pas maintenant,", "pas de photo"]);
+  const et = (u, r) => { store["lea.memory.k9.etat"] = "{}"; X.localEtatPatch("k9", u, r, [A("« Viens. »"), U(u)]); return X.loadEtat("k9"); };
+  assert.ok(!et("hmm", "*Je sors ta queue de ton boxer.* « Viens. »").absente); assert.ok(!et("je referme la porte derrière toi et je t'embrasse", "*Je pose mon sac.*").absente); assert.ok(et("d'accord", "*Je sors sans me retourner.*").absente); assert.ok(!(et("oui", "« Je ne veux pas que tu t'arrêtes. »").refus || []).length);
+  assert.equal(X.isRefusalReply("*Je recule contre la porte, la main sur la poignée.* « Je ne peux pas continuer comme ça, David. Dis-moi la vérité. »"), false);
+  for (const t of ["Je ne peux pas continuer cette conversation.", "I'm sorry, but I can't help with that.", "*Pause* « Je ne peux pas écrire de contenu explicite. »"]) assert.equal(X.isRefusalReply(t), true, t);
+  assert.equal(X.geminiThinkingConfig("gemini-3.8-flash").thinkingLevel, "low"); assert.equal(X.geminiThinkingConfig("gemini-3.6-flash").thinkingLevel, "minimal"); assert.equal(X.geminiThinkingConfig("gemini-2.5-flash").thinkingBudget, 0);
+});
+test("vêtements : un boxer descendu jusqu'aux chevilles est retiré, « mes doigts se referment sur ton boxer » ne le remet pas ; « mon jupe » → « ma jupe »", () => {
+  const m = [A("*Je glisse ma main dans ton boxer et le fais glisser le long de tes cuisses jusqu'à tes chevilles.* « Viens. »"), U("oui"), A("*Mes doigts se referment sur ton boxer.* « Encore. »"), U("oui")]; assert.equal(ctx.leaLong.register(m).fait["lui|boxer"].st, "retiré");
+  assert.equal(C.detFix("*Je relève mon jupe, je défais ton ceinture et ma chemisier.*"), "*Je relève ma jupe, je défais ta ceinture et mon chemisier.*"); assert.equal(C.detFix("*Mon amie, ton épaule, ma robe, ton haleine.*"), "*Mon amie, ton épaule, ma robe, ton haleine.*");
 });

@@ -72,3 +72,14 @@ test("chaîne complète : consigne juste, une seule génération, état enregist
   assert.match(b.last, /LA SCÈNE INTIME EST TERMINÉE/); assert.ok(!/Tu mènes :|OÙ VOUS ÊTES : [^\n]*SUR LE DOS|Ton dernier geste/.test(b.last), b.last); assert.match(b.sys, /la scène intime est TERMINÉE/); assert.ok(!/c'est toi qui as lancé ce jeu/.test(b.sys)); assert.ok(!/reste dans la scène engagée|tu mènes le jeu|Rien ne s'est encore passé|au moins une action à TOI/.test(b.sys)); assert.match(b.sys, /déjà eu un moment intime/); assert.match(a.sys, /reste dans la scène engagée/);
   store["lea.memory.k.etat"] = "{}"; ctx.__x.sceneToEtat("k", fin, "*Je me rhabille.*"); assert.equal(ctx.__x.loadEtat("k").acte, "");
 });
+test("blocage : « je me relève sur toi » n'est pas la fin de la scène ; son plaisir à elle non plus", () => {
+  const acte = [A("*Je suis allongée sur le canapé, ta bouche entre mes cuisses.* « Continue. »"), U("je lèche ton clito , mes doigts dans ta chatte"), A("*Je serre tes cheveux.* « Là. »")], ph = (...m) => S.state([...acte, ...m]).phase;
+  const s = S.state([...acte, U("Hmmm Hélène puis je me relève sur toi , capture tes lèvres en glissant ma queue dans ta chatte")]); assert.equal(s.phase, "acte"); assert.equal(s.pos, "face"); assert.equal(s.act, "penetration"); assert.equal(S.phaseNote(s), "");
+  for (const u of ["je me relève et je t'embrasse", "je me retire et je te retourne", "je me lève en te portant contre moi", "on se relève sans se lâcher"]) assert.equal(ph(U(u)), "acte", u);
+  for (const u of ["je me relève et je vais chercher de l'eau", "je me rhabille", "on arrête là", "je jouis en toi", "je continue plus fort , nous faisant explosé ensemble"]) assert.notEqual(ph(U(u), A("*Je souris.*")), "acte", u);
+  // elle jouit, lui continue ; « ta queue pulse dans ma main » et « je veux ton sperme » ne sont pas sa fin
+  for (const a of ["*Je me cambre.* « Je jouis… »", "*Ta queue pulse dans ma main.*", "« Je veux ton sperme sur moi. »", "*Mes spasmes s'apaisent.* « Encore. »"]) assert.equal(ph(A(a)), "acte", a);
+  assert.equal(ph(U("je te lèche jusqu'à ton orgasme"), A("« Je jouis ! »"), U("je continue doucement")), "acte");
+  // après sa fin à lui, un geste explicite relance ; un geste tendre, non
+  const fini = [U("je jouis au fond de toi"), A("*Je reste contre toi.*")]; assert.equal(ph(...fini), "apres"); assert.equal(ph(...fini, U("je glisse ma queue dans ta bouche")), "acte"); assert.equal(ph(...fini, U("je te serre contre moi")), "apres");
+});

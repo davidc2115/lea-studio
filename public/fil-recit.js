@@ -136,13 +136,15 @@
     return Object.values(count).filter((n) => n >= 3).length + worn(messages, 4, 3).length >= 2;
   }
   // Ce qu'il vient de faire, dans ses mots (« je remets deux bûches dans le feu ») : c'est accompli
-  const PLAN = /^(?:je |j')(?:vais|veux|voudrais|peux|pourrais|crois|pense|sais|suis sur|aimerais|dois|comprends|vois|t'aime|adore|aime|trouve|espere|imagine|n'|ne )/;
+  const PLAN = /^(?:je |j')(?:vais|veux|voudrais|peux|pourrais|crois|pense|sais|suis sur|aimerais|dois|comprends|vois|t'aime|adore|aime|trouve|espere|imagine|n'|ne |me sens|me demande|me dis|fais (?:tout |ca |des efforts )?pour (?:ta|ma|elle|toi|vous|nous)|sens que|doute|merite|prefere|deteste|deprime|m'en|en ai|ai (?:marre|envie|peur|besoin|hate|mal|froid|chaud|faim|soif|raison|tort|du mal|reellement|toujours|jamais|passe|vecu|\d|l'impression|beaucoup|bien|pas))/;
   function hisActs(messages) {
     const last = [...(Array.isArray(messages) ? messages : [])].reverse().find((m) => m && m.role === "user" && clean(m.content)); if (!last) return [];
     // « me mettant à genoux », « descendant ta culotte » : gestes aussi, écrits au participe
-    const part = (clean(last.content).match(/(?:^|[\s,])((?:(?:me|te|m'|t') ?)?[a-zà-ÿ]{3,}ant (?:à |a |sur |dans |contre |de |lentement |doucement |tes? |ta |ton |mon |ma |mes )[^,.!?]{3,60})/gi) || []).map((x) => x.replace(/^[\s,]+/, "").replace(/\s+(?:pour|et|puis)\s.*$/, "").trim()).filter((x) => !/^(?:pendant|avant|devant|pourtant|maintenant|autant|durant|tant|quant|instant)(?![\wÀ-ÿ])/i.test(x)).slice(0, 3);
-    return clean(last.content).replace(/[«][^»]*[»]|\[[^\]]*\]/g, " ").split(/[.!?;\n,]+|\s+(?:puis|et)\s+(?=je |j')/).map((x) => x.replace(/\*/g, "").trim()).map((x) => { const m = x.match(/(?:^|\s)((?:je |j')[^]*)$/i); return m ? m[1] : ""; })
-      .filter((x) => words(x) >= 3 && !PLAN.test(fold(x))).map((x) => x.slice(0, 90)).slice(0, 3).concat(part);
+    const part = (clean(last.content).match(/(?:^|[\s,])((?:(?:me|te|m'|t') ?)?[a-zà-ÿ]{3,}ant (?:glisser |descendre |tomber |remonter )?(?:les |la |le |vos |à |a |sur |dans |contre |de |lentement |doucement |tes? |ta |ton |mon |ma |mes )[^,.!?]{3,60})/gi) || []).map((x) => x.replace(/^[\s,]+/, "").replace(/\s+(?:pour|et|puis)\s.*$/, "").trim()).filter((x) => !/^(?:pendant|avant|devant|pourtant|maintenant|autant|durant|tant|quant|instant)(?![\wÀ-ÿ])/i.test(x)).slice(0, 3);
+    // « je plaque Lina contre le mur, et glisse…, puis me tourne vers Inès » : la suite n'a plus de « je », c'est encore lui
+    const next = []; { let je = false; clean(last.content).replace(/[«][^»]*[»]|\[[^\]]*\]/g, " ").split(/[.!?;\n]+/).forEach((ph) => { je = false; ph.replace(/\*/g, "").split(/,|\s+(?:puis|et)\s+(?=(?:je|me|la|le|les|lui) |(?:j|m|l)')/).forEach((x) => { x = x.trim(); if (/(?:^|\s)(?:je |j')/i.test(x)) { je = true; return; } if (!je) return; const m = x.match(/^(?:(?:et|puis)\s+)?((?:(?:me|la|le|les|lui|vous|te) |[mlt]')?([a-zà-ÿ]{4,}(?:e|s))\s+(?:ma|mon|mes|ta|ton|tes|sa|son|ses|vos|dans|vers|contre|sur|entre|doucement|lentement)(?![\wÀ-ÿ]).{2,60})/i); if (m && !/^(?:doigts|mains?|lèvres|cuisses?|jambes?|corps|langue|bouche|hanches?|seins|fesses|bras|cheveux|toutes?|toujours|encore|alors|mais|dans|sans|entre|contre|une|quelque|chose|comme|même)$/i.test(m[2])) next.push(m[1].replace(/\s+(?:h+m+|oh|ah|oui|tu|pour)(?![\wÀ-ÿ]).*$/i, "").trim()); }); }); }
+    return clean(last.content).replace(/[«][^»]*[»]|\[[^\]]*\]/g, " ").split(/[.!?;\n,]+|\s+(?:puis|et)\s+(?=je |j')/).map((x) => x.replace(/\*/g, "").trim()).map((x) => { const m = x.match(/(?:^|\s)((?:je |j')[^]*)$/i); return m ? m[1].replace(/\s+(?:[a-zà-ÿ-]+\s+)?que (?:dirai|dirie).*$/i, "") : ""; })
+      .filter((x) => words(x) >= 3 && !PLAN.test(fold(x))).map((x) => x.slice(0, 90)).slice(0, 3).concat(part, next.slice(0, 2)).slice(0, 5);
   }
 
   /** Rappel pour la consigne. opts : { scenario, over } */

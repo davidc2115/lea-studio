@@ -102,7 +102,7 @@
       const names = models.map((m) => String(m.name || "").replace(/^models\//, ""));
       ["gemma-4-31b-it", "gemma-4-26b-a4b-it"].forEach((g) => { if (names.indexOf(g) >= 0) list.push(g); });
       if (list.length) {
-        try { localStorage.setItem("lea.geminiModels", JSON.stringify({ at: Date.now(), list, v: 2 })); } catch (_) {}
+        try { localStorage.setItem("lea.geminiModels", JSON.stringify({ at: Date.now(), list, v: 3 })); } catch (_) {}
         return list;
       }
     } catch (_) {}
@@ -4865,13 +4865,13 @@
     // Refus / frein de sa part (réplique)
     const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
     const rf = said.match(/(?:pas si vite|non[,!.]? (?:pas (?:ça|ici|maintenant|comme ça)|arrête)|je ne veux pas[^.!?»]{0,40}|pas (?:ici|maintenant|ce soir)[,!.]|on ne peut pas[^.!?»]{0,30}|arrête[,!.])/i);
-    if (rf) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); const known = (Array.isArray(e.refus) ? e.refus : []).some((x) => String(x).toLowerCase() === r0.toLowerCase());
+    if (rf && !NOT_REFUSAL.test(rf[0] + said.slice(said.indexOf(rf[0]) + rf[0].length, said.indexOf(rf[0]) + rf[0].length + 24))) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); const known = (Array.isArray(e.refus) ? e.refus : []).some((x) => String(x).toLowerCase() === r0.toLowerCase());
       if (!known) { e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); } }
     // Elle est PARTIE (« je sors sans me retourner », « je ferme la porte derrière elle ») : avant, elle continuait de
     // répondre comme si elle était encore là pendant que le joueur pensait seul
     {
       const R0 = String(reply || ""), U0 = String(userText || "");
-      const left = /(?:je sors|je pars|je m'en vais|je quitte (?:la pièce|l'appartement|ton appartement|la maison|chez toi)|je disparais|je franchis la porte|la porte se referme (?:derrière moi|sur moi))/i.test(R0) || /(?:je (?:ferme|referme) la porte derrière (?:elle|toi)(?! et)|elle (?:part|est partie|s'en va|sort)\b|je te laisse partir|je la laisse partir)/i.test(U0) && !/derrière moi|on est seuls|nous sommes seuls/i.test(U0);
+      const left = /(?:je sors(?=\s*(?:[.,;!*]|$|sans|en (?:claquant|courant|silence)|et |de (?:la (?:pi[èe]ce|maison|chambre)|chez|l'appartement|ta chambre|ton appartement)))|je pars(?! (?:en arri[èe]re|d'un|dans un|vers toi))|je m'en vais|je quitte (?:la pièce|l'appartement|ton appartement|la maison|chez toi)|je disparais(?! (?:sous|entre|contre|dans tes))|je franchis la porte|la porte se referme (?:derrière moi|sur moi))/i.test(R0) || (/(?:je (?:ferme|referme) la porte derrière elle(?! et)|elle (?:part|est partie|s'en va|sort)\b|je te laisse partir|je la laisse partir)/i.test(U0) || /je (?:ferme|referme) la porte derrière toi/i.test(U0) && /(?:tu (?:pars|t'en vas|sors)|partir|au revoir|à (?:demain|bientôt|plus)|bonne (?:nuit|soirée|route))/i.test(U0)) && !/derrière moi|on est seuls|nous sommes seuls/i.test(U0);
       const back = /(?:je reviens|je frappe à (?:ta|la) porte|je sonne|on se retrouve|je te rejoins|tu reviens|elle revient|j'ouvre la porte (?:à|sur) (?:elle|toi)|reviens)/i.test(R0 + " " + U0) && !/ne reviens pas|pas revenir/i.test(R0);
       if (left && !back) { if (!e.absente) ev.push("elle est partie"); e.absente = 1; delete e.position; e.acte = "elle est partie, il est seul"; }
       else if (back) { if (e.absente) ev.push("elle est revenue"); delete e.absente; }
@@ -5094,7 +5094,7 @@
     add("Sa tenue à lui", [e.il_porte || "", te.braguette ? te.braguette.replace(/^lui : /, "") : "", offAll.filter((x) => /^lui : /.test(x)).map((x) => x.replace(/^lui : /, "")).join(", ") ? "retiré : " + offAll.filter((x) => /^lui : /.test(x)).map((x) => x.replace(/^lui : /, "")).join(", ") : ""].filter(Boolean).join(" — "));
     add("Actes déjà faits ensemble (ne dis jamais « jamais fait »)", Array.isArray(e.actes) ? e.actes.join(", ") : "");
     add("Positions déjà faites", Array.isArray(e.positions) ? e.positions.slice(-6).join(" ; ") : "");
-    add("Refus et limites (à respecter tant que tu ne changes pas d'avis)", Array.isArray(e.refus) ? e.refus.slice(-4).join(" ; ") : "");
+    add("Refus et limites (à respecter tant que tu ne changes pas d'avis)", keptRefusals(e.refus, !!(scn && scn.phase === "acte" && window.leaConv && window.leaConv.given(histMsgs || []))).slice(-4).join(" ; "));
     addLong("Moments intimes", "intimacy", String(m.intimacy || "").replace(/\[Suivi\][^\n]*\n?/g, ""));
     addLong("Promesses", "promises", m.promises);
     addLong("Faits et secrets partagés", "facts", m.facts);
@@ -5212,6 +5212,10 @@
   const HAND_BACK = /(?:montre-moi|découvre|ne te retiens|à toi de|vas-y|surprends-moi|fais[- ](?:moi|ce que)|sers-toi|je suis (?:déjà |toute )*à toi|je t'attends|continue|qu'est-ce que tu attends)/i;
   /** Audacieuses et directes : le geste qu'ELLE a lancé au message d'avant, à poursuivre elle-même. Sans ce rappel, elle
    *  lançait un geste puis lui rendait la main à chaque réponse (« Montre-moi », « Alors découvre »). */
+  // « Je ne veux pas que tu t'arrêtes » était noté comme un refus ; « pas maintenant », « pas si vite » ne valent plus une fois
+  // qu'elle a dit oui. Un refus précis (« pas de photo », « pas par là ») reste, toujours.
+  const NOT_REFUSAL = /(?:que (?:tu|ca|ça|on) (?:t'|s'|m')?(?:arr[êe]te|parte|s[ée]pare|l[âa]che)|m'arr[êe]ter|te (?:perdre|l[âa]cher|quitter|laisser partir)|attendre|choisir)/i, FOR_NOW = /^(?:elle a refus[ée] )?(?:pas si vite|pas (?:ici|maintenant|ce soir|encore|tout de suite)|arr[êe]te|non,? pas (?:ici|maintenant)|(?:de )?(?:continuer|aller plus loin|poursuivre)|[çc]a suffi\w*(?: pour (?:aujourd'hui|ce soir))?|s'arr[êe]ter(?: l[àa])?)[\s,.!…]*$/i;
+  function keptRefusals(list, agreed) { return (Array.isArray(list) ? list : []).map(String).filter((x) => !NOT_REFUSAL.test(x) && !(agreed && FOR_NOW.test(x.trim()))); }
   function initiativeNote(msgs) {
     const arr = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.content);
     const lastU = stripNotes(String((arr.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "")).trim();
@@ -5238,7 +5242,7 @@
     addLong("Relation et son évolution", "relationship", m.relationship);
     add("Lieu actuel", e.lieu ? e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (Array.isArray(e.lieux) && e.lieux.length > 1 ? " — lieux quittés : " + e.lieux.filter((x) => x !== e.lieu).slice(-3).join(", ") : "") : (e.maj ? "" : m.scene));
     add("Leurs tenues", e.elle_porte || (e.maj ? "" : m.wardrobe)); add("Sa tenue à lui", e.il_porte); add("Vêtements retirés", Array.isArray(e.retires) ? e.retires.join(", ") : "");
-    add("Actes déjà faits ensemble", Array.isArray(e.actes) ? e.actes.join(", ") : ""); add("Refus et limites, avec le prénom", Array.isArray(e.refus) ? e.refus.slice(-4).join(" ; ") : "");
+    add("Actes déjà faits ensemble", Array.isArray(e.actes) ? e.actes.join(", ") : ""); add("Refus et limites, avec le prénom", keptRefusals(e.refus, false).slice(-4).join(" ; "));
     addLong("Moments intimes", "intimacy", String(m.intimacy || "").replace(/\[Suivi\][^\n]*\n?/g, "")); addLong("Promesses", "promises", m.promises); addLong("Faits et secrets partagés", "facts", m.facts); addLong("Moments marquants", "moments", m.moments);
     add("Personnes", e.personnes && typeof e.personnes === "object" ? Object.keys(e.personnes).map((k) => k + " = " + e.personnes[k]).join(" ; ") : "");
     if (String(m.story || "").trim()) M.push("- Résumé du début de l'histoire : " + String(m.story).replace(/\s+/g, " ").trim().slice(0, eng === "groq" ? 450 : long ? 1300 : 2400));
@@ -5291,7 +5295,7 @@
         hook = C.hook(char, msgs, String((st && st.userName) || "").trim() || "le joueur");
       } catch (_) {}
       let phase = ""; if (over) phase = window.leaScene.phaseNote(sc);
-      const refus = Array.isArray(e.refus) ? e.refus.slice(-2).join(" ; ") : ""; if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
+      const refus = keptRefusals(e.refus, sc && sc.phase === "acte" && C.given(msgs)).slice(-2).join(" ; "); if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
       return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", intimate: !!(sc && sc.phase), initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
     } catch (_) { return ""; }
   }
@@ -5801,6 +5805,9 @@
     // Apostrophes typographiques (’) : « I’m sorry, but I can’t help with that » passait à travers
     const s = String(text || "").replace(/[\u2018\u2019\u02bc`´]/g, "'").trim();
     if (!s) return true;
+    // Une réplique de roleplay (*geste* et « parole ») où ELLE dit « je ne peux pas continuer » n'est pas un refus du modèle :
+    // elle était jetée, relancée ailleurs, et sortait de l'historique
+    if (/\*[^*]{6,}\*/.test(s) && /«[^»]{2,}»/.test(s) && !/(?:une? |qu')IA(?![a-z])|as an AI|contenu|explicit|politique|policy|scénario|caractère sexuel|I(?:'m| can)|sorry/i.test(s)) return false;
     if (s.length < 220 && /^(?:I(?:'m| am) sorry|Sorry,? (?:but )?I|I can(?:'t|not) (?:help|assist|do|provide|comply)|I won't|I'm not able to|Désolée?,? (?:mais )?je ne (?:peux|vais) pas|Je ne peux pas (?:t'aider|vous aider|continuer|répondre|faire))/i.test(s)) return true;
     return /I(?:'m| am) sorry,?\s*(?:but )?I can(?:'t|not)|I can(?:'t|not) (?:continue|help|engage|fulfill|write|generate)|as an AI\b|en tant qu['’]?IA\b|je ne peux pas (?:poursuivre|continuer|r[ée]pondre|g[ée]n[ée]rer|[ée]crire)|je ne suis pas en mesure de|sc[ée]nario [àa] caract[èe]re sexuel|contenu sexuel(?:lement)? explicite|caract[èe]re sexuel|cannot (?:assist|engage|comply|generate|write) (?:with )?(?:that|explicit|sexual|adult|nsfw)|violat(?:e|es|ing) .*?policy|I must refuse|(?:je suis )?désolée?,? mais je ne (?:peux|vais) pas (?:faire ça|aller plus loin|continuer)|fidèle à mes limites|respecter mes limites|recentr\w* (?:la|notre) conversation|ramener la conversation|changer de sujet pour rester/i.test(s);
   }
@@ -5811,10 +5818,12 @@
    * on coupe la réflexion (2.5) ou on la met au minimum (3.x).
    */
   function geminiThinkingConfig(model) {
-    try { if (localStorage.getItem("lea.noThink." + model)) return null; } catch (_) {}
+    try { if (localStorage.getItem("lea.noThink2." + model)) return null; } catch (_) {}
     if (/^gemma/.test(model)) return null;
     if (/^gemini-2\.5-flash/.test(model)) return { thinkingBudget: 0 };
     // « minimal » sur les Flash 3.x : « low » faisait réfléchir jusqu'à 40 s avant d'écrire une réplique de 60 mots
+    // 3.7 et 3.8 Flash n'acceptent plus « minimal » : l'appel échouait, puis repartait SANS réglage (réflexion longue)
+    if (/^gemini-3\.[7-9]-flash/.test(model)) return { thinkingLevel: "low" };
     if (/^gemini-3[\d.]*-flash/.test(model)) return { thinkingLevel: "minimal" };
     if (/^gemini-3/.test(model)) return { thinkingLevel: "low" };
     return null;
@@ -5932,7 +5941,7 @@
               if (thinkCfg && /thinking/i.test(full)) {
                 // Ce modèle refuse le réglage de réflexion : on le retire et on réessaie
                 thinkCfg = null;
-                try { localStorage.setItem("lea.noThink." + model, "1"); } catch (_) {}
+                try { localStorage.setItem("lea.noThink2." + model, "1"); } catch (_) {}
                 if (threshold === "BLOCK_NONE") continue;
               }
               if (/safety|threshold|invalid.?argument/i.test(full) && threshold === "BLOCK_NONE") {
@@ -6321,7 +6330,7 @@
         const thinker = !nemo && /glm-5|kimi-k3|deepseek-v4/i.test(model);
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
-        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 60 à 120 mots, forme vivante et variée (geste, parole, parfois une pensée) ; jamais une seule phrase sèche." } : mm) : msgs;
+        const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + (/femmes adultes à la fois/.test(mm.content) ? "\nLONGUEUR : 90 à 150 mots en tout ; chaque femme a son passage, avec un geste et de vraies phrases." : "\nLONGUEUR : 60 à 120 mots, forme vivante et variée (geste, parole, parfois une pensée) ; jamais une seule phrase sèche.") } : mm) : msgs;
         const body = { model, messages: msgs2, temperature: 1, top_p: 0.95, max_tokens: nemo || thinker ? 1500 : 1100, stream: false };
         // Réglages conseillés par NVIDIA pour Nemotron 3 : température 1, top_p 0,95, sans pénalité. Les pénalités de
         // répétition (0,5 / 0,4) punissaient « je », les virgules et les guillemets : mots bizarres et carnet JSON cassé.
@@ -8270,8 +8279,10 @@
   function acceptNote(userText, prevMsg) {
     const u = String(userText || "").trim();
     if (!prevMsg || prevMsg.role !== "assistant" || u.length > 160) return "";
+    // « Oui, c'est pour ça que j'en ai marre » : il est d'accord avec ce qu'elle dit, il n'accepte pas une proposition
+    if (/^(?:oui|ouais)[ ,]+(?:c['’ ]?est (?:pour ça|vrai|ça)|mais|et|je (?:sais|suis|le)|j['’ ]?en ai)/i.test(u)) return "";
     if (!/^(\*[^*]*\*\s*)?(oui|ouais|d['’]accord|ok|okay|volontiers|avec plaisir|bien sûr|allons-y|vas-y|carrément|go|pourquoi pas|je te suis|montre-moi|fais-moi)/i.test(u)) return "";
-    const prev = String(prevMsg.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "");
+    const prev = String(prevMsg.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\([^()]*\)/g, " "); // sa (pensée) n'est pas une proposition
     const sents = prev.replace(/[*«»()]/g, " ").split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
     const prop = sents.filter((x) => /\b(je te (fais|montre|propose|emmène|offre|sers)|on (va|commence|pourrait|se)|viens|allons|suis-moi|tu veux|ça te dit|on y va|d['’]abord)\b/i.test(x)).slice(-2).join(" ");
     if (!prop) return "";
@@ -9184,7 +9195,7 @@
       const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), user: String((st && st.userName) || "").trim(), format: normalizeRpFormat }); } catch (_) { return t; } };
       const unify = (t00) => { if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
-      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim() }) : t; } catch (_) { return t; } };
+      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim(), kin: roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "" }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /(?:\n\[|• )Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;

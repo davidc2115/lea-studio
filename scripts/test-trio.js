@@ -90,3 +90,15 @@ test("pensée : demandée chez l'une des deux tant qu'elles n'en ont pas", () =>
   const av = [A(sofia.greeting), U("ok"), A("[Sofia] : *Je ris.* (Enfin.. il ose.)\n[Élodie] : « Oui. »"), U("ok"), A("[Sofia] : *Je souris.*\n[Élodie] : « Non. » (Je mens très mal.)"), U("ok")]; assert.ok(!/\(pensée\)/.test(D.note({ c: sofia, user: "David", messages: av, etat: {} })));
   const o = D.clean("[Sofia] : *Je prends ta main.* « Viens. » (Il tremble autant que moi.)\n[Élodie] : *Je ferme la porte.* « Enfin seuls. »", [A(sofia.greeting), U("ok")], sofia, {}); assert.match(o, /\(.{3,12}tremble/);
 });
+test("duos : « vos culottes » compte pour chacune, sa proposition va à la bonne, et le compte des mains ne s'écrit pas", () => {
+  const n = (m) => D.note({ c: sofia, user: "David", messages: m, etat: {} }), B0 = [A(sofia.greeting), U("je vous embrasse"), A("[Sofia] : *Je ris, ma jupe froissée.* « Encore. »\n[Élodie] : *Je me colle à toi, dans ma robe.* « À moi. »")];
+  const a = n(B0.concat([U("je fais glisser vos culotte au sol")])); assert.equal((a.match(/retiré : culotte/g) || []).length, 2, a); assert.match(a, /jamais récités/); assert.ok(!/le mouvement s'écrit/.test(D.system(sofia, { user: "David", messages: B0, memory: [] })));
+  const p = n(B0.concat([U("je souris à Sofia puis Élodie que dirais tu de prendre sa place")])); assert.match(p, /Il propose quelque chose à Élodie \(« que dirais tu de prendre sa place »\)/); assert.match(p, /dans cet ordre : \[Élodie\]/);
+  assert.match(n(B0.concat([U("alors embrasser moi toutes les deux")])), /Il vous demande quelque chose \(« embrassez-moi »\) : vous le faites/);
+});
+test("duos : réponses trop courtes et mots d'ordre qui passent de l'une à l'autre", () => {
+  const s = [A(sofia.greeting), U("ok"), A("[Sofia] : *Je ferme les yeux.* « Continue. »\n[Élodie] : *Je t'embrasse.* « Ne t'arrête pas. »"), U("ok"), A("[Élodie] : *Je me serre.* « Continue. »\n[Sofia] : *Je ris.* « Ne t'arrête pas. »"), U("ok")], m = D.note({ c: sofia, user: "David", messages: s, etat: {} });
+  assert.match(m, /Répliques usées, plus aucune des deux ne les dit : « Continue », « Ne t'arrête pas »/); assert.match(m, /Vos dernières réponses étaient trop courtes \(\d+ et \d+ mots\)/);
+  const o = D.clean("[Sofia] : *J'attrape ton bras et je t'attire vers la fenêtre.* « Ne t'arrête pas. »\n[Élodie] : *Je tire le rideau d'un coup sec et je viens dans ton dos.* « Ne t'arrête pas. On a toute la nuit. »", [A(sofia.greeting), U("ok")], sofia, { user: "David" }); assert.equal((o.match(/Ne t'arrête pas/g) || []).length, 1, o); assert.match(o, /On a toute la nuit/);
+  const q = D.clean("[Sofia] : *Ma main quitte ton poignet pour remonter vers ton poignet, et je me penche vers ton oreille.* « Tu as trouvé ? »\n[Élodie] : *Ma main quitte ton bras pour pousser la porte de la chambre.* « C'est ici. »", [A(sofia.greeting), U("ok")], sofia, { user: "David" }); assert.ok(!/quitte/.test(q), q); assert.match(q, /Je pousse la porte de la chambre/);
+});
