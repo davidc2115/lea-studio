@@ -34,29 +34,20 @@ test("every duo prompt transmits both characters' exact adult ages", () => {
   }
 });
 
-test("non-twin family duos keep age and appearance contrast instructions", () => {
-  const family = duos.filter((d) => d.duo_blood && !/jumelle/i.test(d.duo_type || ""));
-  assert.ok(family.length > 0, "family duos must exist");
-  for (const duo of family) {
+test("no duo of the catalogue is a family any more", () => {
+  for (const d of duos) { assert.ok(!d.duo_blood && !/jumelle|soeurs$|mere-fille/.test(d.duo_type || ""), d.id); assert.notEqual(d.duo[0].name.split(" ").pop(), d.duo[1].name.split(" ").pop(), d.id); }
+});
+
+test("duos keep age and appearance contrast instructions", () => {
+  for (const duo of duos) {
     const prompt = window.leaDuoAnimeTags(duo);
     const [a, b] = duo.duo;
     const gap = Math.abs(Number(a.age) - Number(b.age));
-    if (gap >= 2 && gap < 8) assert.ok(prompt.includes("slightly different ages"), `${duo.id}: missing subtle age contrast`);
-    if (gap >= 4 && gap < 8) assert.ok(prompt.includes("slightly older than her companion"), `${duo.id}: missing subtle maturity cue`);
     if (gap >= 8) {
       assert.ok(prompt.includes("age difference:1.2"), `${duo.id}: missing age-gap emphasis`);
       assert.ok(prompt.includes("mature face, older than her companion"), `${duo.id}: missing older-character maturity cue`);
     }
-  }
-});
-
-test("twins remain visually identical and same-aged without disabling exact ages", () => {
-  const twins = duos.filter((d) => /jumelle/i.test(d.duo_type || ""));
-  assert.ok(twins.length > 0, "twin duos must exist");
-  for (const duo of twins) {
-    const prompt = window.leaDuoAnimeTags(duo);
-    assert.ok(prompt.includes("identical twins") && prompt.includes("same face") && prompt.includes("same age"), duo.id);
-    assert.equal(Number(duo.duo[0].age), Number(duo.duo[1].age), duo.id);
+    assert.ok(!/identical twins|same face/.test(prompt.replace(/different faces?|not the same face/g, "")), duo.id);
   }
 });
 
@@ -85,14 +76,6 @@ test("every conversation duo scene keeps both women, both exact ages and the sce
       for (const person of duo.duo) assert.ok(pos.includes(`exactly ${person.age} years old`), `${duo.id}: missing age of ${person.name}`);
       assert.ok(pos.includes("green hoodie") && pos.includes("wooden cabin"), `${duo.id}: scene details lost`);
     }
-  }
-});
-
-test("conversation prompt keeps twins identical and does not apply age contrast to them", () => {
-  for (const duo of duos.filter((d) => /jumelle/i.test(d.duo_type || ""))) {
-    const [pos] = buildScene(duo, scene(false)).split(" ### ");
-    assert.ok(pos.includes("identical twins"), duo.id);
-    assert.ok(!pos.includes("age difference"), duo.id);
   }
 });
 

@@ -841,7 +841,13 @@ function scenePhotoChooser(c) {
 function imageErrorText(e, max) {
   const m = String((e && e.message) || e || "");
   const motif = m.match(/Motif AI Horde : « ([\s\S]*?) »/);
-  return motif ? "refus d'AI Horde — " + motif[1] : m.slice(0, max || 200);
+  // « Cloudflare : clé… » était coupé avant la raison (clé refusée ? quota ? filtre ?) : chaque moteur a sa phrase, entière
+  const cf = m.match(/(?:\| |^)Cloudflare\s*:\s*([\s\S]+)$/);
+  const cfTxt = cf ? "Cloudflare : " + cf[1].trim().slice(0, 220) + (/filtre/.test(cf[1]) ? " (tenue ou pose qu'il n'accepte pas)" : "") : "";
+  const horde = motif ? (/nsfw/.test(motif[1]) ? "AI Horde a censuré l'image (« nsfw » : trop osée pour une photo habillée, essaie une autre tenue ou une autre pose)" : "refus d'AI Horde — " + motif[1])
+    : cf ? m.slice(0, cf.index).replace(/^AI Horde:\s*/, "").trim().slice(0, 200) : "";
+  if (motif || cf) return [horde, cfTxt].filter(Boolean).join(" · ");
+  return m.slice(0, max || 200);
 }
 /**
  * Correction des couleurs d'une illustration manga, dans l'app (testable ici, contrairement au code Android) :
@@ -2049,7 +2055,7 @@ async function levelReward(c, at, force) {
       if (!prev.scene) window.leaSaveImgMeta(stored, Object.assign({}, prev, { scene: { src: "Récompense du niveau " + at + (r.anime ? " (manga)" : " (photo)"),
         action: r.pose || r.anime || "", outfit: r.outfitEn || r.outfitExtra || r.anime || "", place: placeEn, extra: [lightEn, r.moodEn].filter(Boolean).join(", "), nsfw: false, withMan: false } }));
     } catch (_) {}
-    persistImageToCharacter(charId, stored, c);
+    persistImageToCharacter(charId, stored, c, { noAutoCover: true }); // une récompense ne devient jamais photo de profil toute seule
     appendSceneImageToChat(charId, stored);
     rewardCaption(charId, "*" + first + " t’envoie une " + (r.anime ? "illustration" : "photo") + "* " + r.caption);
     toast("🎁 Récompense de " + first + " ajoutée à la conversation et à sa galerie.", 4000);

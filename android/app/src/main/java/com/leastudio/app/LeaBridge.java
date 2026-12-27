@@ -1254,6 +1254,7 @@ public class LeaBridge {
                             key = hordeAnimeBlocking((cfBehind ? "[[quick]] " : "") + "[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
                         }
                     }
+                    String cfFirstWhy = ""; // refus ou panne de Cloudflare au 1er passage : la même demande n'est pas renvoyée après AI Horde
                     if (!anime && cfFirst && !baseKey.startsWith("gallery:") && cfFallback != null && !cfFallback.optString("token").isEmpty()) {
                         try {
                             GenService.status(ctx, "Cloudflare (FLUX)…");
@@ -1264,6 +1265,7 @@ public class LeaBridge {
                             key = null;
                             // Raison affichée (quota épuisé sur toutes les clés, compte refusé…) au lieu d'un repli muet
                             String why = String.valueOf(cfFirstErr.getMessage());
+                            cfFirstWhy = why;
                             if (why.length() > 90) why = why.substring(0, 90);
                             LAST_CF_ERROR = why;
                             GenService.status(ctx, "Cloudflare : " + why + " → AI Horde…");
@@ -1319,6 +1321,8 @@ public class LeaBridge {
                         // Manga : repli seulement pour une scène habillée, et jamais après une censure ou un retrait
                         if (anime && (animeNsfw || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("csam") || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("censur") || String.valueOf(hordeErr.getMessage()).startsWith("Retirée"))) throw hordeErr;
                         GenService.status(ctx, anime ? "AI Horde saturé → manga via Cloudflare…" : "AI Horde indisponible → Cloudflare…");
+                        if (!cfFirstWhy.isEmpty() && !cfFirstWhy.contains("délai") && !cfFirstWhy.contains("http 5"))
+                            throw new java.io.IOException(String.valueOf(hordeErr.getMessage()) + " | Cloudflare : " + cfFirstWhy);
                         try {
                             key = cloudflareBlocking(cfFallback, charId);
                             provider = anime ? "Cloudflare · manga" : "Cloudflare";
@@ -1327,10 +1331,34 @@ public class LeaBridge {
                         }
                     }
                     boolean faceFixed = false;
+                    // Visage hors du cadre (récompense « selfie » coupée à la bouche) : un seul nouvel essai, la meilleure des deux est gardée
+                    final boolean wantFace = spec.optBoolean("wantFace", false) && !anime && !upscale && !baseKey.startsWith("gallery:") && key != null;
+                    boolean faceSeen = !wantFace || hasFace(key);
+                    if (!faceSeen) {
+                        try {
+                            GenService.status(ctx, "Visage hors du cadre, je refais la photo…");
+                            String k2;
+                            if (provider.startsWith("Cloudflare")) {
+                                JSONObject c2 = new JSONObject(cfFallback.toString());
+                                String cp = "Her whole head, hair and face are inside the picture, with space above her head. " + c2.optString("prompt");
+                                c2.put("prompt", cp.length() > 2048 ? cp.substring(0, 2048) : cp);
+                                k2 = cloudflareBlocking(c2, charId);
+                            } else k2 = hordeGenerateBlocking(spec.optString("promptHead", prompt1), charId, charId, ref, hordeKey, registered, ref.length() > 100 ? 0.9 : 1.0, prog);
+                            if (k2 != null && k2.startsWith("gallery:")) {
+                                faceSeen = hasFace(k2);
+                                try { deleteGalleryImage(faceSeen ? key : k2); } catch (Exception ignored) {}
+                                if (faceSeen) key = k2;
+                            }
+                        } catch (Exception keepFirst) { /* on garde la première */ }
+                    }
                     final String usedModel = key != null ? MODEL_OF.getOrDefault(key, "") : "";
                     String metaOut = meta;
                     if (!usedModel.isEmpty()) {
                         try { JSONObject mo = meta.isEmpty() ? new JSONObject() : new JSONObject(meta); mo.put("model", usedModel); metaOut = mo.toString(); } catch (Exception ignoredMeta) {}
+                    }
+                    if (wantFace) {
+                        // Lu par l'appli : une photo sans visage ne devient jamais photo de profil toute seule
+                        try { JSONObject mo = metaOut.isEmpty() ? new JSONObject() : new JSONObject(metaOut); mo.put("face", faceSeen); metaOut = mo.toString(); } catch (Exception ignoredMeta) {}
                     }
                     if (faceFix && !upscale && "AI Horde".equals(provider)) {
                         try {
@@ -1826,6 +1854,32 @@ public class LeaBridge {
             return null;
         } finally {
             if (top != null && top != src) top.recycle();
+        }
+    }
+
+    /** Un visage (même petit) est-il dans l'image ? Image entière puis haut agrandi. Illisible → vrai (on ne refait rien). */
+    private boolean hasFace(String key) {
+        android.graphics.Bitmap b = null;
+        try {
+            b = decodeDataUrl(loadGalleryImage(key), false);
+            if (b == null) return true;
+            for (float part : new float[] { 1f, .6f, .36f }) {
+                int sh = Math.round(b.getHeight() * part);
+                double k = Math.min(4.0, 1280.0 / Math.max(b.getWidth(), sh));
+                int w = ((int) Math.round(b.getWidth() * k)) & ~1, h = (int) Math.round(sh * k);
+                android.graphics.Bitmap rgb = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.RGB_565);
+                try {
+                    new android.graphics.Canvas(rgb).drawBitmap(b, new android.graphics.Rect(0, 0, b.getWidth(), sh), new android.graphics.Rect(0, 0, w, h), new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+                    android.media.FaceDetector.Face[] f = new android.media.FaceDetector.Face[3];
+                    int n = new android.media.FaceDetector(w, h, 3).findFaces(rgb, f);
+                    for (int i = 0; i < n; i++) if (f[i] != null && f[i].confidence() >= .3f) return true;
+                } finally { rgb.recycle(); }
+            }
+            return false;
+        } catch (Throwable t) {
+            return true;
+        } finally {
+            if (b != null) b.recycle();
         }
     }
 
@@ -2726,8 +2780,9 @@ public class LeaBridge {
             final boolean faceMode = promptWork.contains("[[mode:face]]");
             promptWork = promptWork.replace("[[mode:face]]", "").trim();
             // Cadrage mi-cuisses (poses poitrine / fesses) : pas de consigne « plein pied »
-            final boolean mediumFrame = promptWork.contains("[[frame:medium]]");
-            promptWork = promptWork.replace("[[frame:medium]]", "").trim();
+            final boolean selfieFrame = promptWork.contains("[[frame:selfie]]");
+            final boolean mediumFrame = selfieFrame || promptWork.contains("[[frame:medium]]");
+            promptWork = promptWork.replace("[[frame:medium]]", "").replace("[[frame:selfie]]", "").trim();
             // Classification NSFW explicite transmise par le pipeline JS pour chaque scène photo.
             // Défaut false : une photo réaliste ordinaire reste SFW ; le manga conserve son propre mode.
             boolean animeNsfw = false;
@@ -2817,7 +2872,8 @@ public class LeaBridge {
             }
             String baseNegative = "painting, digital painting, illustration, artstation, anime, manga, cartoon, comic, 3d render, cgi, video game character, fantasy costume, armor, surreal, doll, plastic skin, drawing, airbrushed, pregnant, pregnancy belly, baby bump, headshot, bust crop, cropped head, head out of frame, headless, blurry, deformed, extra limbs, nude, topless, nipples, genitals";
             if (faceMode) baseNegative = "painting, illustration, anime, cartoon, 3d render, cgi, doll, plastic skin, airbrushed, blurry, deformed, nude, nipples";
-            if (mediumFrame) baseNegative = baseNegative.replace("headshot, bust crop, ", "headshot, ");
+            if (selfieFrame) baseNegative = baseNegative.replace("headshot, bust crop, ", "");
+            else if (mediumFrame) baseNegative = baseNegative.replace("headshot, bust crop, ", "headshot, ");
             // En scène adulte déclarée NSFW, ne pas réintroduire une interdiction de nudité dans les négatifs.
             final boolean requestNsfw = animeMode || animeNsfw;
             if (requestNsfw && !animeMode) {
@@ -2837,7 +2893,7 @@ public class LeaBridge {
                 ? "RAW photo, photorealistic close-up portrait photograph, " + positivePart + ", detailed eyes, natural skin texture, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative
                 : "RAW photo, photorealistic, 35mm DSLR photograph, " + positivePart + ", (face visible:1.2), "
-                + (mediumFrame ? "medium shot, sensual framing, " : wideMode ? "wide shot, both women framed from head to knees, both faces visible, " : "full length head to feet, shoes visible, ")
+                + (selfieFrame ? "waist-up selfie, whole head in frame, " : mediumFrame ? "medium shot, sensual framing, " : wideMode ? "wide shot, both women framed from head to knees, both faces visible, " : "full length head to feet, shoes visible, ")
                 + "natural lighting, natural skin texture, film grain, sharp focus ### "
                 + (extraNegative.isEmpty() ? "" : extraNegative + ", ") + baseNegative);
             payload.put("params", params);

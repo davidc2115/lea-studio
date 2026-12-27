@@ -1,0 +1,255 @@
+/*
+ * Duos : deux femmes et le joueur dans la même scène.
+ *
+ * Avant : les duos gardaient l'ancienne consigne (10 000 caractères : « Tu incarnes Sofia & Élodie (femme) », « tu parles
+ * à la 1re personne pour elle ») et aucun des suivis des personnages seuls. Les deux femmes avaient la même voix, l'une
+ * disparaissait, et personne ne savait laquelle il tenait par la taille.
+ * Ce que disent les guides (scènes à plusieurs, jeux de rôle à plusieurs personnages) : une étiquette par personne qui
+ * parle, le prénom plutôt que « elle » dès qu'il y a deux femmes, une voix franchement différente pour chacune, la place
+ * de chaque corps posée tôt et tenue, un rôle précis pour celle qui n'est pas au premier plan.
+ *   parse(texte, prénoms)       → qui dit quoi
+ *   view(messages, i, prénoms)  → la conversation vue par UNE des deux : tous les suivis existants (contact, accord,
+ *                                 tenue, gestes commencés, redites) marchent alors pour chacune séparément
+ *   system / note / memoryRule  → la consigne, le mémo unique et le carnet
+ *   clean(réponse, messages, c) → chacune sa bulle, au « je », sans redites
+ */
+(function () {
+  "use strict";
+  const fold = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[’‘]/g, "'").replace(/œ/g, "oe");
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const bare = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Mémo|Note de jeu|Sens de son message|Écris)[\s\S]*$/, "");
+  const C = () => window.leaConv, V = () => window.leaVoix || null;
+  const names = (c) => c.duo.map((p) => String(p.name || "").split(" ")[0]);
+  const talk = (l) => (Array.isArray(l) ? l : []).filter((m) => m && (m.role === "user" || m.role === "assistant") && bare(m.content).trim() && !(C() && C().photo(m)));
+  const low = (t) => String(t || "").trim().replace(/^([A-ZÀ-Ý])(?=[a-zà-ÿ])/, (m) => m.toLowerCase());
+  const de = (n) => (/^[AEIOUYHÉÈÊÂÎÔ]/i.test(n) ? "d'" : "de ") + n;
+
+  // ---------- 1. Qui dit quoi ----------
+  /** [{ who, text }] dans l'ordre ; who = "" pour une narration sans propriétaire. Autres prénoms étiquetés : ignorés. */
+  function parse(text, n) {
+    const t = bare(text).replace(/\r/g, ""), N = n.map(esc).join("|"), out = [];
+    // [Sofia] : / *[Sofia] :* / **Sofia** : / Sofia : en début de ligne
+    const re = new RegExp("(?:(?<=^|\\n)[ \\t]*\\*{1,2}[ \\t]*)?\\[[ \\t]*([^\\]\\n]{1,40}?)[ \\t]*\\]\\*{0,2}[ \\t]*:?(?:\\*{1,2}(?=\\s|$))?|(?<=^|\\n)[ \\t]*\\*{0,2}(" + N + ")\\*{0,2}[ \\t]*:(?:\\*{1,2}(?=\\s|$))?", "g");
+    const who = (x) => { const f = fold(x).replace(/[^a-z\s&-]+/g, " ").trim().split(/[\s&]+/)[0]; return n.find((k) => fold(k) === f) || null; };
+    let last = 0, cur = "", m;
+    const push = (w, s) => { if (w !== null && s.trim()) out.push({ who: w, text: fixStars(s) }); };
+    while ((m = re.exec(t))) { push(cur, t.slice(last, m.index)); cur = who(m[1] || m[2]); last = re.lastIndex; if (!m[0]) re.lastIndex++; }
+    push(cur, t.slice(last));
+    // « *Élodie prend ta main.* » sans étiquette, ou dans la bulle de l'autre : c'est le geste d'Élodie
+    const res = [];
+    out.forEach((s) => s.text.split(/\n+/).forEach((line) => {
+      if (!line.trim()) return; const k = line.match(new RegExp("^[ \\t]*\\*?[ \\t]*(" + N + ")(?![\\wÀ-ÿ])(?![ \\t]*(?:et|&|,)[ \\t]+(?:" + N + ")(?![\\wÀ-ÿ]))", "i")), own = k && who(k[1]);
+      const w = own && own !== s.who && !/(?<![\wÀ-ÿ])(?:je|j'|j’|me|m'|mon|ma|mes)(?![\wÀ-ÿ])/i.test(line.replace(/«[^»]*»/g, "")) ? own : s.who, p = res[res.length - 1];
+      if (p && p.who === w) p.text += "\n" + line.trim(); else res.push({ who: w, text: line.trim() });
+    }));
+    return res;
+  }
+  // Étoile laissée seule par l'étiquette (« *[Sofia] :* « Enfin. » »)
+  function fixStars(s) { const t = s.trim(); return (t.match(/\*/g) || []).length % 2 ? (/^\*(?!\S)|^\*\s*«/.test(t) ? t.replace(/^\*\s*/, "") : /\*$/.test(t) && !/\*[^*]+\*$/.test(t) ? t.replace(/\s*\*$/, "") : t) : t; }
+  const joinTags = (segs) => segs.map((s) => (s.who ? "[" + s.who + "] : " : "") + s.text).join("\n");
+
+  // ---------- 2. La conversation vue par une seule des deux ----------
+  const BOTH = /(?<![a-z])(?:vous|vos|votre|toutes les deux|les deux|l'une et l'autre|ensemble|mes deux)(?![a-z])/;
+  /** Morceau du message du joueur qui concerne n[i] : « je prends Sofia par la taille et je tends la main vers Élodie ». */
+  function hisPart(text, i, n) {
+    const parts = String(text || "").replace(/[’‘]/g, "'").split(/(?<=[.!?…,;\n])\s+|\s+(?=(?:et|puis|tandis que|pendant que)\s+(?:je|j'|ma|mes|tu|vous|avec|de)(?![\wÀ-ÿ]))/), me = fold(n[i]), other = fold(n[1 - i]), out = []; let to = 2;
+    parts.forEach((p) => { const f = " " + fold(p) + " ", a = new RegExp("(?<![a-z])" + esc(me) + "(?![a-z])").test(f), b = new RegExp("(?<![a-z])" + esc(other) + "(?![a-z])").test(f);
+      if (BOTH.test(f) || (a && b)) to = 2; else if (a) to = i; else if (b) to = 1 - i;
+      // Il parle d'elle à la 3e personne (« je l'embrasse, ma main dans son dos ») : « te / ton » pour les suivis
+      if (to === i) p = p.replace(/(?<![\wÀ-ÿ])([Jj]e )l'(?=[a-zà-ÿ])/g, "$1t'").replace(/(?<![\wÀ-ÿ])([Jj]e )(?:la|lui) (?=[a-zà-ÿ])/g, "$1te ").replace(/(?<![\wÀ-ÿ])(son|sa|ses) (?=[a-zà-ÿ])/g, (z, d) => ({ son: "ton ", sa: "ta ", ses: "tes " }[d])).replace(/(?<![\wÀ-ÿ])elle(?![\wÀ-ÿ])/g, "toi");
+      if (to === 2 || to === i) out.push(p); });
+    return out.join(" ").trim();
+  }
+  // Récit au passé simple (« Elle éclata de rire et désigna… ») : au présent, dans les gestes seulement
+  const PS = { fit: "fait", prit: "prend", mit: "met", vint: "vient", tint: "tient", eut: "a", fut: "est", put: "peut", vit: "voit", sortit: "sort", sentit: "sent", répondit: "répond", descendit: "descend", tendit: "tend", attendit: "attend", rendit: "rend", perdit: "perd", entendit: "entend", rejoignit: "rejoint", ouvrit: "ouvre", offrit: "offre", suivit: "suit", reprit: "reprend", surprit: "surprend", retint: "retient", revint: "revient", assit: "assoit" };
+  const NOTPS = /^(?:pyjama|cinéma|sofa|villa|agenda|extra|caméra|véranda|opéra|mascara|cela|tequila|vodka|panorama|drama|chia|voila|delta|[a-zà-ÿ]*(?:er|ir|dr|vr|ettr|attr|[ouve]*(?:ver|cour|pour|mour)r)a)$/;
+  const now = (g) => g.replace(/(?<![\wÀ-ÿ])([a-zà-ÿ]{3,}a|fit|prit|mit|vint|tint|eut|fut|put|vit|[a-zà-ÿ]+(?:rtit|ntit|ndit|rdit|gnit|vrit|frit|uivit|prit|tint|vint)|assit)(?![\wÀ-ÿ'’-])/g, (w) => (PS[w] || (/a$/.test(w) && !NOTPS.test(w) ? w.slice(0, -1).replace(/ç$/, "c").replace(/ge$/, "g") + "e" : w)));
+  /** Passage de `first` remis au « je » et au présent. « Elle » n'est elle-même que si le passage n'a aucun « je » :
+   *  dans « *Elle te sourit pendant que je t'embrasse* », c'est l'autre. */
+  function mine(text, first) {
+    const v = V(), fil = window.leaFil; if (!v) return text;
+    const out = String(text || "").replace(/«[^»]*»|\([^()]*\)/g, " "), self = /(?<![\wÀ-ÿ])(?:je|j'|j’|me|m'|m’|mon|ma|mes|moi)(?![\wÀ-ÿ])/i.test(out);
+    let t = String(text || ""); try { if (fil && fil.presentTense) t = t.replace(/\*[^*]+\*/g, (g) => now(fil.presentTense(g))); } catch (_) {}
+    if (!self) return v.self1(t, first);
+    // « *Elle rougit et ajoute, la voix plus douce :* « Même si… » » : la phrase qui suit est la sienne, « elle » aussi
+    t = t.replace(/\*\s*Elle(?![\wÀ-ÿ])[^*]*(?:ajout|murmur|voix|chuchot|souffl|lâch)[^*]*\*(?=\s*«)/g, (g) => v.self1(g, first));
+    return v.self1(t.replace(/(?<![\wÀ-ÿ])([Ee])lle(?![\wÀ-ÿ])/g, "$1\u0001lle"), first).replace(/\u0001/g, "");
+  }
+  function view(messages, i, n) {
+    return talk(messages).map((m) => {
+      if (m.role === "user") { const t = hisPart(bare(m.content), i, n); return t ? { role: "user", content: t, ts: m.ts } : { role: "user", content: "…", ts: m.ts }; }
+      let t = parse(m.content, n).filter((s) => s.who === n[i]).map((s) => s.text).join("\n");
+      if (t) { try { t = mine(t, n[i]); } catch (_) {} }
+      return t ? { role: "assistant", content: t, ts: m.ts } : null;
+    }).filter(Boolean);
+  }
+  /** À qui il parle dans ce message : prénom, ou "" (aux deux, ou sans le dire). */
+  function addressee(text, n) {
+    const f = " " + fold(String(text || "").replace(/\([^()]*\)|\[[^\]]*\]/g, " ")) + " "; if (BOTH.test(f)) return "";
+    const h = n.filter((k) => new RegExp("(?<![a-z])" + esc(fold(k)) + "(?![a-z])").test(f)); return h.length === 1 ? h[0] : "";
+  }
+
+  // ---------- 3. Chacune comme un personnage à part entière ----------
+  function solo(c, i) {
+    const p = c.duo[i], first = names(c)[i], line = (String(c.personality || "").match(new RegExp("^- " + esc(first) + "[^:\\n]*:\\s*([^\\n]+)", "m")) || [])[1] || "";
+    return { id: String(c.id || "") + "#" + i, name: p.name, age: p.age, temperament: p.temperament || c.temperament || "", physique: p.physique || {}, appearance: p.appearance || "", personality: line ? "Tempérament : " + String(p.temperament || "").replace(/_/g, " ") + ". " + line : "", tags: [], role: p.role || "", trait: line, blood_relation: c.blood_relation === true || c.duo_blood === true };
+  }
+  const group = (p) => { try { return window.leaTempGroup ? window.leaTempGroup(p) : "neutre"; } catch (_) { return "neutre"; } };
+  // Lien de famille entre elles, écrit dans la conversation (anciennes histoires de jumelles ou de mère et fille)
+  function kinTalk(messages, n) {
+    const N = n.map((x) => esc(fold(x))).join("|"), K = new RegExp("(?<![a-z])(?:(?:vraies? |soeurs? )?jumelles?(?![a-z])|(?:vous etes|on est|nous sommes|deux) (?:vraiment )?soeurs?(?![a-z])|mere et (?:sa |la )?fille|(?:ma|ta|sa) (?:grande |petite )?(?:soeur|fille|mere|jumelle),? (?:" + N + ")(?![a-z])|(?:" + N + "),? (?:c'est |est )?(?:ma|ta|sa) (?:grande |petite )?(?:soeur|fille|mere|jumelle)(?![a-z])|maman(?![a-z]))");
+    // Affirmé, pas seulement demandé ou nié (« vous êtes mère et fille ? » « Non, associées. »)
+    return talk(messages).slice(-30).some((m) => (fold(bare(m.content)).match(/[^.!?…\n«»*]+[.!?…]*/g) || []).some((s) => K.test(s) && !/\?/.test(s) && !/(?<![a-z])(?:pas|ni|non|aucune?|jamais|comme des|presque)(?![a-z])/.test(s)));
+  }
+  /** Scènes intimes à trois : deux femmes de 21 ans et plus, sans aucun lien de famille. */
+  function grown(c, messages) { return c.duo_blood !== true && c.blood_relation !== true && c.duo.every((p) => Number(p.age) >= 21) && !kinTalk(messages || [], names(c)); }
+
+  // ---------- 4. Où en est la scène ----------
+  const HIS_END = /(?<![a-z])(?:je (?:jouis|viens(?= (?:en|dans|sur|avec))|me vide|finis en|n'en peux plus)|j'ai joui|mon orgasme|on (?:souffle|se rhabille|se releve|s'arrete)|je me (?:rhabille|releve|laisse retomber)|je reprends mon souffle|le lendemain|plus tard)(?![a-z])/;
+  const GO = /(?<![a-z])(?:queue|bite|sexe|chatte|clito|seins?|cuisses?|culotte|suc\w+|lech\w+|caress\w+|embrass\w+|penetr\w+|encore|continue|recommence)(?![a-z])/;
+  /** "" | "acte" | "apres" | "fini" — l'orgasme de l'une n'arrête pas la scène : seule sa fin à lui, ou son arrêt, compte. */
+  function phase(messages) {
+    const l = talk(messages); let end = -1, go = -1; const s = window.leaScene ? window.leaScene.state(l.slice(-40)) : { phase: "" };
+    l.forEach((m, i) => { if (m.role !== "user") return; const f = fold(bare(m.content)); if (HIS_END.test(f)) end = i; else if (GO.test(f)) go = i; });
+    if (end < 0 || go > end) return s.phase ? "acte" : ""; if (!s.phase && !l.slice(Math.max(0, end - 10), end).some((m) => GO.test(fold(bare(m.content))))) return "";
+    return l.length - 1 - end <= 3 ? "apres" : "fini";
+  }
+  const POST = [["à genoux", /je (?:me mets|suis|tombe|me laisse tomber) a genoux|je m'agenouille/], ["à califourchon sur lui", /califourchon|je te chevauche|je (?:monte|grimpe|m'assois|m'installe) sur (?:toi|tes (?:genoux|cuisses))/], ["allongée", /je m'(?:allonge|etends)|je me couche|je suis allongee|(?:t'allonge|te couche)(?![a-z])/], ["assise", /je m'(?:assois|assieds|installe)|je suis assise|je me rassois/], ["debout", /je me (?:leve|releve|redresse)|je suis debout|je reste debout/]];
+  const NEAR = [["derrière lui", /derriere toi|dans ton dos|contre ton dos/], ["tout contre lui", /contre toi|contre ton (?:torse|flanc|epaule)|dans tes bras|me (?:blottis|colle)/], ["face à lui", /face a toi|devant toi/], ["à côté de lui", /a cote de toi|pres de toi|a ta (?:droite|gauche)/]];
+  /** Posture d'une des deux, d'après ses propres gestes : « à genoux, derrière lui ». */
+  function posture(v) {
+    let p = "", w = ""; v.slice(-14).forEach((m) => { const f = fold(m.role === "assistant" ? m.content.replace(/«[^»]*»/g, " ") : m.content); if (m.role === "assistant") { POST.forEach(([k, re]) => { if (re.test(f)) { p = k; w = ""; } }); NEAR.forEach(([k, re]) => { if (re.test(f)) w = k; }); } else if (/(?<![a-z])(?:je t'allonge|je te couche)/.test(f)) p = "allongée"; });
+    return [p, /sur lui/.test(p) ? "" : w].filter(Boolean).join(", ");
+  }
+  const third = (t) => String(t || "").replace(/(?<![\wÀ-ÿ])ta(?![\wÀ-ÿ])/g, "sa").replace(/(?<![\wÀ-ÿ])ton(?![\wÀ-ÿ])/g, "son").replace(/(?<![\wÀ-ÿ])tes(?![\wÀ-ÿ])/g, "ses").replace(/en toi/g, "en elle").replace(/la tienne/g, "la sienne");
+  /** Celle qui ouvre cette fois : celle à qui il parle, sinon celle qui n'a pas ouvert la dernière réponse. */
+  function lead(messages, n) {
+    const l = talk(messages), last = l[l.length - 1], to = last && last.role === "user" ? addressee(bare(last.content), n) : ""; if (to) return to;
+    const op = l.filter((m) => m.role === "assistant").slice(-1).map((m) => (parse(m.content, n).find((s) => s.who) || {}).who)[0]; return op === n[0] ? n[1] : n[0];
+  }
+
+  // ---------- 5. Mémo unique, collé à son dernier message ----------
+  /** x : { c, user, woman, messages, etat, sense, photo, refus } */
+  function note(x) {
+    const c = x.c, n = names(c), M = x.messages, l = talk(M), L = [], K = C(), last = bare((l[l.length - 1] || {}).content || ""), ph = phase(M), ok = grown(c, M), e = x.etat || {};
+    const to = addressee(last, n), first = lead(M, n), other = n.find((k) => k !== first), him = x.user || "le joueur";
+    if (x.sense) L.push(x.sense);
+    const ans = K.answer(l); if (ans) L.push(ans.replace(/Ta réponse/g, "Sa réponse").replace(/Tu as ta réponse, claire : dis ce qu'elle te fait, ce que tu en penses, ce que tu sais de cette histoire\./, "La réponse est claire : dites ce qu'elle vous fait, chacune à sa façon."));
+    else if (/\?/.test(last.replace(/\([^()]*\)/g, " "))) L.push("Il pose une question" + (to ? " à " + to : "") + " : " + (to || first) + " y répond franchement d'abord, l'autre complète ou contredit.");
+    if (/\([^()]{2,400}\)|\[pensée/.test(String((M[M.length - 1] || {}).content || ""))) L.push("Ce qui est noté comme sa pensée intime est dans SA tête : aucune des deux ne l'entend.");
+    if (x.photo) L.push("Juste avant son message, vous lui avez envoyé une photo ; n'en parlez que s'il en parle.");
+    if (e.lieu) L.push("OÙ VOUS ÊTES : " + e.lieu + ".");
+    if (ph !== "apres" && ph !== "fini" && e.position) L.push("Les trois corps : " + String(e.position).slice(0, 220) + ".");
+    // Chacune : place, contact, accord, tenue, geste commencé, redites
+    const hands = [];
+    n.forEach((k, i) => {
+      const v = view(M, i, n), p = solo(c, i), bits = [], ct = K.contact(v), g = K.given(v), w = K.wear(v), pd = K.pending(v), lp = K.loops(v), us = K.gestures(v), hers = v.filter((m) => m.role === "assistant");
+      const po = posture(v); if (po && ph !== "fini") bits.push(po);
+      if (ct) { bits.push("sa main à lui est " + third(ct)); hands.push(k); }
+      const mine = K.herHand(v); if (mine && ok) bits.push("sa main à elle est " + mine);
+      if (w.elle.length || w.off.elle.length) bits.push((w.elle.length ? "elle porte " + w.elle.slice(0, 4).join(", ") : "") + (w.off.elle.length ? (w.elle.length ? " ; " : "") + "retiré : " + w.off.elle.join(", ") : ""));
+      if (g && ok) bits.push("elle lui a dit oui (« " + g + " »), c'est acquis pour elle");
+      if (pd && ok) bits.push("GESTE COMMENCÉ, PAS FINI : sa main est " + (pd.n > 1 ? "revenue " + pd.n + " fois" : "déjà") + " sur " + (/^(?:ceinture|chemise|braguette|veste)$/.test(pd.o) ? "la " : "le ") + pd.o + " " + (him === "le joueur" ? "du joueur" : de(him)) + " ; elle va au bout maintenant, ou elle y renonce en le disant");
+      if (lp.length) bits.push("déjà dit plusieurs fois, à ne pas redire : « " + lp.slice(0, 2).join(" », « ") + " »");
+      if (us.length) bits.push("gestes usés : « " + us.slice(0, 3).map((g0) => low(g0).replace(/\s+(?:sur|sous|dans|vers|contre|à|de|et|le|la|les|un|une|ton|ta|tes|mon|ma|mes)$/, "")).join(" », « ") + " »");
+      const seen = l.filter((m) => m.role === "assistant").slice(-1).some((m) => parse(m.content, n).some((s) => s.who === k)); if (hers.length && !seen) bits.push("elle s'est tue dans la dernière réponse : elle revient dans la scène");
+      if (bits.length) L.push(k.toUpperCase() + " — " + bits.join(" ; ") + ".");
+      if (i === 1 && hands.length === 2) L.push("Ses deux mains sont prises : une sur " + n[0] + ", une sur " + n[1] + ". Aucune autre main à lui dans cette réponse.");
+    });
+    const hw = K.wear(view(M, 0, n)), hw2 = K.wear(view(M, 1, n)), off = Array.from(new Set(hw.off.lui.concat(hw2.off.lui))); if (off.length) L.push("Lui, retiré : " + off.join(", ") + ".");
+    if (Array.isArray(e.refus) && e.refus.length) L.push("Refus déjà exprimés, toujours valables : " + e.refus.slice(-2).join(" ; ") + ".");
+    if (ph === "apres") L.push("LA SCÈNE INTIME EST TERMINÉE : vous reprenez votre souffle tous les trois. Tendresse, humour, un mot vrai de chacune, on se rhabille, on parle ; aucun nouveau geste sexuel.");
+    else if (ph === "fini") L.push("La scène intime est finie depuis plusieurs messages : retour à l'histoire, à vos vies, à ce qui vous réunit. Pas de relance ni d'allusion tant qu'il ne relance pas clairement.");
+    else if (ok && (ph === "acte" || hands.length || K.closeNow(l))) L.push("La scène avance d'un pas, et on voit les trois : " + first + " agit la première ; " + other + " a son rôle précis au même moment (ses mains, sa bouche, sa voix, son regard), puis elles peuvent échanger. Avant d'ajouter un geste, vérifie que la main, la bouche ou la place est libre.");
+    const q = l.filter((m) => m.role === "assistant").slice(-2).filter((m) => /\?\s*[»)*\s]*$/.test(bare(m.content).trim())).length; if (q && ph !== "acte") L.push("Vous l'avez déjà beaucoup questionné : cette fois vous lui DONNEZ quelque chose (un avis, un souvenir, une taquinerie entre vous) et vous finissez dessus.");
+    return "\n[Mémo pour toi seule, qui écris " + n[0] + " et " + n[1] + ", ne le cite pas :\n" + L.map((s) => "• " + s).join("\n") + (L.length ? "\n" : "") +
+      "Écris maintenant la réponse, dans cet ordre : [" + first + "] : … puis [" + other + "] : … (un troisième passage est possible). Dans chaque passage, « je » = celle dont le prénom est entre crochets, « tu » = " + him + " (jamais « " + (x.woman ? "elle / sa" : "il / lui / la sienne") + " » pour " + (x.woman ? "cette joueuse" : "lui") + "), l'autre femme par son prénom ; tout au présent. 80 à 150 mots en tout.]";
+  }
+
+  // ---------- 6. Consigne ----------
+  function looks(p) { const h = p.physique || {}; return [h.morphologie, h.poitrine ? "poitrine " + h.poitrine : "", h.cheveux ? "cheveux " + String(h.cheveux).replace(/^cheveux\s+/i, "") : "", h.yeux ? "yeux " + String(h.yeux).replace(/^yeux\s+/i, "") : "", h.peau || ""].filter(Boolean).join(", "); }
+  const section = (sc, re, stop) => { const m = String(sc || "").split(re)[1]; return m ? m.split(stop || /\n\s*\n(?=\S{1,3} )|🔗|🏠|💬|👗|📖/)[0].replace(/\s+/g, " ").trim() : ""; };
+  /** o : { user, woman, bio, messages, memory: [lignes], long, eng } */
+  function system(c, o) {
+    const n = names(c), M = o.messages || [], him = o.user || "le joueur", blood = c.duo_blood === true, ok = grown(c, M), ph = phase(M), L = [], v = V(), K = C();
+    const sc = String(c.scenario || ""), pov = (t) => { try { return v ? v.pov(t, him) : t; } catch (_) { return t; } };
+    const rel = (sc.match(/Relation\s*:\s*([^\n]+)/) || [])[1] || "";
+    L.push("Tu écris DEUX femmes adultes à la fois, " + n[0] + " et " + n[1] + ", dans un jeu de rôle immersif en français avec " + him + ". Ce sont deux vraies personnes, avec chacune sa vie, sa voix et ses envies : on doit savoir qui parle sans lire l'étiquette.");
+    L.push("QUI EST QUI");
+    c.duo.forEach((p, i) => { const s = solo(c, i); L.push("- [" + n[i] + "] : " + p.name + ", " + (Number(p.age) >= 18 ? p.age + " ans" : "adulte") + (s.role ? ", " + low(pov(s.role)) : "") + ". " + looks(p) + "."); });
+    L.push("- Entre elles : " + (rel ? pov(rel).replace(/\.$/, "") : "amies") + "." + (blood ? " Elles sont de la même famille : jamais aucun geste intime ni sensuel entre elles." : " Elles n'ont aucun lien de famille et ne jouent pas à en avoir un (ni sœurs, ni jumelles, ni mère et fille) : si on le leur propose, l'une d'elles refuse d'une phrase, avec humour, et la scène passe à autre chose."));
+    const lien = section(sc, /Lien avec toi\s*\n/), hist = section(sc, /Leur histoire\s*\n/).split(/(?<=[.!?…])\s+/).filter((x) => !new RegExp("^(?:" + n.map(esc).join("|") + ")[^:.]{0,60}\\d+ ans[^:.]{0,60}:").test(x)).join(" "); if (lien) L.push("- Leur lien avec lui (fait établi) : " + pov(lien).slice(0, 320));
+    L.push("- Le joueur : " + him + ", " + (o.woman ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (o.bio ? " — " + String(o.bio).slice(0, 260) : "") + ". Tu n'écris JAMAIS ses gestes, ses paroles ni ses pensées.");
+    L.push("- Dans le passage " + de(n[0]) + " : « je, mon, ma, mes » = " + n[0] + " ; « tu, ton, ta, tes » = " + him + " ; l'autre femme = « " + n[1] + " », par son prénom. Dans le passage " + de(n[1]) + ", l'inverse. « Elle » seulement quand on ne peut pas se tromper.");
+    if (!o.woman) L.push("- Anatomie : elles, corps de femmes ; lui, corps d'homme. Un geste a toujours un propriétaire et une cible nommés.");
+    c.duo.forEach((p, i) => {
+      const s = solo(c, i), g = group(s), k = v ? v.card(s, g) : null; L.push("LA VOIX " + de(n[i]).toUpperCase() + " (ici « tu » = " + n[i] + ")");
+      if (s.trait) L.push("- Son caractère : " + low(s.trait.replace(/\.$/, "")) + "."); if (k) { L.push("- Ta façon de parler : " + k.v + "."); L.push("- Ton corps parle ainsi : " + k.g + ". On ne te reconnaîtrait pas dans : " + k.j + "."); }
+      if (K) L.push("- Où tu en es avec lui : " + K.evolution(s, g, view(M, i, n)) + (ok && ph !== "fini" ? " Dans un rapprochement : " + low(K.CLOSE[K.arcOf(s, g)][K.stageOf(view(M, i, n)).at]) : ""));
+    });
+    const dep = section(sc, /Scénario de départ\s*\n/, /💬|👗|🎭/); L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi) : " + (hist ? pov(hist).slice(0, 420).replace(/([.!?…])[^.!?…]*$/, "$1") + " " : "") + pov(dep).slice(0, 420).replace(/([.!?…»*])[^.!?…»*]*$/, "$1"));
+    if (o.long) L.push(o.long); if (o.memory && o.memory.length) { L.push("MÉMOIRE DE L'HISTOIRE (état actuel ; fait foi, ne la récite pas)"); L.push(...o.memory); }
+    L.push(writing({ n, ok, over: ph === "apres" || ph === "fini", blood, tipsy: /(?:ivre|pompette|éméchée)[^.\n]{0,80}(?:lucide|tête claire)/i.test(sc) }));
+    return L.join("\n");
+  }
+  function writing(o) {
+    const [a, b] = o.n;
+    return ["COMMENT ELLES RÉPONDENT",
+      "- Elles partent de ce qu'il vient de dire ou de faire ; chacune le prend à sa manière. L'une peut finir la phrase de l'autre, la contredire, la taquiner, la défier : leur complicité s'entend autant que leur envie de lui plaire.",
+      "- Chacune est là dans chaque réponse, avec au moins une parole ou un geste qui change quelque chose. L'une peut tenir le premier rôle, puis elles échangent ; aucune ne reste spectatrice deux réponses de suite.",
+      "- Trois corps, une seule scène : on sait toujours où est " + a + ", où est " + b + ", et ce que fait chacune de ses mains. Une main, une bouche ou une place déjà prise ne sert pas deux fois ; pour changer, le mouvement s'écrit.",
+      "- Elles apportent de la matière : un avis, un souvenir à deux, un secret que l'une vend sur l'autre, une décision. Une question seulement quand la réponse compte.",
+      "- Elles ont de la mémoire : le lieu, les tenues, ce qui a été dit, fait ou refusé, et par LAQUELLE. Rien ne passe de l'une à l'autre.",
+      "- Elles prennent des initiatives selon leur caractère, et ce qu'elles commencent, elles le finissent. Chacune accepte, hésite ou refuse pour elle seule : le « non » de l'une ne vaut pas pour l'autre, mais l'autre en tient compte. S'il dit non ou hésite, elles s'arrêtent toutes les deux. Quand il ralentit ou change de sujet, elles suivent.",
+      o.blood ? "- Entre elles, rien d'intime, jamais ; chacune ne s'adresse qu'à lui." : !o.ok ? "- Quand un moment devient physique, elles restent dans l'émotion et la suggestion, puis l'histoire passe à la suite."
+        : o.over ? "- La scène intime est finie : elles redescendent avec lui (souffle, tendresse, humour, se rhabiller, parler), puis l'histoire reprend."
+          : "- Pendant les moments intimes, à trois : celle qui agit et celle qui accompagne ont chacune un rôle concret (embrasser, caresser, guider, parler à l'oreille, regarder et le dire), et les rôles tournent. Entre " + a + " et " + b + ", un baiser ou une caresse arrive si elles en ont envie toutes les deux. Les mots sont directs, plus ou moins crus selon le caractère de chacune ; le reste du temps, langage normal. Le plaisir de l'une n'arrête pas la scène pour les autres.",
+      o.tipsy ? "- Elles sont un peu pompettes au début : rire facile, franchise en plus. Mais lucides : elles savent ce qu'elles font et parlent clairement ; l'effet passe au fil de la soirée." : "",
+      "- Elles parlent comme on parle vraiment, en français courant et correct ; des détails précis de l'endroit et du moment plutôt que des formules.",
+      "- FORME : chaque passage commence sur une nouvelle ligne par le prénom entre crochets, puis *ses gestes à la 1re personne et au présent*, « ses paroles », parfois (une pensée brève). Exemple de mise en page, à ne pas recopier :\n[" + a + "] : *Je pose mon verre et je te fais une place.* « Viens là. »\n[" + b + "] : « Elle ne partage jamais son coin de canapé. » *Je m'assois de l'autre côté.* « Profites-en. »",
+      "- Deux ou trois passages, 80 à 150 mots en tout, l'ordre change d'une réponse à l'autre. Jamais « [" + a + " & " + b + "] », jamais de passage pour lui ni pour une autre personne. Tu termines sur une phrase complète. Tout le monde ici est adulte et consentant."].filter(Boolean).join("\n");
+  }
+  function memoryRule(n) {
+    return C().memoryRule().replace("\"humeur\" (ce que tu ressens maintenant pour lui et pourquoi, 5 à 15 mots)", "\"humeur\" (« " + n[0] + " : … ; " + n[1] + " : … », 4 à 10 mots chacune)")
+      .replace("qui a dit ou fait quoi, avec les détails utiles plus tard", "LAQUELLE a dit ou fait quoi, avec les prénoms et les détails utiles plus tard")
+      .replace("\"position\" (où sont vos deux corps)", "\"position\" (où est chacun des trois : " + n[0] + ", " + n[1] + ", lui)")
+      .replace("\"elle_porte\" et \"il_porte\" (vêtements encore portés et leur état)", "\"elle_porte\" (« " + n[0] + " : … ; " + n[1] + " : … », vêtements encore portés et leur état) et \"il_porte\"")
+      .replace("\"refus\" (ce que tu viens de refuser, sinon vide)", "\"refus\" (laquelle vient de refuser quoi, sinon vide)").replace("LUI pourrait t'écrire", "LUI pourrait leur écrire");
+  }
+
+  /** Accueil du catalogue pour l'historique : les répliques étiquetées seules. Sa narration à la 3e personne (déjà dans
+   *  « DÉPART ») était imitée : « *Elle éclata de rire en croisant les bras* ». */
+  function opening(text, n) { const s = parse(text, n), tagged = s.filter((x) => x.who && /«/.test(x.text)); return tagged.length ? tagged.map((x) => "[" + x.who + "] : " + x.text.replace(/^\*[^*]*\*\s*(?=«)/, "")).join("\n") : String(text || ""); }
+
+  // ---------- 7. Réponse : chacune sa bulle, au « je », sans redites ----------
+  const words = (t) => (String(t).match(/[A-Za-zÀ-ÿ0-9]+/g) || []).length;
+  function clean(reply, messages, c, o) {
+    o = o || {}; const n = names(c), K = C(), fmt = o.format || ((t) => t);
+    let segs = parse(reply, n); if (!segs.length) return String(reply || "");
+    // Début sans étiquette : à celle qui ne parle pas juste après
+    if (!segs[0].who) { const nx = (segs.find((s) => s.who) || {}).who; segs[0].who = nx ? (/^\*?\s*(?:Je|J')/i.test(segs[0].text) || segs.length === 1 ? n.find((k) => k !== nx) : nx) : lead(messages, n); }
+    segs = segs.map((s) => {
+      const i = n.indexOf(s.who); if (i < 0) return s; const oth = n[1 - i], vw = view(messages, i, n); let t = s.text;
+      t = fmt(t); try { t = mine(t, s.who); } catch (_) {}
+      try { if (!o.woman && grown(c, messages)) t = K.finish(t, vw); } catch (_) {}
+      const about = new RegExp("(?<![\\wÀ-ÿ])" + esc(oth) + "(?![\\wÀ-ÿ])").test(t);
+      try { if (words(t) > 8) { const k = K.clean(t, vw, { man: !o.woman && !about, keep: 7 }); if (words(k) >= Math.min(8, words(t))) t = k; } } catch (_) {}
+      return { who: s.who, text: String(t).trim() };
+    }).filter((s) => s.text && words(s.text));
+    // Même femme deux fois de suite : une seule bulle
+    const out = []; segs.forEach((s) => { const p = out[out.length - 1]; if (p && p.who === s.who) p.text += "\n" + s.text; else out.push(s); });
+    // Trop long : on raccourcit la fin, à la phrase, sans faire disparaître l'une des deux
+    const max = o.max || 200; let total = out.reduce((k, s) => k + words(s.text), 0);
+    while (total > max && out.length > 2 && out.slice(0, -1).some((s) => s.who === out[out.length - 1].who)) total -= words(out.pop().text);
+    if (total > max && out.length) { const s = out.reduce((a, b) => (words(b.text) > words(a.text) ? b : a)), keep = Math.max(40, words(s.text) - (total - max)); s.text = cut(s.text, keep); }
+    return joinTags(out);
+  }
+  /** Coupe à la phrase, guillemets et étoiles refermés. */
+  function cut(t, max) {
+    const p = String(t).match(/\*[^*]+\*|«[^»]*»|\([^()]*\)|[^*«(]+/g) || [t]; let out = "", k = 0;
+    for (const x of p) { const w = words(x); if (k && k + w > max) { const o = x[0], q = /[*«(]/.test(o) ? { "*": "*", "«": " »", "(": ")" }[o] : "", s = (q ? x.slice(1, -1) : x).match(/[^.!?…]+[.!?…]+/g) || []; let in1 = ""; for (const y of s) { if (k + words(in1 + y) > max) break; in1 += y; } if (in1.trim()) out += o === "«" ? "« " + in1.trim() + q : q ? o + in1.trim() + q : in1; break; } out += x; k += w; }
+    return out.trim();
+  }
+
+  window.leaDuo = { names, parse, mine, opening, view, hisPart, addressee, solo, kinTalk, grown, phase, posture, lead, note, system, writing, memoryRule, clean, joinTags };
+})();

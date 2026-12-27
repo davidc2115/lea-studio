@@ -166,7 +166,7 @@
   // croisées alors que sa main est entre elles. Rien ne disait au modèle que le geste durait, qu'elle avait dit oui, ni que
   // c'était déjà dit ; il recopiait ses propres messages.
   const PART = [["entre tes cuisses, ses doigts en toi", /doigts?[^.!?]{0,30}(?:en toi|dans (?:ta|la) (?:chatte|fente)|dans ton (?:vagin|sexe))|(?:doigte|penetre[^.!?]{0,15}doigts?)/], ["sur ton clito", /clito/], ["entre tes cuisses", /(?:ta|la) (?:chatte|fente)|ton (?:sexe|intimite)|entre (?:tes|les) (?:cuisses|jambes)|dans (?:ta|la) culotte/], ["entre tes cuisses", /entre (?:tes|les) (?:cuisses|jambes)/], ["en haut de ta cuisse", /(?:haut|interieur) de (?:ta|tes|la) cuisses?/], ["sur ta cuisse", /cuisses?/], ["sur ton genou", /genoux?/], ["sur tes hanches", /hanches?/], ["sur tes fesses", /fesses|(?:ton|tes) culs?(?![a-z])/], ["sur ta poitrine", /poitrine|seins?(?![a-z])/], ["dans le bas de ton dos", /(?:bas|creux) (?:de ton|du) dos|reins/], ["dans ton dos", /(?:ton|le) dos/], ["sur ta taille", /(?:ta|la) taille/], ["sur ton ventre", /ventre/], ["sur ta nuque", /nuque/], ["dans ton cou", /(?:ton|le) cou(?![a-z])/], ["sur ta joue", /joue|visage/], ["dans tes cheveux", /cheveux/], ["dans la tienne", /(?:ta|tes) mains?(?![a-z])/]];
-  const TOUCH = /(?<![a-z])(?:pose|glisse|glissant|remonte|remontant|caresse|caressant|enfonce|frotte|doigte|penetre|passe|mets?|continue|descends?|effleure|prends?|serre|laisse|frole|masse|attrape)(?![a-z])/, LET = /(?<![a-z])(?:je (?:retire|enleve) (?:ma|mes) mains?|je (?:recule|m'ecarte|m'eloigne|me leve|te lache)|on arrete|le lendemain|plus tard)(?![a-z])/;
+  const TOUCH = /(?<![a-z])(?:pose|glisse|glissant|remonte|remontant|caresse|caressant|enfonce|frotte|doigte|penetre|passe|mets?|continue|descends?|effleure|prends?|serre|laisse|frole|masse|attrape|mes mains (?:dans|sur|sous|contre) (?:ton|ta|tes)|ma main (?:dans|sur|sous|contre) (?:ton|ta|tes))(?![a-z])/, LET = /(?<![a-z])(?:je (?:retire|enleve) (?:ma|mes) mains?|je (?:recule|m'ecarte|m'eloigne|me leve|te lache)|on arrete|le lendemain|plus tard)(?![a-z])/;
   /** Où est sa main à lui, d'après ses propres gestes : « sur ta cuisse, sous ta jupe ». */
   function contact(messages) {
     let at = "", under = "";
@@ -371,14 +371,14 @@
     let one = had, out = String(reply || "").replace(/([^.!?…«»*()\n]+[.!?…]*)(\s*)/g, (m, s, sp) => {
       if (copied(s)) return ""; if (SELF.test(s)) { if (one) return ""; one = true; } return s + sp; });
     out = out.replace(/«\s*»|\*\s*\*|\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ").replace(/«\s+/g, "« ").replace(/\s+»/g, " »").replace(/\s+([*)])(?=\s|$)/g, "$1").replace(/\n[ \t]+/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-    if (wordsOf(out).length < 12) out = String(reply || "");
+    const keep = (o && o.keep) || 18; if (wordsOf(out).length < Math.min(12, keep)) out = String(reply || "");
     // Redites de ses trois dernières réponses (« C'est nouveau pour moi. », « Je ne veux pas que tu t'arrêtes. ») et jambes croisées sur sa main
     const old = before.slice(-3).flatMap((t) => pieces(t).filter((x) => x.split(/\s+/).length >= 3).map(core)).filter((k) => k.length), ct = contact(messages);
-    let room = wordsOf(out).length - 18; // ce qu'on peut retirer sans laisser une réponse vide
+    let room = wordsOf(out).length - keep; // ce qu'on peut retirer sans laisser une réponse vide
     let cut = out.replace(/([^.!?…«»*()\n]+)([.!?…]*)(\s*)/g, (m, a) => { const k = core(a), n = wordsOf(a).length; if (a.trim().split(/\s+/).length < 3 || !k.length || n > room || !old.some((q) => same(k, q))) return m; room -= n; return ""; });
     if (/cuisse|jupe/.test(ct)) cut = cut.replace(/(?:,\s*)?(?:(?:et|puis)\s+)?(?<![\wÀ-ÿ])je (?:re)?croise les jambes(?: sur (?:le|la) [a-zà-ÿ]+)?(?:, mal à l'aise)?/gi, "").replace(/([*«(]\s*)[,;]?\s*(?:et |puis )?(?=[a-zà-ÿ])/g, (m, a) => a);
     cut = tidy(cut).replace(/(\*|«\s|^|\n)([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
-    return wordsOf(cut).length >= 18 ? cut : out;
+    return wordsOf(cut).length >= keep ? cut : out;
   }
 
   window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };

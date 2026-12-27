@@ -18,7 +18,7 @@ const ctx = { localStorage: ls, __calls: [], addEventListener() {}, location: { 
   fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx); vm.runInContext(src, ctx);
+for (const f of ["memoire-longue.js", "caractere.js", "conversation.js", "trio.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx); vm.runInContext(src, ctx);
 const L = ctx.leaLong, U = (content, x) => Object.assign({ role: "user", content }, x), A = (content, x) => Object.assign({ role: "assistant", content }, x);
 const all = [];
 all.push(...loadCatalogue(W));

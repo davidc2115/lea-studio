@@ -579,7 +579,9 @@
   const STAND = [[256,120],[256,175],[206,180],[188,265],[182,345],[306,180],[324,265],[330,345],[226,370],[222,520],[220,680],[286,370],[290,520],[292,680],[244,110],[268,110],[230,118],[282,118]];
   const OPENPOSE = {
     bretelle: STAND.map((p, i) => i === 6 ? [332, 250] : i === 7 ? [300, 192] : p),
-    selfie: STAND.map((p, i) => i === 3 ? [150, 200] : i === 4 ? [110, 120] : p),
+    // Selfie : buste, tête entière en haut (l'ancien squelette en pied contredisait le texte « gros plan » : la récompense
+    // de Yolande sortait coupée à la bouche)
+    selfie: [[256,120],[256,215],[172,224],[96,330],[62,268],[340,224],[372,366],[352,500],[206,560],[null],[null],[306,560],[null],[null],[236,103],[276,103],[212,118],[300,118]],
     miroir: STAND.map((p, i) => i === 3 ? [160, 232] : i === 4 ? [204, 150] : p),
     mur: STAND.map((p, i) => i === 12 ? [312, 512] : i === 13 ? [284, 664] : i === 3 ? [196, 100] : i === 4 ? [236, 48] : i === 6 ? [316, 100] : i === 7 ? [276, 48] : p),
     // Penchée en avant, de trois quarts : buste incliné vers l'avant, hanches en arrière, mains sur les genoux, regard vers l'objectif
@@ -917,6 +919,12 @@
     tctx.fillRect(0, 0, FS, FS);
     tctx.restore();
     ctx.drawImage(tmp, face.x - FS / 2, (poseKind === "back" ? 40 : face.y - FS / 2));
+    if (lay.pose === "selfie") {
+      // Selfie : on garde le haut de la toile (tête entière jusqu'à la taille), agrandi au cadre
+      const z = document.createElement("canvas"); z.width = W; z.height = H;
+      z.getContext("2d").drawImage(canvas, 106, 0, 300, 450, 0, 0, W, H);
+      ctx.drawImage(z, 0, 0);
+    }
     const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
     return dataUrl.slice(dataUrl.indexOf(",") + 1);
   }
@@ -1301,7 +1309,7 @@
     cambree: ["rear three-quarter view from behind, extremely arched lower back, hips pushed back and up, round firm buttocks emphasized, looking back over her shoulder with a seductive smile, full body"],
     lit: ["lying on her side on the bed, head propped on her hand, hip raised, curves emphasized, legs slightly bent, sultry gaze at the camera, full body"],
     miroir: ["mirror selfie holding a smartphone, hip cocked to the side, other hand on her waist, seductive pout, full body reflection"],
-    selfie: ["(handheld smartphone selfie taken by herself:1.35), one arm stretched out toward the camera holding the phone (phone out of frame), front camera seen slightly from above, head and upper body close-up, looking straight into the lens, natural candid selfie, slight wide-angle"],
+    selfie: ["handheld smartphone selfie taken by herself, one arm stretched out toward the camera, front camera seen slightly from above, her whole head and upper body in the picture, looking straight into the lens, natural candid selfie"],
     assise: ["sitting on the edge of the bed, legs crossed high, leaning back on her hands, chest pushed forward, teasing smile, full body"],
     mur: ["leaning back against the wall, both arms raised above her head, one knee bent, back slightly arched, sultry gaze, full body"],
   };
@@ -2215,6 +2223,7 @@
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", (both women side by side facing the viewer:1.1)", "").replace(", both women in the scene, female focus", "");
     // Duo toujours trop long : formules redondantes retirées avant de couper la scène (tenue en fin de prompt)
     if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", two adult women together side by side, both fully visible", "").replace(", different hairstyles", "").replace(", slightly different ages", "").replace(", both women in the scene, female focus", "");
+    if (isDuo && posOut.length + neg.length + 14 > 2040) posOut = posOut.replace(", amazing quality, very aesthetic, absurdres", "").replace(", slightly older than her companion, subtly more mature adult face", "").replace(", breast size difference", "");
     if (posOut.length + neg.length + 14 > 2040) {
       posOut = posOut.slice(0, Math.max(800, 2040 - neg.length - 14)).replace(/,[^,]*$/, "");
       // Jamais de parenthèse ouverte en fin de prompt (le modèle lirait mal les pondérations)
@@ -2333,6 +2342,8 @@
 
   async function startAnimeJob(char, stage, kind, promptOverride, extra) {
     if (!hordePipelineAvailable()) throw new Error("Illustrations manga : appli Android requise.");
+    // Deux femmes de la même famille (duo importé ou créé) : aucune image intime
+    if (char && char.duo_blood === true && (animeStageNeedsNsfwFlag(stage, extra) || /lingerie|topless|nude/.test(String(stage)))) throw new Error("pas d'image intime pour deux personnes de la même famille.");
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
@@ -2530,7 +2541,7 @@
       neutral: { photo: "seductive confident expression, natural alluring pose", anime: "", cap: {} },
     };
     const ownPlaces = Array.isArray(char.places) ? char.places.filter(Boolean).map(String) : [];
-    const fallbackPlace = ownPlaces[0] || (sc && sc.placeEn) || safeScenePlace(char.scenario) || "";
+    const fallbackPlace = placeInEnglish(ownPlaces[0], char) || (sc && sc.placeEn) || safeScenePlace(char.scenario) || "";
     const moodObj = MOODS[tg] || MOODS.neutral;
     if (base.anime) {
       const aExtra = [sc && sc.animeExtra && sc.animeExtra[at], moodObj.anime].filter(Boolean).join(", ");
@@ -2813,6 +2824,13 @@
   const cfWhere = (t) => { const p = t.replace(/^(?:in|at|on|inside)\s+(?=\S)/i, ""), h = p.split(/ (?:with|at|in|by|after) /)[0]; return (/(?:sofa|couch|bed|beach|terrace|rooftop|balcony|staircase(?: chandelier)?|street)$/i.test(h) ? "on " : /windows?$/i.test(h) ? "by " : "in ") + cfAn(p); };
   const cfCap = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
   const CF_OUT = /^(?:terrasse|balcon|jardin|piscine|plage|lac|bateau|tente|foret|montagne|parc|rue|ferme|tennis)$/;
+  /** Sans choix de l'utilisateur, Cloudflare reçoit d'emblée une photo de mode habillée : la lingerie et les poses « bretelle »
+   *  tirées au hasard étaient refusées par son filtre (erreur 3030) et la photo ne se faisait pas. */
+  const CF_OUTFITS = ["a fitted emerald satin wrap dress to the knee and heels", "a black fitted midi dress with a V-neckline and heels", "a burgundy ribbed knit dress and ankle boots",
+    "a silk blouse, a high-waisted pencil skirt and heels", "a red evening dress with a side slit and heels", "high-waisted jeans, a fitted off-shoulder top and ankle boots", "a white shirt dress with a belt and heeled sandals",
+    "a navy tailored blazer dress and heels", "a leather skirt, a fitted black sweater and boots", "a floral summer dress and sandals", "wide-leg trousers, a fitted satin top and heels", "a long black evening gown with bare shoulders"];
+  const CF_POSES = ["standing with one hand on her hip, looking at the camera with a confident smile", "walking toward the camera, hair moving, playful smile", "sitting on a chair, legs crossed, leaning slightly toward the camera, warm smile",
+    "leaning one shoulder against the wall, arms relaxed, teasing smile", "standing three-quarter view, looking over her shoulder at the camera, smiling", "standing by the window, one hand in her hair, looking at the camera"];
   function cfPhotoText(c, o) {
     const p = cfPerson(c), pose = cfPlain(o.pose), place = /sit|seat|lying|lie\b|reclin|sofa|couch|straddl|kneel|curled/i.test(o.pose || "") ? cfPlain(o.place) : cfPlain(o.place).replace(/\s+sofa$/i, ""), wear = cfPlain(o.outfit), extra = cfPlain(o.extra), light = cfPlain(o.light);
     const near = /center of the frame|close-?up|head and upper body/i.test(pose);
@@ -2835,6 +2853,16 @@
   }
   window.leaCfPhotoText = cfPhotoText; window.leaCfPerson = cfPerson;
 
+  /** Lieu écrit en français dans une fiche (« son grand salon éclairé par une lampe basse ») : les modèles d'images ne le lisent pas. */
+  function duoCharOf(c) { return !!(c && window.leaIsDuo && window.leaIsDuo(c)); }
+  function frenchPlace(p) { return /[éèêàùçœ]|\b(?:son|sa|ses|le|la|les|du|des|une|dans|chez|avec|sur|bord|chambre|salon|cuisine|bureau)\b/i.test(String(p || "").replace(/caf[ée]/gi, "cafe").replace(/\b(?:cabaret|resort)\b/gi, "")); }
+  /** Même lieu en anglais (décor nommé), pour le manga et les récompenses. */
+  function placeInEnglish(p, c) {
+    if (!p || !frenchPlace(p)) return String(p || "");
+    const D = window.leaDecor; if (!D) return safeScenePlace(p);
+    const k = D.first(p), d = k ? D.byKey(k) : D.of(c || {});
+    return d ? d.name.replace(/^(?:an?|the) /, "") : "";
+  }
   function buildPhysicalImagePrompt(char, extra, engine, choice) {
     const ch = choice || {};
     const c = char || LEA;
@@ -2855,28 +2883,7 @@
       "opaque forest-green wrap dress with modest neckline, fully clothed",
       "opaque cream blouse and dark tailored trousers, fully clothed",
       "opaque casual sweater and knee-length skirt, fully clothed"
-    ] : forCloudflare ? [
-      "black lace lingerie set with sheer robe, bare legs",
-      "ivory silk nightie thin straps, thigh high slit",
-      "red satin babydoll and matching panties",
-      "sheer black mesh bodysuit, high heels",
-      "white lace teddy deep cleavage",
-      "champagne silk slip dress barely covering thighs",
-      "black micro mini skirt and tight crop top",
-      "leather mini skirt and unbuttoned white blouse",
-      "pink satin short nightie, soft bedroom light",
-      "black deep plunge bodycon mini dress, stilettos",
-      "burgundy lace bra and high-waisted panties",
-      "emerald satin robe loosely tied, lingerie underneath",
-      "sheer white blouse unbuttoned over lace bra, mini skirt",
-      "red bodycon mini with thigh slit, pumps",
-      "black lace garter belt stockings and heels",
-      "nude-tone lace bodysuit, open silk robe",
-      "short black cocktail dress extreme cleavage",
-      "lavender silk camisole and tiny shorts",
-      "wet-look black mini dress, high heels",
-      "coral off-shoulder mini dress deep neckline"
-    ] : [
+    ] : forCloudflare ? CF_OUTFITS.slice() : [
       // Sexy / provocant mais jamais explicite (pas de nudité) : les négatifs l'interdisent aussi.
       "tight red bodycon mini dress, plunging neckline, black stilettos",
       "black lace lingerie set with sheer black robe, high heels",
@@ -2956,10 +2963,12 @@
     const DEC = window.leaDecor || null, memPlace = ch.placeText ? safeScenePlace(ch.placeText) : "";
     const NIGHT = /lingerie|nightie|nightgown|babydoll|negligee|\bbra\b|bralette|panties|teddy|corset(?! top)|garter|bodysuit|camisole|nightdress|pyjama|chemise|silk robe|satin robe/i;
     let scene = "", decor = null;
-    if (ch.placeEn) scene = sanitizeForHordePrompt(String(ch.placeEn)).slice(0, 120);
+    const frPlace = frenchPlace(ch.placeEn);
+    if (ch.placeEn && !frPlace) scene = sanitizeForHordePrompt(String(ch.placeEn)).slice(0, 120);
+    else if (frPlace && DEC && DEC.first(ch.placeEn)) { decor = DEC.byKey(DEC.first(ch.placeEn)); scene = decor.name.replace(/^(?:an?|the) /, ""); }
     else if (memPlace) scene = memPlace;
     else if (ch.place && PLACE_CHOICES[ch.place]) scene = pickPromptVariant(PLACE_CHOICES[ch.place], variantKey + ".p." + ch.place, 1);
-    if (scene && DEC) { const f = DEC.fromEn(scene); if (f) decor = Object.assign({}, f, { name: scene, given: true }); }
+    if (scene && DEC && !decor) { const f = DEC.fromEn(scene); if (f) decor = Object.assign({}, f, { name: scene, given: true }); }
     if (!scene && DEC) {
       decor = DEC.of(c);
       // Tenue de nuit ou pose allongée : une chambre, pas un bureau ni un palier
@@ -3162,12 +3171,17 @@
     pos += (o.sceneLong ? posePos + wearPos : wearPos + posePos) + "(in " + dot(o.scene) + ", detailed background:" + wS + "), ";
     pos += (age >= 45 ? "mature adult facial features, " : "adult facial features, ") + restItems.join(", ") + ", ";
     // Poses centrées sur la poitrine / les fesses : cadrage mi-cuisses, visage toujours visible
+    const selfie = o.poseKey === "selfie";
     const medium = o.poseKey === "decollete" || o.poseKey === "fesses";
+    // Selfie : la tête d'abord (les modèles SD suivent le début du texte), et la poitrine moins appuyée, sinon ils cadrent le buste seul
+    if (selfie) pos = "[[frame:selfie]] (waist-up selfie, her whole head, hair and face in the upper half of the picture, eyes visible:1.4), " + pos.replace(/:1\.5\)/g, ":1.3)").replace(/:1\.45\)/g, ":1.3)");
     pos = (medium ? "[[frame:medium]] " : "") + pos;
-    pos += medium ? "(medium shot from mid-thigh up:1.3), (whole head and face in frame:1.3), " : "(full body shot:1.3), (whole head and face in frame:1.3), head to feet, wide angle, ";
+    pos += selfie ? "" : medium ? "(medium shot from mid-thigh up:1.3), (whole head and face in frame:1.3), " : "(full body shot:1.3), (whole head and face in frame:1.3), head to feet, wide angle, ";
     pos += "real DSLR photo, natural skin texture, photorealistic, consistent body proportions";
     if (o.extraBit) pos += ", " + sanitizeForHordePrompt(o.extraBit).slice(0, o.sceneLong ? 280 : 60);
     pos = pos.replace(/\s+/g, " ").trim().slice(0, 1100);
+    // Coupé au milieu d'un groupe « (…:1.3) » : le groupe entier part, sinon la parenthèse ouverte pèse sur tout le négatif
+    if ((pos.match(/\(/g) || []).length > (pos.match(/\)/g) || []).length) pos = pos.slice(0, pos.lastIndexOf("(")).replace(/[,\s]+$/, "");
     const BUST_NEG = {
       A: "large breasts, big breasts, busty, cleavage, huge breasts", B: "large breasts, big breasts, busty, huge breasts",
       C: "huge breasts, flat chest, small breasts", D: "flat chest, small breasts, medium breasts",
@@ -3191,7 +3205,7 @@
       age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
-      medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
+      selfie ? "(headless, head cut off, face cut off, eyes out of frame, faceless, chest close-up:1.4)" : medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
       "wrong body type, different hairstyle, different hair color",
       // Le visage collé en disque sur la toile était complété en foulard/capuche : on l'exclut (sauf tenue qui en a)
@@ -3981,6 +3995,9 @@
       strength2: HORDE_FACE_DETAIL_DENOISE,
       faceDetail: true,
       // AI Horde HD (SDXL) : activé par défaut, désactivable dans Réglages › Images
+      // Photo où l'on doit voir son visage : s'il est hors du cadre, UN nouvel essai (autre graine, tête d'abord)
+      wantFace: !o.baseKey && !duo && !o.upscale && /^(?:profile|reward)$/.test(String(o.kind || "profile")) && !/^(?:cambree|fesses|lit|miroir)$/.test(String(o.pose || "")) && !/from behind|rear|over (?:her|the) shoulder|lying/i.test(String(o.poseEn || "")),
+      promptHead: ("[[denoise:0.9]] [[seed:" + ((o.seedVariant || 0) + 17) + "]] " + base.replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (m) => m + "(whole head, hair and face inside the picture, space above her head:1.45), ")).slice(0, 2400),
       hd: !o.baseKey && (duo || (localStorage.getItem("lea.hordeHd") || "1") === "1"),
     };
     // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
@@ -4561,7 +4578,7 @@
     const e = loadEtat(charId);
     for (const k of ETAT_KEYS) {
       if (!(k in patch)) continue;
-      const v = clipE(patch[k], k === "acte" || k === "position" ? 220 : 160);
+      const v = clipE(patch[k], k === "position" ? 320 : k === "elle_porte" || k === "humeur" || k === "acte" ? 240 : 160); // duo : une place et une tenue par femme
       if (v || k === "acte") e[k] = v; // un acte vide = la scène s'est arrêtée
     }
     // Lieu donné par le modèle : historique des lieux tenu comme pour le suivi local
@@ -5161,6 +5178,34 @@
   }
   const fold1 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   /** Mémo unique du tour : sens de son message, état exact de la scène, humeur, suite. Tout le reste est dans la consigne. */
+  /** Mémoire de l'histoire d'un duo : mêmes données que coreSystem, dites pour deux femmes. */
+  function duoMemory(charId, eng, long) {
+    let e = {}, m = {}; try { e = loadEtat(charId) || {}; } catch (_) {} try { m = loadLongTermMemory(charId) || {}; } catch (_) {}
+    const M = [], wide = eng === "nvidia" || eng === "gemini" ? 1.5 : eng === "groq" ? 0.55 : 1;
+    const add = (k, v) => { const t = String(v || "").replace(/\s+/g, " ").trim(); if (t && t !== "—") M.push("- " + k + " : " + t.slice(0, 420)); };
+    const addLong = (k, f, v) => { const t = memoryForPrompt(String(v || "").trim(), Math.round((MEMORY_PROMPT_CAP[f] || 500) * wide)).replace(/\s+/g, " ").trim(); if (t && t !== "—") M.push("- " + k + " : " + t); };
+    addLong("Relation et son évolution", "relationship", m.relationship);
+    add("Lieu actuel", e.lieu ? e.lieu + (e.lieu_detail ? " (" + e.lieu_detail + ")" : "") + (Array.isArray(e.lieux) && e.lieux.length > 1 ? " — lieux quittés : " + e.lieux.filter((x) => x !== e.lieu).slice(-3).join(", ") : "") : (e.maj ? "" : m.scene));
+    add("Leurs tenues", e.elle_porte || (e.maj ? "" : m.wardrobe)); add("Sa tenue à lui", e.il_porte); add("Vêtements retirés", Array.isArray(e.retires) ? e.retires.join(", ") : "");
+    add("Actes déjà faits ensemble", Array.isArray(e.actes) ? e.actes.join(", ") : ""); add("Refus et limites, avec le prénom", Array.isArray(e.refus) ? e.refus.slice(-4).join(" ; ") : "");
+    addLong("Moments intimes", "intimacy", String(m.intimacy || "").replace(/\[Suivi\][^\n]*\n?/g, "")); addLong("Promesses", "promises", m.promises); addLong("Faits et secrets partagés", "facts", m.facts); addLong("Moments marquants", "moments", m.moments);
+    add("Personnes", e.personnes && typeof e.personnes === "object" ? Object.keys(e.personnes).map((k) => k + " = " + e.personnes[k]).join(" ; ") : "");
+    if (String(m.story || "").trim()) M.push("- Résumé du début de l'histoire : " + String(m.story).replace(/\s+/g, " ").trim().slice(0, eng === "groq" ? 450 : long ? 1300 : 2400));
+    return M;
+  }
+  function duoSystem(c, st, charId, hist, eng, longTxt) {
+    return window.leaDuo.system(c, { user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), bio: String((st && st.userBio) || "").trim(), messages: hist || [], memory: duoMemory(charId, eng, longTxt),
+      long: String(longTxt || "").replace(/(^|→ |- )Toi : /gm, "$1Elles : ") });
+  }
+  window.leaDuoSystem = duoSystem;
+  function duoNote(char, charId, msgs, rawList, st) {
+    try {
+      const l = Array.isArray(rawList) ? rawList : [], ha = window.leaFil ? window.leaFil.hisActs(msgs) : []; let photo = false;
+      for (let i = l.length - 2; i >= 0 && l[i] && l[i].role === "assistant"; i--) if (window.leaConv.photo(l[i])) { photo = true; break; }
+      return window.leaDuo.note({ c: char, user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), messages: msgs, etat: loadEtat(charId) || {}, photo,
+        sense: ha.length ? "Ce que LUI vient de faire (« je / mes » = lui) : " + ha.map((x) => "« " + x + " »").join(", ") + ". C'est fait : celle qu'il touche ou qu'il nomme réagit à ça, l'autre réagit à ce qu'elle voit." : "" });
+    } catch (_) { return ""; }
+  }
   function turnNote(char, charId, msgs, rawList, st) {
     try {
       const C = window.leaConv, first = String((char && char.name) || "Elle").split(" ")[0], last = msgs[msgs.length - 1] || {}, txt = String(last.content || "");
@@ -8828,7 +8873,9 @@
     // storyUpTo est un curseur dans le tableau original utilisé par maybeSummarizeStory.
     // On applique ce curseur AVANT tout filtrage (photos/refus), sinon les index dérivent
     // et des messages encore non résumés peuvent disparaître du contexte.
-    const winStart = !(window.leaLong && !(st && st.promptV1) && !window.leaIsDuo(char)) && upToStory > 0 && upToStory < rawMsgs.length ? Math.min(upToStory, Math.max(0, rawMsgs.length - 8)) : 0;
+    // Duos : même chaîne que les personnages seuls (mémo unique, mémoire longue, une bulle par femme) — trio.js
+    const duoNew = !!(window.leaIsDuo(char) && window.leaDuo && window.leaConv && !(st && st.promptV1)), duoOld = window.leaIsDuo(char) && !duoNew;
+    const winStart = !(window.leaLong && !(st && st.promptV1) && !duoOld) && upToStory > 0 && upToStory < rawMsgs.length ? Math.min(upToStory, Math.max(0, rawMsgs.length - 8)) : 0;
     const realMsgs = rawMsgs.slice(winStart).map((m, i) => (m ? Object.assign({}, m, { _ix: winStart + i }) : m)).filter((m) =>
       m && !(m.role === "assistant" && isRefusalReply(m.content) && String(m.content || "").length < 400) &&
       (cleanText(m.content) || m.image)
@@ -8842,12 +8889,12 @@
     });
     // Consigne actuelle : les 30 derniers messages en entier, le journal couvre TOUT ce qui précède (avant : la fenêtre
     // tombait à une douzaine de messages dès qu'un résumé existait)
-    const longOn = !!(window.leaLong && !(st && st.promptV1) && !window.leaIsDuo(char));
+    const longOn = !!(window.leaLong && !(st && st.promptV1) && !duoOld);
     // Ses photos (« Hélène t'envoie une photo… ») s'intercalaient entre sa question et la réponse du joueur, qui ne répondait
     // plus à rien : elles sortent du dialogue, le mémo signale la dernière
-    const oldNotes = !!((st && st.promptV1) || window.leaIsDuo(char) || !window.leaConv);
+    const oldNotes = !!((st && st.promptV1) || duoOld || !window.leaConv);
     // Accueil du catalogue à la 3e personne : au « je » pour TOUS les suivis aussi (« sa robe ouverte » n'était pas SA robe)
-    if (!oldNotes && realMsgs[0] && realMsgs[0].role === "assistant" && window.leaVoix) { try { realMsgs[0] = Object.assign({}, realMsgs[0], { content: window.leaVoix.self1(realMsgs[0].content, String((char && char.name) || "").split(" ")[0]) }); } catch (_) {} }
+    if (!oldNotes && !duoNew && realMsgs[0] && realMsgs[0].role === "assistant" && window.leaVoix) { try { realMsgs[0] = Object.assign({}, realMsgs[0], { content: window.leaVoix.self1(realMsgs[0].content, String((char && char.name) || "").split(" ")[0]) }); } catch (_) {} }
     const all = (oldNotes ? realMsgs : realMsgs.filter((m) => !window.leaConv.photo(m))).slice(longOn ? -30 : -24);
     // Le modèle imite ce qu'il relit : ses propres redites sortent de l'historique envoyé (la conversation affichée ne change pas)
     const slim = oldNotes ? all : window.leaConv.thin(all);
@@ -8855,6 +8902,7 @@
       const m = slim[i] === m0 ? m0 : Object.assign({}, slim[i]);
       // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : « je » dans l'historique, comme ses réponses
       let content = cleanText(m.content);
+      if (duoNew && i === 0 && m.role === "assistant" && m0 === realMsgs[0]) { try { content = window.leaDuo.opening(content, window.leaDuo.names(char)); } catch (_) {} }
       if (i === 0 && m.role === "assistant" && m0 === realMsgs[0] && window.leaVoix && !window.leaIsDuo(char)) { try { content = window.leaVoix.self1(content, String((char && char.name) || "").split(" ")[0]); } catch (_) {} }
       const fromEnd = all.length - 1 - i;
       const maxLen = fromEnd < 8 ? 1200 : fromEnd < 14 ? 900 : 600;
@@ -8867,7 +8915,7 @@
       return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? (oldNotes
         ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId)
         // UN seul mémo, court, lu juste avant d'écrire (avant : 5 à 7 rappels, jusqu'à 2 300 caractères derrière quelques mots)
-        : turnNote(char, charId, all.slice(0, i + 1), realMsgs, st)) : "") };
+        : duoNew ? duoNote(char, charId, all.slice(0, i + 1), realMsgs, st) : turnNote(char, charId, all.slice(0, i + 1), realMsgs, st)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -8915,13 +8963,13 @@
       // reste disponible (st.promptV2). Toutes les mémoires (état, tenue, actes, positions…) restent actives.
       // Consigne propre (fiche du personnage + mémoire + écriture + exemple), comme les applis de jeu de rôle ;
       // l'ancienne consigne compactée (st.promptV1) seulement pour les duos et le local
-      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !window.leaIsDuo(char);
+      const v2 = eng !== "nano" && eng !== "local" && !(st && st.promptV1) && !duoOld;
       // Journal de toute l'histoire + passages anciens dont il reparle : calculés sur le téléphone, aucun appel en plus
       const keepN = eng === "groq" ? 12 : longOn ? 30 : 20;
       let longTxt = "";
       if (v2 && longOn) { try { const first = all[Math.max(0, all.length - keepN)]; const lastU = [...rawMsgs].reverse().find((m) => m && m.role === "user"), lastA = [...rawMsgs].reverse().find((m) => m && m.role === "assistant");
         longTxt = window.leaLong.block(charId, rawMsgs, first ? first._ix : 0, stripNotes(String((lastU && lastU.content) || "")) + " " + String((lastA && lastA.content) || "").replace(/\*[^*]*\*/g, " ").slice(0, 300), eng); } catch (_) { longTxt = ""; } }
-      const sys = v2 ? coreSystem(char, st, charId, histClean, eng, longTxt) + "\n" + window.leaConv.memoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      const sys = v2 && duoNew ? duoSystem(char, st, charId, histClean, eng, longTxt) + "\n" + window.leaDuo.memoryRule(window.leaDuo.names(char)) : v2 ? coreSystem(char, st, charId, histClean, eng, longTxt) + "\n" + window.leaConv.memoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
       // de l'histoire disparaissait justement quand le message du joueur était long
@@ -9078,7 +9126,9 @@
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
       // Geste commencé plusieurs fois (main sur sa ceinture) : mené au bout AVANT l'anti-répétition, qui l'effaçait
       const endGesture = (t) => { try { return window.leaConv && !window.leaIsDuo(char) && !playerIsWoman(st) && window.leaConv.grown(char) ? window.leaConv.finish(String(t || ""), rawMsgs) : t; } catch (_) { return t; } };
-      const unify = (t00) => { const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
+      // Duo : chaque passage est corrigé pour SA femme (les corrections des personnages seuls prenaient « elle » pour « je »)
+      const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), format: normalizeRpFormat }); } catch (_) { return t; } };
+      const unify = (t00) => { if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
       const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st) }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
@@ -9578,6 +9628,7 @@
       const stageName = String(body.stage || "lingerie");
       const base = buildAnimePrompt(char, stageName, { outfitExtra: body.outfitExtra || "", moodEn: body.moodEn || "" });
       let animePrompt = base;
+      body.placeEn = placeInEnglish(body.placeEn, char);
       if (body.placeEn) {
         const cut = base.indexOf(" ### ");
         // Récompense dans le lieu de la scène : lumière colorée / clair de lune neutralisés (image bleutée sinon)
@@ -9614,11 +9665,16 @@
           body.extra = body.extra || "natural smile";
         } else {
           // Comportement historique inchangé pour Horde et Cloudflare.
+          // Choix laissés à l'appli (rien demandé) : Cloudflare a les siens, et AI Horde n'a plus de lingerie tirée au hasard
+          // dans une photo déclarée habillée (ses serveurs la censuraient : « censorship : nsfw »)
+          const any = (l) => l[Math.floor(Math.random() * l.length)];
+          body._auto = { pose: !body.pose && !body.poseEn, outfit: !body.outfit && !body.outfitText && !body.outfitEn, extra: String(body.extra || "") };
+          if (!isHorde && !isScene && !duoCharOf(char) && body._auto.pose) body.poseEn = any(CF_POSES);
           const PROVOC = isScene ? ["bretelle", "penchee", "decollete", "mur", "cambree"]
             // les gros plans (décolleté, fesses) seulement si l'utilisateur les choisit : au hasard, ils donnaient des portraits
             : ["bretelle", "penchee", "cambree", "lit", "miroir", "assise", "mur"];
-          if (!body.pose && !(isScene && body.poseEn)) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
-          if (!isScene && !body.outfit && !body.outfitText && !body.outfitEn && Math.random() < 0.7) body.outfit = Math.random() < 0.6 ? "lingerie" : "nuit";
+          if (!body.pose && !(body.poseEn && (isScene || !isHorde))) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
+          if (isHorde && !isScene && body._auto.outfit && Math.random() < 0.7) body.outfit = any(["soiree", "soiree", "bureau", "decontracte"]);
           const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
           const SUGG = ["flirty confident look, attractive pose", "(seductive pose:1.2), playful teasing look, flirty body language",
             "(sensual provocative pose:1.25), bedroom eyes, alluring body language, arched back", "(very suggestive provocative pose:1.3), smoldering gaze, sultry sensual body language, arched back, biting lip, sexy"];
@@ -9632,7 +9688,7 @@
           // Tenue : « work clothes / work uniform » donnait combinaison ou blouse médicale ; la tenue suivie l'emporte
           if (isScene) { try { const w = etatOutfitEn(char); if (w && (!body.outfitEn || /\bwork (?:clothes|uniform|attire|outfit)\b|^\s*(?:casual|clothes|outfit)\s*$/i.test(String(body.outfitEn)))) body.outfitEn = w; else if (/\bwork (?:clothes|uniform|attire|outfit)\b/i.test(String(body.outfitEn || ""))) body.outfitEn = String(body.outfitEn).replace(/\bwork (?:clothes|uniform|attire|outfit)\b/gi, "elegant office outfit, fitted blouse and tailored trousers"); } catch (_) {} }
           const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ");
-          body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || "provocative sexy pose, seductive confident expression");
+          body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || (isHorde ? "provocative sexy pose, seductive confident expression" : "confident playful expression"));
         }
       }
       let prompt = body.prompt;
@@ -9839,7 +9895,13 @@
               poseEn: body.poseEn || "", placeEn: body.placeEn || "", lightEn: body.lightEn || "", outfitEn: body.outfitEn || "",
               baseKey: body.retouchKey || "",
               upscale: !!body.upscale,
-              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : buildPhysicalImagePrompt(char, body.extra || "", "cloudflare", imgOpts)),
+              cfPrompt: nudeScene ? "" : (duoChar ? buildDuoImagePrompt(char, "cloudflare", imgOpts) : (() => {
+                // Ce que l'appli a tiré au hasard pour AI Horde n'est pas envoyé à Cloudflare : il a sa tenue et sa pose
+                const au = body._auto || {}, o = Object.assign({}, imgOpts), pk = (l) => l[Math.floor(Math.random() * l.length)];
+                if (body.kind !== "scene" && au.pose) { o.pose = ""; o.poseEn = pk(CF_POSES); }
+                if (body.kind !== "scene" && au.outfit) o.outfit = "";
+                return buildPhysicalImagePrompt(char, body.kind !== "scene" && au.pose ? au.extra : body.extra || "", "cloudflare", o);
+              })()),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
             const r = await waitHordeJob(jobId);

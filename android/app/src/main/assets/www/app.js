@@ -276,11 +276,11 @@ function adoptBackgroundResults() {
     try {
       const c = r.galleryKey ? findCharacterById(r.charId) : null;
       if (c) {
-        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" });
         try {
           let m = r.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
           if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, Object.assign({}, m || {}, { faceFixed: !!r.faceFixed }));
         } catch (_) {}
+        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" || r.kind === "reward" });
         if (r.kind === "scene" || r.kind === "reward") appendSceneImageToChat(String(r.charId), r.galleryKey);
         adopted++;
       }
@@ -608,7 +608,10 @@ function persistActiveCharacter(next) {
 }
 
 function persistImageToCharacter(charId, stored, fallbackCharacter, opts) {
-  const noAutoCover = !!(opts && opts.noAutoCover);
+  // Photo où le visage n'a pas été trouvé (récompense coupée à la bouche) : jamais photo de profil d'office
+  let faceless = false;
+  try { faceless = (typeof imgMeta === "function" && imgMeta(stored) || {}).face === false; } catch (_) {}
+  const noAutoCover = faceless || !!(opts && opts.noAutoCover);
   const id = String(charId || "lea");
   const target = id === "lea"
     ? ((state.character && String(state.character.id) === id && state.character) || state.leaCharacter || fallbackCharacter)
@@ -3065,14 +3068,16 @@ async function generateProfileImage() {
   const session = !!state.genSession;
   const total = session ? Math.max(3, Math.min(4, Number(state.genCount) || 4)) : Math.max(1, Math.min(4, Number(state.genCount) || 1));
   // Séance photo : une tenue et un lieu tirés une fois, des poses différentes, la même graine (même corps)
-  const SESSION_POSES = ["bretelle", "decollete", "penchee", "fesses", "assise", "mur", "lit", "miroir", "cambree"].sort(() => Math.random() - 0.5);
+  // Cloudflare : séance et goûts retenus sans lingerie ni gros plan, que son filtre refuse (un choix explicite reste envoyé tel quel)
+  const cfSage = provider === "cloudflare", sage = (k, v) => cfSage && (k === "outfit" ? /^(?:lingerie|nuit|plage)$/ : /^(?:bretelle|decollete|penchee|fesses|cambree)$/).test(String(v || "")) ? "" : v;
+  const SESSION_POSES = (cfSage ? ["selfie", "assise", "mur", "miroir"] : ["bretelle", "decollete", "penchee", "fesses", "assise", "mur", "lit", "miroir", "cambree"]).sort(() => Math.random() - 0.5);
   const sessionSeed = 1 + Math.floor(Math.random() * 8);
-  const SESSION_OUTFITS = ["lingerie", "nuit", "soiree"];
+  const SESSION_OUTFITS = cfSage ? ["soiree", "bureau", "decontracte"] : ["lingerie", "nuit", "soiree"];
   if (typeof recordTaste === "function") recordTaste({ outfit: state.genOutfit, pose: state.genPose, place: state.genPlace }, 1);
-  const outfitChoice = state.genOutfit || (provider !== "nvidia" && typeof tastePick === "function" && tastePick("outfit")) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
+  const outfitChoice = state.genOutfit || (provider !== "nvidia" && typeof tastePick === "function" && sage("outfit", tastePick("outfit"))) || (session ? SESSION_OUTFITS[Math.floor(Math.random() * SESSION_OUTFITS.length)] : "");
   const placeChoice = state.genPlace || (typeof tastePick === "function" && tastePick("place")) || (session ? "chambre" : "");
   // Goûts retenus : jamais un gros plan sans choix explicite, ni une tenue ou pose que NVIDIA refuse
-  const tasteFit = (k) => { const v = typeof tastePick === "function" ? tastePick(k) : ""; return provider === "nvidia" || (k === "pose" && /^(?:decollete|fesses)$/.test(v)) ? "" : v; };
+  const tasteFit = (k) => { const v = typeof tastePick === "function" ? tastePick(k) : ""; return provider === "nvidia" || (k === "pose" && /^(?:decollete|fesses)$/.test(v)) ? "" : sage(k, v); };
   const poseChoice = state.genPose || (!session && tasteFit("pose")) || "";
   const sessionOutfitEn = session && window.leaChoiceText ? window.leaChoiceText("outfit", outfitChoice) : "";
   const sessionPlaceEn = session && window.leaChoiceText ? window.leaChoiceText("place", placeChoice) : "";
@@ -3133,9 +3138,9 @@ async function generateProfileImage() {
    }
     state.genRunning = false;
     if (failed) {
-      setGenBanner((done ? "✓ " + done + " ok, " : "") + "✗ " + failed + " échec(s) : " + lastError.slice(0, 140), done ? "" : "bad");
+      setGenBanner((done ? "✓ " + done + " ok, " : "") + "✗ " + failed + " échec(s) : " + imageErrorText(lastError, 300), done ? "" : "bad");
       const status = $("gen-status");
-      if (status) status.innerHTML = '<span class="status-pill bad">✗ ' + escapeHtml(lastError.slice(0, 280)) + "</span>";
+      if (status) status.innerHTML = '<span class="status-pill bad">✗ ' + escapeHtml(imageErrorText(lastError, 400)) + "</span>";
     }
     if (state.view === "profile") { try { renderProfile(); } catch (_) {} }
     const b = $("btn-gen-img");
@@ -3165,7 +3170,7 @@ function batchSectionHtml() {
         <select class="dsc-sort" id="batch-count">${[5, 10, 25, 50].map((n) => `<option value="${n}">${n} personnages</option>`).join("")}<option value="0">Tous (${missing})</option></select>
       </div>
       <button type="button" class="btn btn-primary" id="batch-start" style="margin-top:10px"${missing ? "" : " disabled"}>📸 Générer les photos manquantes</button>
-      ${b.total ? `<p class="hint">Dernière série : ✓ ${b.done} · ✗ ${b.failed}${b.lastError ? " — " + escapeHtml(b.lastError.slice(0, 120)) : ""}</p>` : ""}
+      ${b.total ? `<p class="hint">Dernière série : ✓ ${b.done} · ✗ ${b.failed}${b.lastError ? " — " + escapeHtml(imageErrorText(b.lastError, 160)) : ""}</p>` : ""}
     `}`;
 }
 function refreshBatchUi() {
@@ -3868,6 +3873,8 @@ function mergeAllCasts() {
       ["role-expansion-v2", ["scenario", "greeting", "title", "personality", "temperament", "opening_action", "age", "appearance", "looks_en", "outfits", "places"], /^role_/],
       // Scènes « un peu ivre » : elle reste pompette, mais lucide ; ses « oui » comptent vraiment
       ["lucide-v1", ["scenario", "greeting", "title", "system_extra", "personality", "reactions"], /^(?:rp400_(?:097|101|105|109|113|187|189|191|192|193|195|197|199|201|202|203|205|207|209)|game_18|rp_mereami_estelle|rp_mereami_diane)$/],
+      // Jumelles, sœurs, mère et fille, tantes : devenues deux amies, colocataires, voisines ou associées, sans lien de famille
+      ["duos-sans-famille-v1", ["name", "scenario", "greeting", "title", "system_extra", "personality", "appearance", "looks_en", "physique", "body", "Poitrine", "poitrine", "ethnicity", "tags", "age", "duo", "duo_type", "duo_blood", "blood_relation", "temperament", "opening_action"], /^(?:duo_(?:jumelles|soeurs|mere_fille)_|rosy_duo_harper_sarah$|rosy_duo_elena_clara$|rp_duo_voisines_juliette_laure$)/],
       ["married-accueil-v2", ["scenario", "greeting", "title", "system_extra"], /^married_(?:secretaire|autre)_/],
     ];
     if (ov && typeof ov === "object") {

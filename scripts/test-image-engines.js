@@ -158,3 +158,28 @@ test("Scène : « appuyée contre le coussin du canapé » = assise, robe tombé
   const s3 = ctx.__leaImg.fixSceneDesc({ outfitEn: "blue dress", placeEn: "terrace", poseEn: "leaning against the railing" }, [{ role: "assistant", content: "*Je m'appuie à la rambarde.*" }], "zz");
   assert.equal(s3.poseEn, "leaning against the railing"); assert.equal(s3.outfitEn, "blue dress");
 });
+test("Selfie de récompense : tête entière demandée, plus de « plein pied » contradictoire, visage vérifié côté Android", () => {
+  for (const c of solo) {
+    const r = ctx.leaLevelReward(10, c); assert.ok(!/[éèêàùç]|\b(?:son|sa|ton|le|la|les|du|des|une|dans|chez)\b/i.test(r.placeEn.replace(/café/gi, "")), c.name + " : " + r.placeEn);
+    if (r.pose !== "selfie") continue;
+    const [pos, neg] = ctx.__b(c, r.moodEn, "horde", { pose: r.pose, outfitEn: r.outfitEn, placeEn: r.placeEn }).split(" ### ");
+    assert.match(pos, /^\[\[frame:selfie\]\] \([^)]*whole head, hair and face/); assert.ok(!/full body shot|head to feet|wide angle/.test(pos), c.name); assert.match(neg, /headless, head cut off/); assert.ok(!/close-up, portrait crop, headshot/.test(neg));
+    assert.ok(pos.includes("eyes visible") && !/undefined/.test(pos), c.name); assert.equal(pos.split("(").length, pos.split(")").length, c.name);
+  }
+  assert.match(java, /selfieFrame \? "waist-up selfie, whole head in frame, "/); assert.match(java, /Visage hors du cadre, je refais la photo/); assert.match(java, /mo\.put\("face", faceSeen\)/);
+  assert.ok(java.indexOf('contains("[[frame:selfie]]")') < java.indexOf("String positivePart = promptWork;")); assert.match(src, /wantFace: !o\.baseKey && !duo/);
+});
+test("Photo sans choix du joueur : habillée d'emblée ; choix explicite envoyé tel quel ; lieu français traduit", async () => {
+  const c = solo.find((x) => x.name === "Yolande Bureau"), RISK = /lingerie|nightie|babydoll|\bbra\b|panties|strap off|biting|provocative|sexy/i;
+  for (let i = 0; i < 40; i++) for (const x of solo.slice(i * 7, i * 7 + 2)) if (!x.style) assert.ok(!RISK.test(ctx.__b(x, "confident playful expression", "cloudflare", { poseEn: "standing with one hand on her hip" })), x.name);
+  assert.match(cf(c, { outfit: "lingerie", pose: "mur" }), /lingerie|bra/); // ce que le joueur choisit n'est pas changé en douce
+  assert.match(ctx.__b(c, "", "horde", { pose: "mur", placeEn: "son grand salon éclairé par une lampe basse" }), /living room/); assert.ok(!/grand salon|lampe basse/.test(ctx.__b(c, "", "cloudflare", { pose: "mur", placeEn: "son grand salon éclairé par une lampe basse" })));
+  assert.ok(!/Math\.random\(\) < 0\.6 \? "lingerie"/.test(src));
+});
+test("Refus : la même demande n'est pas renvoyée à Cloudflare, chaque moteur dit pourquoi, une photo sans visage n'est pas mise en profil", () => {
+  assert.match(java, /if \(!cfFirstWhy\.isEmpty\(\) && !cfFirstWhy\.contains\("délai"\)/);
+  const x = fs.readFileSync(W + "app-extras.js", "utf8"), app = fs.readFileSync(W + "app.js", "utf8"), a = x.indexOf("function imageErrorText("), f = vm.runInNewContext("(" + x.slice(a, x.indexOf("\n}", a) + 2) + ")");
+  const m = f("AI Horde a refusé cette image (filtre de sécurité). Aucune image n'a été affichée. Motif AI Horde : « censorship : nsfw » | Cloudflare : clé 1 : clé refusée · clé 2 : image refusée par le filtre", 300);
+  assert.match(m, /^AI Horde a censuré l'image/); assert.match(m, /Cloudflare : clé 1 : clé refusée · clé 2 : image refusée par le filtre/); assert.match(f("AI Horde a refusé. Motif AI Horde : « censorship : csam »"), /censorship : csam/); assert.equal(f("quota épuisé", 5), "quota");
+  assert.ok(!/lastError\.slice\(0, 140\)/.test(app)); assert.match(app, /\.face === false/); assert.ok(app.indexOf('faceFixed: !!r.faceFixed') < app.indexOf('noAutoCover: r.kind === "portrait" || r.kind === "reward"'));
+});
