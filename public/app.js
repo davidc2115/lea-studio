@@ -127,6 +127,14 @@ function startSdCppPackDownload() {
   setTimeout(poll, 900);
 }
 
+/** Attente AI Horde, affichée pendant qu'une image est en file (avant : aucun repère pendant toute l'attente). */
+window.leaOnHordeWait = function (text) {
+  if (!text) return;
+  const status = state.genRunning && $("gen-status"), typing = $("chat-typing");
+  if (status) status.innerHTML = '<span class="status-pill busy">⏳ ' + escapeHtml(text) + "</span>";
+  if (typing && /^🎨 Illustration de la scène/.test(typing.textContent || "")) typing.textContent = "🎨 Illustration de la scène · " + text;
+};
+
 /** Progression réelle du moteur MNN, alimentée par les callbacks natifs des étapes de diffusion. */
 window.leaOnImageProgress = function (payload) {
   if (!state.genRunning) return;
@@ -290,11 +298,23 @@ function adoptBackgroundResults() {
   return adopted;
 }
 
+/** Visage affiné sur une image déjà livrée (même fichier) : fiche mise à jour, écran redessiné. */
+window.leaOnImageRefined = function () {
+  let list = [];
+  try { list = JSON.parse(String((window.LeaAndroid && window.LeaAndroid.bgRefined && window.LeaAndroid.bgRefined()) || "[]")); } catch (_) { list = []; }
+  for (const k of list) try { window.leaSaveImgMeta(k, Object.assign({}, imgMeta(k) || {}, { faceFixed: true })); } catch (_) {}
+  if (!list.length) return 0;
+  const inChat = state.view === "chat" && state.chat && (state.chat.messages || []).some((m) => list.includes(m.image));
+  try { if (inChat) paintMessages(); else if (state.view === "profile") renderProfile(); } catch (_) {}
+  return list.length;
+};
+
 /** Retour au premier plan ou tap sur la notification « image prête ». */
 window.leaOnAppResume = function () {
   if (!window.__leaBooted) return; // personnages pas encore chargés : le démarrage rappellera
   let adopted = 0;
   try { adopted = adoptBackgroundResults(); } catch (_) {}
+  try { window.leaOnImageRefined(); } catch (_) {}
   try { if (typeof adoptSpontaneous === "function") adopted += adoptSpontaneous(); } catch (_) {}
   let req = null;
   try {
@@ -3155,7 +3175,7 @@ async function generateProfileImage() {
         : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
         : res.fallbackFrom === "nvidia" ? " · ⚠ NVIDIA indisponible (" + String(res.nvidiaError || "").slice(0, 700) + ") → Cloudflare"
         : res.engine === "nvidia" ? " via NVIDIA " + String(res.model || "").split("/").pop()
-        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : res.engine === "cloudflare" ? " via Cloudflare " + String((imgMeta(stored) || {}).model || "") : "");
+        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : res.facePending ? " · son visage est affiné en arrière-plan" : "") : res.engine === "cloudflare" ? " via Cloudflare " + String((imgMeta(stored) || {}).model || "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
         try { renderProfile(); } catch (_) {}
@@ -3188,7 +3208,7 @@ function batchSectionHtml() {
   const hasKey = !!resolveHordeApiKey();
   return `
     <h2>📸 Photos de profil manquantes</h2>
-    <p class="hint">${missing} personnage(s) sans photo. Une image en pied par personnage, fidèle à sa fiche physique, devient sa photo de profil. ${hasKey ? "" : "Sans clé AI Horde, la file est très lente : ajoute ta clé plus bas."} Avec AI Horde, la série continue même téléphone verrouillé ou appli fermée en arrière-plan, avec une notification par image.</p>
+    <p class="hint">${missing} personnage(s) sans photo. Une image en pied par personnage, fidèle à sa fiche physique, devient sa photo de profil. ${hasKey ? "" : "Sans clé AI Horde, les demandes passent en dernier : ajoute ta clé plus bas."} Avec AI Horde, la série continue même téléphone verrouillé ou appli fermée en arrière-plan, avec une notification par image.</p>
     ${b.running ? `
       <div class="batch-progress"><div class="batch-bar" style="width:${b.total ? Math.round((b.done + b.failed) / b.total * 100) : 0}%"></div></div>
       <p class="hint">${b.done + b.failed}/${b.total} — ✓ ${b.done} · ✗ ${b.failed}${b.current ? " · en cours : " + escapeHtml(b.current) : ""}</p>
@@ -3274,7 +3294,7 @@ function bgGenerationHint() {
       <p class="hint">${notif ? "✓ Notifications autorisées." : "<strong>✗ Notifications bloquées :</strong> autorise-les pour Léa Studio dans les réglages Android (Applications › Léa Studio › Notifications). La génération continue quand même."}</p>
       <p class="hint">${battery ? "✓ Batterie : Léa Studio n’est pas restreinte en arrière-plan." : "<strong>⚠ Batterie optimisée :</strong> Android peut ralentir ou couper la génération écran verrouillé."}</p>
       ${battery ? "" : '<button type="button" class="btn btn-secondary" id="bg-battery">🔋 Autoriser en arrière-plan</button>'}
-      <p class="hint">Sur Xiaomi, Samsung, Huawei, Oppo… mets aussi Léa Studio sur « Aucune restriction » (Batterie) et active le démarrage automatique si l’option existe.${resolveHordeApiKey() ? "" : " <strong>Sans clé AI Horde, la file anonyme est la plus lente</strong> : une clé gratuite (aihorde.net) change tout."}</p>
+      <p class="hint">Sur Xiaomi, Samsung, Huawei, Oppo… mets aussi Léa Studio sur « Aucune restriction » (Batterie) et active le démarrage automatique si l’option existe.${resolveHordeApiKey() ? "" : " <strong>Sans clé AI Horde</strong>, tes demandes passent en dernier : la clé est gratuite (aihorde.net)."}</p>
     </div>`;
 }
 
@@ -3424,7 +3444,7 @@ function renderSettings() {
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">
         <h2>🎨 AI Horde</h2>
-        <p class="hint">Fonctionne sans clé, mais une clé gratuite (aihorde.net) raccourcit beaucoup la file d’attente.${hasHorde ? " <strong>Clé enregistrée.</strong>" : ""}</p>
+        <p class="hint">Fonctionne sans clé, en dernier dans la file. Avec une clé (gratuite, aihorde.net), ce sont tes kudos qui donnent de l’avance : 1 000 kudos ≈ 3 min d’attente en moins.${hasHorde ? " <strong>Clé enregistrée.</strong>" : ""}</p>
         <div class="settings-block">
           <label for="set-horde-key">Clé API</label>
           <div class="set-secret">

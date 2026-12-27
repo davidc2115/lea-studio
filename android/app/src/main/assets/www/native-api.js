@@ -4034,6 +4034,7 @@
       wantFace: !o.baseKey && !duo && !o.upscale && /^(?:profile|reward)$/.test(String(o.kind || "profile")) && !/^(?:cambree|fesses|lit|miroir)$/.test(String(o.pose || "")) && !/from behind|rear|over (?:her|the) shoulder|lying/i.test(String(o.poseEn || "")),
       promptHead: ("[[denoise:0.9]] [[seed:" + ((o.seedVariant || 0) + 17) + "]] " + base.replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (m) => m + "(whole head, hair and face inside the picture, space above her head:1.45), ")).slice(0, 2400),
       hd: !o.baseKey && (duo || (localStorage.getItem("lea.hordeHd") || "1") === "1"),
+      faceXl: (localStorage.getItem("lea.hordeHd") || "1") === "1",
     };
     // Repli automatique Cloudflare (si AI Horde est saturé ou refuse), fait par la file Android.
     try {
@@ -4074,17 +4075,32 @@
     return jobId;
   }
 
+  /** « pending:queue=812,wait=540s » → texte court pour l'écran. */
+  function hordeWaitText(result) {
+    if (result === "pending:queued") return "en attente derrière les autres images";
+    const m = /queue=(\d+),wait=(\d+)s/.exec(result);
+    if (!m) return "";
+    if (m[1] === "0" && m[2] === "0") return "AI Horde la dessine…";
+    return "file AI Horde, encore environ " + Math.max(1, Math.round(m[2] / 60)) + " min";
+  }
+
   /** Attend la fin d'un travail Android (la file peut contenir plusieurs images). */
   async function waitHordeJob(jobId) {
     window.__leaAwaitedJobs.add(jobId);
     try {
-      const started = Date.now();
-      while (Date.now() - started < 40 * 60 * 1000) {
+      // Côté Android, une image dure 30 min au plus (visage hors cadre refait compris). L'horloge ne tourne pas tant qu'elle attend derrière les
+      // autres images du téléphone.
+      let started = Date.now();
+      while (Date.now() - started < 35 * 60 * 1000) {
         await new Promise((resolve) => setTimeout(resolve, 2500));
         let result = "";
         try { result = String(window.LeaAndroid.httpPostJsonPoll(jobId) || ""); }
         catch (error) { throw new Error("AI Horde : " + String(error.message || error)); }
-        if (result === "pending" || result.indexOf("pending:") === 0) continue;
+        if (result === "pending" || result.indexOf("pending:") === 0) {
+          if (result === "pending:queued") started = Date.now();
+          try { if (window.leaOnHordeWait) window.leaOnHordeWait(hordeWaitText(result)); } catch (_) {}
+          continue;
+        }
         if (result === "missing") throw new Error("Le travail AI Horde n’est plus disponible.");
         if (result.indexOf("error:") === 0) {
           const raw = result.slice(6);
@@ -4101,9 +4117,9 @@
           let m = data.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
           if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), Object.assign({}, m || {}, { faceFixed: !!data.faceFixed, provider: data.provider || "" }));
         } catch (_) {}
-        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "", provider: data.provider || "" };
+        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, facePending: !!data.facePending, meta: data.meta || "", provider: data.provider || "" };
       }
-      throw new Error("Le suivi AI Horde dépasse 40 minutes. Vérifie la galerie avant de relancer : la tâche native peut encore se terminer en arrière-plan.");
+      throw new Error("Le suivi AI Horde dépasse 30 minutes. Vérifie la galerie avant de relancer : la tâche native peut encore se terminer en arrière-plan.");
     } finally {
       window.__leaAwaitedJobs.delete(jobId);
     }
@@ -9679,7 +9695,7 @@
     if (path === "/api/image/horde/wait" && method === "POST") {
       if (!hordePipelineAvailable()) throw new Error("Génération en arrière-plan indisponible.");
       const r = await waitHordeJob(String(body.jobId || ""));
-      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, meta: r.meta, background: true };
+      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, facePending: r.facePending, meta: r.meta, background: true };
     }
 
     if (path === "/api/image/anime-scene" && method === "POST") {
@@ -9973,7 +9989,7 @@
             const r = await waitHordeJob(jobId);
             return {
               ok: true, image: r.galleryKey, prompt: String(prompt).slice(0, 400), engine: "horde",
-              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, meta: r.meta, background: true,
+              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, facePending: r.facePending, meta: r.meta, background: true,
             };
           }
           const promptWithDenoise = "[[denoise:" + denoise + "]] " + (seedVariant > 0 ? "[[seed:" + seedVariant + "]] " : "") + String(prompt || "");
