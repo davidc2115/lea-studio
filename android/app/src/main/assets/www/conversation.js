@@ -99,7 +99,9 @@
     const s = said.replace(/[«»]/g, " ").replace(/\s+/g, " ").match(/[^.!?…]+[.!?…]+/g) || [], tail = s.slice(-2).map((x) => x.trim()).filter((x) => /\?$/.test(x));
     return tail.length ? tail[tail.length - 1] : "";
   }
-  function answer(messages) {
+  // Elle demandait son accord (« Je continue ? », « Tu me laisses faire ? ») : « oui » n'appelle pas un commentaire, mais la suite
+  const PERM = /(?<![a-z])(?:je (?:peux|continue|recommence|commence|descends|nettoie|monte)|tu (?:me laisses|permets|confirmes|veux bien|choisis|es (?:partant|d'accord))|d'accord|partant|on (?:se reveille|continue|s'en occupe|essaie)|oui ou non|ca te (?:va|convient)|pas d'objection|consentant)(?![a-z])/;
+  function answer(messages, o) {
     const l = talk(messages), last = l[l.length - 1]; if (!last || last.role !== "user") return "";
     const raw = bare(last.content).replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim(), f = fold(raw).replace(/^[\s*«"]+/, ""), q = herQuestion(messages);
     const prev = bare((l.slice(0, -1).reverse().find((m) => m.role === "assistant") || {}).content || "");
@@ -108,8 +110,9 @@
     // « Nouveau ? », « Mais… ? », « personne ? » : il te relance sur un mot à toi
     if (raw.length < 45 && /\?/.test(raw)) { const w = (f.match(/[a-z']{4,}/g) || []).find((x) => !/^(?:mais|oui|comment|pourquoi|vraiment|alors|quoi|c'est)$/.test(x) && fold(prev).includes(x)); if (w || /^(?:mais|et|ah oui|ah bon|c'est a dire|comment ca|vraiment|et alors)[\s.…?!]*$/.test(f)) return "Il te relance" + (w ? " sur ton « " + w + " »" : " sur ce que tu viens de dire") + " : va au bout de ta pensée, avec du concret que tu n'as pas encore dit, puis passe à la suite."; }
     if (!raw || raw.length > 90 || /\?/.test(raw) || !q) return "";
-    const sense = YES.test(f) ? "OUI" : NO.test(f) ? "NON" : "";
+    const perm = PERM.test(fold(q)), sense = YES.test(f) || perm && /^(?:continue|encore|vas[- ]y|viens|n'arrete pas|je (?:veux bien|confirme|te laisse)|avec plaisir|fais|allez)(?![a-z])/.test(f) ? "OUI" : NO.test(f) || perm && /^(?:stop|arrete|attends|pas (?:maintenant|ce matin|encore)|plus tard|une autre fois)(?![a-z])/.test(f) ? "NON" : "";
     if (!sense && /(?<![a-z])(?:je (?:te |t'|me |m'|pose|prends|glisse|mets|vais|continue)|j'(?:embrasse|enleve|attrape))/.test(f)) return "";
+    if (sense && perm) { const d = o && o.duo, y = sense === "OUI"; return "À « " + q + " », il répond " + sense + " : " + (y ? (d ? "elles vont au bout de ce qu'elles proposaient, sans redemander." : "tu vas au bout de ce que tu proposais, geste après geste, sans redemander.") : (d ? "elles s'arrêtent tout de suite, sans insister ni bouder, et restent près de lui." : "tu t'arrêtes tout de suite, sans insister ni bouder, et tu restes près de lui.")); }
     return "Son message répond à ta question « " + q + " »" + (sense ? " : c'est " + sense : "") + ". Tu as ta réponse, claire : dis ce qu'elle te fait, ce que tu en penses, ce que tu sais de cette histoire. Ne repose pas la question.";
   }
 
@@ -373,7 +376,7 @@
     if (x.phase) L.push(String(x.phase).trim()); else if (close && doneQ) L.push("Ton dernier geste (" + doneQ + ") est fait : enchaîne avec le suivant, différent."); else if (x.initiative) L.push(String(x.initiative).trim());
     const lr = lore(x.c, x.messages, x.user); if (lr) L.push("Ça te parle, tu peux y faire allusion si ça vient bien (« elle » = toi) : " + low(lr) + ".");
     const q = hers.slice(-2).filter(endsQ).length;
-    if (q && !close) L.push("Tu l'as déjà beaucoup questionné : cette fois tu lui DONNES quelque chose — ton avis net, un fait précis, un aveu, un désaccord, une décision — et tu finis dessus." + (x.hook ? " Tu as de quoi (« elle » = toi) : " + low(x.hook) : ""));
+    if (q && !close && !/ il répond (?:OUI|NON) : /.test(L.join(" "))) L.push("Tu l'as déjà beaucoup questionné : cette fois tu lui DONNES quelque chose — ton avis net, un fait précis, un aveu, un désaccord, une décision — et tu finis dessus." + (x.hook ? " Tu as de quoi (« elle » = toi) : " + low(x.hook) : ""));
     const used = Array.from(new Set(gestures(x.messages).concat(x.used || []))).slice(0, 4);
     if (used.length) L.push("Change de gestes : tu as déjà beaucoup fait « " + used.join(" », « ") + " ».");
     return "\n[Mémo pour toi seule, " + x.first + ", ne le cite pas :\n" + L.map((s) => "• " + s).join("\n") + (L.length ? "\n" : "") + "Écris maintenant ta réponse à son message, en " + x.first + " : à la 1re personne, " + (x.woman ? "elle (une femme)" : "lui (un homme)") + " en « tu », au moins un geste qui change quelque chose, une ou deux prises de parole, 60 à 120 mots.]";

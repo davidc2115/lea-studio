@@ -2684,12 +2684,14 @@
     const pose = (o.poseEn ? sanitizeForHordePrompt(String(o.poseEn)).slice(0, 140) + ", both women in the picture" : "") || DUO_POSES[o.pose] || "standing side by side, arm in arm, smiling at the camera";
     if (engine === "cloudflare") {
       const nat = (p) => physiqueNaturalText(duoPerson(p)).replace(/^Photorealistic full-body photo of an? /, "").replace(/ Body shape and bust size exactly as described\.$/, "").replace(char.duo_blood ? /$^/ : /, (?:model proportions|long neck|average height|balanced curves|[A-Z][\w /]*? features)(?=,|\.)/g, "");
-      return ("[[wide]] Photorealistic vertical photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
+      const txt = "[[wide]] Photorealistic vertical photo of TWO adult women together in the same frame, both fully visible from head to knees, " + pose + ". " +
         (twins ? "They are identical twin sisters with the same face. " : "") +
         "On the LEFT: " + nat(A) + " On the RIGHT: " + nat(B) + " " +
         (() => { const C = "ABCDEFGHIJ", x = C.indexOf(String((A.physique && A.physique.bonnet) || "").toUpperCase()), y = C.indexOf(String((B.physique && B.physique.bonnet) || "").toUpperCase());
           return x >= 0 && y >= 0 && x !== y ? "The woman on the " + (x > y ? "left" : "right") + " has a clearly bigger bust than the other one; keep each bust size exactly as described. " : ""; })() +
-        "Both wear " + outfit + ". Setting: " + place + ". Both stay dressed (no nudity, nipples covered). Both faces clearly visible, two distinct women, exactly two people in the picture.").slice(0, 1590);
+        "Both wear " + outfit + ". Setting: " + place + ". Both stay dressed (no nudity, nipples covered). Both faces clearly visible, two distinct women, exactly two people in the picture.";
+      // Trop long : on retire les redites, pas la fin (« exactly two people » était coupé)
+      return [/, mature face with natural fine expression lines around the eyes/g, /, bigger than average/g, /, multiple ear piercings/g, /, defined abs/g].reduce((t, re) => (t.length > 1590 ? t.replace(re, "") : t), txt).slice(0, 1590);
     }
     // Description courte par femme : une description longue noyait la consigne « deux femmes » (une seule dessinée)
     const short = (p) => {
@@ -4999,7 +5001,11 @@
     { const kl = kinLine(c);
       if (/(?:[ée]pouse|femme) de ton fils/i.test(kl)) KIN["belle-fille"] = "tu es la FEMME DE SON FILS (sa belle-fille, sans lien de sang) : son fils est TON MARI";
       if (/(?:[ée]pouse|femme|compagne|fianc[ée]e) de ton fr[èe]re/i.test(kl)) KIN["belle-soeur"] = "tu es la FEMME DE SON FRÈRE (sa belle-sœur, sans lien de sang) : son frère est ton mari ou ton compagnon";
-      else if (/s(?:œ|oe)ur (?:\S+ ){0,3}de ta (?:compagne|femme|partenaire)/i.test(kl)) KIN["belle-soeur"] = "tu es la SŒUR DE SA COMPAGNE (sa belle-sœur, sans lien de sang) : sa compagne est TA SŒUR"; }
+      else if (/s(?:œ|oe)ur (?:\S+ ){0,3}de (?:ta|ton ancienne) (?:compagne|femme|partenaire)/i.test(kl)) KIN["belle-soeur"] = "tu es la SŒUR DE SA COMPAGNE (sa belle-sœur, sans lien de sang) : sa compagne est TA SŒUR";
+      // Séparée, divorcée, veuve, ou compagne d'autrefois : le lien par alliance reste, pas le mariage
+      const ended = /divorc[ée]e|s[ée]par[ée]e/i.test(kl) ? "est ton EX-MARI (c'est fini entre vous)" : /veuve/i.test(kl) ? "était ton mari (tu es veuve, tu en parles avec douceur)" : "";
+      if (ended && /TON MARI$|ton mari ou ton compagnon$/.test(KIN[role] || "")) KIN[role] = KIN[role].replace(/est (?:TON MARI|ton mari ou ton compagnon)$/, ended);
+      if (/compagne (?:d'autrefois|d'avant)|ancienne compagne|compagne, dont tu es s[ée]par[ée]/i.test(kl) && KIN[role]) KIN[role] = KIN[role].replace(/SA COMPAGNE/g, "SON ANCIENNE COMPAGNE").replace(/(MÈRE de |: )sa compagne/g, "$1son ancienne compagne") + " (ils ne sont plus ensemble)"; }
     const prof = (pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "";
     // « mariée à ton frère » : écrit du point de vue du joueur, le modèle y lisait SON PROPRE frère (36 fiches) ; et « mariée à
     // son mari souvent absent » n'est pas un nom
@@ -5023,6 +5029,7 @@
       else if (/tu (?:viens|passes|arrives|montes|sonnes|frappes|débarques)[^.!?]{0,25} (?:chez elle|à sa porte)|t'(?:invite|a invitée?|ouvre|reçoit|accueille)[^.!?]{0,12} (?:chez elle|sa porte)/i.test(sc1)) L.push("- Au départ, vous êtes chez TOI : c'est LUI (" + PN + ") l'invité.");
     }
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
+    if (window.leaDuo && window.leaDuo.lastMan(c)) L.push(window.leaDuo.WORLD);
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
     // La jauge d'intimité ne pèse plus sur ce qu'elle écrit (demande du joueur) : le rythme vient de son caractère et de ce
     // qui s'est vraiment passé entre eux (leaConv.evolution)
@@ -5033,6 +5040,8 @@
     const tg = tempGroup(c), C = window.leaConv;
     // Coquine, dominante, provocatrice sans l'étiquette « audacieuse » : même famille
     const bold = tg === "audace";
+    // Réveils : convenus la veille, elle a déjà commencé quand il ouvre les yeux
+    const started = Array.isArray(c.tags) && c.tags.indexOf("réveil coquin") >= 0;
     // CARACTÈRE
     const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
     const bullets = (pers.match(/^- [^\n]{8,140}/gm) || []).slice(0, 6).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
@@ -5060,7 +5069,7 @@
     // personnage mène ou se laisse mener
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1];
     if (dyn && !sceneOver) L.push("CE QUI SE JOUE ENTRE VOUS : " + POV(dyn.replace(/Cadre adulte[^.]*\.?/i, "").split(/(?<=[.!?])\s+/).filter((x) => !/(?:Ne décide jamais|Le personnage prend|respecte (?:une gêne|immédiatement)|chacun peut faire machine arrière)/i.test(x)).join(" ").trim()));
-    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
+    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold || started ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
     // MÉMOIRE PAR CATÉGORIE
     let e = {}, m = {};
     try { e = loadEtat(charId) || {}; } catch (_) {}
@@ -9410,7 +9419,8 @@
           // Le 1er paragraphe sans prénom est attribué à celle qui n'apparaît pas ensuite (comme à l'affichage)
           const present = names.filter(spokeOf);
           const missing = names.filter((nm) => !spokeOf(nm));
-          const target = missing.length === 2 ? names[1] : (present.length === 1 && !firstUntagged ? missing[0] : (present.length === 0 ? names[1] : ""));
+          const plus = (Array.isArray(char.autres) ? char.autres : []).map((p) => String(p.name || "").split(" ")[0]).filter(spokeOf);
+          const target = plus.length && plus.length + present.length >= 2 ? "" : missing.length === 2 ? names[1] : (present.length === 1 && !firstUntagged ? missing[0] : (present.length === 0 ? names[1] : ""));
           if (target) {
             try {
               const cont = await callOne(eng, system + "\n\nSUITE À ÉCRIRE : voici le début de ta réponse, où " + names.filter((x) => x !== target).join(" et ") +

@@ -1,4 +1,4 @@
-/* Contrôle de TOUS les personnages tels que l'appli les charge (2 806) : âge et lien possibles, voix, accueil, tenues,
+/* Contrôle de TOUS les personnages tels que l'appli les charge (3 006) : âge et lien possibles, voix, accueil, tenues,
  * lieux, corps, consigne envoyée au modèle. Un fichier non lu fait échouer le test (voir lib/catalogue.mjs). */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ const solo = all.filter((c) => !ctx.leaIsDuo(c)), role = (c) => ctx.__x.roleKeyO
 const speech = (g) => String(g || "").replace(/\*[^*]*\*/g, " ").trim(), acts = (g) => (String(g || "").match(/\*[^*]+\*/g) || []).join(" ");
 const none = (bad) => assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)");
 
-test("les 2 806 personnages sont lus, aucun fichier oublié", () => { assert.ok(all.length >= TOTAL_MIN && TOTAL_MIN >= 2806); assert.equal(new Set(all.map((c) => c._file)).size, 19); assert.equal(all.filter((c) => c._file === "characters-role-expansion.js").length, 240); });
+test("les 3 006 personnages sont lus, aucun fichier oublié", () => { assert.ok(all.length >= TOTAL_MIN && TOTAL_MIN >= 3006); assert.equal(new Set(all.map((c) => c._file)).size, 20); assert.equal(all.filter((c) => c._file === "characters-role-expansion.js").length, 240); });
 test("chacune a une voix reconnue, un corps complet, des tenues et des lieux (sans enfants)", () => {
   none(solo.flatMap((c) => { const p = c.physique || {}, b = []; if (c.blood_relation !== true && !(ctx.leaVoix.card(c) && ctx.leaVoix.CARDS[ctx.leaVoix.family(c)])) b.push("voix " + c.temperament); if (!p.morph || !p.bonnet || !p.prompt_en || !p.taille_cm) b.push("corps");
     if (!(c.outfits || []).length) b.push("tenues"); if (!(c.places || []).length || c.places.some((x) => /\bkids?\b|enfants/i.test(x))) b.push("lieux"); if (!(Number(c.age) >= 18)) b.push("âge"); return b.map((x) => c.id + " : " + x); }));
@@ -46,7 +46,7 @@ test("consigne envoyée au modèle : le lien est celui de la fiche, le vouvoieme
   for (const c of solo) {
     const s = ctx.__x.coreSystem(c, { userName: "David" }, c.id, [{ role: "assistant", content: c.greeting || "Bonsoir." }, { role: "user", content: "Bonsoir" }], "nvidia", false), who = (s.match(/- Toi : ([^\n]*)/) || [])[1] || "", k = lien(c), no = (w) => bad.push(c.id + " : " + w + " | " + who.slice(0, 120));
     if (!who.includes(";")) no("sans lien");
-    if (/m[èe]re (?:adulte )?de (?:ta|ma) (?:compagne|femme)/i.test(k) && !/MÈRE de sa compagne/.test(who)) no("mère de ta compagne");
+    if (/m[èe]re (?:adulte )?de (?:ta|ma) (?:compagne|femme)/i.test(k) && !/MÈRE de (?:sa|son ancienne) compagne/.test(who)) no("mère de ta compagne");
     if (/femme de ton p[èe]re/i.test(k) && !/FEMME DE SON PÈRE/.test(who) && !/demi/i.test(k + who)) no("femme de ton père");
     if (/(?:[ée]pouse|femme) de ton fils/i.test(k) && !/FEMME DE SON FILS/.test(who)) no("épouse de ton fils");
     if (/^[^.]*(?:[ée]pouse|femme) de ton fr[èe]re/i.test(k) && !/FEMME DE SON FRÈRE/.test(who)) no("femme de ton frère");

@@ -24,7 +24,7 @@ const TROIS = [A(sofia.greeting), U("je prend Sofia par la taille et je tends la
   U("je remonte ma main sous la robe de Élodie et je murmure à Sofia de venir plus près")];
 
 test("catalogue : plus aucun duo de la même famille, ni nom commun, ni mot qui le dise, adultes à métier", () => {
-  assert.ok(duos.length >= 176);
+  assert.ok(duos.length >= 304);
   const KIN = /jumelle|même famille|\bs[œo]e?urs (?:complices|jumelles)|sont (?:deux )?s[œo]e?urs|est la mère de|tes deux tantes|sa mère\b.{0,30}(?:Clara|Elena)/i;
   for (const c of duos) {
     const { _file, id, ...x } = c; assert.ok(!c.duo_blood && c.blood_relation !== true, c.id); assert.ok(!KIN.test(JSON.stringify(x)), c.id + " " + (JSON.stringify(x).match(KIN) || [])[0]);
@@ -41,8 +41,8 @@ test("tous les duos : consigne pour deux voix, qui est qui, aucune famille joué
   for (const c of duos) {
     const n = D.names(c), msgs = [A(c.greeting), U("je m'assois entre vous deux")], s = D.system(c, { user: "David", messages: msgs, memory: [] }), m = D.note({ c, user: "David", messages: msgs, etat: {} });
     for (const k of n) { assert.ok(s.includes("- [" + k + "] : "), c.id); assert.ok(m.includes("[" + k + "] : …"), c.id); }
-    assert.match(s, /ne jouent pas à en avoir un \(ni sœurs, ni jumelles, ni mère et fille\)/); assert.match(s, /à trois : celle qui agit/);
-    assert.ok(!/undefined|null|NaN|Tu incarnes/.test(s + m), c.id); assert.ok(s.length < 9000, c.id + s.length); assert.ok(m.length < 1200, c.id + m.length);
+    assert.match(s, /ne jouent pas à en avoir un \(ni sœurs, ni jumelles, ni mère et fille\)/); assert.match(s, c.autres ? /à (?:quatre|cinq) : celle qui agit/ : /à trois : celle qui agit/);
+    assert.ok(!/undefined|\bnull\b|NaN|Tu incarnes/.test(s + m), c.id); assert.ok(s.length < 9000, c.id + s.length); assert.ok(m.length < (c.autres ? 1300 : 1200), c.id + m.length);
     const v = [...s.matchAll(/Ta façon de parler : ([^\n]+)/g)].map((x) => x[1]); assert.equal(v.length, 2, c.id); if (v[0] === v[1]) same.push(c.id);
   }
   assert.deepEqual(same, []);
