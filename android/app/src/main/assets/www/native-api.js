@@ -5038,7 +5038,7 @@
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
     if (longTxt) L.push(longTxt);
     if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (état actuel ; fait foi, ne la récite pas)"); L.push(...M); }
-    L.push(C.writing({ group: tg, over: sceneOver, blood: c.blood_relation === true, grown: Number(c.age) >= 21, adult: Number(c.age) < 28 }));
+    L.push(C.writing({ group: tg, over: sceneOver, blood: c.blood_relation === true, grown: Number(c.age) >= 21, adult: Number(c.age) < 28, tipsy: c.blood_relation !== true && /(?:ivre|pompette|éméchée|punch)[^.\n]{0,60}(?:lucide|tête claire)/i.test([c.greeting, c.scenario, c.personality].join("\n")) }));
     return L.join("\n");
   }
   window.leaCoreSystem = coreSystem;

@@ -129,7 +129,9 @@ test("Yolande : un geste commencé est mené au bout, dans le mémo comme dans l
   const no = [...YOL.slice(0, 8), A("*Ma main revient sur ta ceinture.* « Non, pas ce soir. »"), U("d'accord")]; assert.equal(C.given(no), ""); assert.equal(C.finish("*Mes doigts jouent avec ta ceinture.*", no), "*Mes doigts jouent avec ta ceinture.*");
   assert.equal(C.pending([A("*Je sens ta chaleur à travers ton tee-shirt, les mains sur tes épaules.*")]), null);
 });
-test("aucune scène où l'alcool remplace l'accord (hors fiches de famille, non modifiées)", () => {
-  assert.deepEqual(solo2().filter((c) => /(?<![a-zà-ÿ])(?:ivre|pompette|éméchée|soûle|trop bu)(?![a-zà-ÿ])/i.test([c.greeting, c.scenario, c.personality, c.title, c.system_extra].join(" "))).map((c) => c.id), []);
-  function solo2() { return all.filter((c) => !ctx.leaIsDuo(c) && c.blood_relation !== true && c.role_hint !== "demi-soeur"); }
+test("les 22 « un peu ivres » restent pompettes mais lucides, dans la fiche et dans la consigne (fiches de famille non modifiées)", async () => {
+  const txt = (c) => [c.greeting, c.scenario, c.personality, c.title, c.system_extra].join("\n"), l = all.filter((c) => !ctx.leaIsDuo(c) && c.blood_relation !== true && c.role_hint !== "demi-soeur" && /(?<![a-zà-ÿ])(?:ivre|pompette|éméchée|soûle|trop bu|punch)(?![a-zà-ÿ])/i.test(txt(c)));
+  assert.equal(l.length, 22); assert.deepEqual(l.filter((c) => !/lucide|tête claire/.test(txt(c)) || /trop (?:ivre|éméchée|bu)/i.test(txt(c))).map((c) => c.id), []);
+  for (const c of l) { const r = await ask(c, [A(c.greeting), U("bonsoir")]); assert.match(r.sys, /un peu pompette au début de l'histoire[^\n]*tu es lucide/, c.id); }
+  assert.ok(!/pompette/.test((await ask(helene, HEL)).sys));
 });
