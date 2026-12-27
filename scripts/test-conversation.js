@@ -115,3 +115,21 @@ test("les 2 806 dans une scène proche : une façon d'être par tempérament, ja
   }
   assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)"); assert.equal(new Set(Object.values(ways)).size, 6);
 });
+
+// ---------- Yolande : la main posée quatre fois sur sa ceinture, jamais défaite ----------
+const yolande = by("rp400_202");
+const YOL = [A(yolande.greeting), U("je me rapproche"), A("*Je glisse ma main de ton torse jusqu'à ta ceinture, le bout de mes doigts effleurant le tissu.* « Montre-moi. Je t'écoute. »"), U("je glisse mes mains sur ton cul"), A("*Je recule d'un petit pas.* « Pas si vite. Dis-moi ce que tu vois. »"), U("je te trouve superbe, je t'embrasse"),
+  A("*Je ne détache pas mon regard du tien, la paume de ma main posée sur ta ceinture.* « Alors dis-moi… qu'est-ce que tu veux, exactement ? »"), U("toi, toute entière"), A("*Je pose mes mains sur tes hanches, mes doigts qui s'agitent sur ta ceinture.* « Montre-moi ce que tu désires. Ne t'arrête pas maintenant. »"), U("je continue , descendant mes baisers sur tes seins")];
+test("Yolande : un geste commencé est mené au bout, dans le mémo comme dans la réponse", async () => {
+  assert.equal(C.pending(YOL).o, "ceinture"); assert.equal(C.pending(YOL).n, 3);
+  const r = await ask(yolande, YOL, "*Je laisse ma tête tomber en arrière contre le mur, le souffle court, mes doigts qui s'attardent sur ta ceinture.*\n« Comme ça… tu me rends folle, David. »\n*Je te mords doucement l'épaule pour ne pas crier.*");
+  assert.match(r.last, /GESTE COMMENCÉ, PAS FINI : ta main est revenue 3 fois sur sa ceinture[^\n]*Maintenant tu la défais pour de bon/); assert.match(r.last, /cette fois c'est toi qui agis/); assert.match(r.last, /Tu lui as déjà dit oui \(« Ne t'arrête pas maintenant »\)/);
+  assert.match(r.out, /mes doigts qui défont ta ceinture/); assert.equal(C.pending([...YOL, A(r.out)]), null); // fait : on ne le redemande plus
+  // pas d'accord donné : rien n'est forcé, elle finit ou retire sa main
+  const no = [...YOL.slice(0, 8), A("*Ma main revient sur ta ceinture.* « Non, pas ce soir. »"), U("d'accord")]; assert.equal(C.given(no), ""); assert.equal(C.finish("*Mes doigts jouent avec ta ceinture.*", no), "*Mes doigts jouent avec ta ceinture.*");
+  assert.equal(C.pending([A("*Je sens ta chaleur à travers ton tee-shirt, les mains sur tes épaules.*")]), null);
+});
+test("aucune scène où l'alcool remplace l'accord (hors fiches de famille, non modifiées)", () => {
+  assert.deepEqual(solo2().filter((c) => /(?<![a-zà-ÿ])(?:ivre|pompette|éméchée|soûle|trop bu)(?![a-zà-ÿ])/i.test([c.greeting, c.scenario, c.personality, c.title, c.system_extra].join(" "))).map((c) => c.id), []);
+  function solo2() { return all.filter((c) => !ctx.leaIsDuo(c) && c.blood_relation !== true && c.role_hint !== "demi-soeur"); }
+});

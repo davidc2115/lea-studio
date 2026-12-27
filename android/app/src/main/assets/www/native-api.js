@@ -9076,7 +9076,9 @@
       // Entrer deux fois dans la même pièce, geste ou remerciement répété à chaque réponse, « il » ou passé simple
       const flowFix = (t) => { try { const rk = roleKeyOf(char, char && char.personality); return longOn && window.leaFil ? window.leaFil.fix(t, rawMsgs, { first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim(), woman: playerIsWoman(st), known: !!rk && !/^(?:rencontre|autre|commercante)$/.test(rk), intimate: !!(sceneNow(rawMsgs) || {}).phase }) : t; } catch (_) { return t; } };
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
+      // Geste commencé plusieurs fois (main sur sa ceinture) : mené au bout AVANT l'anti-répétition, qui l'effaçait
+      const endGesture = (t) => { try { return window.leaConv && !window.leaIsDuo(char) && !playerIsWoman(st) && window.leaConv.grown(char) ? window.leaConv.finish(String(t || ""), rawMsgs) : t; } catch (_) { return t; } };
+      const unify = (t00) => { const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
       const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st) }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique

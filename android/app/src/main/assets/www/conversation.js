@@ -189,9 +189,38 @@
     let q = ""; talk(messages).slice(-16).forEach((m) => { const t = bare(m.content), f = fold(t);
       if (m.role === "user") { if (LET.test(" " + f + " ")) q = ""; return; }
       const parts = t.replace(/[«»*]/g, "\n").match(/[^.!?…\n]+[.!?…]*/g) || [];
-      if (parts.some((p) => NOHER.test(fold(p)))) { q = ""; return; }
+      if (parts.some((p) => NOHER.test(fold(p)) && !YESHER.test(fold(p)))) { q = ""; return; }
       const y = parts.map((p) => p.trim()).find((p) => YESHER.test(fold(p))); if (y) q = y.replace(/^.*?(?:[,;…]|(?<![\wÀ-ÿ])mais(?![\wÀ-ÿ]))\s*(?=.*$)/i, (z) => (YESHER.test(fold(y.slice(z.length))) ? "" : z)).replace(/^(?:mais|et|oui)[ ,…]+/i, "").replace(/[.!…]+$/, "").slice(0, 70); });
     return q;
+  }
+  // Geste commencé et jamais fini : Yolande pose quatre fois la main sur sa ceinture sans jamais la défaire
+  const FINISH = { ceinture: "tu la défais", pantalon: "tu l'ouvres", jean: "tu l'ouvres", braguette: "tu l'ouvres", chemise: "tu la déboutonnes", chemisier: "tu le déboutonnes", boxer: "tu le baisses", "caleçon": "tu le baisses", slip: "tu le baisses", "t-shirt": "tu le lui enlèves", pull: "tu le lui enlèves", sweat: "tu le lui enlèves", veste: "tu la lui enlèves" };
+  const hersGest = (m) => { const t = bare(m.content); return (t.match(/\*[^*]+\*/g) || []).join("\n") || t.replace(/«[^»]*»/g, "\n"); };
+  /** { o: vêtement à lui, n: fois où sa main y est revenue } — vide dès qu'il est ouvert ou retiré. */
+  function pending(messages) {
+    const L = window.leaLong; if (!L || !L.OBJ) return null; const R = L.register(messages), n = {}, last = {};
+    const re = new RegExp("(?:mains?|doigts?|paumes?|ongles?|pouces?|je joue avec|je tire sur|j'effleure|je m'attarde sur)([^.!?«»*\\n]{0,70}?)(?:ta|ton|tes|la boucle de ta|les boutons de ta|les boutons de ton) (" + L.OBJ + ")(?![\\wÀ-ÿ])", "gi");
+    talk(messages).slice(-24).forEach((m, i) => {
+      if (m.role !== "assistant") return; const t = hersGest(m), got = {}; let x; re.lastIndex = 0;
+      while ((x = re.exec(t))) { const o = L.normObj(x[2].toLowerCase()); if (!FINISH[o] || /à travers|agripp|serr/i.test(x[1])) continue; got[o] = 1; }
+      Object.keys(got).forEach((o) => { n[o] = (n[o] || 0) + 1; last[o] = i; }); });
+    const open = (o) => !!R.fait["lui|" + o] || (o === "ceinture" && !!R.fait["lui|pantalon"]);
+    const k = Object.keys(n).filter((o) => !open(o)).sort((a, b) => n[b] - n[a] || last[b] - last[a])[0];
+    return k ? { o: k, n: n[k] } : null;
+  }
+  // « Montre-moi », « dis-moi ce que tu veux », « je recule d'un petit pas » : elle lui rend la main au lieu d'agir
+  const HANDBACK = /(?<![a-z])(?:montre-(?:moi|le-moi)|dis-(?:moi|la-moi|le-moi)|fais-moi (?:sentir|voir)|je t'ecoute|alors continue|a toi de|sois sincere)(?![a-z])/, HOLD = /(?<![a-z])(?:je recule d'un|pas si vite|doucement|tu ne m'auras pas|avant ca|je veux d'abord)(?![a-z])/;
+  function stall(messages) { const h = talk(messages).filter((m) => m.role === "assistant").slice(-5).map((m) => fold(bare(m.content))); return { back: h.filter((t) => HANDBACK.test(t)).length, hold: h.filter((t) => HOLD.test(t)).length }; }
+  /** Troisième fois sur la même ceinture : le geste est mené au bout dans le texte, quel que soit le modèle. */
+  function finish(text, messages) {
+    const p = pending(messages); if (!p || p.o !== "ceinture" || p.n < 2 || !given(messages)) return text;
+    let done = /(?:défai[st]|défont|débouc?l|ouvre|retire|enlève)[^.!?]{0,20}ta ceinture/i.test(text); if (done) return text;
+    const once = (re, to) => { if (done) return; const t = text.replace(re, (...a) => { if (done) return a[0]; done = true; return typeof to === "function" ? to(...a) : to; }); text = t; };
+    once(/(?<![\wÀ-ÿ])([Mm])es (doigts|mains) qui [^.!?,«»*]{2,40}? (?:sur|avec|à|vers|jusqu'à) (?:la boucle de )?ta ceinture/, (m, a, b) => a + "es " + b + " qui défont ta ceinture");
+    once(/(?<![\wÀ-ÿ])([Mm])es (doigts|mains) [a-zà-ÿ'’ ]{3,40}? (?:sur|avec|à|vers|jusqu'à) (?:la boucle de )?ta ceinture/, (m, a, b) => a + "es " + b + " défont ta ceinture");
+    once(/(?<![\wÀ-ÿ])([Jj])e (?:pose|glisse|laisse glisser|descends|remonte|fais glisser|ramène) (?:ma main|mes mains|mes doigts|la main|une main|la paume)[^.!?,«»*]{0,40}? (?:sur|vers|à|jusqu'à) (?:la boucle de )?ta ceinture/, (m, a) => a + "e défais ta ceinture");
+    once(/(?<![\wÀ-ÿ])(?:la paume de )?([Mm])a main (?:posée|glissée|glissant|revenue) (?:sur|à|vers|jusqu'à) (?:la boucle de )?ta ceinture/, (m, a) => (a === "M" ? "J" : "j") + "e défais ta ceinture");
+    return text;
   }
   const pieces = (t) => (bare(t).replace(/[«»*()]/g, "\n").match(/[^.!?…\n]+[.!?…]*/g) || []).map((x) => x.trim()).filter(Boolean);
   const FILL = new Set("je tu il elle on ca c'est est et ou mais oui non un une le la les de des du en que qui pas ne me te se toi moi ton ta tes mon ma mes sur dans avec pour plus si comme tout bien peu".split(" "));
@@ -262,7 +291,10 @@
     if (!x.woman && (x.intimate || mine || /sous|cuisses|poitrine|fesses/.test(ct))) L.push("À qui est quoi : clito, chatte, seins sont à TOI (« mon, ma, mes ») ; queue et torse sont à LUI (« ta, ton »).");
     if (g) L.push("Tu lui as déjà dit oui (« " + g + " ») : c'est acquis, sans revenir sur ta peur ni ton hésitation ; si un geste nouveau ne te convient pas, tu le dis clairement, une fois.");
     L.push("Ta façon d'être dans ce moment : " + low(CLOSE[a][at]) + " Tu écris l'instant (ce que tu sens, ce que tu fais, quelques mots courts pour lui) ; les explications attendront.");
-    if (!x.intimate && !hot) { const st = steps(x.messages); L.push((kissed(x.messages) ? "" : "Vous ne vous êtes pas encore embrassés. ") + (g || a === "audace" ? "La scène avance d'un pas grâce à TOI" : "Tu réponds à son geste par un geste à toi, ou tu l'arrêtes si tu n'es pas prête") + (st.length ? " ; par exemple : " + st.join(", ou ") : "") + "."); }
+    const sl = stall(x.messages), pd = pending(x.messages);
+    if (sl.back >= 2 || (sl.hold >= 2 && g)) L.push("Tu lui as déjà rendu la main ou fait durer l'attente plusieurs fois (« montre-moi », « dis-moi », un pas en arrière) : cette fois c'est toi qui agis, et tu finis sur un geste ou un aveu, pas sur une demande.");
+    if (pd) L.push("GESTE COMMENCÉ, PAS FINI : ta main est " + (pd.n > 1 ? "revenue " + pd.n + " fois" : "déjà") + " sur " + (/^(?:ceinture|chemise|braguette|veste)$/.test(pd.o) ? "sa " : "son ") + pd.o + " sans que rien ne se passe. " + (g || a === "audace" ? "Maintenant " + FINISH[pd.o] + " pour de bon, dans cette réponse, et tu enchaînes." : "Tu vas au bout (" + FINISH[pd.o] + ") ou tu retires ta main en lui disant pourquoi ; tu ne la reposes pas au même endroit."));
+    else if (!x.intimate && !hot) { const st = steps(x.messages); L.push((kissed(x.messages) ? "" : "Vous ne vous êtes pas encore embrassés. ") + (g || a === "audace" ? "La scène avance d'un pas grâce à TOI" : "Tu réponds à son geste par un geste à toi, ou tu l'arrêtes si tu n'es pas prête") + (st.length ? " ; par exemple : " + st.join(", ou ") : "") + "."); }
     return L;
   }
 
@@ -348,5 +380,5 @@
     return wordsOf(cut).length >= 18 ? cut : out;
   }
 
-  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
+  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
 })();

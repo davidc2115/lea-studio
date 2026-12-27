@@ -3866,6 +3866,8 @@ function mergeAllCasts() {
       ["helene-bernard-look-v1", ["appearance", "body", "looks_en", "physique", "breast_size", "prompt_horde", "prompt_cloudflare", "Poitrine", "poitrine"], "married_collegue_03"],
       // 240 fiches réécrites (accueil, voix, âge, lien) et 40 accueils écrasés au chargement : l'ancienne copie locale masquait le nouveau texte
       ["role-expansion-v2", ["scenario", "greeting", "title", "personality", "temperament", "opening_action", "age", "appearance", "looks_en", "outfits", "places"], /^role_/],
+      // Scènes où l'alcool levait ses barrières : elle est maintenant lucide, ses « oui » comptent vraiment
+      ["lucide-v1", ["scenario", "greeting", "title", "system_extra", "personality", "reactions"], /^(?:rp400_(?:097|101|105|109|113|187|189|191|192|193|195|197|199|201|202|203|205|207|209)|game_18|rp_mereami_estelle|rp_mereami_diane)$/],
       ["married-accueil-v2", ["scenario", "greeting", "title", "system_extra"], /^married_(?:secretaire|autre)_/],
     ];
     if (ov && typeof ov === "object") {
