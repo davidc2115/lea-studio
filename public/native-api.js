@@ -5038,7 +5038,7 @@
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
     if (longTxt) L.push(longTxt);
     if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (état actuel ; fait foi, ne la récite pas)"); L.push(...M); }
-    L.push(C.writing({ group: tg, over: sceneOver, blood: c.blood_relation === true }));
+    L.push(C.writing({ group: tg, over: sceneOver, blood: c.blood_relation === true, grown: Number(c.age) >= 21, adult: Number(c.age) < 28, tipsy: c.blood_relation !== true && /(?:ivre|pompette|éméchée|punch)[^.\n]{0,60}(?:lucide|tête claire)/i.test([c.greeting, c.scenario, c.personality].join("\n")) }));
     return L.join("\n");
   }
   window.leaCoreSystem = coreSystem;
@@ -5167,7 +5167,7 @@
       const e = loadEtat(charId) || {}, sc = sceneNow(msgs), over = !!(sc && /^(?:apres|climax)$/.test(sc.phase)), tg = tempGroup(char), state = [];
       const inner = (n) => String(n || "").replace(/^\n\[/, "").replace(/\]$/, "").trim();
       // Qui fait quoi, seulement si son message décrit des gestes
-      let sense = ""; { const ha = window.leaFil ? window.leaFil.hisActs(msgs) : []; if (ha.length) sense = "Ce que LUI vient de faire (« je / mes » = lui, « te / tes » = toi) : " + ha.map((x) => "« " + x + " »").join(", ") + ". C'est accompli, sur TON corps quand il écrit « ton / ta / tes » : ne le refais pas à sa place, réagis à ça."; }
+      let sense = ""; { const ha = window.leaFil ? window.leaFil.hisActs(msgs) : []; if (ha.length) sense = "Ce que LUI vient de faire (« je / mes » = lui, « te / ta / tes » = toi, TON corps) : " + ha.map((x) => "« " + x + " »").join(", ") + ". C'est fait : réagis à ça."; }
       const acc = inner(acceptNote(txt, msgs.length > 1 ? msgs[msgs.length - 2] : null)); if (acc) state.push(acc);
       if (/\([^()]{2,400}\)|\[pensée/.test(txt)) state.push("Ce qui est noté comme sa pensée intime est dans SA tête : tu ne l'as pas entendu.");
       // Photo envoyée depuis sa dernière réplique
@@ -5196,7 +5196,7 @@
       } catch (_) {}
       let phase = ""; if (over) phase = window.leaScene.phaseNote(sc);
       const refus = Array.isArray(e.refus) ? e.refus.slice(-2).join(" ; ") : ""; if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
-      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, humeur: e.humeur || "", intimate: !!(sc && sc.phase), initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
+      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", intimate: !!(sc && sc.phase), initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -8849,10 +8849,13 @@
     // Accueil du catalogue à la 3e personne : au « je » pour TOUS les suivis aussi (« sa robe ouverte » n'était pas SA robe)
     if (!oldNotes && realMsgs[0] && realMsgs[0].role === "assistant" && window.leaVoix) { try { realMsgs[0] = Object.assign({}, realMsgs[0], { content: window.leaVoix.self1(realMsgs[0].content, String((char && char.name) || "").split(" ")[0]) }); } catch (_) {} }
     const all = (oldNotes ? realMsgs : realMsgs.filter((m) => !window.leaConv.photo(m))).slice(longOn ? -30 : -24);
-    const hist = all.map((m, i) => {
+    // Le modèle imite ce qu'il relit : ses propres redites sortent de l'historique envoyé (la conversation affichée ne change pas)
+    const slim = oldNotes ? all : window.leaConv.thin(all);
+    const hist = all.map((m0, i) => {
+      const m = slim[i] === m0 ? m0 : Object.assign({}, slim[i]);
       // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : « je » dans l'historique, comme ses réponses
       let content = cleanText(m.content);
-      if (i === 0 && m.role === "assistant" && m === realMsgs[0] && window.leaVoix && !window.leaIsDuo(char)) { try { content = window.leaVoix.self1(content, String((char && char.name) || "").split(" ")[0]); } catch (_) {} }
+      if (i === 0 && m.role === "assistant" && m0 === realMsgs[0] && window.leaVoix && !window.leaIsDuo(char)) { try { content = window.leaVoix.self1(content, String((char && char.name) || "").split(" ")[0]); } catch (_) {} }
       const fromEnd = all.length - 1 - i;
       const maxLen = fromEnd < 8 ? 1200 : fromEnd < 14 ? 900 : 600;
       // Pensées du joueur entre parenthèses : privées, elle ne les entend pas (Hélène répondait « Sexy ? » à une pensée
@@ -9073,9 +9076,11 @@
       // Entrer deux fois dans la même pièce, geste ou remerciement répété à chaque réponse, « il » ou passé simple
       const flowFix = (t) => { try { const rk = roleKeyOf(char, char && char.personality); return longOn && window.leaFil ? window.leaFil.fix(t, rawMsgs, { first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim(), woman: playerIsWoman(st), known: !!rk && !/^(?:rencontre|autre|commercante)$/.test(rk), intimate: !!(sceneNow(rawMsgs) || {}).phase }) : t; } catch (_) { return t; } };
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
+      // Geste commencé plusieurs fois (main sur sa ceinture) : mené au bout AVANT l'anti-répétition, qui l'effaçait
+      const endGesture = (t) => { try { return window.leaConv && !window.leaIsDuo(char) && !playerIsWoman(st) && window.leaConv.grown(char) ? window.leaConv.finish(String(t || ""), rawMsgs) : t; } catch (_) { return t; } };
+      const unify = (t00) => { const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
-      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs) : t; } catch (_) { return t; } };
+      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st) }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /(?:\n\[|• )Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;

@@ -83,7 +83,7 @@ test("chapitres : rien avant 120 échanges, puis 30 échanges d'un coup ; abando
 test("chaîne complète : consigne avec le registre, réponse corrigée, une seule génération, ligne de journal reçue", async () => {
   reset(); const h = [A("*Je te pousse vers le canapé et je défais ta ceinture.*\n« Enfin. »", { ts: 1 }), U("je t'embrasse", { ts: 2 })];
   const { out, last, mem } = await run(h, "*Je défais ta ceinture et je m'assois à califourchon sur toi, un rire au bord des lèvres.*\n« Tu vois, quand tu veux, tu sais être convaincant. »\n<LEA_MEMORY>{\"affinite\":2,\"resume\":\"Il l'a embrassée ; elle s'est assise sur lui en riant.\"}</LEA_MEMORY>");
-  assert.match(last, /DÉJÀ FAIT[^\n]*sa ceinture défaite/); assert.match(last, /il est FAIT\. Ne le refais pas/); assert.ok(!/ceinture/.test(out), out); assert.match(out, /Je m'assois à califourchon/); assert.equal(ctx.__calls.length, 1); assert.match(mem.resume, /embrassée/);
+  assert.match(last, /DÉJÀ FAIT[^\n]*sa ceinture défaite/); assert.match(last, /(?:il est FAIT\. Ne le refais pas|est fait : enchaîne avec le suivant, différent)/); assert.ok(!/ceinture/.test(out), out); assert.match(out, /Je m'assois à califourchon/); assert.equal(ctx.__calls.length, 1); assert.match(mem.resume, /embrassée/);
 });
 test("« Défais ta ceinture » (ordre) n'est plus noté comme déjà retiré ; le vrai geste l'est", () => {
   reset(); ctx.__x.localEtatPatch("z1", "bonsoir", "« Défais ta ceinture. »", [U("bonsoir")]); assert.deepEqual([...(ctx.__x.loadEtat("z1").retires || [])], []);
