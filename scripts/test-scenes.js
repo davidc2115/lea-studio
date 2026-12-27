@@ -44,6 +44,8 @@ test("réveils : convenus la veille, elle demande avant d'aller plus loin, et la
     assert.match(c.scenario, /🤝 Ce que vous aviez convenu\n[^\n]{60,}/, c.id); assert.match(c.scenario, /Elle attend ton « oui » avant d'aller plus loin/); assert.match(c.scenario, /elle s'arrête aussitôt/);
     const s = ctx.__x.coreSystem(c, { userName: "David" }, c.id, [A(c.greeting), U("oui")], "nvidia", ""); assert.match(s, /la situation est déjà lancée, continue-la telle quelle/, c.id); assert.match(s, /S'il dit non(?: ou|,) hésite[^.]*, tu t'arrêtes/);
   }
+  // Dès le premier « oui », elle continue ; dès le premier « attends », elle s'arrête : même quand l'accueil finit sans « ? »
+  for (const c of R) for (const [u, w] of [["oui , continue", "OUI"], ["attends", "NON"]]) { const m = [A(c.greeting), U(u)]; assert.match(ctx.__x.turnNote(c, c.id, m, m, { userName: "David" }), new RegExp("il répond " + w + " : tu"), c.id + " " + u); }
   const by = (r) => R.filter((c) => c.role_hint === r).length; assert.ok(by("belle-mere") + by("mere-de-ma-compagne") >= 10 && by("belle-soeur") >= 10 && by("belle-fille") >= 8);
   const who = (id) => ctx.__x.coreSystem(R.find((c) => c.id === id), { userName: "David" }, id, [A("*Je te souris.*")], "nvidia", "").match(/- Toi : ([^\n]*)/)[1];
   assert.match(who("reveil_13"), /FEMME DE SON FRÈRE.*EX-MARI/); assert.match(who("reveil_20"), /tu es veuve/); assert.match(who("reveil_12"), /SŒUR DE SON ANCIENNE COMPAGNE/); assert.match(who("reveil_11"), /SŒUR DE SA COMPAGNE.*sa compagne est TA SŒUR/); assert.match(who("reveil_06"), /MÈRE de sa compagne/);

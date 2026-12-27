@@ -5069,7 +5069,7 @@
     // personnage mène ou se laisse mener
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1];
     if (dyn && !sceneOver) L.push("CE QUI SE JOUE ENTRE VOUS : " + POV(dyn.replace(/Cadre adulte[^.]*\.?/i, "").split(/(?<=[.!?])\s+/).filter((x) => !/(?:Ne décide jamais|Le personnage prend|respecte (?:une gêne|immédiatement)|chacun peut faire machine arrière)/i.test(x)).join(" ").trim()));
-    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold || started ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
+    L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold || started ? "la situation est déjà lancée, continue-la telle quelle" + (started ? " ; il est allongé, à peine réveillé, et tu es contre lui" : "") : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
     // MÉMOIRE PAR CATÉGORIE
     let e = {}, m = {};
     try { e = loadEtat(charId) || {}; } catch (_) {}

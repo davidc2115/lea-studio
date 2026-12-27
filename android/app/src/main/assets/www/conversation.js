@@ -109,10 +109,12 @@
     if (raw.length < 70 && /(?<![a-z])toi aussi(?![a-z])/.test(f) && /(?<![a-z])tu me (?:plais|fais de l'effet|manques|troubles)|j'ai envie de toi|je t'aime/.test(fold(prev))) return "« Toi aussi » : il te dit que c'est réciproque, il ressent la même chose pour toi. Tu l'as compris ; réagis à cet aveu.";
     // « Nouveau ? », « Mais… ? », « personne ? » : il te relance sur un mot à toi
     if (raw.length < 45 && /\?/.test(raw)) { const w = (f.match(/[a-z']{4,}/g) || []).find((x) => !/^(?:mais|oui|comment|pourquoi|vraiment|alors|quoi|c'est)$/.test(x) && fold(prev).includes(x)); if (w || /^(?:mais|et|ah oui|ah bon|c'est a dire|comment ca|vraiment|et alors)[\s.…?!]*$/.test(f)) return "Il te relance" + (w ? " sur ton « " + w + " »" : " sur ce que tu viens de dire") + " : va au bout de ta pensée, avec du concret que tu n'as pas encore dit, puis passe à la suite."; }
-    if (!raw || raw.length > 90 || /\?/.test(raw) || !q) return "";
-    const perm = PERM.test(fold(q)), sense = YES.test(f) || perm && /^(?:continue|encore|vas[- ]y|viens|n'arrete pas|je (?:veux bien|confirme|te laisse)|avec plaisir|fais|allez)(?![a-z])/.test(f) ? "OUI" : NO.test(f) || perm && /^(?:stop|arrete|attends|pas (?:maintenant|ce matin|encore)|plus tard|une autre fois)(?![a-z])/.test(f) ? "NON" : "";
+    // Réveil convenu la veille : son accueil attend toujours un « oui », même sans point d'interrogation (« Il me faut un oui. »)
+    const wake = !!(o && o.wake) && l.filter((m) => m.role === "assistant").length === 1;
+    if (!raw || raw.length > 90 || /\?/.test(raw) || !q && !wake) return "";
+    const perm = wake || PERM.test(fold(q)), sense = YES.test(f) || perm && /^(?:continue|encore|vas[- ]y|viens|n'arrete pas|je (?:veux bien|confirme|te laisse)|avec plaisir|fais|allez)(?![a-z])/.test(f) ? "OUI" : NO.test(f) || perm && /^(?:stop|arrete|attends|pas (?:maintenant|ce matin|encore)|plus tard|une autre fois)(?![a-z])/.test(f) ? "NON" : "";
     if (!sense && /(?<![a-z])(?:je (?:te |t'|me |m'|pose|prends|glisse|mets|vais|continue)|j'(?:embrasse|enleve|attrape))/.test(f)) return "";
-    if (sense && perm) { const d = o && o.duo, y = sense === "OUI"; return "À « " + q + " », il répond " + sense + " : " + (y ? (d ? "elles vont au bout de ce qu'elles proposaient, sans redemander." : "tu vas au bout de ce que tu proposais, geste après geste, sans redemander.") : (d ? "elles s'arrêtent tout de suite, sans insister ni bouder, et restent près de lui." : "tu t'arrêtes tout de suite, sans insister ni bouder, et tu restes près de lui.")); }
+    if (sense && perm) { const d = o && o.duo, y = sense === "OUI"; return (q ? "À « " + q + " »" : "À ta demande d'accord") + ", il répond " + sense + " : " + (y ? (d ? "elles vont au bout de ce qu'elles proposaient, sans redemander." : "tu vas au bout de ce que tu proposais, geste après geste, sans redemander.") : (d ? "elles s'arrêtent tout de suite, sans insister ni bouder, et restent près de lui." : "tu t'arrêtes tout de suite, sans insister ni bouder, et tu restes près de lui.")); }
     return "Son message répond à ta question « " + q + " »" + (sense ? " : c'est " + sense : "") + ". Tu as ta réponse, claire : dis ce qu'elle te fait, ce que tu en penses, ce que tu sais de cette histoire. Ne repose pas la question.";
   }
 
@@ -361,7 +363,7 @@
   const endsQ = (t) => /\?\s*[»)*\s]*$/.test(String(t || "").replace(/\([^()]*\)\s*$/, "").replace(/\*[^*]*\*\s*$/, "").trim());
   /** x : { c, first, user, group, messages, state: [lignes], phase, initiative, sense, used: [gestes], hook, humeur, intimate } */
   function note(x) {
-    const L = [], l = talk(x.messages), hers = l.filter((m) => m.role === "assistant").map((m) => bare(m.content)), ans = answer(x.messages);
+    const L = [], l = talk(x.messages), hers = l.filter((m) => m.role === "assistant").map((m) => bare(m.content)), ans = answer(x.messages, { wake: !!(x.c && Array.isArray(x.c.tags) && x.c.tags.indexOf("réveil coquin") >= 0) });
     if (x.sense) L.push(x.sense);
     if (ans) L.push(ans);
     const said = bare((l[l.length - 1] || {}).content || "").replace(/\([^()]*\)|\[[^\]]*\]/g, " ");
