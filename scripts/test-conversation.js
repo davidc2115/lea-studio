@@ -27,7 +27,7 @@ test("Hélène : « Exactement oui » répond à sa question, la photo ne coupe 
   assert.ok(!r.hist.some((m) => /t’envoie une photo/.test(m.content))); assert.match(r.last, /tu lui as aussi envoyé une photo/);
   assert.ok(!/essence|vitres ouvertes|réponses vagues/.test(r.last), r.last); assert.ok(!/essence|vitres ouvertes|penche la tête sur le côté/.test(r.sys));
   assert.match(r.last, /sa fille ne mesure pas toujours la valeur de David/); // ce qu'elle est venue dire, et n'a pas encore dit
-  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1300, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
+  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1400, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
 });
 test("une habitude de la fiche ne revient que si la conversation en parle", () => {
   assert.equal(C.lore(helene, [U("elle me fait des reproches")], "David"), "");
@@ -163,4 +163,41 @@ test("vêtement repris par « le » (« ton tee-shirt et je le fais glisser par-
   assert.ok(!R(A("*Je glisse ma main sous ta chemise et je la laisse là.*"))["lui|chemise"]); assert.ok(!R(A("*Je pose ma main sur ton pull et je le sens battre.*"))["lui|pull"]);
   const M = [A(y.greeting), U("je t'embrasse"), A("*Je glisse mes mains sous ton tee-shirt.* « Continue. »"), U("oui"), A("*Je glisse ma main sous ton tee-shirt et je le fais glisser par-dessus ta tête.* « Viens. »"), U("hmm"), A("*Je saisis ta queue et je la caresse.*"), U("oh oui")];
   assert.ok(!C.pending(M) || C.pending(M).o !== "t-shirt"); assert.equal(C.herHand(M), "sur sa queue");
+});
+const HROB = all.find((c) => c.id === "married_mere_de_ma_compagne_11"), P0 = { man: true, user: "David" };
+test("pensées : demandées à chaque réponse tant qu'elles manquent, une phrase sans si les deux dernières en avaient, jamais effacées", async () => {
+  const sans = [A(HROB.greeting), U("entre"), A("*Je pose mon sac.* « Merci. »"), U("raconte moi")], avec = [A(HROB.greeting), U("entre"), A("*Je pose mon sac.* « Merci. » (Il a changé de chemise.)"), U("oui"), A("(Je devrais partir.)\n« Tu as mangé ? »"), U("pas encore")];
+  const r = await ask(HROB, sans, "*Je m'assois près de toi.* « C'était il y a longtemps. » (Marc ne m'écoute jamais comme ça.)"); assert.match(r.last, /Ta \(pensée\) cette fois : une phrase courte, ce que tu n'oses pas lui dire/); assert.match(r.last, /une \(pensée\) entre parenthèses ; ordre : /); assert.match(r.out, /\(Marc ne m'écoute jamais comme ça\.\)/);
+  assert.ok(!/\(pensée\)/.test((await ask(HROB, avec)).last)); assert.match(r.sys, /\(ta pensée\) entre parenthèses dans presque chaque réponse/);
+  const ordres = new Set([1, 2, 3, 4].map((k) => (C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: Array.from({ length: k }, () => [A("*Je souris.* « Oui. »"), U("ok")]).flat() }).match(/ordre : ([^;]+) ;/) || [])[1])); assert.equal(ordres.size, 4);
+});
+test("chemise : un bouton n'est pas toute la chemise ; une phrase coupée ne laisse pas « une à une, jusqu'à ce qu'elle soit ouverte »", async () => {
+  const L = ctx.leaLong, b = [A("*Je glisse ma main sur ton épaule pour défaire le bouton de ta chemise.* « Tu es trop habillé. »"), U("alors déshabille moi")]; assert.ok(!L.register(b).fait["lui|chemise"]);
+  const raw = "*Je me lève et je défais les boutons de ta chemise, une à une, jusqu'à ce qu'elle soit ouverte sur ton torse.* « Comme tu veux. Viens plus près de moi. »"; assert.equal(L.fixReply(raw, b), raw);
+  const o = L.fixReply(raw, [A("*J'ouvre ta chemise en grand.* « Voilà. »"), U("hmm")]); assert.ok(!/une à une|jusqu'à ce qu'elle/.test(o), o); assert.match(o, /^\*Je me lève\.\*/);
+});
+test("relecture : sa demande renvoyée, attente, geste au milieu d'une phrase, bout de phrase, mot court et prénom répétés", () => {
+  const long = " *Je m'approche jusqu'à ce que nos lèvres se touchent, d'abord doucement, puis plus fort, et je ferme la porte derrière nous.*", p = (t, m) => C.clean(t, m, P0);
+  assert.ok(!/Embrasse-moi/.test(p("*Je pose mes deux mains sur tes épaules.* « Embrasse-moi, alors. »" + long, [A("« Oui. »"), U("alors embrasse moi")]))); assert.match(p("« Embrasse-moi encore une fois. »" + long, [A("« Oui. »"), U("alors embrasse moi")]), /Embrasse-moi encore/);
+  assert.ok(!/Goûte-moi/.test(p("*Je me penche vers toi.* « Goûte-moi. »" + long, [A("« Je veux te goûter. »"), U("Hmmm alors goutte moi Hélène")]))); assert.ok(!/toujours là pour moi/.test(p("« Tu es toujours là pour moi, David. Et ça change tout. »" + long, [A("« Oui. »"), U("je le vois , tu es toujours là pour moi")])));
+  assert.ok(!/attendant|t'écoute/.test(p("« Elle ne voit jamais tes efforts, je te l'accorde volontiers. »" + long + "\n\n*Je t'écoute sans bouger, en attendant que tu continues.*", [A("« Oui. »"), U("elle ne voit rien")])));
+  const h = [A("*Je murmure ton prénom, puis je relève le regard vers toi.* « C'est bon, David. Juste là. »"), U("hmm"), A("*Je serre ton bras, puis je relève les yeux vers toi, les lèvres entrouvertes.* « Juste là, David. »"), U("hmm")];
+  const o = p("*Je relève le regard vers toi, les lèvres entrouvertes, et je guide ton rythme en tournant mon bassin contre toi.* « Juste là. Tu me rends folle, David. »" + long, h); assert.ok(!/relève|entrouvertes|Juste là|David/.test(o), o); assert.match(o, /^\*Je guide ton rythme/); assert.match(o, /« Tu me rends folle\. »/);
+  // « je la serre » a besoin de « je saisis ta main »
+  const g = [A("*Je saisis ta main droite.* « Viens. »"), U("ok"), A("*Je saisis ta main droite encore.* « Viens. »"), U("ok")]; assert.match(C.polish("*Je saisis ta main droite et je la serre contre ma joue.* « Reste. »" + long, g, P0), /Je saisis ta main droite et je la serre/);
+});
+test("accords et fautes : « ta fille ne t'a pas quittée », « porter ça seule », « je basse mon regard », « tu aimes ? » n'est pas « tu m'aimes ? »", () => {
+  const f = (t) => C.genderFix(t, false); assert.equal(f("« Ma fille ne t'a pas quittée pour rien. »"), "« Ma fille ne t'a pas quitté pour rien. »"); assert.equal(f("« Tu n'as pas à porter tout ça seule, David. »"), "« Tu n'as pas à porter tout ça seul, David. »");
+  assert.equal(f("« Tu me laisses dormir seule ? »"), "« Tu me laisses dormir seule ? »"); assert.equal(f("« Une question que je ne t'ai jamais posée. »"), "« Une question que je ne t'ai jamais posée. »"); assert.equal(C.genderFix("« Elle ne t'a pas quittée. »", true), "« Elle ne t'a pas quittée. »");
+  assert.equal(C.typoFix("*Je basse mon regard.*"), "*Je baisse mon regard.*"); assert.match(C.clean("« Oui, je t'aime... » *Je ferme les yeux et je m'accroche à ton bras de toutes mes forces, contre la porte.*", [A("« Oui. »"), U("je te murmure tu aimes")], P0), /Oui, j'aime ça/);
+  assert.match(C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: [A("« Oui. »"), U("je te murmure tu aimes ?")] }), /si tu aimes CE QU'IL TE FAIT/);
+});
+test("bouche prise : pas de paroles en même temps ; une dispute n'est pas une rupture", async () => {
+  const n = (m) => C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", intimate: true, messages: m }); assert.match(n([A("« Je veux te goûter. »"), U("alors goutte moi")]), /Ta bouche est prise : tu ne parles pas en même temps/); assert.ok(!/bouche est prise/.test(n([A("« Je veux te goûter. »"), U("je t'embrasse")])));
+  assert.match((await ask(HROB, [A(HROB.greeting), U("entre")])).sys, /TOUJOURS ENSEMBLE : ils se sont disputés/); assert.ok(!/TOUJOURS ENSEMBLE/.test((await ask(all.find((c) => c.id === "bs_amira"), [A("« Salut. »"), U("ok")])).sys));
+});
+test("« alors embrasse moi » : c'est à elle de le faire ; « reste avec moi », « comme moi » ne sont pas pris pour des demandes de ce genre", () => {
+  const n = (u) => C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: [A("« Oui. »"), U(u)] }), RE = /Il te demande quelque chose \(« ([^»]+) »\) : c'est à TOI de le faire/;
+  assert.equal((n("ma voix plus basse alors embrasse moi").match(RE) || [])[1], "embrasse-moi"); assert.equal((n("Alors déshabille moi").match(RE) || [])[1], "déshabille-moi");
+  for (const u of ["viens avec moi", "elle est comme moi", "c'est contre moi", "raconte moi", "laisse moi partir", "tu penses a moi"]) assert.ok(!RE.test(n(u)), u);
 });
