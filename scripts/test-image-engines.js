@@ -206,9 +206,9 @@ test("Cloudflare : chaque jeton retrouve son compte, une raison par clé, jeton 
 test("AI Horde : une seule horloge par image, une demande jamais renvoyée en bout de file, tous les modèles HD, pas de CodeFormers en HD", () => {
   const gen = java.slice(java.indexOf("private String hordeGenerateBlocking("), java.indexOf("private String extractImageB64("));
   // Priorité AI Horde = +50 toutes les 10 s d'attente : la demande n'est annulée que morte (panne, impossible) ou hors délai
-  assert.equal((gen.match(/hordeRequest\("DELETE"/g) || []).length, 2); assert.equal((gen.match(/resend = true/g) || []).length, 2);
+  assert.equal((gen.match(/hordeRequest\("DELETE"/g) || []).length, 3); assert.equal((gen.match(/resend = true/g) || []).length, 2);
   assert.match(gen, /if \(!resend\) break;/); assert.match(gen, /if \(impossible >= 5\)/); assert.match(gen, /statusCode == 404\) \{ requestId = null; break; \}/);
-  assert.match(gen, /Math\.min\(hordeLeft\(\), \(quickMode \? 12 : controlMode \? 8 : 19\) \* 60 \* 1000L\)/);
+  assert.match(gen, /Math\.min\(hordeLeft\(\), \(controlMode \? 8 : 21\) \* 60 \* 1000L\)/);
   // Modèles : plus de tri ni de filtre par attente annoncée (liste HD vidée aux heures chargées)
   assert.ok(!/eta <= 150|hordeXlModels|hordeAnimeModels/.test(java)); assert.match(gen, /hordeKnownModels\(HORDE_XL/);
   const list = (n) => [...java.slice(java.indexOf("String[] " + n + " ="), java.indexOf("};", java.indexOf("String[] " + n + " ="))).matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -219,11 +219,17 @@ test("AI Horde : une seule horloge par image, une demande jamais renvoyée en bo
   assert.match(xl, /\n                params\.remove\("post_processing"\)/); assert.match(xl, /if \(faceMode\) \{ params\.put\("width", 832\)/);
   // Pipeline : limite commune, héritée par les fils, effacée à la fin ; pas de 2e attente après une file saturée
   assert.match(java, /InheritableThreadLocal<Long> HORDE_UNTIL/); assert.match(java, /HORDE_UNTIL\.remove\(\);/);
-  assert.match(java, /contains\("saturé"\) \|\| hordeLeft\(\) < 6 \* 60 \* 1000L\) throw xlErr;/); assert.match(java, /Math\.min\(t0 \+ 27 \* 60 \* 1000L/);
+  assert.match(java, /contains\("saturé"\) \|\| hordeLeft\(\) < 6 \* 60 \* 1000L\) throw xlErr;/); assert.match(java, /boolean later = faceFix && faceDetail && !upscale && "AI Horde"\.equals\(provider\) && !baseKey/);
+  // Visage affiné après livraison, dans le même fichier ; image supprimée entre-temps : rien n'est recréé
+  assert.ok(java.indexOf('HTTP_JOBS.put(id, "done:" + res.toString());') < java.indexOf("if (later) faceLater(")); assert.match(java, /dst != null && dst\.isFile\(\) && src\.renameTo\(dst\)/);
+  assert.match(src, /facePending: !!data\.facePending/);
   assert.match(gen, /AI Horde est saturé en ce moment\./);
+  // Cloudflare après 12 min, sans annuler la demande ; jamais pour une scène nue ; oublié avant la retouche du visage
+  assert.match(java, /if \(cfReady && !cfFirst && !\(anime && animeNsfw\)\) HORDE_PLAN_B\.set/); assert.match(gen, /started > 12 \* 60 \* 1000L/);
+  assert.ok(java.indexOf("HORDE_PLAN_B.remove();\n                    boolean faceFixed") > 0); assert.match(java, /animeNsfw \|\| !cfReady \|\| planBWhy\[0\] != null \|\| hordeStop\(animeErr\)/);
   // Écran : le suivi couvre la durée maximale côté Android, sans compter l'attente derrière les autres images
   const wait = src.slice(src.indexOf("function hordeWaitText"), src.indexOf("const LONG_TERM_MEMORY_KEY"));
-  assert.match(wait, /32 \* 60 \* 1000/); assert.match(wait, /"pending:queued"\) started = Date\.now\(\)/);
+  assert.match(wait, /35 \* 60 \* 1000/); assert.match(wait, /"pending:queued"\) started = Date\.now\(\)/);
   const t = new Function(wait.slice(0, wait.indexOf("/** Attend la fin")) + "; return hordeWaitText;")();
   assert.equal(t("pending:queue=812,wait=540s"), "file AI Horde, encore environ 9 min"); assert.equal(t("pending:queue=0,wait=0s"), "AI Horde la dessine…"); assert.equal(t("pending"), "");
   assert.match(src, /faceXl: \(localStorage/);

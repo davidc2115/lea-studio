@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void sendJs(String js) {
+    void sendJs(String js) {
         if (web == null) return;
         web.post(() -> web.evaluateJavascript("(function(){try{" + js + "}catch(e){}})();", null));
     }

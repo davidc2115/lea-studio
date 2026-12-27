@@ -4088,10 +4088,10 @@
   async function waitHordeJob(jobId) {
     window.__leaAwaitedJobs.add(jobId);
     try {
-      // Côté Android, une image entière dure 27 min au plus. L'horloge ne tourne pas tant qu'elle attend derrière les
+      // Côté Android, une image dure 30 min au plus (visage hors cadre refait compris). L'horloge ne tourne pas tant qu'elle attend derrière les
       // autres images du téléphone.
       let started = Date.now();
-      while (Date.now() - started < 32 * 60 * 1000) {
+      while (Date.now() - started < 35 * 60 * 1000) {
         await new Promise((resolve) => setTimeout(resolve, 2500));
         let result = "";
         try { result = String(window.LeaAndroid.httpPostJsonPoll(jobId) || ""); }
@@ -4117,7 +4117,7 @@
           let m = data.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
           if (window.leaSaveImgMeta) window.leaSaveImgMeta(String(data.galleryKey), Object.assign({}, m || {}, { faceFixed: !!data.faceFixed, provider: data.provider || "" }));
         } catch (_) {}
-        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, meta: data.meta || "", provider: data.provider || "" };
+        return { galleryKey: String(data.galleryKey), faceFixed: !!data.faceFixed, facePending: !!data.facePending, meta: data.meta || "", provider: data.provider || "" };
       }
       throw new Error("Le suivi AI Horde dépasse 30 minutes. Vérifie la galerie avant de relancer : la tâche native peut encore se terminer en arrière-plan.");
     } finally {
@@ -9695,7 +9695,7 @@
     if (path === "/api/image/horde/wait" && method === "POST") {
       if (!hordePipelineAvailable()) throw new Error("Génération en arrière-plan indisponible.");
       const r = await waitHordeJob(String(body.jobId || ""));
-      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, meta: r.meta, background: true };
+      return { ok: true, image: r.galleryKey, engine: "horde", mode: "profile", faceFixed: r.faceFixed, facePending: r.facePending, meta: r.meta, background: true };
     }
 
     if (path === "/api/image/anime-scene" && method === "POST") {
@@ -9989,7 +9989,7 @@
             const r = await waitHordeJob(jobId);
             return {
               ok: true, image: r.galleryKey, prompt: String(prompt).slice(0, 400), engine: "horde",
-              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, meta: r.meta, background: true,
+              mode: "profile", denoise: denoise, faceFixed: r.faceFixed, facePending: r.facePending, meta: r.meta, background: true,
             };
           }
           const promptWithDenoise = "[[denoise:" + denoise + "]] " + (seedVariant > 0 ? "[[seed:" + seedVariant + "]] " : "") + String(prompt || "");

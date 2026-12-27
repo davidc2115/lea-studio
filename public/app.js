@@ -298,11 +298,23 @@ function adoptBackgroundResults() {
   return adopted;
 }
 
+/** Visage affiné sur une image déjà livrée (même fichier) : fiche mise à jour, écran redessiné. */
+window.leaOnImageRefined = function () {
+  let list = [];
+  try { list = JSON.parse(String((window.LeaAndroid && window.LeaAndroid.bgRefined && window.LeaAndroid.bgRefined()) || "[]")); } catch (_) { list = []; }
+  for (const k of list) try { window.leaSaveImgMeta(k, Object.assign({}, imgMeta(k) || {}, { faceFixed: true })); } catch (_) {}
+  if (!list.length) return 0;
+  const inChat = state.view === "chat" && state.chat && (state.chat.messages || []).some((m) => list.includes(m.image));
+  try { if (inChat) paintMessages(); else if (state.view === "profile") renderProfile(); } catch (_) {}
+  return list.length;
+};
+
 /** Retour au premier plan ou tap sur la notification « image prête ». */
 window.leaOnAppResume = function () {
   if (!window.__leaBooted) return; // personnages pas encore chargés : le démarrage rappellera
   let adopted = 0;
   try { adopted = adoptBackgroundResults(); } catch (_) {}
+  try { window.leaOnImageRefined(); } catch (_) {}
   try { if (typeof adoptSpontaneous === "function") adopted += adoptSpontaneous(); } catch (_) {}
   let req = null;
   try {
@@ -3163,7 +3175,7 @@ async function generateProfileImage() {
         : res.fallbackFrom === "horde" ? " (Horde saturé → Cloudflare, moins NSFW — réessaie plus tard)"
         : res.fallbackFrom === "nvidia" ? " · ⚠ NVIDIA indisponible (" + String(res.nvidiaError || "").slice(0, 700) + ") → Cloudflare"
         : res.engine === "nvidia" ? " via NVIDIA " + String(res.model || "").split("/").pop()
-        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : "") : res.engine === "cloudflare" ? " via Cloudflare " + String((imgMeta(stored) || {}).model || "") : "");
+        : (res.engine === "horde" ? " via Horde" + (res.faceFixed ? " · visage fidèle" : res.facePending ? " · son visage est affiné en arrière-plan" : "") : res.engine === "cloudflare" ? " via Cloudflare " + String((imgMeta(stored) || {}).model || "") : "");
       setGenBanner("✓ " + done + (total > 1 ? "/" + total : "") + " image" + (done > 1 ? "s" : "") + " ajoutée" + (done > 1 ? "s" : "") + " au profil de " + String(next.name || "la personne choisie") + via, "ok");
       if (state.view === "profile" && state.character && String(state.character.id) === targetId) {
         try { renderProfile(); } catch (_) {}

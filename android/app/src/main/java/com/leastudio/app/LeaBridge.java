@@ -926,6 +926,13 @@ public class LeaBridge {
     /** Heure limite de TOUTE l'image (1re passe, visage…), héritée par les fils lancés pour un duo. Avant, chaque passe avait
      *  son propre délai et repartait en bout de file : 15 + 8 + 20 + 20 + 9 + 20 min, soit plus d'une heure et demie. */
     private static final InheritableThreadLocal<Long> HORDE_UNTIL = new InheritableThreadLocal<>();
+    /** Solution de secours (Cloudflare, images habillées) essayée UNE fois après 12 min d'attente, sans annuler la demande AI
+     *  Horde : si elle échoue (clé refusée, quota), on n'a pas perdu sa place et l'attente continue. */
+    private static final ThreadLocal<java.util.concurrent.Callable<String>> HORDE_PLAN_B = new ThreadLocal<>();
+    private static final class HordePlanB extends java.io.IOException {
+        final String key;
+        HordePlanB(String key) { super("Image faite par Cloudflare."); this.key = key; }
+    }
     private static long hordeLeft() { Long u = HORDE_UNTIL.get(); return u == null ? Long.MAX_VALUE : u - System.currentTimeMillis(); }
 
     private JSONArray hordePhotoModels(String apiKey) throws Exception {
@@ -1136,11 +1143,16 @@ public class LeaBridge {
                     GEN_QUEUED.remove(id);
                     if (GEN_CANCELLED.remove(id)) throw new java.io.IOException("Retirée de la file.");
                     GenService.current(ctx, label);
-                    // Une seule horloge pour toute l'image. Photo habillée avec Cloudflare configuré : 12 min au plus, puis Cloudflare
-                    // (quelques secondes). Sinon 21 min : AI Horde abandonne de lui-même une demande que personne n'a prise en 20 min.
+                    // Une seule horloge pour toute l'image : AI Horde supprime de lui-même une demande que personne n'a prise en 20 min
                     final long t0 = System.currentTimeMillis();
-                    final boolean cfReady = cfFallback != null && !cfFallback.optString("token").isEmpty();
-                    HORDE_UNTIL.set(t0 + (cfReady && !cfFirst && !(anime && animeNsfw) ? 12 : 21) * 60 * 1000L);
+                    HORDE_UNTIL.set(t0 + 22 * 60 * 1000L);
+                    final String[] planBWhy = { null };
+                    final boolean cfReady = cfFallback != null && !cfFallback.optString("token").isEmpty() && !baseKey.startsWith("gallery:");
+                    if (cfReady && !cfFirst && !(anime && animeNsfw)) HORDE_PLAN_B.set(() -> {
+                        GenService.status(ctx, "AI Horde est long, j'essaie Cloudflare…");
+                        try { return cloudflareBlocking(cfFallback, charId); }
+                        catch (Exception cfErr) { planBWhy[0] = String.valueOf(cfErr.getMessage()); return null; }
+                    });
                     HordeProgress prog = (queue, wait) -> {
                         HTTP_JOBS.put(id, "pending:queue=" + queue + ",wait=" + wait + "s");
                         GenService.progress(ctx, queue, wait);
@@ -1212,8 +1224,17 @@ public class LeaBridge {
                         }
                         if (key == null || !key.startsWith("gallery:")) {
                             GenService.status(ctx, "Illustration manga (AI Horde)…");
-                            final boolean cfBehind = !animeNsfw && cfFallback != null && !cfFallback.optString("token").isEmpty();
-                            key = hordeAnimeBlocking((cfBehind ? "[[quick]] " : "") + "[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                            try {
+                                key = hordeAnimeBlocking("[[anime]] [[xl]] [[nsfw:" + animeNsfw + "]] " + prompt1, charId, charId, "", hordeKey, registered, 1.0, prog);
+                            } catch (Exception animeErr) {
+                                String am = String.valueOf(animeErr.getMessage()).toLowerCase();
+                                if (animeErr instanceof HordePlanB) key = ((HordePlanB) animeErr).key;
+                                // Repli seulement pour une scène habillée, jamais après un refus, une censure ou un retrait
+                                else if (animeNsfw || !cfReady || planBWhy[0] != null || hordeStop(animeErr) || am.contains("csam") || am.contains("censur"))
+                                    throw planBWhy[0] == null ? animeErr : new java.io.IOException(animeErr.getMessage() + " | Cloudflare : " + planBWhy[0]);
+                                else { GenService.status(ctx, "AI Horde indisponible → manga via Cloudflare…"); key = cloudflareBlocking(cfFallback, charId); }
+                                provider = "Cloudflare · manga";
+                            }
                         }
                     }
                     String cfFirstWhy = ""; // refus ou panne de Cloudflare au 1er passage : la même demande n'est pas renvoyée après AI Horde
@@ -1275,23 +1296,25 @@ public class LeaBridge {
                             }
                             if (key == null) key = hordeGenerateBlocking(prompt1, charId, charId, ref, hordeKey, registered, strength1, prog);
                         }
+                    } catch (HordePlanB fast) {
+                        key = fast.key; provider = "Cloudflare";
                     } catch (Exception hordeErr) {
+                        if (planBWhy[0] != null) cfFirstWhy = planBWhy[0]; // Cloudflare déjà essayé pendant l'attente
                         // AI Horde saturé ou refus : repli automatique sur Cloudflare si configuré
                         if (cfFallback == null || cfFallback.optString("token").isEmpty()) throw hordeErr;
                         // Refus du filtre de sécurité : pas d'envoi de la même demande ailleurs
                         if (hordeStop(hordeErr)) throw hordeErr;
-                        // Manga : repli seulement pour une scène habillée, et jamais après une censure ou un retrait
-                        if (anime && (animeNsfw || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("csam") || String.valueOf(hordeErr.getMessage()).toLowerCase().contains("censur") || String.valueOf(hordeErr.getMessage()).startsWith("Retirée"))) throw hordeErr;
-                        GenService.status(ctx, anime ? "AI Horde saturé → manga via Cloudflare…" : "AI Horde indisponible → Cloudflare…");
+                        GenService.status(ctx, "AI Horde indisponible → Cloudflare…");
                         if (!cfFirstWhy.isEmpty() && !cfFirstWhy.contains("délai") && !cfFirstWhy.contains("http 5"))
                             throw new java.io.IOException(String.valueOf(hordeErr.getMessage()) + " | Cloudflare : " + cfFirstWhy);
                         try {
                             key = cloudflareBlocking(cfFallback, charId);
-                            provider = anime ? "Cloudflare · manga" : "Cloudflare";
+                            provider = "Cloudflare";
                         } catch (Exception cfErr) {
                             throw new java.io.IOException(String.valueOf(hordeErr.getMessage()) + " | Cloudflare : " + cfErr.getMessage());
                         }
                     }
+                    HORDE_PLAN_B.remove();
                     boolean faceFixed = false;
                     // Visage hors du cadre (récompense « selfie » coupée à la bouche) : un seul nouvel essai, la meilleure des deux est gardée
                     final boolean wantFace = spec.optBoolean("wantFace", false) && !anime && !upscale && !baseKey.startsWith("gallery:") && key != null;
@@ -1327,10 +1350,10 @@ public class LeaBridge {
                         // Lu par l'appli : une photo sans visage ne devient jamais photo de profil toute seule
                         try { JSONObject mo = metaOut.isEmpty() ? new JSONObject() : new JSONObject(metaOut); mo.put("face", faceSeen); metaOut = mo.toString(); } catch (Exception ignoredMeta) {}
                     }
-                    if (faceFix && !upscale && "AI Horde".equals(provider)) {
-                        // L'image est déjà faite : le visage fidèle a 8 min au plus (les deux méthodes ensemble), jamais plus de 27 en tout.
-                        // Au-delà, l'image est livrée telle quelle ; « Retoucher le visage » reste possible depuis la galerie.
-                        HORDE_UNTIL.set(baseKey.startsWith("gallery:") ? t0 + 19 * 60 * 1000L : Math.min(t0 + 27 * 60 * 1000L, System.currentTimeMillis() + 8 * 60 * 1000L));
+                    // Nouvelle image : elle est livrée tout de suite, et son visage est affiné ensuite SUR LA MÊME image (faceLater) —
+                    // avant, l'image déjà faite attendait encore une ou deux files entières. Bouton « Retoucher » : fait ici.
+                    final boolean later = faceFix && faceDetail && !upscale && "AI Horde".equals(provider) && !baseKey.startsWith("gallery:");
+                    if (faceFix && !later && !upscale && "AI Horde".equals(provider)) {
                         try {
                             String detailed = null;
                             if (faceDetail) {
@@ -1360,6 +1383,7 @@ public class LeaBridge {
                     JSONObject res = new JSONObject();
                     res.put("galleryKey", key);
                     res.put("faceFixed", faceFixed);
+                    res.put("facePending", later);
                     res.put("success", true);
                     res.put("provider", provider);
                     res.put("meta", metaOut);
@@ -1373,6 +1397,7 @@ public class LeaBridge {
                         LAST_WB.set(null);
                         GenService.notifyFinished(ctx, id, charId, (duoTried[0] ? label + " · retouche " + duoDone[0] + "/2" : label) + wbNote, kind, galleryFile(key), null);
                     }
+                    if (later) faceLater(key, cover, prompt2, charId, label, hordeKey, registered, strength2, faceXl);
                 } catch (Exception e) {
                     String message = String.valueOf(e.getMessage());
                     if (message.length() > 600) message = message.substring(0, 600);
@@ -1380,13 +1405,56 @@ public class LeaBridge {
                     if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
                     else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
                 } finally {
-                    HORDE_UNTIL.remove();
+                    HORDE_UNTIL.remove(); HORDE_PLAN_B.remove();
                     if (anonHeld) GEN_ANON.release();
                     GenService.end(ctx);
                 }
             }
         });
         return id;
+    }
+
+    private static final ExecutorService GEN_FACE = Executors.newFixedThreadPool(3);
+    /**
+     * Visage fidèle d'une image AI Horde DÉJÀ livrée : gros plan refait d'après la photo de profil, puis recollé dans le même
+     * fichier. Rien n'attend : si la file est trop longue ou l'image supprimée entre-temps, l'image reste comme elle est.
+     */
+    private void faceLater(String key, String cover, String prompt2, String charId, String label, String hordeKey, boolean registered, double strength2, boolean xl) {
+        GenService.begin(ctx, label);
+        GEN_FACE.execute(() -> {
+            String better = null;
+            try {
+                HORDE_UNTIL.set(System.currentTimeMillis() + 21 * 60 * 1000L);
+                GenService.status(ctx, "Image prête · visage en cours d'affinage…");
+                better = faceDetailPass(key, cover, prompt2, charId, hordeKey, registered, strength2, xl, (queue, wait) -> GenService.progress(ctx, queue, wait));
+                File dst = galleryFile(key), src = galleryFile(better);
+                if (src != null && src.isFile() && dst != null && dst.isFile() && src.renameTo(dst)) {
+                    better = null;
+                    synchronized (INBOX_LOCK) {
+                        android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_bg", Context.MODE_PRIVATE);
+                        sp.edit().putString("refined", new JSONArray(sp.getString("refined", "[]")).put(key).toString()).apply();
+                    }
+                    final MainActivity a = MainActivity.instance;
+                    if (a != null) a.sendJs("window.leaOnImageRefined&&window.leaOnImageRefined()");
+                }
+            } catch (Throwable ignored) { /* l'image livrée reste telle quelle */ }
+            finally {
+                if (better != null) try { deleteGalleryImage(better); } catch (Throwable ignored) {}
+                HORDE_UNTIL.remove();
+                GenService.end(ctx);
+            }
+        });
+    }
+
+    /** Images dont le visage vient d'être affiné (clés gallery:…), rendues une seule fois. */
+    @JavascriptInterface
+    public String bgRefined() {
+        synchronized (INBOX_LOCK) {
+            android.content.SharedPreferences sp = ctx.getSharedPreferences("lea_bg", Context.MODE_PRIVATE);
+            String l = sp.getString("refined", "[]");
+            if (l.length() > 2) sp.edit().remove("refined").apply();
+            return l;
+        }
     }
 
     /** Image Cloudflare complète (bloquante, depuis la file). Renvoie la clé gallery:… */
@@ -2501,6 +2569,7 @@ public class LeaBridge {
     /** Refus qui arrête tout : jamais renvoyé à un autre modèle ni à Cloudflare. Image censurée « csam » ou sans motif
      *  compris ; seule la censure « nsfw » d'un serveur (liste de mots) laisse essayer le moteur suivant. */
     static boolean hordeStop(Exception e) {
+        if (e instanceof HordePlanB) return true; // l'image est déjà là
         String m = String.valueOf(e.getMessage());
         return m.startsWith("Retirée") || m.startsWith(HORDE_REFUSED) || m.startsWith(HORDE_AGE_RULE)
             || (m.contains("(filtre de sécurité)") && !m.contains("censorship : nsfw"));
@@ -2774,8 +2843,6 @@ public class LeaBridge {
             // Lus ici, avant la composition du prompt : ils partaient sinon tels quels dans le texte envoyé au modèle
             final boolean noWaiMode = promptWork.contains("[[nowai]]");
             promptWork = promptWork.replace("[[nowai]]", "").trim();
-            final boolean quickMode = promptWork.contains("[[quick]]");
-            promptWork = promptWork.replace("[[quick]]", "").trim();
             // ControlNet OpenPose : l'image source est le squelette de la pose (pas une image de départ)
             final boolean controlMode = promptWork.contains("[[control:openpose]]");
             promptWork = promptWork.replace("[[control:openpose]]", "").trim();
@@ -2913,12 +2980,12 @@ public class LeaBridge {
             // monte de 50 toutes les 10 s d'attente ; l'annuler et la renvoyer (modèle attitré, puis tous, puis taille réduite…)
             // la remettait chaque fois au bout de la file.
             payload.put("models", photoModels);
-            // AI Horde supprime une demande non prise au bout de 20 min : inutile d'attendre plus. La limite de l'image entière
-            // (HORDE_UNTIL) passe avant.
+            // AI Horde supprime une demande non prise au bout de 20 min (la réponse 404 arrête l'attente) : aux heures chargées,
+            // elle est souvent prise entre 12 et 20 min, donc ne pas couper avant. La limite de l'image entière passe d'abord.
             final long started = System.currentTimeMillis();
-            final long overallDeadline = started + Math.min(hordeLeft(), (quickMode ? 12 : controlMode ? 8 : 19) * 60 * 1000L);
+            final long overallDeadline = started + Math.min(hordeLeft(), (controlMode ? 8 : 21) * 60 * 1000L);
             if (overallDeadline - started < 45 * 1000L) throw new java.io.IOException("AI Horde est saturé : plus assez de temps pour une nouvelle demande.");
-            int lastQueue = -1, lastWait = -1;
+            int lastQueue = -1;
             String requestId = null;
             boolean done = false;
             // Une nouvelle demande n'est envoyée que si la première est morte : aucune machine ne peut la faire (elle est
@@ -3117,7 +3184,17 @@ public class LeaBridge {
                     // que donne la vitesse réelle à laquelle la demande remonte, si elle est plus courte
                     long waited = (System.currentTimeMillis() - sentAt) / 1000;
                     if (!processing && waited > 60 && firstQueue - queue > 20) wait = (int) Math.min(wait, queue * waited / (firstQueue - queue));
-                    lastQueue = queue; lastWait = wait;
+                    lastQueue = queue;
+                    java.util.concurrent.Callable<String> planB = HORDE_PLAN_B.get();
+                    if (planB != null && !processing && System.currentTimeMillis() - started > 12 * 60 * 1000L) {
+                        HORDE_PLAN_B.remove();
+                        String k = planB.call();
+                        if (k != null && k.startsWith("gallery:")) {
+                            try { hordeRequest("DELETE", "/api/v2/generate/status/" + requestId, null, hordeKey); } catch (Exception ignoredCancel) {}
+                            throw new HordePlanB(k);
+                        }
+                        if (progress != null) progress.update(queue, wait);
+                    }
                     if (progress != null) progress.update(processing ? 0 : queue, processing ? 0 : (int) Math.min(wait, Math.max(60, (overallDeadline - System.currentTimeMillis()) / 1000)));
                 }
                 if (!resend) break;
