@@ -12,7 +12,7 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController, fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const all = [];
 all.push(...loadCatalogue(W));

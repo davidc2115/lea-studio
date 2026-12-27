@@ -13,7 +13,7 @@
 (function () {
   "use strict";
   const B = "(?<![\\wÀ-ÿ-])", E = "(?![\\wÀ-ÿ-])";
-  const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris)[\s\S]*$/i, "").replace(/[’‘ʼ]/g, "'").trim();
+  const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Mémo pour toi|Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris)[\s\S]*$/i, "").replace(/[’‘ʼ]/g, "'").trim();
   const talk = (m) => m && (m.role === "user" || m.role === "assistant");
   const cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= n) return t; const s = t.slice(0, n), p = Math.max(s.lastIndexOf(". "), s.lastIndexOf("! "), s.lastIndexOf("? "), s.lastIndexOf(" » ")); return p > n * 0.55 ? s.slice(0, p + 1) : s.replace(/\s+\S*$/, "") + "…"; };
 
@@ -303,5 +303,5 @@
     return words(fin) >= 6 ? fin : reply;
   }
 
-  window.leaLong = { tag, resumeOf, norm, journal, block, recall, register, registerNote, usedGestures, fixReply, chapters, chapterTodo, saveChapter, okResume, dropClause, acts, BUDGET };
+  window.leaLong = { OBJ, normObj: norm, stateWord: word, tag, resumeOf, norm, journal, block, recall, register, registerNote, usedGestures, fixReply, chapters, chapterTodo, saveChapter, okResume, dropClause, acts, BUDGET };
 })();

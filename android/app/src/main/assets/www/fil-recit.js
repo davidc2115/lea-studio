@@ -12,7 +12,7 @@
   "use strict";
   const MAP = { à: "a", â: "a", ä: "a", é: "e", è: "e", ê: "e", ë: "e", î: "i", ï: "i", ô: "o", ö: "o", ù: "u", û: "u", ü: "u", ç: "c", "’": "'", "‘": "'", "ʼ": "'" };
   const fold = (t) => String(t || "").toLowerCase().replace(/[àâäéèêëîïôöùûüç’‘ʼ]/g, (c) => MAP[c]);
-  const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris|Il ACCEPTE|ÉTAT)[\s\S]*$/i, "").replace(/[’‘ʼ]/g, "'").trim();
+  const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Mémo pour toi|Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris|Il ACCEPTE|ÉTAT)[\s\S]*$/i, "").replace(/[’‘ʼ]/g, "'").trim();
   const words = (t) => (String(t).match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length;
   const talk = (m) => m && (m.role === "user" || m.role === "assistant") && clean(m.content);
   const cap = (t) => t.replace(/^([\s*«(]*)([a-zà-ÿ])/, (m, a, b) => a + b.toUpperCase());

@@ -12,7 +12,7 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController, fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const solo = all.filter((c) => !ctx.leaIsDuo(c)), role = (c) => ctx.__x.roleKeyOf(c, c.personality), lien = (c) => ctx.__x.kinLine(c), first = (c) => c.name.split(" ")[0];
 const speech = (g) => String(g || "").replace(/\*[^*]*\*/g, " ").trim(), acts = (g) => (String(g || "").match(/\*[^*]+\*/g) || []).join(" ");
@@ -51,7 +51,7 @@ test("consigne envoyée au modèle : le lien est celui de la fiche, le vouvoieme
     if (/(?:[ée]pouse|femme) de ton fils/i.test(k) && !/FEMME DE SON FILS/.test(who)) no("épouse de ton fils");
     if (/^[^.]*(?:[ée]pouse|femme) de ton fr[èe]re/i.test(k) && !/FEMME DE SON FRÈRE/.test(who)) no("femme de ton frère");
     const sp = speech(c.greeting), v = /(?<![\wÀ-ÿ])(?:vous|votre|vos)(?![\wÀ-ÿ])/i.test(sp) && !/(?<![\wÀ-ÿ])(?:tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ])/i.test(sp); if (v !== /vouvoyé en l'accueillant/.test(s)) no("vouvoiement");
-    if (c.blood_relation !== true && !/TA VOIX/.test(s)) no("voix absente");
+    if (c.blood_relation !== true && !/- Ta façon de parler : /.test(s)) no("voix absente");
     if (/mariée à (?:ton|ta|son) /i.test(who)) no("conjoint du point de vue du joueur");
   }
   none(bad);

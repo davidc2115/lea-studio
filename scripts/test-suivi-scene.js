@@ -14,7 +14,7 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController, fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const S = ctx.leaScene, U = (content, ts) => ({ role: "user", content, ts }), A = (content, ts) => ({ role: "assistant", content, ts });
 const all = [];
@@ -67,8 +67,8 @@ test("chaîne complète : consigne juste, une seule génération, état enregist
   assert.equal(ctx.__x.roleKeyOf(maelle, maelle.personality), "meilleure-amie-de-ta-fille");
   const run = async (m, r) => { ctx.__reply = r; ctx.__n = 0; const x = await ctx.__x.generateReply(maelle, m.map((y, i) => Object.assign({}, y, { ts: i + 1 })), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, maelle.id); return { out: x.reply, sys: ctx.__cap.sys, last: ctx.__cap.hist.at(-1).content }; };
   const a = await run(dos, "*Je cambre davantage, un cri au bord des lèvres.*\n« J'aime que ce soit toi, là, derrière moi, à cet instant. »");
-  assert.match(a.last, /POSITION ACTUELLE — Vous êtes sur le canapé[\s\S]*SUR LE DOS/); assert.match(a.last, /c'est LUI qui vient de vous mettre/); assert.ok(!/levrette/i.test(a.last)); assert.match(a.out, /là, sur moi/); assert.equal(ctx.__n, 1);
+  assert.match(a.last, /OÙ VOUS ÊTES : [^\n]*Vous êtes sur le canapé[^\n]*SUR LE DOS/); assert.match(a.last, /C'est LUI qui vient de vous mettre/); assert.ok(!/levrette/i.test(a.last)); assert.match(a.out, /là, sur moi/); assert.equal(ctx.__n, 1);
   const fin = [...dos, A("*Mes spasmes s'apaisent.* « On a bien mérité une pause. »"), U("ma queue pulsant au fond de toi je te laisse te relever")], b = await run(fin, "*Je ramasse ma robe.*\n« J'ai soif. Tu as de l'eau ? »");
-  assert.match(b.last, /LA SCÈNE INTIME EST TERMINÉE/); assert.ok(!/tu mènes ;|POSITION ACTUELLE|Ton dernier geste/.test(b.last), b.last); assert.match(b.sys, /la scène intime est TERMINÉE/); assert.ok(!/c'est toi qui as lancé ce jeu/.test(b.sys)); assert.ok(!/reste dans la scène engagée|tu mènes le jeu|Rien ne s'est encore passé|au moins une action à TOI/.test(b.sys)); assert.match(b.sys, /déjà eu un moment intime/); assert.match(a.sys, /reste dans la scène engagée/);
+  assert.match(b.last, /LA SCÈNE INTIME EST TERMINÉE/); assert.ok(!/Tu mènes :|OÙ VOUS ÊTES : [^\n]*SUR LE DOS|Ton dernier geste/.test(b.last), b.last); assert.match(b.sys, /la scène intime est TERMINÉE/); assert.ok(!/c'est toi qui as lancé ce jeu/.test(b.sys)); assert.ok(!/reste dans la scène engagée|tu mènes le jeu|Rien ne s'est encore passé|au moins une action à TOI/.test(b.sys)); assert.match(b.sys, /déjà eu un moment intime/); assert.match(a.sys, /reste dans la scène engagée/);
   store["lea.memory.k.etat"] = "{}"; ctx.__x.sceneToEtat("k", fin, "*Je me rhabille.*"); assert.equal(ctx.__x.loadEtat("k").acte, "");
 });

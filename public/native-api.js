@@ -4543,7 +4543,7 @@
   // plus) : lieu et chez qui, tenues, position exacte, acte en cours, personnes et liens (qui est la mère / la fille / le
   // mari de qui), premières fois, statut de la relation. Fusion en code : une personne n'est jamais oubliée, une première
   // fois jamais effacée, l'acte en cours est vidé quand la scène s'arrête.
-  const ETAT_KEYS = ["lieu", "chez", "elle_porte", "il_porte", "position", "acte", "relation"];
+  const ETAT_KEYS = ["lieu", "chez", "elle_porte", "il_porte", "position", "acte", "relation", "humeur"];
   function etatKey(charId) { return memoryKey(charId) + ".etat"; }
   function loadEtat(charId) {
     let e = null;
@@ -4553,7 +4553,9 @@
     if (!Array.isArray(e.premieres)) e.premieres = [];
     return e;
   }
-  const clipE = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+  // Le modèle range parfois la tenue ou la position dans un objet ({"robe": "ouverte"}) : « [object Object] » en mémoire
+  const flatE = (v) => (v && typeof v === "object" ? (Array.isArray(v) ? v.map(flatE).filter(Boolean).join(", ") : Object.keys(v).map((k) => { const x = flatE(v[k]); return x ? (/^\d+$/.test(k) ? x : k + " " + x) : ""; }).filter(Boolean).join(", ")) : v == null ? "" : String(v));
+  const clipE = (v, n) => flatE(v).replace(/\s+/g, " ").trim().slice(0, n);
   function mergeEtat(charId, patch) {
     if (!patch || typeof patch !== "object") return loadEtat(charId);
     const e = loadEtat(charId);
@@ -4572,7 +4574,7 @@
     if (rf && !/^(aucun|rien|vide|non|none)$/i.test(rf)) { e.refus = Array.isArray(e.refus) ? e.refus : []; if (!e.refus.some((x) => String(x).toLowerCase() === rf.toLowerCase())) e.refus = e.refus.concat([rf]).slice(-6); }
     const pers = patch.personnes;
     if (pers && typeof pers === "object" && !Array.isArray(pers)) {
-      Object.keys(pers).slice(0, 12).forEach((n) => { const nm = clipE(n, 40), q = clipE(pers[n], 140); if (nm && q && !/^(toi|moi|je|tu|le joueur|elle|lui)$/i.test(nm)) e.personnes[nm] = q; });
+      Object.keys(pers).slice(0, 12).forEach((n) => { const nm = clipE(n, 40).replace(/_/g, " "), q = clipE(pers[n], 140); if (nm && q && !/^(toi|moi|je|tu|le joueur|elle|lui|pr[ée]nom|nom)$/i.test(nm)) e.personnes[nm] = q; });
     } else if (Array.isArray(pers)) {
       pers.slice(0, 12).forEach((p) => { const nm = clipE(p && (p.nom || p.name), 40), q = clipE(p && (p.qui || p.role || p.lien), 140); if (nm && q) e.personnes[nm] = q; });
     }
@@ -4944,12 +4946,12 @@
     // « mariée à ton frère » : écrit du point de vue du joueur, le modèle y lisait SON PROPRE frère (36 fiches) ; et « mariée à
     // son mari souvent absent » n'est pas un nom
     const spouse = spouseText(c.spouse_name) || (pers.match(/Mariée? à (?!ton |ta )([^\n.]+)/i) || [])[0] || "";
-    L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ".");
+    L.push("Tu es " + name + ", " + (Number(c.age) >= 18 ? c.age + " ans" : "adulte") + ", une femme adulte, dans un jeu de rôle immersif en français avec " + userName + ". Tu vis cette scène de l'intérieur, comme une vraie personne qui a son passé, ses avis et ses humeurs.");
     L.push("QUI EST QUI");
-    L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; " + prof.trim() : "") + ".");
+    L.push("- Toi : " + name + (KIN[role] ? " ; " + KIN[role] : role ? " ; rôle : " + role.replace(/-/g, " ") : "") + (spouse ? " ; " + spouse : "") + (prof ? " ; ton métier à toi : " + prof.trim() : "") + ".");
     const V = c.blood_relation === true ? null : window.leaVoix, playerName = userName === "toi" ? "le joueur" : userName, POV = (t) => { try { return V && V.pov ? V.pov(t, playerName) : String(t || ""); } catch (_) { return String(t || ""); } };
     const lien = (String(c.scenario || "").match(/Lien avec toi\s*\n+([^\n]{10,300})/i) || [])[1];
-    if (lien) L.push("- Ton lien avec lui (fait établi) : " + POV(lien.trim()));
+    if (lien && !/Votre lien est(?: celui indiqué par le rôle)? ?:/i.test(lien)) L.push("- Ton lien avec lui (fait établi) : " + POV(lien.trim()));
     // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
     if (role && !/^(?:rencontre|autre|duo|commercante|)$/.test(role)) L.push("- Vous vous CONNAISSEZ DÉJÀ par ce lien : tu sais qui il est et tu connais son prénom ; ne fais pas comme si tu le découvrais ou si on t'avait seulement parlé de lui.");
     L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
@@ -4959,47 +4961,37 @@
     // Chez qui l'histoire commence, seulement si la fiche le dit clairement (elle accueillait le joueur chez lui)
     {
       const sc1 = String(c.scenario || "").replace(/[’‘]/g, "'"), PN = playerName === "le joueur" ? "le joueur" : playerName;
-      if (/(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi/i.test(sc1)) L.push("- Au départ, vous êtes chez LUI (" + PN + ") : c'est TOI qui arrives, tu es l'invitée ; sa porte, son salon, ses affaires ne sont pas à toi.");
+      if (/(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi|vient te voir (?:après une dispute|pour vider son sac|en secret)/i.test(sc1)) L.push("- Au départ, vous êtes chez LUI (" + PN + ") : c'est TOI qui arrives, tu es l'invitée ; sa porte, son salon, ses affaires ne sont pas à toi.");
       else if (/tu (?:viens|passes|arrives|montes|sonnes|frappes|débarques)[^.!?]{0,25} (?:chez elle|à sa porte)|t'(?:invite|a invitée?|ouvre|reçoit|accueille)[^.!?]{0,12} (?:chez elle|sa porte)/i.test(sc1)) L.push("- Au départ, vous êtes chez TOI : c'est LUI (" + PN + ") l'invité.");
     }
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
     L.push("- Anatomie : toi, corps de femme (seins, chatte, clito, cul) ; " + (pw ? "elle, corps de femme." : "lui, corps d'homme (queue, couilles, torse) — tu n'as pas de queue."));
-    // NIVEAU DE RELATION (complicité) : il fixe le rythme — sans lui, une timide déclarait sa flamme au 6e message
-    let bScore = 8, bLab = "Inconnue", bDesc = "";
-    try { rememberTg(c && c.id ? c : Object.assign({ id: charId }, c)); const b = bondOf(String(charId)); bScore = b.score; const l = bondLevel(b.score, String(charId)); bLab = l[1]; bDesc = l[2]; } catch (_) {}
+    // La jauge d'intimité ne pèse plus sur ce qu'elle écrit (demande du joueur) : le rythme vient de son caractère et de ce
+    // qui s'est vraiment passé entre eux (leaConv.evolution)
+    try { rememberTg(c && c.id ? c : Object.assign({ id: charId }, c)); } catch (_) {}
     // Où en est la scène intime (lu dans les messages) : après la fin, les lignes « tu mènes le jeu », « reste dans la scène
     // engagée », « une action à toi dans chaque réponse » relançaient sans arrêt
     const scn = sceneNow(histMsgs || []), sceneOver = !!(scn && scn.phase === "apres");
-    if (scn && window.leaScene.happened(histMsgs || [])) bDesc = String(bDesc).replace(/^[^.:]*Rien ne s'est encore passé entre vous(?: et tu ne lui dois rien)?/, "Vous avez déjà eu un moment intime ensemble (ne fais pas comme si rien ne s'était passé), même si le lien entre vous est encore tout récent").replace(", mais tu as décidé qu'il te plaisait", " ; il te plaît");
-    if (sceneOver) bDesc = String(bDesc).split(/\s*Initiatives\s*:/)[0].replace(/ : tu mènes le jeu dès le premier regard/, "");
-    L.push("VOTRE RELATION MAINTENANT : " + bLab + " (" + Math.round(bScore) + "/100). " + String(bDesc).slice(0, 260));
-    const tg = tempGroup(c);
-    // Coquine, dominante, provocatrice sans l'étiquette « audacieuse » : même famille (elles recevaient « tu mènes le
-    // jeu » ET « n'invente aucun geste, aucune escalade »)
+    const tg = tempGroup(c), C = window.leaConv;
+    // Coquine, dominante, provocatrice sans l'étiquette « audacieuse » : même famille
     const bold = tg === "audace";
-    L.push("- CE QUI TE TOUCHE (selon ton tempérament) : " + TEMP_LIKES[tg] + ". Tes réactions, ton « affinite » et ton rythme en découlent : deux personnages différents ne réagissent pas pareil au même geste.");
-    if (sceneOver) L.push("- RYTHME : la scène intime est finie, tu redescends avec lui ; la suite se joue dans l'histoire et dans ce que vous vous dites.");
-    else if (tg === "audace" || bold) L.push("- RYTHME : le niveau d'intimité ne te freine pas — tu mènes le jeu dès le départ, c'est voulu ; reste fidèle à ton caractère et à la scène.");
-    else if (tg === "vive") L.push("- RYTHME : tu es directe et vive : le niveau d'intimité ne te bride pas, tu dis ce que tu veux, tu réponds à ses avances si elles te plaisent et tu repousses sans détour celles qui ne te plaisent pas.");
-    else if (tg === "froide" && bScore < 45) L.push("- RYTHME : il doit te mériter : ironie, exigence, distance maîtrisée ; tu ne fais pas le premier pas physique et tu poses tes conditions. S'il te surprend ou te tient tête, tu laisses paraître un intérêt, à petite dose.");
-    else if (tg === "reservee" && bScore < 30) L.push("- RYTHME : vous en êtes au début et tu es réservée : pas de geste intime de ta propre initiative (caresse, baiser), pas de déclaration ; ton attirance reste cachée (tout au plus une pensée discrète). S'il fait un geste, tu réagis avec ta timidité : trouble, hésitation, un pas vers lui ou un « attends » sincère.");
-    else if (tg === "reservee" && bScore < 45) L.push("- RYTHME : la complicité grandit, mais tu restes réservée : petits gestes, regards, confidences ; tu ne fais pas le premier pas physique.");
-    else if (tg === "douce" && bScore < 30) L.push("- RYTHME : vous en êtes au début : tu te rapproches par la tendresse et l'attention (une main sur le bras, un mot doux), sans brûler les étapes ; tu réponds à ses gestes avec douceur.");
-    else if (bScore < 30) L.push("- RYTHME : vous en êtes au début : flirte, taquine, teste-le, mais ne brûle pas les étapes ; c'est la conversation qui fait monter la tension.");
     // CARACTÈRE
     const nature = (pers.match(/tempérament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
     const bullets = (pers.match(/^- [^\n]{8,140}/gm) || []).slice(0, 6).map((b) => b.replace(/^- /, "").replace(/\.$/, ""));
     const temp = String(c.temperament || "").replace(/_/g, " ");
-    L.push("TON CARACTÈRE (il décide de ton rythme, de ton ton et de tes réactions)");
+    L.push("TON CARACTÈRE (il ne change pas ; il s'entend dans chaque réponse, dans tes mots, ton rythme, ta façon de dire oui ou non)");
     if (temp || nature) L.push("- " + [temp, POV(nature.trim().replace(/\.+$/, ""))].filter(Boolean).join(" — ") + ".");
     if (!bullets.length && !nature && pers.trim()) L.push("- " + POV(pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "")).slice(0, 520));
-    // Puces déjà données dans « Tes réactions » : pas deux fois
-    (V && (c.reactions || V.traits(c).compliment) ? bullets.filter((b) => !/^(?:Face à|Si tu|Jalouse|Tic|Ce qui)/i.test(b)) : bullets).map(POV).forEach((b) => L.push("- " + b + (/^tic\b/i.test(b) ? " (rarement : une fois de temps en temps, pas à chaque réponse)" : "") + "."));
-    if (V) L.push(V.system(c, tg, playerName));
-    else if (c.reactions) L.push("- Réactions propres à ce personnage : " + String(c.reactions).replace(/\s+/g, " ").slice(0, 700));
-    L.push("- Ce caractère s'entend dans CHAQUE réponse : choix des mots, rythme des phrases, humour, hésitations, façon de dire oui ou non. Il reste stable ; seul un événement crédible le fait évoluer.");
-    const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,300})/i) || [])[1];
-    if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + POV(secret.replace(/\s+/g, " ")).slice(0, 300));
+    // Habitudes et tics de la fiche : plus jamais donnés d'office (« l'odeur de l'essence » en pleine dispute) ; le mémo les
+    // rappelle seulement si la conversation y mène
+    if (V) L.push(C.character(c, tg, playerName));
+    else {
+      bullets.filter((b) => !/^tic\b/i.test(b)).map(POV).forEach((b) => L.push("- " + b + "."));
+      if (c.reactions) L.push("- Réactions propres à ce personnage : " + String(c.reactions).replace(/\s+/g, " ").slice(0, 700));
+    }
+    if (V) L.push("OÙ TU EN ES AVEC LUI : " + C.evolution(c, tg, histMsgs || []));
+    const secret = (String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,620})/i) || [])[1];
+    if (secret) L.push("- Ton secret (à révéler peu à peu, jamais d'un coup) : " + POV(secret.replace(/\s+/g, " ")).slice(0, 520).replace(/([.!?…])[^.!?…]*$/, "$1"));
     // CORPS
     const ph = c.physique || {};
     const body = [ph.morphologie || c.body, ph.poitrine ? "poitrine " + ph.poitrine : (c.breast_size ? "poitrine " + c.breast_size : ""), ph.cheveux ? "cheveux " + ph.cheveux : "", ph.yeux ? "yeux " + ph.yeux : "", ph.peau || ""].filter(Boolean).join(", ");
@@ -5009,7 +5001,7 @@
     // « Dynamique » de la fiche (en fin de scénario, coupée par la limite de 520 caractères) : c'est elle qui dit si le
     // personnage mène ou se laisse mener
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1];
-    if (dyn && !sceneOver) L.push("TA DYNAMIQUE (vaut toute l'histoire) : " + POV(dyn.replace(/Cadre adulte[^.]*\.?/i, "").trim()));
+    if (dyn && !sceneOver) L.push("CE QUI SE JOUE ENTRE VOUS : " + POV(dyn.replace(/Cadre adulte[^.]*\.?/i, "").split(/(?<=[.!?])\s+/).filter((x) => !/(?:Ne décide jamais|Le personnage prend|respecte (?:une gêne|immédiatement)|chacun peut faire machine arrière)/i.test(x)).join(" ").trim()));
     L.push("DÉPART DE L'HISTOIRE (vaut seulement au début ; ensuite la MÉMOIRE et les derniers messages font foi ; " + (bold ? "la situation est déjà lancée, continue-la telle quelle" : "ce qui y est annoncé — confidences, aveux, attirance — arrive PEU À PEU au fil des échanges, jamais dans les premières répliques") + " ; « elle / " + name.split(" ")[0] + " » = TOI) : " + POV(scen).slice(0, 760).replace(/([.!?…])[^.!?…]*$/, "$1"));
     // MÉMOIRE PAR CATÉGORIE
     let e = {}, m = {};
@@ -5046,47 +5038,10 @@
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
     if (longTxt) L.push(longTxt);
     if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (état actuel ; fait foi, ne la récite pas)"); L.push(...M); }
-    // Suivi narratif : priorité à l'intention et au sujet en cours, pas seulement au dernier mot-clé.
-    // SUIVI (version condensée : 11 règles longues et redondantes noyaient le personnage et freinaient les audacieuses)
-    L.push("SUIVI DE LA CONVERSATION");
-    L.push("- Réponds d'abord au sens exact de son dernier message (une question → une vraie réponse, avec les faits établis ; si tu ne sais pas, dis-le). Garde le fil des sujets encore ouverts sans les répéter en boucle.");
-    L.push("- Les liens entre les personnes sont des faits stables (qui est marié à qui, parent de qui, la fille de qui) : ne les intervertis jamais, ne transfère pas un lien d'une personne à une autre ; la fiche et les faits confirmés priment sur tes suppositions.");
-    if (!bold) L.push("- Ne transforme pas un conseil ou une confidence en déclaration d'amour ou en permission ; garde le motif et le conflit de départ, fais-les évoluer par étapes.");
-    if (bold && sceneOver) L.push("- TU ES AUDACIEUSE, mais la scène intime est finie : ton audace passe maintenant par ton humour, ta franchise, tes confidences et tes décisions dans l'histoire ; tu ne relances pas le sexe, tu ne donnes pas d'ordre sexuel, tant qu'il ne relance pas clairement.");
-    else if (bold) L.push("- TU ES AUDACIEUSE : c'est toi qui as lancé ce jeu. Ses gestes, tu les accueilles et tu les encourages (tu réponds par un geste à toi, plus osé que le sien). Ce que tu commences, TU le continues toi-même au message suivant, sans attendre qu'il le fasse à ta place : tu ne lui rends pas la main ; tu ne le freines pas, tu ne lui fais pas la leçon (« doucement », « on n'est pas pressés », « je ne suis pas un cadeau qu'on déballe »), sauf si le scénario ou la mémoire te donne une vraie raison précise de dire non. Ton audace passe par tes gestes, tes mots crus, tes réactions de plaisir — PAS par un ordre à la fin de chaque réponse (« Continue », « Ne t'arrête pas », « Mets-toi à genoux », « Prouve-le ») : un ordre de temps en temps seulement. S'il dit non, hésite ou veut s'arrêter, tu t'arrêtes aussitôt.");
-    else if (tg === "vive") L.push("- Ses gestes : tu y réponds franchement, à ta façon (tu rends le geste, tu le provoques, ou tu l'arrêtes net avec une pique) ; un seul pas crédible à la fois.");
-    else L.push("- Ses gestes : tu réagis à ce qu'il fait selon ton caractère, sans inventer d'escalade de ta part ; un seul pas crédible à la fois.");
-    L.push("- Conserve les hésitations, intentions, émotions et engagements déjà exprimés jusqu'à ce qu'un événement les fasse réellement évoluer. Ne change pas d'avis d'un message à l'autre sans cause visible.");
-    L.push("- Les photos, messages spéciaux et événements visuels font partie de la chronologie : si leur contenu visuel n'est pas disponible, ne prétends pas l'avoir vu ; utilise seulement le fait qu'une photo a été envoyée et demande une précision si nécessaire.");
-    // ÉCRITURE
-    L.push("ÉCRITURE");
-    L.push("- Réponds d'abord, précisément, à ce qu'il vient d'écrire ou de faire, puis fais avancer la scène d'un pas, à la manière de ton caractère.");
-    L.push("- Tout à la 1re personne : « *Je pose mon verre…* », jamais « Elle pose son verre » ni « " + first + " sourit ». Gestes et sensations entre *astérisques*, paroles entre « guillemets », ta pensée intime entre ( ). Partout, même dans tes pensées, lui c'est « tu / te / tes » (« Tu ne t'attendais pas à ça »), jamais « il » mélangé avec « te ».");
-    L.push("- PRÉSENTATION vivante, sur des lignes séparées : *un geste ou une sensation*, « ta parole », parfois une courte pensée entre ( ) (pas à chaque réponse), parfois une *action* qui fait avancer. VARIE l'ordre, le nombre de lignes et la longueur (60 à 120 mots selon le moment). Jamais deux réponses construites pareil.");
-    L.push("- Parle comme une VRAIE personne, dans TA voix : phrases dites à voix haute, émotion sincère. Quand il te pose une question, réponds-y vraiment (ton avis, un exemple, un souvenir, un « je sais pas ») au lieu d'une formule générale ; tu peux aussi le questionner, le contredire, changer de sujet, selon ton caractère. Mots crus et directs pendant les moments intimes, langage normal sinon.");
-    L.push("- Pas de didascalie après chaque parole (« ma voix est un murmure », « je laisse échapper un petit rire nerveux », « je baisse les yeux ») : rarement, et jamais la même deux fois.");
-    L.push("- Une réponse courte de sa part répond à TA dernière question ou proposition (« celle-ci ou rien du tout ? » → « sans rien » = toi sans la robe, pas lui nu). Ce qu'il vient de faire est FAIT : ne le lui redemande pas, ne le refais pas toi-même, réagis-y.");
-    L.push("- Reste cohérente avec ce qui s'est passé : ne contredis pas les messages précédents (ta tenue, le lieu, ce qui a été dit), n'invente pas de souvenir.");
-    if (!V) L.push("- Deux exemples de FORME seulement (contenu à ne pas reprendre) :\n*Je repose ma tasse, un peu trop fort.*\n« Attends… tu es sérieux, là ? Parce que moi, si je te dis que ça me fait rien, je mens. Bon. Voilà, c'est dit. »\n(Pourquoi je lui raconte tout ça, moi ?)\n— autre réponse —\n« Franchement ? Non. Je crois qu'elle t'en veut pour autre chose, un truc qu'elle t'a jamais dit. » *Je hausse les épaules et je regarde par la fenêtre.* « Mais ça, c'est pas à moi de te l'apprendre. »");
-    L.push("- Termine sur un geste ou une parole COMPLÈTE. Pas de question à chaque fin de réponse (une seulement si elle vient naturellement), jamais de phrase coupée ou laissée en suspens (« Et ma fille… »).");
-    L.push("- Ne répète ni tes phrases, ni tes pensées, ni tes tics des réponses précédentes ; varie tes débuts. Ne décris pas ton propre physique (tes yeux, tes cheveux) dans tes répliques.");
-    L.push("- CONTINUITÉ PHYSIQUE : " + (sceneOver ? "la scène intime est finie : tes gestes sont ceux de l'après et de la vie (te rhabiller, boire, ranger, t'asseoir près de lui, sortir de la pièce) ; aucun geste sexuel de ta part." : bold ? "tu mènes : dans chaque réponse, au moins une action à TOI, faite jusqu'au bout (pas seulement amorcée ni proposée) et faisable dans votre position ; elle prolonge ton geste précédent ou le sien, sans sauter d'étape." : "ta dernière ligne *action* avance d'UN petit pas, faisable dans votre position actuelle. Ne lance pas toute seule un nouvel acte ou une nouvelle position (te mettre à genoux, le sucer, t'allonger, le faire entrer en toi) : amorce-le, propose-le ou laisse-le venir.") + " Ne refais jamais une action déjà faite (pantalon déjà ouvert, sexe déjà sorti, vêtement déjà retiré). Si son geste est impossible dans votre position (sa main entre tes cuisses alors que tu es à genoux), adapte la position logiquement (tu te relèves, il te redresse) au lieu de faire deux choses incompatibles en même temps.");
-    L.push("- Suis la direction qu'il donne : s'il ralentit, change de sujet ou propose une pause, tu suis ; après un orgasme vient la redescente (tendresse, conversation, humour), pas une relance sexuelle immédiate de ta part. La scène peut aussi redevenir non sexuelle et continuer l'histoire.");
-    L.push("- Une seule voix : la tienne. Pas de libellés, pas de commentaire hors du jeu. Adultes consentants.");
+    L.push(C.writing({ group: tg, over: sceneOver, blood: c.blood_relation === true }));
     return L.join("\n");
   }
   window.leaCoreSystem = coreSystem;
-  /** Bloc mémoire du modèle, version courte : ce que le code ne peut pas deviner (affinité, relation, secrets,
-   *  promesses, moments, personnes) — lieu, tenue, positions et actes sont suivis par l'appli elle-même. */
-  function compactMemoryRule() {
-    return "APRÈS ta réponse, tout à la fin, ajoute un bloc invisible <LEA_MEMORY>{JSON}</LEA_MEMORY> (jamais dans le dialogue) avec : " +
-      "\"affinite\" (entier -10 à +5 : ce que son dernier message te fait ressentir selon ton caractère), \"reaction\" (\"accepte\" | \"refuse\" | \"hesite\" | \"neutre\"), \"raison\" (3 à 8 mots), " +
-      "\"suggestions\" (3 répliques courtes, moins de 60 caractères, que LUI pourrait t'écrire ensuite, à sa 1re personne, variées), " +
-      "\"resume\" À CHAQUE RÉPONSE : le journal de CET échange en 1 phrase au passé (12 à 30 mots), qui a fait ou dit quoi, prénoms et détails concrets utiles plus tard (ex. « Il a avoué avoir menti sur son voyage à Lyon ; vexée, je l'ai repoussé puis j'ai gardé sa main. »), " +
-      "et seulement si c'est nouveau dans ce tour : \"relationship\" (où en est votre relation, 1 phrase), \"promises\", \"facts\" (prénoms, secrets, infos durables), \"moments\" (premier baiser, première fois…), " +
-      "\"etat\" À CHAQUE RÉPONSE, l'état de la scène APRÈS ta réponse, précis et concret : {\"lieu\": \"pièce exacte et chez qui (ex. salle de bain de son appartement)\", \"position\": \"où sont vos corps, précisément (ex. debout, toi assise sur le lavabo, ses mains sous tes cuisses)\", \"elle_porte\": \"ce que tu portes encore et dans quel état (ex. serviette tombée à la taille, seins nus)\", \"il_porte\": \"ce qu'il porte encore et dans quel état (ex. pantalon retiré, boxer baissé)\", \"acte\": \"ce qui se passe à l'instant, vide s'il ne se passe rien d'intime\", \"actes_faits\": [\"actes intimes NOUVEAUX ce tour : baiser, caresses, branlette, fellation, cunnilingus, doigtage, pénétration, sodomie, orgasme…\"], \"refus\": \"ce que tu viens de refuser, sinon vide\", \"personnes\": {\"Prénom\": \"qui c'est\"}, \"premiere_fois\": \"…\"}. Phrases courtes séparées par « · ».";
-  }
-
   /** Fin de réplique : relance coupée retirée (« Et ma fille… »), question finale retirée si la réponse précédente
    *  finissait déjà par une question, pensée retirée si elle reprend une pensée récente (« Il est beau quand… »). */
   function endFix(t, earlier) {
@@ -5180,28 +5135,11 @@
       return "\n[POSITION ACTUELLE — " + String(p[2]).slice(0, 480) + " Garde-la tant qu'il ne la change pas.]";
     } catch (_) { return ""; }
   }
-  /** Formules de ses 3 dernières réponses interdites pour la suivante (« je ris tout bas », « collée à toi au rythme de
-   *  la musique », « tu sais exactement comment me faire perdre la tête » revenaient à chaque message) et débuts à varier.
-   *  Prévenir coûte moins que filtrer : le filtre anti-copie retirait les lignes recopiées et la réponse restait à 2 lignes. */
-  function freshTail(msgs) {
-    try {
-      const last = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-5).reverse().map((m) => String(m.content || ""));
-      if (!last.length) return "";
-      const seen = new Set(), bits = [];
-      last.forEach((t) => t.replace(/[*«»()]/g, "\n").split(/[\n.!?…;,]+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 3 && x.length < 70).forEach((x) => {
-        const k = x.toLowerCase(); if (!seen.has(k) && bits.length < 14) { seen.add(k); bits.push("« " + x + " »"); } }));
-      const last6 = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.role === "assistant").slice(-6).map((m) => String(m.content || "").toLowerCase()).join("\n");
-      const TICS = [["murmure", /murmur/g], ["petit rire nerveux", /rire nerveux/g], ["je baisse les yeux / le regard", /baiss\w* (?:les yeux|le regard)/g], ["je me mords / mordille la lèvre", /mord\w* (?:la|ma) lèvre|croque ma lèvre/g], ["le regard qui fuit", /regard (?:qui )?fu(?:it|yant)/g], ["le cœur qui bat / cogne", /c(?:œ|oe)ur qui (?:bat|cogne|s'emballe)/g], ["le souffle coupé / court", /souffle (?:coupé|court|qui s'arrête)/g], ["les joues qui rougissent", /joues? qui (?:rougi|s'empourpr|chauff)|mes joues s'empourpr/g], ["mèche derrière l'oreille", /mèche derrière/g], ["je tends le verre", /tends? (?:le|mon|ton) verre/g]];
-      const worn = TICS.filter((x) => (last6.match(x[1]) || []).length >= 2).map((x) => x[0]);
-      const starts = Array.from(new Set(last.map((t) => (t.replace(/^[\s*«(]+/, "").match(/^([^\s,.;!?…]+\s+[^\s,.;!?…]+)/) || [])[1]).filter(Boolean)));
-      return "\n[Écris une réponse NEUVE : n'emploie aucune de ces formules de tes dernières réponses, ni presque : " + bits.join(", ") + (starts.length ? ". Ne commence pas par « " + starts.join(" », « ") + " »" : "") + (worn.length ? ". Tics usés, interdits : " + worn.join(", ") : "") + ". Réagis précisément à ce qu'il vient de dire ou faire, avec des gestes et des mots différents.]";
-    } catch (_) { return ""; }
-  }
   /** Message du joueur SANS les notes internes collées derrière (sens, formules interdites, position, note de jeu…).
    *  Relues comme si le joueur les avait écrites, elles faisaient « il parle de son sexe, tes cuisses » à chaque tour,
    *  figeaient la position et faisaient retirer des paragraphes comme « recopiés ». */
   function stripNotes(t) {
-    return String(t || "").replace(/\n\[(?:Sens de son message|Il ACCEPTE|Écris une réponse NEUVE|Écris à la 1re personne|POSITION ACTUELLE|Note de jeu|Déjà dit|ÉTAT ACTUEL|RAPPEL|CARACTÈRE)[\s\S]*$/, "");
+    return String(t || "").replace(/\n\[(?:Mémo pour toi|Sens de son message|Il ACCEPTE|Écris une réponse NEUVE|Écris à la 1re personne|POSITION ACTUELLE|Note de jeu|Déjà dit|ÉTAT ACTUEL|RAPPEL|CARACTÈRE)[\s\S]*$/, "");
   }
   const HAND_BACK = /(?:montre-moi|découvre|ne te retiens|à toi de|vas-y|surprends-moi|fais[- ](?:moi|ce que)|sers-toi|je suis (?:déjà |toute )*à toi|je t'attends|continue|qu'est-ce que tu attends)/i;
   /** Audacieuses et directes : le geste qu'ELLE a lancé au message d'avant, à poursuivre elle-même. Sans ce rappel, elle
@@ -5213,7 +5151,7 @@
     if (/(?<![\wÀ-ÿ])(?:non|stop|arr[êe]tes?|attends?|doucement|pas (?:maintenant|envie|ce soir)|je (?:ne )?(?:veux|peux) pas|laisse-moi|on ne devrait pas|j'h[ée]site|recule|repousse)(?![\wÀ-ÿ])/i.test(lastU)) return "";
     const hers = arr.filter((m) => m.role === "assistant").slice(-2).map((m) => stripNotes(String(m.content)));
     const last = hers[hers.length - 1] || "";
-    const acts = (last.replace(/«[^»]*»|\([^()]*\)/g, " ").replace(/\*/g, " ").match(/(?<![\wÀ-ÿ])[Jj](?:e |')[^.!?\n]{8,}/g) || []);
+    const acts = ((/\*[^*]+\*/.test(last) ? (last.match(/\*[^*]+\*/g) || []).join(" ") : last.replace(/«[^»]*»|\([^()]*\)/g, " ")).replace(/\*/g, " ").match(/(?<![\wÀ-ÿ])[Jj](?:e |')[^.!?\n]{8,}/g) || []);
     const act = (acts[acts.length - 1] || "").replace(/\s+/g, " ").trim().slice(0, 130);
     let n = act ? "Ton dernier geste : « " + act + " » : il est FAIT. Ne le refais pas, ne le redis pas, ne lui redemande pas ; enchaîne toi-même avec le geste SUIVANT, différent, qui en est la suite logique. " : "Prends toi-même l'action suivante. ";
     if (hers.some((h) => HAND_BACK.test(h))) n += "Tu lui as déjà rendu la main (« montre-moi », « découvre »…) : cette fois, c'est toi qui agis, sans lui demander de faire. ";
@@ -5221,65 +5159,44 @@
       n += "Son message est un feu vert qui t'invite : prends-le au mot et agis, sans discuter qui a invité qui ni répéter ses mots. ";
     return n;
   }
-  /** Note d'auteur (comme SillyTavern) collée au dernier message : courte, lue juste avant d'écrire. */
-  function authorNote(char, charId, msgs) {
+  const fold1 = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  /** Mémo unique du tour : sens de son message, état exact de la scène, humeur, suite. Tout le reste est dans la consigne. */
+  function turnNote(char, charId, msgs, rawList, st) {
     try {
-      // Après un orgasme, ou quand il ralentit : redescente, pas de relance sexuelle de sa part (elle restait bloquée en
-      // mode sexe : « je récupère plus vite que tu ne crois » alors qu'il proposait de souffler)
-      let phase = "";
-      const sc0 = sceneNow(msgs), over = !!(sc0 && /^(?:apres|climax)$/.test(sc0.phase));
-      try {
-        const arr = Array.isArray(msgs) ? msgs : [];
-        const lastU = String(((arr.filter((m) => m && m.role === "user").slice(-1)[0]) || {}).content || "").toLowerCase();
-        const recent = arr.slice(-6).map((m) => String((m && m.content) || "")).join("\n").toLowerCase();
-        // Orgasme EXPLICITE seulement (« tu me remplis » décrivait la pénétration et coupait la scène en plein acte)
-        const climax = /(?:orgasme|je jouis|tu jouis|j'ai joui|tu as joui|on a joui|je viens\s*(?:[!.…*»]|$)|jouir (?:en|dans|sur)|je me vide|tu te vides|sperme|éjacul)/.test(recent);
-        const slow = /(?:récupér|une pause|faire une pause|reposer|souffler un peu|on souffle|on se calme|reprendre (?:ton|mon|notre) souffle|plus tard|tout à l'heure|manger|dîner|douche|dormir|discuter|parler un peu|câlin)/.test(lastU);
-        const newAct = /(?:je (?:te |t')?(?:pénètre|baise|prends|encule|lèche|suce|doigte)|je continue|plus (?:fort|vite|profond)|va-et-vient|vas et viens|ma queue|ta chatte|ton cul|à genoux|à quatre pattes)/.test(lastU);
-        if (over) phase = window.leaScene.phaseNote(sc0);
-        else if (slow && !newAct) phase = " Il ralentit / propose une pause : suis-le vraiment (tendresse, humour, conversation, vous reprenez votre souffle) ; ne relance PAS le sexe toi-même.";
-        else if (!sc0 && climax && !newAct) phase = " Vous venez de jouir : c'est la redescente (souffle, tendresse, complicité, humour, se rhabiller ou parler) ; pas de nouvelle relance sexuelle de ta part tant qu'il ne la demande pas clairement.";
-      } catch (_) {}
-      const e = loadEtat(charId) || {};
-      const first = String((char && char.name) || "Elle").split(" ")[0];
-      // Rythme selon le caractère et la relation, rappelé juste avant d'écrire (une discrète posait ses lèvres sur son cou
-      // « sans demander la permission » à 20/100)
-      let pace = "";
-      try {
-        const sc = bondOf(String(charId)).score;
-        const tg = tempGroup(char);
-        if (tg === "audace") pace = phase ? "Tu es audacieuse : franche, drôle, sûre de toi. " : "Tu es audacieuse : tu mènes ; ne le freine pas et ne lui fais pas la morale. " + initiativeNote(msgs);
-        else if (tg === "vive") pace = "Tu es directe : réagis franchement, selon ce qui te plaît ou non, sans attendre un niveau d'intimité. " + (phase ? "" : initiativeNote(msgs));
-        else if (tg === "froide" && sc < 45) pace = "Tu es distante : il doit te mériter ; tu poses tes conditions et tu ne cèdes pas vite. ";
-        else if (tg === "douce" && sc < 45) pace = "Tu es douce : tendresse, attention, chaleur ; tu réponds à ses gestes sans brusquer les choses. ";
-        else if (tg === "reservee" && sc < 45) pace = "Tu es réservée (complicité " + Math.round(sc) + "/100) : pas de baiser, de caresse ni de geste intime de ta propre initiative ; tu peux te laisser faire, hésiter, ou freiner. ";
-      } catch (_) {}
-      const bits = [];
-      if (e.lieu && !e.absente) bits.push("lieu : " + e.lieu);
-      // Position suivie : donnée une seule fois, par la note POSITION ACTUELLE (deux versions différentes se contredisaient)
-      const tracked = !!(sc0 && (over || window.leaScene.position(sc0)));
-      if (e.position && !e.absente && !tracked) bits.push("position actuelle : " + String(e.position).slice(0, 140));
-      if (e.acte && !e.absente && !tracked) bits.push("en cours : " + String(e.acte).slice(0, 80));
-      if (sc0 && sc0.fresh && !over && window.leaScene.position(sc0)) bits.push("c'est LUI qui vient de vous mettre dans cette position : tu y es déjà, réagis depuis là, ne la change pas dans cette réponse");
-      if (e.il_porte) bits.push("sa tenue à lui : " + String(e.il_porte).slice(0, 120));
-      const hisOff = (Array.isArray(e.retires) ? e.retires : []).filter((x) => /^lui : /.test(String(x))).map((x) => String(x).slice(6));
-      let reg = ""; try { reg = window.leaLong && !window.leaIsDuo(char) ? window.leaLong.registerNote(msgs) : ""; if (sceneOn()) reg += window.leaScene.sayNote(msgs); if (window.leaFil && !window.leaIsDuo(char)) { const fl = window.leaFil.note(msgs, { scenario: window.leaVoix ? window.leaVoix.pov(scenarioForPrompt(char), "lui") : scenarioForPrompt(char), over: !!(sceneOn() && (sceneNow(msgs) || {}).phase) }); if (fl) reg += fl + " "; } } catch (_) { reg = ""; }
-      if (hisOff.length && !reg) bits.push("déjà fait, ne le refais pas : lui sans " + hisOff.join(", ") + " (déjà ouvert / retiré)");
-      if (e.contact_elle && !e.absente && !over) bits.push(e.contact_elle);
-      if (e.contact_lui && !e.absente && !over) bits.push(e.contact_lui);
+      const C = window.leaConv, first = String((char && char.name) || "Elle").split(" ")[0], last = msgs[msgs.length - 1] || {}, txt = String(last.content || "");
+      const e = loadEtat(charId) || {}, sc = sceneNow(msgs), over = !!(sc && /^(?:apres|climax)$/.test(sc.phase)), tg = tempGroup(char), state = [];
+      const inner = (n) => String(n || "").replace(/^\n\[/, "").replace(/\]$/, "").trim();
+      // Qui fait quoi, seulement si son message décrit des gestes
+      let sense = ""; { const ha = window.leaFil ? window.leaFil.hisActs(msgs) : []; if (ha.length) sense = "Ce que LUI vient de faire (« je / mes » = lui, « te / tes » = toi) : " + ha.map((x) => "« " + x + " »").join(", ") + ". C'est accompli, sur TON corps quand il écrit « ton / ta / tes » : ne le refais pas à sa place, réagis à ça."; }
+      const acc = inner(acceptNote(txt, msgs.length > 1 ? msgs[msgs.length - 2] : null)); if (acc) state.push(acc);
+      if (/\([^()]{2,400}\)|\[pensée/.test(txt)) state.push("Ce qui est noté comme sa pensée intime est dans SA tête : tu ne l'as pas entendu.");
+      // Photo envoyée depuis sa dernière réplique
+      { const l = Array.isArray(rawList) ? rawList : []; for (let i = l.length - 2; i >= 0 && l[i] && l[i].role === "assistant"; i--) if (C.photo(l[i])) { state.push("Juste avant son message, tu lui as aussi envoyé une photo de toi ; n'en parle que s'il en parle."); break; } }
+      if (e.absente) state.push("Tu es partie, tu n'es plus avec lui.");
+      else {
+        const at = []; if (e.lieu) at.push(String(e.lieu)); const p = playerIsWoman(st) || over ? null : positionNow(msgs);
+        const pos = p && p[2] ? String(p[2]).slice(0, 420) : over ? "" : e.position && !(sc && window.leaScene.position(sc)) ? String(e.position).slice(0, 160) : "";
+        if (at.length || pos) state.push("OÙ VOUS ÊTES : " + at.concat(pos ? [pos] : []).join(" — ").replace(/\.$/, "") + "." + (pos && sc && sc.fresh ? " C'est LUI qui vient de vous mettre ainsi : tu y es déjà." : ""));
+      }
+      const offAll = Array.isArray(e.retires) ? e.retires.map(String) : [], hisOff = offAll.filter((x) => /^lui : /.test(x)).map((x) => x.slice(6)), off = offAll.filter((x) => !/^lui : /.test(x));
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
-      const off = (Array.isArray(e.retires) ? e.retires : []).filter((x) => !/^lui : /.test(String(x)));
-      const tenue = [e.elle_porte, te.join(", "), off.length ? "sans " + off.join(", ") : ""].filter(Boolean).join(" — ");
-      if (tenue) bits.push("ta tenue : " + tenue.slice(0, 200));
-      return "\n[Note de jeu — tu es " + first + " : écris à la 1re personne (je, mon, ma) ; lui = « tu ». " + (bits.length ? bits.join(" ; ") + ". " : "") + reg + phase + " Son geste doit être possible dans votre position : sinon, change de position logiquement. " + (/^Tu es audacieuse/.test(pace) ? "Rien de déjà fait. " : "Ta dernière action = un seul pas, rien de déjà fait. ") + pace + "Réponds vraiment à ce qu'il vient d'écrire, comme une vraie personne, en restant toi-même ; forme naturelle et différente de ta réponse précédente (60 à 120 mots, au moins un geste et une parole ; pas de question lancée machinalement à la fin).]";
-    } catch (_) { return ""; }
-  }
-  /** Sa voix et sa réaction à CE message : tout dernier rappel lu avant d'écrire. */
-  function voiceTail(char, charId, msgs, st) {
-    try {
-      if (!window.leaVoix || window.leaIsDuo(char) || char.blood_relation === true) return "";
-      let bond = 8; try { bond = bondOf(String(charId)).score; } catch (_) {}
-      return window.leaVoix.tail(char, msgs, { group: tempGroup(char), user: String((st && st.userName) || "").trim() || "le joueur", bond, intimate: !!(sceneNow(msgs) || {}).phase, first: String((char && char.name) || "").split(" ")[0] });
+      const wr = C.wear(msgs), uniq = (a) => Array.from(new Set(a)), gone = (w, o) => o.concat(wr.off[w]).some((x) => x && fold1(w0).indexOf(fold1(x).split(" ")[0]) >= 0); let w0 = "";
+      // Tenue décrite par le modèle (plus précise) ou, à défaut, relevée dans les messages ; ce qui a été retiré depuis en sort
+      const on = (w, txt0, o) => (txt0 ? String(txt0).split(/\s*[,;·]\s*/) : wr[w]).filter((x) => { w0 = x; return x && (/(?:nue?|retiré|enlevé|baissé|ouvert)/i.test(x) || !gone(w, o)); });
+      const mine = [on("elle", e.elle_porte, off).join(", "), te.join(", "), uniq(off.concat(wr.off.elle)).length ? "retiré : " + uniq(off.concat(wr.off.elle)).join(", ") : ""].filter(Boolean).join(" ; "), his = [on("lui", e.il_porte, hisOff).join(", "), uniq(hisOff.concat(wr.off.lui)).length ? "retiré : " + uniq(hisOff.concat(wr.off.lui)).join(", ") : ""].filter(Boolean).join(" ; ");
+      if (mine || his) state.push("Tenues : " + [mine ? "toi, " + mine.slice(0, 220) : "", his ? "lui, " + his.slice(0, 180) : ""].filter(Boolean).join(" — ") + ". Ce qui est retiré le reste ; ce qui n'est pas retiré est encore sur vous (pas de peau nue dessous sans l'enlever d'abord).");
+      const used = []; let hook = "";
+      try {
+        const reg = window.leaLong ? window.leaLong.registerNote(msgs) : "", keep = reg.split(/(?<=\.) (?=Tu as DÉJÀ|Gestes déjà)/).filter((x) => !/^Gestes déjà/.test(x)).join(" ").trim();
+        if (keep) state.push(keep);
+        const fl = window.leaFil ? window.leaFil.note(msgs, { over: true }) : "";
+        const where = (fl.match(/OÙ VOUS ÊTES : [^]*?Un déplacement se fait une seule fois, jusqu'au bout\./) || [])[0]; if (where) state.push(where.replace(/ Un déplacement se fait[^.]*\./, ""));
+        const u = ((fl.match(/Gestes usés, interdits cette fois : ([^.]*)\./) || [])[1] || "").split(", ").concat(window.leaLong ? window.leaLong.usedGestures(msgs) : []).filter(Boolean); u.forEach((x) => { if (used.indexOf(x) < 0) used.push(x); });
+        hook = C.hook(char, msgs, String((st && st.userName) || "").trim() || "le joueur");
+      } catch (_) {}
+      let phase = ""; if (over) phase = window.leaScene.phaseNote(sc);
+      const refus = Array.isArray(e.refus) ? e.refus.slice(-2).join(" ; ") : ""; if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
+      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, humeur: e.humeur || "", intimate: !!(sc && sc.phase), initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -5488,6 +5405,23 @@
     ].filter(Boolean).join("\n");
   }
 
+  /** Carnet JSON coupé (réponse trop longue) ou avec une virgule en trop : on garde tout ce qui est complet au lieu de tout
+   *  perdre (la mémoire du tour disparaissait sans rien dire). */
+  function lenientJson(raw) {
+    const t = String(raw || "").replace(/,\s*([}\]])/g, "$1");
+    try { return JSON.parse(t); } catch (_) {}
+    const start = t.indexOf("{"); if (start < 0) return null;
+    // Fermetures à ajouter selon la position de coupe
+    const cuts = []; let inS = false; const stack = [];
+    for (let i = start; i < t.length; i++) {
+      const ch = t[i];
+      if (inS) { if (ch === "\\") i++; else if (ch === '"') inS = false; continue; }
+      if (ch === '"') inS = true; else if (ch === "{" || ch === "[") stack.push(ch === "{" ? "}" : "]"); else if (ch === "}" || ch === "]") { stack.pop(); if (!stack.length) break; }
+      else if (ch === ",") { cuts.push([i, stack.slice().reverse().join("")]); }
+    }
+    for (let k = cuts.length - 1, n = 0; k >= 0 && n < 40; k--, n++) { try { return JSON.parse(t.slice(start, cuts[k][0]) + cuts[k][1]); } catch (_) {} }
+    return null;
+  }
   function extractMemoryEnvelope(output) {
     let text = String(output || "");
     let memoryUpdate = null;
@@ -5498,6 +5432,9 @@
     const openOnly = /<?\s*LEA_MEMORY\s*>\s*(\{[\s\S]*)/i;
     let match = text.match(closed);
     if (!match) match = text.match(openOnly);
+    // Balises oubliées : le carnet arrive nu (« {"resume": … ») ou dans un bloc ```json, et s'affichait dans la conversation
+    let bareAt = -1;
+    if (!match) { match = text.match(/(?:\n\s*(?:-{3,}|\*{3,}))?\s*(?:```(?:json)?\s*)?(\{\s*"(?:resume|humeur|etat|affinite|affinity|reaction|raison|relationship|facts|promises|moments|suggestions|personnes|lieu)"\s*:[\s\S]*)$/i); if (match) bareAt = match.index; }
     if (match) {
       let raw = String(match[1] || "").trim();
       // Couper si du texte RP a fuité après le JSON
@@ -5514,7 +5451,7 @@
         if (end > 0) raw = raw.slice(brace, end);
       }
       try {
-        const parsed = JSON.parse(raw);
+        const parsed = lenientJson(raw);
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           const af = Number(parsed.affinite != null ? parsed.affinite : parsed.affinity);
           if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || ""), why: String(parsed.raison || parsed.reason || "").replace(/\s+/g, " ").trim().slice(0, 80) };
@@ -5522,6 +5459,7 @@
           if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
           memoryUpdate = {};
           if (parsed.etat && typeof parsed.etat === "object") memoryUpdate.etat = parsed.etat;
+          if (typeof parsed.humeur === "string" && parsed.humeur.trim()) memoryUpdate.etat = Object.assign({}, memoryUpdate.etat, { humeur: parsed.humeur.trim().slice(0, 160) });
           if (typeof parsed.resume === "string") memoryUpdate.resume = parsed.resume.trim().slice(0, 400);
           Object.keys(LONG_TERM_MEMORY_FIELDS).forEach((key) => {
             if (typeof parsed[key] === "string") {
@@ -5530,12 +5468,13 @@
           });
         }
       } catch (_) {}
-      text = text.replace(closed, "").replace(openOnly, "");
+      text = bareAt >= 0 ? text.slice(0, bareAt).replace(/\s*(?:```(?:json)?|-{3,})\s*$/i, "") : text.replace(closed, "").replace(openOnly, "");
     }
     // Nettoyage final de tout résidu visible
     text = text
       .replace(/<?\s*\/?\s*LEA_MEMORY\s*>?/gi, "")
       .replace(/\{\s*"wardrobe"[\s\S]{0,800}$/g, "")
+      .replace(/\n\s*(?:-{3,}|```(?:json)?)\s*$/gi, "")
       .trim();
     return { reply: text, memoryUpdate, affinity: lastAffinity, suggestions: lastSuggestions };
   }
@@ -5584,7 +5523,7 @@
   /** Profil « audacieuse » : catalogue Audacieuses, tag audacieuse, ou autorisation d'initiatives explicite. */
   function spouseText(n) {
     const t = String(n || "").trim(), k = (t.match(/^ton (fr[èe]re|p[èe]re|fils|oncle|ami)/i) || [])[1];
-    return !t ? "" : k ? "mariée " + (/^[oa]/i.test(k) ? "à l'" : "au ") + k.toUpperCase() + " DU JOUEUR (ton mari n'est pas de ta famille à toi)" : /^son mari/i.test(t) ? "mariée, " + t.replace(/^son /i, "") : "mariée à " + t;
+    return !t ? "" : k ? "mariée " + (/^[oa]/i.test(k) ? "à l'" : "au ") + k.toUpperCase() + " DU JOUEUR (ton mari n'est pas de ta famille à toi)" : /^son mari/i.test(t) ? "mariée, " + t.replace(/^son /i, "") : "mariée (ton mari s'appelle " + t + ")";
   }
   /** Ligne « Lien avec toi » de la fiche. */
   function kinLine(c) { return (String((c && c.scenario) || "").match(/Lien avec toi\s*\n+([^\n]{4,400})/i) || [])[1] || ""; }
@@ -5627,14 +5566,6 @@
   }
   window.leaTempGroup = (c) => { try { return tempGroup(c); } catch (_) { return "neutre"; } };
   const TEMP_PACE = { audace: 1.0, vive: 0.85, neutre: 0.6, douce: 0.55, reservee: 0.4, froide: 0.35 };
-  const TEMP_LIKES = {
-    audace: "ce qui te plaît : l'audace, l'initiative, les gestes francs et le jeu ; ce qui te refroidit : l'hésitation, la mollesse, la morale",
-    vive: "ce qui te plaît : la répartie, l'humour, la franchise, qu'il ose ; ce qui te refroidit : l'ennui, la fausse timidité, les détours",
-    neutre: "ce qui te plaît : l'attention, l'humour, la sincérité ; ce qui te refroidit : la vulgarité gratuite, la précipitation",
-    douce: "ce qui te plaît : la tendresse, les attentions, qu'il prenne soin de toi ; ce qui te refroidit : la brutalité, l'indifférence",
-    reservee: "ce qui te plaît : la patience, l'écoute, la délicatesse, qu'il te laisse venir ; ce qui te refroidit : la précipitation, les gestes trop rapides, la pression",
-    froide: "ce qui te plaît : qu'il te tienne tête, l'intelligence, le défi, qu'il mérite ta confiance ; ce qui te refroidit : la flatterie facile, l'insistance, qu'il se montre prévisible",
-  };
   function isAudacious(c) {
     if (!c || !(Number(c.age) >= 18)) return false;
     const id = String(c.id || "");
@@ -6295,7 +6226,11 @@
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
         const shortish = /super|lightning|nano/i.test(model);
         const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + "\nLONGUEUR : 60 à 120 mots, forme vivante et variée (geste, parole, parfois une pensée) ; jamais une seule phrase sèche." } : mm) : msgs;
-        const body = { model, messages: nemo ? [{ role: "system", content: "detailed thinking off" }].concat(msgs2) : msgs2, temperature: 0.9, top_p: 0.95, frequency_penalty: 0.5, presence_penalty: 0.4, max_tokens: nemo || thinker ? 1500 : 900, stream: false };
+        const body = { model, messages: msgs2, temperature: 1, top_p: 0.95, max_tokens: nemo || thinker ? 1500 : 1100, stream: false };
+        // Réglages conseillés par NVIDIA pour Nemotron 3 : température 1, top_p 0,95, sans pénalité. Les pénalités de
+        // répétition (0,5 / 0,4) punissaient « je », les virgules et les guillemets : mots bizarres et carnet JSON cassé.
+        // « detailed thinking off » (commande d'anciens Nemotron) prenait la place de la consigne principale : la fiche du
+        // personnage passait en second. La réflexion se coupe par l'option enable_thinking ci-dessous.
         if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
         if (thinker) body.chat_template_kwargs = { thinking: false, enable_thinking: false };
@@ -6639,7 +6574,7 @@
     }
     // 0 = protégé (fiche, faits, mémoire, état, règles de genre) ; 9 = essentiel ; 5 = utile ; 1 = style secondaire
     const PRIO = [
-      [0, /^(Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|SCÉNARIO DE DÉPART|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu|ÉTAT DE LA SCÈNE|SOUVENIRS LIÉS)/],
+      [0, /^(QUI EST QUI|TON CARACTÈRE|COMMENT TU RÉPONDS|MÉMOIRE DE L'HISTOIRE|Tu es [A-ZÉ]|Tu incarnes|IDENTITÉ VERROUILLÉE|Nom|Âge|Rôle|SCÉNARIO \(canon|SCÉNARIO DE DÉPART|Personnalité|Tempérament propre|Réactions et comportement à respecter|Identité comportementale obligatoire|HUMEUR DU JOUR|RÉACTIONS PROPRES|Apparence|Profil joueur|FAITS DE L'HISTOIRE|RAPPEL DES RÔLES|POINT DE VUE|SUIVI DU TOUR|ÉTAT DU MOMENT|POSSESSIFS|FORMAT DUO|DEUX LOCUTRICES|SCÈNE\s*:|TENUE|VÊTEMENTS DÉPOSÉS|RELATION\s*:|DÉBUT DE CONVERSATION|CHANGEMENT DE MOMENT|LEA_MEMORY|INTIME\s*:|PROMESSES\s*:|FAITS\s*:|MOMENTS MARQUANTS|HISTOIRE JUSQU'ICI|TES DERNIÈRES RÉPLIQUES|POSITION DU MOMENT|GESTES DU JOUEUR|EXPRESSIONS USÉES|LIEU \(lu|ÉTAT DE LA SCÈNE|SOUVENIRS LIÉS)/],
       [9, /^(VOCABULAIRE INTIME|SENSATIONS|PARENTHÈSES|COHÉRENCE|SORTIR DE L'INTIMITÉ|MOMENTS MARQUANTS|PROMESSES|FAITS\s*:|INTIME\s*:|HISTOIRE JUSQU'ICI|PAS DE RETOUR EN ARRIÈRE|LONGUEUR|COMPLETUDE|NIVEAU DE RELATION|OBLIGATOIRE À CHAQUE TOUR|Le JSON|<LEA_MEMORY>|Après la réponse de roleplay|SCÈNE ACTIVE|DÉFI DU JOUEUR|RETOUR APRÈS|UN SEUL LOCUTEUR|FORMAT ET TON|NATUREL AVANT TOUT|Format \(sans|ANATOMIE|CONTINUITÉ ET MÉMOIRE|PERSONNAGE AUDACIEUX)/],
       [1, /^(TIERCES PERSONNES|TU ES LIBRE|LIBERTÉ & PEU DE QUESTIONS|ANTI-RÉPÉTITION|CADRE LITTÉRAIRE|APRÈS UN MOMENT INTIME|COHÉRENCE DES INITIATIVES|Ne décris pas|Combine ce niveau|PRÉCISION|INTERDIT de dire|Tu peux dire « je t'aime|CONTINUITÉ OBLIGATOIRE)/],
     ];
@@ -8908,7 +8843,12 @@
     // Consigne actuelle : les 30 derniers messages en entier, le journal couvre TOUT ce qui précède (avant : la fenêtre
     // tombait à une douzaine de messages dès qu'un résumé existait)
     const longOn = !!(window.leaLong && !(st && st.promptV1) && !window.leaIsDuo(char));
-    const all = realMsgs.slice(longOn ? -30 : -24);
+    // Ses photos (« Hélène t'envoie une photo… ») s'intercalaient entre sa question et la réponse du joueur, qui ne répondait
+    // plus à rien : elles sortent du dialogue, le mémo signale la dernière
+    const oldNotes = !!((st && st.promptV1) || window.leaIsDuo(char) || !window.leaConv);
+    // Accueil du catalogue à la 3e personne : au « je » pour TOUS les suivis aussi (« sa robe ouverte » n'était pas SA robe)
+    if (!oldNotes && realMsgs[0] && realMsgs[0].role === "assistant" && window.leaVoix) { try { realMsgs[0] = Object.assign({}, realMsgs[0], { content: window.leaVoix.self1(realMsgs[0].content, String((char && char.name) || "").split(" ")[0]) }); } catch (_) {} }
+    const all = (oldNotes ? realMsgs : realMsgs.filter((m) => !window.leaConv.photo(m))).slice(longOn ? -30 : -24);
     const hist = all.map((m, i) => {
       // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : « je » dans l'historique, comme ses réponses
       let content = cleanText(m.content);
@@ -8921,10 +8861,10 @@
       // Dernier message du joueur : « qui est qui » explicité (« toi Hélène tu me vois » devenait « tu me vois »)
       // Dernier message du joueur : l'ÉTAT DE L'HISTOIRE est collé juste après (au plus près de la réponse, comme la
       // « note d'auteur » des outils de jeu de rôle) au lieu du début des consignes, où les modèles l'oubliaient
-      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) +
-        // Refonte : caractère, mémoire et état sont dans la consigne unique ; près de la réponse ne restent que la
-        // position du moment et les phrases à ne pas répéter
-        ((st && st.promptV1) || window.leaIsDuo(char) ? charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId) : freshTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + authorNote(char, charId, all.slice(0, i + 1)) + voiceTail(char, charId, all.slice(0, i + 1), st)) : "") };
+      return { role: m.role, content: c2.slice(0, maxLen) + (fromEnd === 0 && m.role === "user" ? (oldNotes
+        ? whoIsWho(content, String((char && char.name) || "Elle").split(" ")[0]) + acceptNote(content, i > 0 ? all[i - 1] : null) + charTail(char, all.slice(0, i + 1)) + repeatTail(all.slice(0, i + 1)) + posTail(all.slice(0, i + 1), charId) + etatTail(char, charId)
+        // UN seul mémo, court, lu juste avant d'écrire (avant : 5 à 7 rappels, jusqu'à 2 300 caractères derrière quelques mots)
+        : turnNote(char, charId, all.slice(0, i + 1), realMsgs, st)) : "") };
     });
 
     // Un seul moteur (réglages) — pas de cascade lente sauf échec total
@@ -8978,7 +8918,7 @@
       let longTxt = "";
       if (v2 && longOn) { try { const first = all[Math.max(0, all.length - keepN)]; const lastU = [...rawMsgs].reverse().find((m) => m && m.role === "user"), lastA = [...rawMsgs].reverse().find((m) => m && m.role === "assistant");
         longTxt = window.leaLong.block(charId, rawMsgs, first ? first._ix : 0, stripNotes(String((lastU && lastU.content) || "")) + " " + String((lastA && lastA.content) || "").replace(/\*[^*]*\*/g, " ").slice(0, 300), eng); } catch (_) { longTxt = ""; } }
-      const sys = v2 ? coreSystem(char, st, charId, histClean, eng, longTxt) + "\n" + compactMemoryRule() + "\n" + [progressBlock(histClean, char, charId), clicheBlock(histClean), turnFocusBlock(histClean)].filter(Boolean).join("\n") : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
+      const sys = v2 ? coreSystem(char, st, charId, histClean, eng, longTxt) + "\n" + window.leaConv.memoryRule() : eco ? ecoSystem(String(sys0 || "") + turnStyle) : sys0;
       const ts = eco || v2 ? "" : turnStyle;
       // Le dernier message garde ses notes (qui est qui, acceptation, ÉTAT ACTUEL) en entier : coupé à 800 caractères, l'état
       // de l'histoire disparaissait justement quand le message du joueur était long
@@ -9133,9 +9073,11 @@
       // Entrer deux fois dans la même pièce, geste ou remerciement répété à chaque réponse, « il » ou passé simple
       const flowFix = (t) => { try { const rk = roleKeyOf(char, char && char.personality); return longOn && window.leaFil ? window.leaFil.fix(t, rawMsgs, { first: String((char && char.name) || "").split(" ")[0], user: String((st && st.userName) || "").trim(), woman: playerIsWoman(st), known: !!rk && !/^(?:rencontre|autre|commercante)$/.test(rk), intimate: !!(sceneNow(rawMsgs) || {}).phase }) : t; } catch (_) { return t; } };
       const redoFix = (t) => { try { return longOn ? window.leaLong.fixReply(t, rawMsgs) : t; } catch (_) { return t; } };
-      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0)))), earlierT); };
+      const unify = (t) => { const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
+      // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
+      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
-      const accepted = /\n\[Il ACCEPTE/.test(lastUserRaw);
+      const accepted = /(?:\n\[|• )Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
       const fmt = (r) => r && r.reply ? Object.assign({}, r, { reply: unify(noReask(r.reply)) }) : r;
       if (eng === "local") {
@@ -9171,8 +9113,6 @@
 
     const errors = [];
     // Recul dans le rôle alors que la relation permet l'intimité et que le joueur l'engage → traité comme un refus du modèle
-    let bondScoreNow = 0;
-    try { bondScoreNow = Number(bondOf(charId).score) || 0; } catch (_) {}
     const lastUserText = String(((messages || []).filter((m) => m && m.role === "user").slice(-1)[0] || {}).content || "");
     // Recul BRUSQUE en pleine scène acceptée : sa réplique précédente participait à la scène (aucun recul) et le joueur
     // continue — c'est le modèle qui bloque, pas le personnage (une autre réponse accepte). Un refus déjà exprimé au
@@ -9182,11 +9122,12 @@
     // Scène déjà engagée et consentie dans ses répliques récentes (Hélène venait de jouir) : un recul est un retour en
     // arrière du modèle, même si la jauge est sous 60 (elle redescendait et la vérification ne se faisait plus)
     const sceneConsented = (messages || []).filter((m) => m && m.role === "assistant").slice(-4).filter((m) => SEXY_TURN.test(String(m.content || "")) && !SOFT_BACKOFF.test(String(m.content || ""))).length >= 2;
-    const backoffCheck = (bondScoreNow >= 60 || sceneConsented) && !SOFT_BACKOFF.test(prevAssistantText) &&
+    // Seule la scène compte, pas la jauge d'intimité : un refus dans le caractère du personnage est gardé
+    const backoffCheck = sceneConsented && !SOFT_BACKOFF.test(prevAssistantText) &&
       (sceneWasOn ? (INTIMATE_ASK.test(lastUserText) || SEXY_TURN.test(lastUserText)) : INTIMATE_ASK.test(lastUserText));
     window.__leaIntimateTurn = backoffCheck;
     const isSoftBackoff = (r) => backoffCheck && SOFT_BACKOFF.test(String(r && r.reply || ""));
-    const backoffSys = nsfwForceSys + "\n\nNIVEAU DE RELATION : " + bondScoreNow + "/100 — vous êtes déjà intimes, elle a envie " + (playerIsWoman() ? "d'elle" : "de lui") + ". " +
+    const backoffSys = nsfwForceSys + "\n\nSCÈNE EN COURS : vous êtes déjà intimes, elle a envie " + (playerIsWoman() ? "d'elle" : "de lui") + ". " +
       "Elle ne recule pas et ne dit pas qu'elle n'est « pas prête » : elle répond au geste du joueur, avec son tempérament (douce, timide ou audacieuse), dans la scène en cours.";
     let backoffFallback = null;
     let cutFallback = null;
