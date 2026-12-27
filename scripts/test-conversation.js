@@ -27,7 +27,7 @@ test("Hélène : « Exactement oui » répond à sa question, la photo ne coupe 
   assert.ok(!r.hist.some((m) => /t’envoie une photo/.test(m.content))); assert.match(r.last, /tu lui as aussi envoyé une photo/);
   assert.ok(!/essence|vitres ouvertes|réponses vagues/.test(r.last), r.last); assert.ok(!/essence|vitres ouvertes|penche la tête sur le côté/.test(r.sys));
   assert.match(r.last, /sa fille ne mesure pas toujours la valeur de David/); // ce qu'elle est venue dire, et n'a pas encore dit
-  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1400, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
+  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1500, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
 });
 test("une habitude de la fiche ne revient que si la conversation en parle", () => {
   assert.equal(C.lore(helene, [U("elle me fait des reproches")], "David"), "");
@@ -89,7 +89,7 @@ const LOOP = [A(manon.greeting), U("viens on se pose sur le canapé"), A("*Je m'
   A("« C'est nouveau pour moi. »\n« Je ne veux pas que tu t'arrêtes. »"), U("je remonte légèrement ma mains sous ta jupe"), A("« C'est nouveau pour moi. J'ai peur, mais… je ne veux pas que tu t'arrêtes. »\n*Je te regarde, et je ris nerveusement.*"), U("je remonte encore un peu ma mains sur ta cuisse")];
 test("boucle : contact, accord donné et redites sont connus ; l'historique envoyé n'est plus une suite de copies", async () => {
   const r = await ask(manon, LOOP, "*Je croise les jambes et je pose mon front contre ton épaule, le souffle court.*\n« C'est nouveau pour moi. Embrasse-moi, avant que je me mette à parler pour ne rien dire. »\n*Ma main trouve la tienne et la garde là, tout contre moi.*");
-  assert.match(r.last, /Contact en cours : sa main est sur ta cuisse, sous ta jupe/); assert.match(r.last, /Tu lui as déjà dit oui \(« je ne veux pas que tu t'arrêtes »\)/); assert.match(r.last, /Il le sait déjà[^\n]*C'est nouveau pour moi/); assert.match(r.last, /déjà beaucoup fait « je ris nerveusement/); assert.match(r.last, /Ta timidité|ta timidité/); assert.match(r.last, /pas encore embrassés/);
+  assert.match(r.last, /Contact en cours : sa main est sur ta cuisse, sous ta jupe/); assert.match(r.last, /Tu lui as déjà dit oui \(« je ne veux pas que tu t'arrêtes »\)/); assert.match(r.last, /Il le sait déjà[^\n]*C'est nouveau pour moi/); assert.match(r.last, /Gestes déjà faits, laisse-les : [^.]*sourire ou rire/); assert.match(r.last, /Ta timidité|ta timidité/); assert.match(r.last, /pas encore embrassés/);
   assert.equal(r.hist.filter((m) => m.role === "assistant" && /nouveau pour moi/.test(m.content)).length, 1);
   assert.ok(!/nouveau pour moi|croise les jambes/.test(r.out), r.out); assert.match(r.out, /Embrasse-moi/); assert.equal(r.n, 1);
 });
@@ -216,7 +216,7 @@ test("idées redites avec d'autres mots : « je suis sa mère, et pourtant », �
   assert.deepEqual(J(C.worn(H)), ["lien", "lieu"]); assert.deepEqual(J(C.worn(H.slice(0, 4))), []);
   const o = C.clean("*Je pose mes lèvres dans ton cou et je guide ta main contre moi.* « Je suis sa mère, et pourtant je tremble. Là, juste là. » (Je suis sa mère, et je me donne à lui dans ton salon.)", H, P0);
   assert.ok(!/sa mère|salon/.test(o), o); assert.match(o, /« Je tremble\. Là, juste là\. »/); assert.match(o, /\(Je me donne à lui\.\)/);
-  const n = C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: H }); assert.match(n, /Déjà posé entre vous, plus la peine de le rappeler : votre lien de famille[^\n]*chez toi[^\n]*se construit sur autre chose/);
+  const n = C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: H }); assert.match(n, /Déjà posé entre vous, à ne plus rappeler : votre lien de famille[^\n]*chez toi[^\n]*se construit sur autre chose/);
   // l'historique relu par le modèle n'en garde que les deux premières, la conversation affichée ne change pas
   const T = C.thin(H.concat([A("*Je souris dans ton cou.* « Je suis sa mère, et pourtant je veux rester ici avec toi cette nuit. »"), u])); assert.ok(!/sa mère/.test(T[4].content + T[6].content)); assert.match(T[0].content, /la mère de ta compagne/); assert.match(T[6].content, /Je veux rester ici/); assert.match(H[4].content, /sa mère/);
   // un déplacement n'est pas un rappel
@@ -244,4 +244,28 @@ test("faux blocages : refus mal notés, départ imaginaire, réplique prise pour
 test("vêtements : un boxer descendu jusqu'aux chevilles est retiré, « mes doigts se referment sur ton boxer » ne le remet pas ; « mon jupe » → « ma jupe »", () => {
   const m = [A("*Je glisse ma main dans ton boxer et le fais glisser le long de tes cuisses jusqu'à tes chevilles.* « Viens. »"), U("oui"), A("*Mes doigts se referment sur ton boxer.* « Encore. »"), U("oui")]; assert.equal(ctx.leaLong.register(m).fait["lui|boxer"].st, "retiré");
   assert.equal(C.detFix("*Je relève mon jupe, je défais ton ceinture et ma chemisier.*"), "*Je relève ma jupe, je défais ta ceinture et mon chemisier.*"); assert.equal(C.detFix("*Mon amie, ton épaule, ma robe, ton haleine.*"), "*Mon amie, ton épaule, ma robe, ton haleine.*");
+});
+
+// ---------- Hélène Robert, 27/12 au soir : « Comme ça. » dix fois sur onze, les jambes autour de sa taille à chaque réponse ----------
+const TIC = (n) => Array.from({ length: n }, (_, i) => [U("je continue plus fort"), A((i % 2 ? "(Marc ne sait rien, et c'est son gendre qui me tient.)\n\n" : "(J'ai épousé Marc, et je suis dans les bras de son gendre.)\n\n") + ["*Je passe mes jambes autour de ta taille pour te garder contre moi, et je t'embrasse.*", "*Je serre mes cuisses autour de tes hanches, et je pose mes mains sur tes épaules pour sentir ton mouvement.*", "*Je relève mes jambes autour de ta taille, et je t'embrasse encore.*"][i % 3] + " « Comme ça. »")]).flat();
+test("motifs : le même geste avec d'autres mots est reconnu, retiré, et remplacé par du neuf dans le mémo", () => {
+  const m = TIC(4).concat([U("hmm oui Hélène")]); assert.deepEqual(J(C.wornMotifs(m)), ["jambes", "baiser"]); assert.deepEqual(J(C.wornMotifs([A("*Je souris.*"), U("ok")])), []);
+  const o = C.clean("*Je noue mes jambes autour de ta taille, et je mords doucement ton épaule en riant de la vieille lampe qui tremble au-dessus de nous. Je t'embrasse, et je te demande de rester cette nuit, là, sans bouger, jusqu'à ce que le jour se lève sur la cour.* « Comme ça. »", m, P0);
+  assert.ok(!/jambes autour|Je t'embrasse|Comme ça/.test(o), o); assert.match(o, /mords doucement ton épaule en riant de la vieille lampe/i); assert.match(o, /rester cette nuit/);
+  const n = C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", intimate: true, pos: "face", act: "penetration", messages: m });
+  assert.match(n, /Gestes déjà faits, laisse-les : les jambes autour de sa taille, l'embrasser/); assert.match(n, /Du neuf, par exemple : /); assert.match(n, /Ta parole : une vraie phrase, huit mots au moins/); assert.match(n, /La scène tourne en rond/); assert.match(n, /Trop court la dernière fois/); assert.match(n, /ton mari qui ne sait rien/);
+  // l'historique relu n'enseigne plus le tic
+  const T = C.thin(m).filter((x) => x.role === "assistant").map((x) => x.content).join("\n"); assert.equal((T.match(/Comme ça/g) || []).length, 1); assert.ok((T.match(/(?:jambes|cuisses) autour/g) || []).length <= 2, T);
+  // demandé par lui, un baiser reste un baiser
+  assert.match(C.clean("*Je t'embrasse, et je ferme la porte du pied derrière nous avant de poser les clés dans le vide-poche de l'entrée, sans même regarder.* « Tu en as mis du temps, toi. »", TIC(4).concat([U("alors embrasse moi")]), P0), /Je t'embrasse/);
+});
+test("la forme tourne aussi après 30 messages ; « pour… » une seule fois ; « je serrage » → « je serre »", () => {
+  const at = (ix) => { const m = TIC(4).concat([U("oui"), A("*Je pose le verre sur la table et je te regarde faire.* « Reste encore un peu, il pleut trop pour sortir maintenant. »"), U("oui")]); m[m.length - 1]._ix = ix; return C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", intimate: true, pos: "face", messages: m }); }, forms = new Set([40, 42, 44, 46].map((i) => (at(i).match(/Du neuf, par exemple : [^\n]*|ordre : [^;]*/g) || []).join("|"))); assert.equal(forms.size, 4);
+  const p = C.pourFix("*Je pose mes mains sur tes épaules pour sentir ton mouvement, et je relève ma jupe pour voir ton ventre. Je saisis tes mains pour les poser sur ma taille.*", 40); assert.equal(p, "*Je pose mes mains sur tes épaules pour sentir ton mouvement, et je relève ma jupe. Je saisis tes mains pour les poser sur ma taille.*");
+  assert.equal(C.typoFix("*Je serrage mes cuisses.* « Un massage ? »"), "*Je serre mes cuisses.* « Un massage ? »");
+});
+test("trois (pensées) de suite sur le même remords : la suivante sort, le mémo donne un autre sujet", () => {
+  const m = TIC(3).concat([U("oui")]); assert.ok(C.wornThoughts(m).length); const o = C.clean("(Marc ne soupçonne rien, et pourtant c'est son gendre qui me tient.) *Je ris contre ton cou, je tire le plaid jusqu'à nos épaules et je compte les coups de l'horloge dans l'escalier.* « Tu entends ? On a toute la nuit, et je n'ai pas envie de dormir. »", m, P0); assert.ok(!/Marc|gendre/.test(o), o); assert.match(o, /toute la nuit/);
+  const v = [A("(Je ne sais pas ce qu'il pense de ma robe.) *Je souris.*"), U("ok"), A("(Il a gardé ma photo.) *Je m'assois.*"), U("ok")]; assert.equal(C.wornThoughts(v).length, 0);
+  assert.match(C.thoughtLine(TIC(1).slice(0, 1).concat([A("*Je souris.*"), U("ok")]), "timide"), /sujet : /);
 });

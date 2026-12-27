@@ -126,8 +126,8 @@
   const SUP = { canape: ["canapé", "m"], lit: ["lit", "m"], table: ["table", "f"], bureau: ["bureau", "m"], comptoir: ["comptoir", "m"], "plan de travail": ["plan de travail", "m"], fauteuil: ["fauteuil", "m"], chaise: ["chaise", "f"], sol: ["sol", "m"], commode: ["commode", "f"], lavabo: ["lavabo", "m"], siege: ["siège", "m"], escalier: ["escalier", "m"], baignoire: ["baignoire", "f"], douche: ["douche", "f"] };
   const LABEL = { face: "missionnaire", derriere: "levrette", dessus: "chevauchée", assise: "table", cunni: "cunnilingus", debout: "debout face à face", fellation: "fellation", portee: "portée", mur: "mur", cuillere: "cuillère" };
   const TXT = {
-    face: "tu es allongée SUR LE DOS, lui au-dessus de toi, face à face : tu vois son visage, tu peux l'embrasser, t'agripper à ses épaules, serrer tes jambes autour de lui. Il n'est PAS derrière toi ; pas de « par-dessus mon épaule », pas de quatre pattes",
-    derriere: "tu lui tournes le dos, il est DERRIÈRE toi : tu ne vois pas son visage (sauf en tournant la tête par-dessus ton épaule), tu ne touches ni son torse ni ses épaules ; tu t'agrippes au meuble, tu cambres",
+    face: "tu es allongée SUR LE DOS, lui au-dessus de toi, face à face : tu vois son visage. Il n'est PAS derrière toi ; pas de « par-dessus mon épaule », pas de quatre pattes",
+    derriere: "tu lui tournes le dos, il est DERRIÈRE toi : tu ne vois pas son visage (sauf en tournant la tête par-dessus ton épaule), tu ne touches ni son torse ni ses épaules",
     dessus: "tu es SUR lui, face à lui, c'est toi qui bouges ; il est allongé ou assis sous toi : il est déjà sur le dos, il n'est ni sur toi ni derrière toi",
     assise: "tu es assise au bord du meuble, jambes ouvertes, il est entre tes cuisses, face à toi",
     debout: "vous êtes debout, face à face : tu n'es plus à genoux ni allongée",
@@ -136,6 +136,14 @@
     mur: "vous êtes debout, toi dos au mur, face à lui ; pas de lit, personne n'est allongé",
     cuillere: "vous êtes allongés sur le côté, lui derrière toi, son torse contre ton dos",
   };
+  // Répété à chaque message, « tu peux l'embrasser, t'agripper à ses épaules, serrer tes jambes autour de lui » était pris
+  // pour une consigne : les trois mêmes gestes dans chaque réponse. La position se dit donc en faits, et en deux mots
+  // quand elle n'a pas changé.
+  const SHORT = { face: "toi allongée SUR LE DOS, lui au-dessus, face à face", derriere: "lui derrière toi, tu lui tournes le dos", dessus: "toi SUR lui, face à lui, c'est toi qui bouges", assise: "toi assise au bord, lui entre tes cuisses, face à toi", debout: "debout, face à face", fellation: "toi à genoux devant lui, ta bouche sur lui", portee: "il te porte, face à face", mur: "debout, toi dos au mur, lui face à toi", cuillere: "allongés sur le côté, lui derrière toi" };
+  function brief(s) {
+    if (!s || s.phase !== "acte" || !SHORT[s.pos] || s.n - 1 - s.i < 2) return "";
+    const w = where(s), t = s.act === "cunni" ? "sa bouche est sur toi, tu reçois" : SHORT[s.pos]; return "Vous n'avez pas bougé" + (w ? ", " + w : "") + " : " + t + ".";
+  }
   const where = (s) => { const f = SUP[s.sup]; return f ? "sur " + (f[1] === "f" ? "la " : "le ") + f[0] : ""; };
   /** Description de la position (null si rien d'établi). */
   function position(s) {
@@ -144,7 +152,7 @@
     if (s.phase === "" && /^(?:assise|fellation|derriere|cunni|cuillere)$/.test(s.pos)) return null;
     if (s.phase === "" && s.pos === "face") return ["allongée sur le dos", null, "Tu es allongée sur le dos" + (where(s) ? ", " + where(s) : "") + ", lui tout près de toi, face à toi ; rien de plus pour l'instant."];
     let t = s.phase === "" && s.pos === "dessus" ? "tu es assise sur lui, face à lui ; vos visages sont proches, rien de plus pour l'instant" : TXT[s.pos]; const w = where(s);
-    if (s.act === "cunni") t = (s.pos === "face" ? "tu es allongée sur le dos" : s.pos === "debout" || s.pos === "mur" ? "tu es DEBOUT, lui à genoux devant toi" : "tu es assise, jambes ouvertes") + ", sa tête est entre tes cuisses, sa bouche sur toi ; tu peux tenir ses cheveux ou ses épaules, pas l'embrasser";
+    if (s.act === "cunni") t = (s.pos === "face" ? "tu es allongée sur le dos" : s.pos === "debout" || s.pos === "mur" ? "tu es DEBOUT, lui à genoux devant toi" : "tu es assise, jambes ouvertes") + ", sa tête est entre tes cuisses, sa bouche sur toi : pas de baiser sur sa bouche en même temps";
     // Qui fait quoi : le modèle renvoyait au joueur ses propres gestes
     const who = { cunni: "C'est LUI qui te lèche, toi tu reçois : tu ne le suces pas et tu ne descends pas au sol", fellation: "C'est TOI qui le suces, lui reçoit", penetration: s.pos === "dessus" ? "C'est TOI qui bouges sur lui" : "C'est LUI qui bouge en toi, toi tu reçois ses coups" }[s.act];
     if (who) t += ". " + who;
@@ -270,5 +278,5 @@
   /** Un moment intime a-t-il déjà eu lieu dans cette conversation ? */
   const happened = (messages) => { const l = (Array.isArray(messages) ? messages : []).filter(talk), none = new Set(); let st = Object.assign({}, EMPTY); return l.some((m, i) => { st = step(st, m.role, m.content, i, none); return st.phase !== ""; }); };
 
-  window.leaScene = { hisClimax: (t) => hisClimax(fold(clean(t)), "user"), happened, state, position, phaseNote, fix, sayNote };
+  window.leaScene = { hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
 })();

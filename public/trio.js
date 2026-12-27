@@ -181,7 +181,7 @@
     if (e.lieu) L.push("OÙ VOUS ÊTES : " + e.lieu + ".");
     if (ph !== "apres" && ph !== "fini" && e.position) L.push("Les " + tous + " corps : " + String(e.position).slice(0, 220) + ".");
     // Chacune : place, contact, accord, tenue, geste commencé, redites
-    const hands = [];
+    const hands = []; let usedUp = 0;
     n.forEach((k, i) => {
       const v = view(M, i, n), p = solo(c, i), bits = [], ct = K.contact(v), g = K.given(v), w = K.wear(v), pd = K.pending(v), lp = K.loops(v), us = K.gestures(v), hers = v.filter((m) => m.role === "assistant");
       const po = posture(v); if (po && ph !== "fini") bits.push(po);
@@ -191,7 +191,8 @@
       if (g && ok) bits.push("elle lui a dit oui (« " + g + " »), c'est acquis pour elle");
       if (pd && ok) bits.push("GESTE COMMENCÉ, PAS FINI : sa main est " + (pd.n > 1 ? "revenue " + pd.n + " fois" : "déjà") + " sur " + (/^(?:ceinture|chemise|braguette|veste)$/.test(pd.o) ? "la " : "le ") + pd.o + " " + (him === "le joueur" ? "du joueur" : de(him)) + " ; elle va au bout maintenant, ou elle y renonce en le disant");
       if (lp.length) bits.push("déjà dit plusieurs fois, à ne pas redire : « " + lp.slice(0, 2).join(" », « ") + " »");
-      if (us.length) bits.push("gestes usés : « " + us.slice(0, 3).map((g0) => low(g0).replace(/\s+(?:sur|sous|dans|vers|contre|à|de|et|le|la|les|un|une|ton|ta|tes|mon|ma|mes)$/, "")).join(" », « ") + " »");
+      const wl = K.wornLabels(v); if (wl.length) { usedUp++; bits.push("gestes déjà faits, à laisser : " + wl.slice(0, 4).join(", ")); }
+      else if (us.length) bits.push("gestes usés : « " + us.slice(0, 3).map((g0) => low(g0).replace(/\s+(?:sur|sous|dans|vers|contre|à|de|et|le|la|les|un|une|ton|ta|tes|mon|ma|mes)$/, "")).join(" », « ") + " »");
       const seen = l.filter((m) => m.role === "assistant").slice(-1).some((m) => parse(m.content, n).some((s) => s.who === k)); if (hers.length && !seen) bits.push("elle s'est tue dans la dernière réponse : elle revient dans la scène");
       if (bits.length) L.push(k.toUpperCase() + " — " + bits.join(" ; ") + ".");
     });
@@ -210,6 +211,7 @@
     else if (ok && (ph === "acte" || hands.length || K.closeNow(l))) L.push(guest && guest === to ? "La scène avance d'un pas : " + guest + ", à qui il parle, passe au premier plan et agit la première ; " + first + " et " + other + " ont chacune un rôle précis au même moment." : "La scène avance d'un pas, et on voit " + (G.length ? "qui fait quoi" : "les trois") + " : " + first + " agit la première ; " + other + " a son rôle précis au même moment (ses mains, sa bouche, sa voix, son regard), puis elles peuvent échanger" + (guest ? " ; " + guest + " regarde, encourage ou les rejoint, en une phrase ou deux" : "") + ".");
     const q = l.filter((m) => m.role === "assistant").slice(-2).filter((m) => /\?\s*[»)*\s]*$/.test(bare(m.content).trim())).length; if (q && ph !== "acte") L.push("Vous l'avez déjà beaucoup questionné : cette fois vous lui DONNEZ quelque chose (un avis, un souvenir, une taquinerie entre vous) et vous finissez dessus.");
     { const w = K.ideaLine ? K.ideaLine(M) : ""; if (w) L.push(w.replace("de ce que tu sens ou vois", "de ce que l'une sent ou voit").replace("un souvenir à toi", "un souvenir à l'une d'elles").replace("avec tes mots à toi", "avec ses mots à elle").replace("ce que ça te fait", "ce que ça leur fait")); }
+    if (usedUp) L.push(K.newDuo(M));
     // Mots d'ordre usés, toutes bouches confondues (« Continue. », « Ne t'arrête pas. », « Moi aussi. » se passaient de l'une à l'autre)
     const worn = wornTalk(replies, n); if (worn.length) L.push("Répliques usées, plus aucune des " + (G.length ? "femmes" : "deux") + " ne les dit : « " + worn.join(" », « ") + " ».");
     const len = replies.slice(-2).map((m) => words(bare(m.content))); if (len.length === 2 && Math.max(...len) < 80) L.push("Vos dernières réponses étaient trop courtes (" + len.join(" et ") + " mots) : cette fois " + (G.length ? "100" : "80") + " mots au moins ; pour chacune un geste pas encore vu et deux vraies phrases, dont une sur elle, sur l'autre ou sur l'endroit.");
