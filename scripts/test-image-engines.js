@@ -222,7 +222,7 @@ test("AI Horde : une seule horloge par image, une demande jamais renvoyée en bo
   assert.match(java, /contains\("saturé"\) \|\| hordeLeft\(\) < 6 \* 60 \* 1000L\) throw xlErr;/); assert.match(java, /boolean later = faceFix && faceDetail && !upscale && "AI Horde"\.equals\(provider\) && !baseKey/);
   // Visage affiné après livraison, dans le même fichier ; image supprimée entre-temps : rien n'est recréé
   assert.ok(java.indexOf('HTTP_JOBS.put(id, "done:" + res.toString());') < java.indexOf("if (later) faceLater(")); assert.match(java, /dst != null && dst\.isFile\(\) && src\.renameTo\(dst\)/);
-  assert.match(src, /facePending: !!data\.facePending/);
+  assert.match(src, /facePending: !!data\.facePending/); assert.match(java, /xlRef \? Math\.max\(0\.88, Math\.min\(0\.92/); assert.match(java, /xl \? Math\.min\(strength, 0\.38\)/);
   assert.match(gen, /AI Horde est saturé en ce moment\./);
   // Cloudflare après 12 min, sans annuler la demande ; jamais pour une scène nue ; oublié avant la retouche du visage
   assert.match(java, /if \(cfReady && !cfFirst && !\(anime && animeNsfw\)\) HORDE_PLAN_B\.set/); assert.match(gen, /started > 12 \* 60 \* 1000L/);

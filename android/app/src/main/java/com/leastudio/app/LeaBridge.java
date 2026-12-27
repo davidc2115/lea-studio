@@ -1273,7 +1273,8 @@ public class LeaBridge {
                                     // et la coiffure du personnage sont conservés, la tenue et la pose suivent le texte.
                                     // Sans elle, SDXL inventait une autre femme (corps, âge, visage).
                                     final boolean xlRef = ref.length() > 100;
-                                    final double xlStrength = xlRef ? Math.max(0.78, Math.min(0.92, strength1 > 0 ? strength1 : 0.84)) : 1.0;
+                                    // (0,88 au moins : en dessous, SDXL 1.0 gardait parfois l'aplat de la toile — fond uni, rendu dessiné)
+                                    final double xlStrength = xlRef ? Math.max(0.88, Math.min(0.92, strength1 > 0 ? strength1 : 0.9)) : 1.0;
                                     key = hordeGenerateBlocking("[[xl]] " + prompt1, charId, charId, xlRef ? ref : "", hordeKey, registered, xlStrength, prog);
                                 } catch (Exception xlErr) {
                                     if (hordeStop(xlErr)) throw xlErr;
@@ -2198,7 +2199,8 @@ public class LeaBridge {
             float k = (float) side0 / side;
             android.graphics.RectF gIn = new android.graphics.RectF((g.left - cx) * k, (g.top - cy) * k, (g.right - cx) * k, (g.bottom - cy) * k);
             if (!pasteFace(crop, gIn, ref, r)) return null;
-            String key2 = hordeGenerateBlocking("[[mode:face]] " + (xl ? "[[xl]] " : "") + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered, strength, prog);
+            String key2 = hordeGenerateBlocking("[[mode:face]] " + (xl ? "[[xl]] " : "") + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered,
+                xl ? Math.min(strength, 0.38) : strength, prog); // en SDXL, 0,45 changeait déjà les traits
             res = decodeDataUrl(loadGalleryImage(key2), false);
             deleteGalleryImage(key2);
             if (res == null) return null;
