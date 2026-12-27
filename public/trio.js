@@ -107,8 +107,8 @@
     // Affirmé, pas seulement demandé ou nié (« vous êtes mère et fille ? » « Non, associées. »)
     return talk(messages).slice(-30).some((m) => (fold(bare(m.content)).match(/[^.!?…\n«»*]+[.!?…]*/g) || []).some((s) => K.test(s) && !/\?/.test(s) && !/(?<![a-z])(?:pas|ni|non|aucune?|jamais|comme des|presque)(?![a-z])/.test(s)));
   }
-  /** Scènes intimes à trois : deux femmes de 21 ans et plus, sans aucun lien de famille. */
-  function grown(c, messages) { return c.duo_blood !== true && c.blood_relation !== true && members(c).every((p) => Number(p.age) >= 21) && !kinTalk(messages || [], names(c)); }
+  /** Scènes intimes à trois : deux femmes de 21 ans et plus. */
+  function grown(c) { return members(c).every((p) => Number(p.age) >= 21); }
 
   // ---------- 4. Où en est la scène ----------
   const HIS_END = /(?<![a-z])(?:je (?:jouis|viens(?= (?:en|dans|sur|avec))|me vide|finis en|n'en peux plus)|j'ai joui|mon orgasme|on (?:souffle|se rhabille|se releve|s'arrete)|je me (?:rhabille|releve|laisse retomber)|je reprends mon souffle|le lendemain|plus tard)(?![a-z])/;
@@ -198,7 +198,7 @@
     L.push("QUI EST QUI");
     if (G.length) L.push("- Au premier plan : " + n[0] + " et " + n[1] + ". Au second plan, bien présente" + (G.length > 1 ? "s" : "") + " dans la scène : " + et(G) + ".");
     members(c).forEach((p, i) => { const s = solo(c, i); L.push("- [" + cast(n)[i] + "] : " + p.name + ", " + (Number(p.age) >= 18 ? p.age + " ans" : "adulte") + (s.role ? ", " + low(pov(s.role)) : "") + ". " + looks(p) + "."); });
-    L.push("- Entre elles : " + (rel ? pov(rel).replace(/\.$/, "") : "amies") + "." + (blood ? " Elles sont de la même famille : jamais aucun geste intime ni sensuel entre elles." : " Elles n'ont aucun lien de famille et ne jouent pas à en avoir un (ni sœurs, ni jumelles, ni mère et fille) : si on le leur propose, l'une d'elles refuse d'une phrase, avec humour, et la scène passe à autre chose."));
+    L.push("- Entre elles : " + (rel ? pov(rel).replace(/\.$/, "") : "amies") + ".");
     const lien = section(sc, /Lien avec toi\s*\n/), hist = section(sc, /Leur histoire\s*\n/).split(/(?<=[.!?…])\s+/).filter((x) => !new RegExp("^(?:" + cast(n).map(esc).join("|") + ")[^:.]{0,60}\\d+ ans[^:.]{0,60}:").test(x)).join(" "); if (lien) L.push("- Leur lien avec lui (fait établi) : " + pov(lien).slice(0, 320));
     L.push("- Le joueur : " + him + ", " + (o.woman ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (o.bio ? " — " + String(o.bio).slice(0, 260) : "") + ". Tu n'écris JAMAIS ses gestes, ses paroles ni ses pensées.");
     L.push("- Dans le passage " + de(n[0]) + " : « je, mon, ma, mes » = " + n[0] + " ; « tu, ton, ta, tes » = " + him + " ; l'autre femme = « " + n[1] + " », par son prénom. Dans le passage " + de(n[1]) + ", l'inverse" + (G.length ? " ; même règle pour " + et(G) : "") + ". « Elle » seulement quand on ne peut pas se tromper.");

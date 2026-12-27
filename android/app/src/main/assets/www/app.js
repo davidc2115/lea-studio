@@ -956,6 +956,8 @@ function formatMessageHtml(text, options) {
       ["babysitter", "Babysitter", /babysitter/],
       ["mere-ami", "Mère d’un ami", /mere d un ami|mere d ami/],
       ["amie", "Amie", /^(?:ton )?amie$/],
+      ["jumelles", "👯 Jumelles", /\bjumelles?\b/],
+      ["mere-fille", "👯 Mères-filles", /mere.?fille/],
       ["duo", "👯 Duos", /^duo$/],
       ["rencontre", "Rencontre", /rencontre|inconnue|\bbar\b|boite de nuit|discotheque|restaurant|serveuse|barmaid|vendeuse|plage|croisiere|train de nuit|salle de sport|festival/],
       ["creation", "Mes créations", /^creation$/],
@@ -1042,6 +1044,9 @@ function formatMessageHtml(text, options) {
         "etudiante": "etudiante", "professeur": "professeur", "professeure": "professeur",
         "patronne": "patronne", "colocataire": "colocataire", "commercante": "commercante", "ex": "ex",
       };
+      const duoType = normText(character.duo_type || "");
+      if (/^jumelles?$/.test(duoType)) return { key: "jumelles", label: "👯 Jumelles" };
+      if (/^mere.?fille$/.test(duoType)) return { key: "mere-fille", label: "👯 Mères-filles" };
       const directKey = roleAliases[roleHint] || roleHint;
       const direct = DISCOVER_ROLES.find(([key]) => key === directKey);
       if (direct) return { key: direct[0], label: direct[1] };
@@ -1184,6 +1189,11 @@ function formatMessageHtml(text, options) {
   try { recent = readSavedChats().filter((e) => e.messages.length > 1).slice(0, 10); } catch (_) { recent = []; }
   const roleCounts = {};
   meta.forEach((m) => { roleCounts[m.role.key] = (roleCounts[m.role.key] || 0) + 1; });
+  characters.forEach((item) => {
+    if (window.leaIsDuo && window.leaIsDuo(item) && meta.get(String(item.id)).role.key !== "duo") {
+      roleCounts.duo = (roleCounts.duo || 0) + 1;
+    }
+  });
   const lastChatTs = new Map();
   try { readSavedChats().forEach((e) => { if (e.messages.length > 1 && !(lastChatTs.get(e.id) > e.latest)) lastChatTs.set(e.id, e.latest); }); } catch (_) {}
   const bondCache = new Map();
@@ -1325,7 +1335,7 @@ function formatMessageHtml(text, options) {
     const out = [];
     for (const item of characters) {
       const m = meta.get(String(item.id));
-      if (f.role && m.role.key !== f.role) continue;
+      if (f.role && !(f.role === "duo" && window.leaIsDuo && window.leaIsDuo(item)) && m.role.key !== f.role) continue;
       if (f.tag && !m.tagset.has(normText(f.tag))) continue;
       if (hashTags.length && !hashTags.every((h) => [...m.tagset].some((t) => t === h || t.startsWith(h)))) continue;
       if (f.audacieuse && !isAudaciousProfile(item)) continue;
