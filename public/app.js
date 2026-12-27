@@ -774,6 +774,7 @@ function findBundledCharacterForPrompt(id) {
         outfits: Array.isArray(source.outfits) ? source.outfits : [],
         places: Array.isArray(source.places) ? source.places : [],
         style: typeof source.style === "string" ? source.style : "",
+        decor: typeof source.decor === "string" ? source.decor : "",
         cover: coverPath,
         gallery: galleryPaths,
       };
@@ -3863,6 +3864,9 @@ function mergeAllCasts() {
       // Hélène Bernard : nouveau physique demandé (sablier, peau mate, cheveux brun foncé ondulés, 100H) — l'ancienne
       // copie locale du physique (ronde, caramel) le masquait ; photos et conversation conservées
       ["helene-bernard-look-v1", ["appearance", "body", "looks_en", "physique", "breast_size", "prompt_horde", "prompt_cloudflare", "Poitrine", "poitrine"], "married_collegue_03"],
+      // 240 fiches réécrites (accueil, voix, âge, lien) et 40 accueils écrasés au chargement : l'ancienne copie locale masquait le nouveau texte
+      ["role-expansion-v2", ["scenario", "greeting", "title", "personality", "temperament", "opening_action", "age", "appearance", "looks_en", "outfits", "places"], /^role_/],
+      ["married-accueil-v2", ["scenario", "greeting", "title", "system_extra"], /^married_(?:secretaire|autre)_/],
     ];
     if (ov && typeof ov === "object") {
       let done = [];
@@ -3873,7 +3877,7 @@ function mergeAllCasts() {
         if (done.indexOf(pack) >= 0) continue;
         for (const id of Object.keys(ov)) {
           if (id === "lea" || !byId.has(id) || !ov[id] || typeof ov[id] !== "object") continue;
-          if (only && id !== only) continue;
+          if (only && (only.test ? !only.test(id) : id !== only)) continue;
           for (const k of keys) delete ov[id][k];
         }
         done.push(pack);

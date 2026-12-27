@@ -13,7 +13,7 @@
   // Même longueur, sans accents : les index restent valables sur le texte d'origine
   const MAP = { à: "a", â: "a", ä: "a", é: "e", è: "e", ê: "e", ë: "e", î: "i", ï: "i", ô: "o", ö: "o", ù: "u", û: "u", ü: "u", ç: "c", "’": "'", "‘": "'" };
   const fold = (t) => String(t || "").toLowerCase().replace(/[àâäéèêëîïôöùûüç’‘]/g, (c) => MAP[c]);
-  const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris|Il ACCEPTE|ÉTAT)[\s\S]*$/i, "").trim();
+  const clean = (t) => String(t || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "").replace(/\n\[(?:Mémo pour toi|Note de jeu|Sens de son message|Qui est qui|POSITION|Déjà|Écris|Il ACCEPTE|ÉTAT)[\s\S]*$/i, "").trim();
   const words = (t) => (String(t).match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length;
   const FURN = "canape|sofa|lit|matelas|table|bureau|comptoir|plan de travail|fauteuil|chaise|tapis|sol|parquet|banquette|commode|lavabo|siege|escalier|baignoire|douche";
   const FKEY = { sofa: "canape", matelas: "lit", parquet: "sol", tapis: "sol", banquette: "canape" };
@@ -222,6 +222,8 @@
         (s.phase === "" ? [] : SWAP[s.pos] || []).forEach(([from, to]) => { t = t.replace(from.charAt(0) === "," ? new RegExp(from + R, "gi") : rx(from), (m) => (to ? keepCase(m, to) : "")); });
         if (!said && (s.phase === "acte" || s.phase === "climax" || (s.phase === "apres" && list.length - s.since <= 3)) && (!moved || s.sup === before.sup)) t = furniture(t, s, lastU);
         (KIN[o.role] || []).forEach(([re, to]) => { t = t.replace(re, to); });
+        // La mère de sa compagne : « j'ai vu ta fille à 18 ans » parle de SA fille à elle (sauf s'il a dit avoir une fille)
+        if (o.role === "mere-de-ma-compagne" && !users.some((m) => /(?<![\wÀ-ÿ])ma fille(?![\wÀ-ÿ])/i.test(clean(m.content)))) t = t.replace(/(?<![\wÀ-ÿ])([Tt])a fille(?![\wÀ-ÿ])/g, (m, a) => (a === "T" ? "M" : "m") + "a fille");
         if (!said) t = samePerson(t, src.replace(/\*/g, " "));
         // Elle s'adresse à lui avec SON prénom à elle (« Toi, Maëlle… »)
         if (said && name && s.phase !== "" && !/appelle|prénom|ton nom/i.test(lastU) && !/(?:m'appelle|c'est|suis|prénom|dis|dit)[^.!?]{0,15}$/i.test(t.split(new RegExp(name))[0])) t = t.replace(new RegExp("(^|(?:toi|oui|non|merci|hmm|oh|viens|continue|allez|encore),? |, )" + name + "(?=\\s*[,.!?…]|\\s*$)", "i"), (m, p) => p + (o.user || "") ).replace(/^\s*,\s*|,\s*(?=[.!?…])/g, "");

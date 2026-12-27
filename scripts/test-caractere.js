@@ -1,6 +1,7 @@
 // Voix et caractère de chaque personnage, point de vue unique dans la consigne (« tu » = elle), pour TOUTES les fiches.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -13,11 +14,11 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController, fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const F = ctx.leaFil, U = (content, ts) => ({ role: "user", content, ts }), A = (content, ts) => ({ role: "assistant", content, ts }), O = { user: "David", known: true };
 const all = [JSON.parse(JSON.stringify(vm.runInNewContext("(" + src.match(/const LEA = (\{[^\n]*\});/)[1] + ")")))];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) { const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/); if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } } }
+all.push(...loadCatalogue(W));
 const chars = [...new Map(all.map((c) => [String(c.id), c])).values()], lea = chars[0];
 const ask = async (c, m, r) => { ctx.__reply = r; ctx.__n = 0; ctx.__cap = null; const x = await ctx.__x.generateReply(c, m.map((y, i) => Object.assign({}, y, { ts: i + 1 })), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, c.id); return { out: x.reply, sys: ctx.__cap.sys, last: ctx.__cap.hist.at(-1).content }; };
 const V = ctx.leaVoix, solo = chars.filter((c) => !ctx.leaIsDuo(c)), by = (t) => solo.find((c) => c.temperament === t);
@@ -51,10 +52,10 @@ test("accueil à la 3e personne donné en « je » au modèle ; les accueils dé
 });
 test("chaîne complète : la voix est le dernier rappel, l'invitée ne se croit pas chez elle, plus d'exemples identiques pour toutes", async () => {
   const lea0 = all.find((c) => c.id === "lea"); // les deux versions de Léa : intégrée et catalogue
-  const l2 = await ask(lea, [A(lea.greeting), U("Oui Léa , entre vite")], "« Merci. »"); assert.match(l2.sys, /Au départ, vous êtes chez LUI/); assert.match(l2.sys, /- Tes réactions [^\n]*dit « arrête… »/); assert.ok(!/Je suis Léa/.test(lea.greeting + lea0.greeting));
+  const l2 = await ask(lea, [A(lea.greeting), U("Oui Léa , entre vite")], "« Merci. »"); assert.match(l2.sys, /Au départ, vous êtes chez LUI/); assert.match(l2.sys, /Quand il te fait un compliment : [^\n]*dit « arrête… »/); assert.ok(!/Je suis Léa/.test(lea.greeting + lea0.greeting));
   const l = await ask(lea0, [A(lea0.greeting), U("Oui Léa , entre vite te mettre a l'abri")], "« Merci. »");
-  assert.match(l.sys, /Au départ, vous êtes chez LUI \(David\) : c'est TOI qui arrives/); assert.match(l.sys, /Elle frappe à la porte de David/); assert.match(l.sys, /TA VOIX/); assert.match(l.last, /\[TON CARACTÈRE D'ABORD, Léa : [^\]]*voix basse[^\]]*\]$/); assert.match(ctx.__cap.hist[0].content, /\*Je frappe timidement à la porte/);
-  const ex = new Set(); for (const t of ["sarcastique", "clown", "dominante", "maladroite", "intello"]) { const c = by(t), r = await ask(c, [A(c.greeting), U("Bonsoir, tu vas bien ?")], "« Oui. »"); assert.ok(!/je mens\. Bon\. Voilà/.test(r.sys)); const m = r.sys.match(/Deux exemples de ta VOIX[^\n]*\n([\s\S]*?)\n- Ce caractère/); assert.ok(m, t); ex.add(m[1]); assert.ok(r.last.includes(V.CARDS[t].v), t); } assert.equal(ex.size, 5);
+  assert.match(l.sys, /Au départ, vous êtes chez LUI \(David\) : c'est TOI qui arrives/); assert.match(l.sys, /Elle frappe à la porte de David/); assert.match(l.sys, /- Ta façon de parler : voix basse/); assert.match(l.last, /\n\[Mémo pour toi seule, Léa, [^\]]*60 à 120 mots\.\]$/); assert.match(ctx.__cap.hist[0].content, /\*Je frappe timidement à la porte/);
+  const ex = new Set(); for (const t of ["sarcastique", "clown", "dominante", "maladroite", "intello"]) { const c = by(t), r = await ask(c, [A(c.greeting), U("Bonsoir, tu vas bien ?")], "« Oui. »"); assert.ok(!V.CARDS[t].ex.some((e) => r.sys.includes(e)), "exemple donné au modèle : il le recopie"); ex.add(r.sys.match(/- Ta façon de parler : ([^\n]*)/)[1]); assert.ok(r.sys.includes(V.CARDS[t].v), t); } assert.equal(ex.size, 5);
   // Relation avancée : la timide ose davantage, sans changer de voix
   assert.match(V.stage("lea", 2, 8), /intimidée/); assert.match(V.stage("lea", 20, 8), /oses une petite plaisanterie/);
 });

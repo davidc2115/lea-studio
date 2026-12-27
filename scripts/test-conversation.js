@@ -1,0 +1,84 @@
+/* Conversation : les deux extraits du joueur du 27/12 (Hélène Robert, Maëlle Guérin) rejoués dans la chaîne réelle, puis
+ * vérifiés sur tout le catalogue : un seul mémo, aucun trait placé sans raison, réponse courte comprise, tenues suivies. */
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
+const W = "android/app/src/main/assets/www/", all = loadCatalogue(W);
+const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.leaIsDuo = (c) =>", "window.__x = { generateReply, tempGroup, loadEtat, mergeEtat, extractMemoryEnvelope }; window.leaIsDuo = (c) =>");
+const store = {}, ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: (i) => Object.keys(store)[i], get length() { return Object.keys(store).length; } };
+const el = () => ({ style: {}, setAttribute() {}, appendChild() {} }), bodies = []; let reply = "";
+const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController,
+  fetch: async (u, o) => { if (!/chat\/completions/.test(u)) return { ok: false, status: 404, text: async () => "", json: async () => ({}), headers: { get: () => "" } }; bodies.push(JSON.parse(o.body)); const t = JSON.stringify({ choices: [{ message: { content: reply }, finish_reason: "stop" }] }); return { ok: true, status: 200, text: async () => t, json: async () => JSON.parse(t), headers: { get: () => "" } }; },
+  document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
+ctx.window = ctx; vm.createContext(ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+vm.runInContext(src, ctx);
+const C = ctx.leaConv, A = (content, x) => Object.assign({ role: "assistant", content }, x), U = (content) => ({ role: "user", content }), by = (id) => all.find((c) => c.id === id);
+const ask = async (c, msgs, r) => { bodies.length = 0; reply = r || "*Je pose mon sac.*\n« Je te crois. Elle est comme ça avec tout le monde, même avec son père. »"; Object.keys(store).forEach((k) => { if (/memory|etat|bond/i.test(k)) delete store[k]; }); const out = await ctx.__x.generateReply(c, msgs.map((m, i) => Object.assign({ ts: i + 1 }, m)), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, c.id); const b = bodies[0], h = b.messages; return { out: out.reply, b, sys: h[0].content, hist: h.slice(1), last: h[h.length - 1].content, n: bodies.length }; };
+const helene = by("married_mere_de_ma_compagne_11"), maelle = by("au_af_04");
+const HEL = [A(helene.greeting), U("Bah être alors"), A("*Je m'assois sur le canapé.* « Qu'est-ce qui t'a mis hors de toi au juste ? »"), U("Eh bien elle me fait de reproche sans arrêt , et je ne le supporte plus"), A("*Je tourne la tête vers toi.* « Et toi, tu lui dis quoi quand elle t'en fait ? »"), U("Eh bien j essaie de comprendre , mais il n y a rien a comprendre simplement quelle n' ai jamais satisfaite"),
+  A("*Je me penche vers l'avant.* « Jamais satisfaite… » *Je hoche la tête, lentement.* « Et toi, ça t'épuise à la longue ? »"), A("Hélène t’envoie une photo un petit selfie timide… 😊", { image: "data:x" }), U("Exactement oui")];
+
+test("Hélène : « Exactement oui » répond à sa question, la photo ne coupe pas le fil, aucun trait de fiche hors sujet", async () => {
+  const r = await ask(helene, HEL);
+  assert.equal(r.n, 1); assert.match(r.last, /répond à ta question « Et toi, ça t'épuise à la longue \? » : c'est OUI/); assert.match(r.last, /Ne repose pas la question/);
+  assert.ok(!r.hist.some((m) => /t’envoie une photo/.test(m.content))); assert.match(r.last, /tu lui as aussi envoyé une photo/);
+  assert.ok(!/essence|vitres ouvertes|réponses vagues/.test(r.last), r.last); assert.ok(!/essence|vitres ouvertes|penche la tête sur le côté/.test(r.sys));
+  assert.match(r.last, /sa fille ne mesure pas toujours la valeur de David/); // ce qu'elle est venue dire, et n'a pas encore dit
+  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1300, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
+});
+test("une habitude de la fiche ne revient que si la conversation en parle", () => {
+  assert.equal(C.lore(helene, [U("elle me fait des reproches")], "David"), "");
+  assert.match(C.lore(helene, [U("on s'arrête prendre de l'essence ?")], "David"), /essence/);
+});
+test("Maëlle : robe ouverte, bretelles descendues, encore portée ; accueil lu à « je » par tous les suivis", async () => {
+  const r = await ask(maelle, [A(maelle.greeting), U("Oh , alors reirons là faisant glisser les bretelles de ta robes")], "*Je ris contre ta bouche et je tire sur l'ourlet de ton tee-shirt.*\n« Tu ranges tes livres par couleur ? C'est presque aussi sexy que tes avant-bras. Presque. »\n« Lève les bras, toi. »");
+  assert.match(r.last, /Tenues : toi, robe \(ouverte, bretelles descendues\)/); assert.match(r.last, /pas de peau nue dessous sans l'enlever d'abord/);
+  assert.ok(!/livres par couleur|avant-bras/.test(r.out), r.out); assert.match(r.out, /Lève les bras, toi/);
+  const w = C.wear([A("*Je te tends le dos, ma robe ouverte.*"), U("je te retire ta robe"), A("*Je déboutonne ta chemise.*")]);
+  assert.deepEqual([...w.elle], []); assert.deepEqual([...w.off.elle], ["robe"]); assert.match(w.lui.join(), /chemise \(ouverte\)/);
+});
+test("exemples de voix : jamais envoyés au modèle, retirés s'ils reviennent ; commentaire sur ses propres phrases une seule fois", () => {
+  const V = ctx.leaVoix; for (const c of all.filter((x) => !ctx.leaIsDuo(x) && x.blood_relation !== true)) { const t = C.character(c, ctx.__x.tempGroup(c), "David"); if (Object.values(V.CARDS).some((k) => k.ex.some((e) => t.includes(e)))) assert.fail(c.id); }
+  const prev = [A("« Je peux te demander un truc ? » *Je me fige.* « Je viens vraiment de dire ça à voix haute. »"), U("oui")];
+  const out = C.clean("*Je regarde la fenêtre un moment, sans parler, les mains sur mes genoux.*\n« Elle t'en demande trop. Je viens de demander ça. Ça sort tout seul, maintenant. »\nPourquoi je lui dis ça ?", prev);
+  assert.match(out, /Elle t'en demande trop\./); assert.ok(!/sort tout seul|Pourquoi je lui dis|viens de demander/.test(out), out);
+  assert.equal(C.clean("« Oui. »", prev), "« Oui. »");
+});
+test("le caractère évolue avec ce qui se passe, sans niveau d'intimité", () => {
+  const conv = (n, u) => Array.from({ length: n }, (_, i) => (i % 2 ? U(u) : A("*Je souris.* « D'accord. »")));
+  assert.match(C.evolution(helene, "reservee", conv(4, "ça va")), /encore intimidée/); assert.match(C.evolution(helene, "reservee", conv(24, "ça va")), /commences à te sentir bien/); assert.match(C.evolution(helene, "reservee", conv(60, "merci, j'ai peur de la perdre")), /en confiance/);
+  assert.ok(C.stageOf(conv(8, "elle me fait des reproches")).score > C.stageOf(conv(8, "ok")).score); assert.match(C.evolution(maelle, "audace", conv(10, "tu m'enerves, laisse tomber")), /blessée/);
+  // même score, voix différentes : chaque famille a sa propre évolution
+  assert.equal(new Set(Object.values(C.STAGES).flat()).size, 18);
+});
+test("réglages NVIDIA conseillés, une seule consigne principale, humeur gardée d'un message à l'autre", async () => {
+  const r = await ask(helene, HEL, "*Je pose mon sac sur la table basse.*\n« Elle ne voit pas ce que tu fais pour elle. Moi, je le vois. »\n<LEA_MEMORY>{\"resume\":\"Il a reconnu être épuisé ; je lui ai dit que je voyais ses efforts.\",\"humeur\":\"touchée qu'il se confie, un peu honteuse pour ma fille\",\"etat\":{\"lieu\":\"salon de David\"}}</LEA_MEMORY>");
+  assert.equal(r.b.temperature, 1); assert.equal(r.b.top_p, 0.95); assert.ok(!("frequency_penalty" in r.b) && !("presence_penalty" in r.b)); assert.equal(r.b.messages.filter((m) => m.role === "system").length, 1); assert.match(r.sys, /^Tu es Hélène Robert/); assert.equal(r.b.chat_template_kwargs && r.b.chat_template_kwargs.enable_thinking, false);
+  const env = ctx.__x.extractMemoryEnvelope("« Oui. »\n<LEA_MEMORY>{\"humeur\":\"touchée\",\"etat\":{\"lieu\":\"salon\"}}</LEA_MEMORY>"); assert.equal(env.memoryUpdate.etat.humeur, "touchée"); ctx.__x.mergeEtat("t1", env.memoryUpdate.etat); assert.equal(ctx.__x.loadEtat("t1").humeur, "touchée");
+});
+test("les 2 806 : un seul mémo, sans jauge d'intimité, caractère présent, rien de contradictoire", async () => {
+  const bad = [];
+  for (const c of all.filter((x) => !ctx.leaIsDuo(x))) {
+    const r = await ask(c, [A(c.greeting || "*Je te regarde.*"), U("Exactement oui")]), no = (x) => bad.push(c.id + " : " + x);
+    if ((r.last.match(/\n\[/g) || []).length !== 1 || !/60 à 120 mots\.\]$/.test(r.last)) no("mémo");
+    if (/\/100|RYTHME :|VOTRE RELATION|Cette fois : laisse paraître|Écris une réponse NEUVE/.test(r.sys + r.last)) no("ancien rappel");
+    if (/undefined|(?<![a-z])null(?![a-z])|\[object/.test(r.sys + r.last)) no("valeur vide");
+    if (c.blood_relation !== true && !/OÙ TU EN ES AVEC LUI : \S/.test(r.sys)) no("évolution");
+    if (c.blood_relation === true && /crûment/.test(r.sys)) no("lien de sang");
+    if (r.last.length > 1900) no("mémo long " + r.last.length);
+  }
+  assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)");
+});
+test("carnet du modèle : balises oubliées, coupé ou rangé en objets, il est lu et ne s'affiche jamais", () => {
+  const x = ctx.__x.extractMemoryEnvelope, a = x("*Je souris.* « Oui. »\n\n{\"resume\":\"Il s'est confié.\",\"humeur\":\"touchée\",\"etat\":{\"lieu\":\"salon\",\"elle_porte\":{\"robe\":\"ouverte\"}},\"facts\":\"coupé en plein mi");
+  assert.equal(a.reply, "*Je souris.* « Oui. »"); assert.equal(a.memoryUpdate.resume, "Il s'est confié."); assert.equal(a.memoryUpdate.etat.lieu, "salon");
+  ctx.__x.mergeEtat("t2", a.memoryUpdate.etat); assert.equal(ctx.__x.loadEtat("t2").elle_porte, "robe ouverte");
+  assert.equal(x("« Bien. »\n---\n```json\n{\"resume\":\"ok\"}\n```").reply, "« Bien. »");
+  assert.equal(x("« Elle a dit {rien} et je l'ai crue. »").reply, "« Elle a dit {rien} et je l'ai crue. »");
+});
+test("Hélène est chez lui, et « ma fille » reste la sienne", async () => {
+  const r = await ask(helene, HEL, "*Je baisse les yeux un moment, les mains sur mon sac.*\n« Quand j'ai vu ta fille avec toi la première fois, je me suis dit qu'elle avait de la chance. »"); assert.match(r.sys, /Au départ, vous êtes chez LUI/); assert.match(r.out, /j'ai vu ma fille avec toi/);
+});

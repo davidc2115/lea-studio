@@ -9,12 +9,13 @@ test("Web and Android use the exact same dialogue engine", () => assert.equal(an
 
 test("family identities and scenario continuity are explicit, canonical prompt constraints", () => {
   // Version condensée (les 11 règles longues noyaient le personnage) : mêmes garanties, plus courtes
-  assert.match(native, /Les liens entre les personnes sont des faits stables/);
-  assert.match(native, /ne transfère pas un lien d'une personne à une autre ; la fiche et les faits confirmés priment/);
+  const conv = readFileSync(new URL("../android/app/src/main/assets/www/conversation.js", import.meta.url), "utf8");
+  assert.match(conv, /qui est marié à qui, qui est la fille ou la mère de qui, ce sont des faits/);
+  assert.match(conv, /tu ne les intervertis jamais/);
   assert.match(native, /Ton lien avec lui \(fait établi\)/);
   assert.match(native, /function roleKeyOf\(c, pers\)/);
-  assert.match(native, /garde le motif et le conflit de départ, fais-les évoluer par étapes/);
-  assert.match(native, /Garde le fil des sujets encore ouverts sans les répéter en boucle/);
+  assert.match(conv, /le motif et le conflit de départ évoluent par étapes/);
+  assert.match(conv, /tu reviens de toi-même sur un sujet resté ouvert/);
 });
 
 const start = native.indexOf("  function replySpoken(t)");
@@ -61,10 +62,12 @@ test("Gemini timeout budget is reduced for faster fallback", () => {
 test("character reactions are always included independently of personality bullet count", () => {
   assert.match(native, /if \(c\.reactions\) L\.push\("- Réactions propres à ce personnage/);
   assert.doesNotMatch(native, /c\.reactions && bullets\.length < 3/);
-  assert.match(native, /V\.system\(c, tg, playerName\)/); assert.match(native, /Ce caractère s'entend dans CHAQUE réponse/);
+  assert.match(native, /C\.character\(c, tg, playerName\)/); assert.match(native, /il s'entend dans chaque réponse/);
 });
-test("v2 prompt receives progression, cliché and turn-focus guidance", () => {
-  assert.match(native, /compactMemoryRule\(\) \+ "\\n" \+ \[progressBlock\(histClean, char, charId\), clicheBlock\(histClean\), turnFocusBlock\(histClean\)\]/);
+test("un seul mémo par tour : plus de rappels empilés ni de niveau d'intimité dans la consigne", () => {
+  assert.match(native, /coreSystem\(char, st, charId, histClean, eng, longTxt\) \+ "\\n" \+ window\.leaConv\.memoryRule\(\)/);
+  assert.match(native, /: turnNote\(char, charId, all\.slice\(0, i \+ 1\), realMsgs, st\)/);
+  assert.doesNotMatch(native, /VOTRE RELATION MAINTENANT/); assert.doesNotMatch(native, /detailed thinking off" \}/);
 });
 test("repeated rhetorical questions inside a paragraph are detected", () => {
   const start = native.indexOf("  function endsWithQuestion(t)");

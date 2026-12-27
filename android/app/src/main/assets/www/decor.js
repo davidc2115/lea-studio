@@ -57,6 +57,7 @@
     avion: ["in", "an aircraft cabin", "rows of seats, portholes and soft ceiling lights behind her", "the aircraft seat", 0],
     gare: ["in", "a station hall", "benches, a departure board, suitcases and passers-by in the distance behind her", "a bench", 0],
     musee: ["in", "an art gallery", "framed paintings, spotlights and a bench behind her", "the gallery bench", 0],
+    theatre: ["in", "an old theatre", "rows of red velvet seats, a heavy curtain and warm stage lights behind her", "a velvet seat", 0],
     cinema: ["in", "an empty cinema", "rows of red seats and the lit screen behind her", "a cinema seat", 0],
     concert: ["at", "a concert venue", "stage lights, amplifiers and instruments behind her", "a flight case", 0],
     foire: ["at", "a funfair at night", "a lit Ferris wheel, stalls with coloured lights and people in the distance behind her", "a bench", 0],
@@ -75,7 +76,7 @@
     ["librairie", "librairie|bibliotheque(?! du salon)|rayonnages"], ["boutique", "boutique|cabine d'essayage|essayage|magasin de vetements|friperie|showroom"],
     ["magasin", "magasin|supermarche|superette|epicerie|boulangerie|fleuriste|kiosque|caisse"], ["archives", "archives|local technique|salle des serveurs|reserve|photocopieuse|local a photocopies"],
     ["reunion", "salle de reunion|salle du conseil|salle de conference|reunion"], ["parking", "parking"], ["garage", "garage|sous le capot|atelier mecanique|etabli"],
-    ["atelier", "atelier|chevalet|studio photo|studio de danse|studio d'enregistrement|studio"], ["scene", "coulisses|loge|cabaret|theatre"], ["concert", "concert|festival"], ["cinema", "cinema"],
+    ["atelier", "atelier|chevalet|studio photo|studio de danse|studio d'enregistrement|studio"], ["theatre", "theatre"], ["scene", "coulisses|loge|cabaret"], ["concert", "concert|festival"], ["cinema", "cinema"],
     ["musee", "musee|galerie|vernissage|exposition"], ["club", "boite de nuit|discotheque|boite|piste de danse|night-?club|karaoke"], ["restaurant", "restaurant|brasserie|traiteur|banquet|table du fond"],
     ["bar", "au bar|du bar|un bar|le bar|bar|pub|tabouret haut|tireuse|barmaid"], ["cafe", "au cafe|du cafe d'en face|terrasse d'un cafe|salon de the|cafeteria|coffee[- ]shop"],
     ["hotel", "hotel|suite|chambre d'hotes?|auberge|gite|motel"], ["avion", "avion|vol (?:long|de nuit|paris)|hublot|jet prive"], ["gare", "(?:la|une|de|en|cette) gare(?! (?:sa|la|le|dans|sur|son))|quai|aeroport|terminal|salle d'embarquement|metro"],
@@ -107,7 +108,7 @@
   const PAST = /\b(?:pris|prend\w*|reprend\w*|rat\w+|annul\w*|quitt\w*|sort(?:ant|ie|ir|i|ez|ons)? d\w*|parti\w*|retour\w* d\w*|revien\w* d\w*|revenue? d\w*|rentr\w* d\w*|loin d\w*|ferme\w*|fini\w*|apres|depuis|avant|pas de|plus de|personne au|hors d\w*|conge\w*|garde a|travaille\w*)\b[^.!?]{0,16}$/;
   const OVER = /^[^.!?,]{0,18}\b(?:annul\w*|ferm[eé]e?\b|est parti|pour (?:geneve|lyon|londres|new york)|jusqu'a)/;
   function scores(txt, w, out) {
-    const t = nz(txt).replace(/maillots? de bain|serviettes? de bain|sorties? de bain|robes? de chambre|femme de chambre|en train de|jeu de lit|voisine?s? (?:de|sur le) palier|camping-gaz|mal gare\w*/g, " ").replace(/porte de (?:ton|mon|son|notre) bureau/g, "fond dans le bureau vide");
+    const t = nz(txt).replace(/vide-grenier|maillots? de bain|serviettes? de bain|sorties? de bain|robes? de chambre|femme de chambre|en train de|jeu de lit|voisine?s? (?:de|sur le) palier|camping-gaz|mal gare\w*/g, " ").replace(/porte de (?:ton|mon|son|notre) bureau/g, "fond dans le bureau vide");
     for (const [k, re] of FR) { re.lastIndex = 0; let m; while ((m = re.exec(t))) {
       const pre = t.slice(Math.max(0, m.index - 34), m.index), post = t.slice(m.index + m[0].length, m.index + m[0].length + 34), soft = SOFT.test(m[0].trim());
       let n = soft ? 1 : 3; if (IN.test(pre)) n *= 1.7; if (PAST.test(pre) || OVER.test(post)) n *= 0.15;
@@ -123,6 +124,7 @@
     if (!c) return make("salon");
     const id = String(c.id || c.name || "") + "|" + String(c.greeting || "").length + "|" + String(c.scenario || "").length;
     if (memo.has(id)) return Object.assign({}, memo.get(id));
+    if (D[c.decor]) return make(c.decor); // lieu écrit dans la fiche
     const sc = String(c.scenario || ""), m = sc.split(/Sc[ée]nario de d[ée]part/i), start = m.length > 1 ? m[1].split(/💬|👗|🎭|🔥/)[0] : sc.replace(/^[^\n]*\n/, "").slice(0, 700);
     // L'action qui ouvre l'histoire (« *Noélie s'installe sur le bord de ton lit…* ») dit où elle est ; le titre nomme
     // souvent la scène (« Le jacuzzi privé ») ; les paroles et le scénario complètent.

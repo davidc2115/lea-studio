@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 const W = "android/app/src/main/assets/www/";
 const java = fs.readFileSync("android/app/src/main/java/com/leastudio/app/LeaBridge.java", "utf8");
 const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.__leaImg = {", "window.__b = buildPhysicalImagePrompt; window.__d = buildDuoImagePrompt; window.__again = cfDecorAgain; window.__leaImg = {");
@@ -11,10 +12,10 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController, fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const all = [];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) { const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/); if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } } }
+all.push(...loadCatalogue(W));
 const solo = all.filter((c) => !ctx.leaIsDuo(c)), by = (n) => solo.find((c) => c.name === n), L = ctx.leaDecor;
 const cf = (c, o, extra) => ctx.__b(c, extra || "natural smile", "cloudflare", o || {});
 const place = (p) => (p.match(/(?:The photo is taken|The set is) ([^.]+)\./) || [])[1] || "";

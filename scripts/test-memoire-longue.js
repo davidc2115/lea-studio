@@ -1,6 +1,7 @@
 // Mémoire longue (journal, rappel, chapitres) et registre des gestes : module seul, puis chaîne complète avec un modèle simulé.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -17,10 +18,10 @@ const ctx = { localStorage: ls, __calls: [], addEventListener() {}, location: { 
   fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(W + "memoire-longue.js", "utf8"), ctx); vm.runInContext(src, ctx);
+for (const f of ["memoire-longue.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx); vm.runInContext(src, ctx);
 const L = ctx.leaLong, U = (content, x) => Object.assign({ role: "user", content }, x), A = (content, x) => Object.assign({ role: "assistant", content }, x);
 const all = [];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) { const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/); if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* autre format */ } } }
+all.push(...loadCatalogue(W));
 const maelle = all.find((c) => c.id === "au_af_04");
 const reset = () => { for (const k of Object.keys(store)) delete store[k]; ctx.__calls.length = 0; };
 const run = async (msgs, reply, keys) => { ctx.__reply = reply; ctx.__cap = null; const r = await ctx.__x.generateReply(maelle, msgs, Object.assign({ userName: "David" }, keys || { nvidiaKeys: "nvapi-testtesttest", chatEngine: "nvidia" }), maelle.id); return { out: r.reply, mem: r.memoryUpdate, cap: ctx.__cap, last: ctx.__cap.hist.at(-1).content }; };

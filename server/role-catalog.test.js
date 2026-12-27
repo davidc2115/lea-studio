@@ -64,8 +64,10 @@ test("keeps names, spouse details and active openings consistent for all 60 secr
     if (first !== "Manon") assert.doesNotMatch(c.scenario + " " + c.personality + " " + c.system_extra, /Oh Manon/);
     const spouse = ((c.scenario.match(/Conjoint\s*:\s*([^\n]+)/i) || [])[1] || "").trim();
     if (spouse) assert.ok((c.system_extra || "").includes("mariée à " + spouse), c.id);
-    const opening = ((c.scenario.match(/🏠 Scénario de départ\n([\s\S]*?)(?=\n\n(?:🤫|💬|🎬|🧭))/) || [])[1] || "").trim();
-    assert.equal(c.greeting, opening, c.id);
+    // L'accueil est le texte écrit (une action, des paroles), pas le résumé du scénario : ce test exigeait l'inverse, et
+    // vingt secrétaires s'ouvraient sur « Elle entre avec un dossier à signer… »
+    assert.match(c.greeting, /^\*[^*]+\*/, c.id); assert.ok(c.greeting.replace(/\*[^*]*\*/g, "").trim().length > 8, c.id);
+    assert.ok(c.scenario.includes("💜 Scénario : " + c.title), c.id);
   }
 });
 
@@ -82,7 +84,7 @@ test("all 60 professional profiles keep one canonical spouse identity and the ac
     assert.ok(c.secret_affair.includes(personalPhrase + spouse), c.id + ": secret affair spouse mismatch");
     if (c.role_hint !== "collegue") assert.ok(c.scenario.includes(personalPhrase + spouse), c.id + ": scenario spouse mismatch");
     assert.ok(c.system_extra.toLowerCase().includes(("tu es mariée à " + spouse).toLowerCase()), c.id + ": system spouse mismatch");
-    const opening = (c.scenario.split("🏠 Scénario de départ\n")[1] || "").split("\n\n")[0].trim().replace(/\s+/g, " ");
+    const opening = c.greeting.trim().replace(/\s+/g, " ");
     const active = ((c.system_extra.match(/SCÈNE ACTIVE[^:\n]*:\s*([^\n]+)/i) || [])[1] || "").trim();
     assert.equal(active, opening, c.id + ": stale system opening");
   }
@@ -103,9 +105,9 @@ test("the Audacieuse filter combines 110 existing, 40 authorized professional an
   assert.equal(new Set(audacious.map((c) => c.id)).size, 110);
   assert.equal(new Set(direct.map((c) => c.id)).size, 110);
   for (const c of expanded) {
-    assert.ok(c.opening_action, c.id + ": missing opening action");
-    assert.ok(c.scenario.includes(c.opening_action), c.id + ": action missing from scenario");
-    assert.ok(c.greeting.includes(c.opening_action), c.id + ": action missing from greeting");
+    // L'initiative est dans l'accueil lui-même (avant : une phrase « Elle vient… » collée dans ses paroles)
+    assert.ok(!c.opening_action && c.greeting.startsWith("*" + c.name.split(" ")[0] + " "), c.id);
+    assert.match(c.greeting, /\*\n« [\s\S]{15,} »$/, c.id);
   }
   const authorized = w.LEA_CAST_MARRIED.filter((c) => c.id.startsWith("married_collegue_") && Number(c.id.slice(-2)) <= 20 || c.id.startsWith("married_secretaire_") && Number(c.id.slice(-2)) >= 21);
   assert.equal(authorized.length, 40);

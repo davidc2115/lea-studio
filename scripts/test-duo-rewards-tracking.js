@@ -45,6 +45,7 @@ const ctx = {
 ctx.window = ctx;
 ctx.globalThis = ctx;
 vm.runInNewContext(duosCode, ctx, { filename: "characters-duos.js" });
+for (const f of ["caractere.js", "conversation.js"]) vm.runInNewContext(fs.readFileSync(path.join(root, "public", f), "utf8"), ctx, { filename: f });
 vm.runInNewContext(nativeCode, ctx, { filename: "native-api.js" });
 
 const duos = ctx.LEA_CAST_DUOS || [];
@@ -190,7 +191,7 @@ const sysMsg = lastReq.messages[0].content;
 const sentHist = lastReq.messages.slice(1);
 
 assert.doesNotMatch(sysMsg, /VOUS ÊTES NUS/i, "« pieds nus / dos nu » ne doit pas injecter un faux état de nudité");
-assert.match(sysMsg, /SUIVI DU TOUR.*question directe/i, "Une question directe du joueur doit déclencher le suivi exact");
+assert.match(sentHist[sentHist.length - 1].content, /Il te pose une question : réponds-y franchement/, "Une question directe du joueur doit déclencher le suivi exact");
 assert.ok(sentHist.every((m) => m.content && m.content.trim().length > 0), "Les bulles d'image vides ne doivent pas polluer hist");
 assert.ok(sentHist.length >= 8 && sentHist.length <= 16, "La fenêtre hist doit garder >= 8 messages récents malgré storyUpTo et <= 16 au total (reçu " + sentHist.length + ")");
 assert.ok(sysMsg.length <= 12150, "Le prompt système complet (SYSTEM_BUDGET 11000 + turnStyle) ne doit pas gonfler : reçu " + sysMsg.length);

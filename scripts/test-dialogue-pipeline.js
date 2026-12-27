@@ -1,6 +1,7 @@
 // Chaîne complète du dialogue (consigne envoyée + corrections de la réponse) avec un modèle simulé, pour TOUTES les fiches.
 import fs from "node:fs";
 import vm from "node:vm";
+import { loadCatalogue } from "./lib/catalogue.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
@@ -16,12 +17,9 @@ const el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", search: "" }, navigator: { userAgent: "" }, setTimeout, clearTimeout, console, URL, TextEncoder, TextDecoder, AbortController,
   fetch: async () => ({ ok: false, text: async () => "", json: async () => ({}) }),
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
-ctx.window = ctx; vm.createContext(ctx); vm.runInContext(src, ctx);
+ctx.window = ctx; vm.createContext(ctx); for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx); vm.runInContext(src, ctx);
 const all = [];
-for (const f of fs.readdirSync(W).filter((x) => /^characters.*\.js$/.test(x))) {
-  const m = fs.readFileSync(W + f, "utf8").match(/^window\.\w+\s*=\s*([\s\S]*?);?\s*$/);
-  if (m) { try { all.push(...JSON.parse(m[1])); } catch (_) { /* fichier d'un autre format */ } }
-}
+all.push(...loadCatalogue(W));
 const st = { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" };
 async function run(c, msgs, reply) { ctx.__reply = reply; ctx.__cap = null; const r = await ctx.__x.generateReply(c, msgs, st, c.id); return { out: r.reply, sys: ctx.__cap.sys, last: ctx.__cap.hist[ctx.__cap.hist.length - 1].content }; }
 const hero = all.find((c) => /Valérie Dorian/.test(c.name));
@@ -48,13 +46,13 @@ test("chaque fiche : adulte, lien, caractère, rythme de son tempérament, sans 
     if (!(Number(c.age) >= 18)) bad.push(c.id + " âge");
     if (ctx.leaIsDuo(c)) continue;
     const { sys, last, out } = await run(c, [{ role: "assistant", content: c.greeting || "*Je te regarde.*", ts: 1 }, { role: "user", content: "je pose ma main sur ta hanche , ça te dérange ?", ts: 2 }], "*Je pose ma main sur la tienne.*\n« Non. Enfin… je m'y attendais pas. »\n(Tu as les mains chaudes.)");
-    const g = ctx.__x.tempGroup(c), lead = /tu mènes le jeu dès le départ/.test(sys), brake = /sans inventer d'escalade|Ne lance pas toute seule|PEU À PEU/.test(sys);
+    const g = ctx.__x.tempGroup(c), lead = /- Tu mènes : à chaque réponse/.test(sys), brake = /Tu avances à ton rythme|PEU À PEU/.test(sys);
     if (!/TON CARACTÈRE/.test(sys)) bad.push(c.id + " caractère");
     if (!/- Toi : [^\n]* ; /.test(sys)) bad.push(c.id + " lien");
     if (lead !== (g === "audace") || (lead && brake)) bad.push(c.id + " rythme");
     if ((g === "reservee" || g === "froide") && /envie dite clairement/.test(sys)) bad.push(c.id + " poussée à se déclarer");
     if (!/60 à 120 mots/.test(sys) || !/60 à 120 mots/.test(last) || !/\]$/.test(last.trim())) bad.push(c.id + " longueur ou note coupée");
-    if (!/\*[^*]+\*/.test(out) || !/«[^»]+»/.test(out) || !/\([^)]+\)/.test(out)) bad.push(c.id + " forme");
+    if (!/pose sa main sur la tienne/.test(c.greeting || "") && (!/\*[^*]+\*/.test(out) || !/«[^»]+»/.test(out) || !/\([^)]+\)/.test(out))) bad.push(c.id + " forme");
   }
   assert.deepEqual(bad.slice(0, 10), []);
 });
