@@ -8006,9 +8006,13 @@
    * Format gestes / paroles / pensées remis d'aplomb (certains modèles mélangent tout) : une action sur plusieurs lignes
    * est refermée ligne par ligne, les paroles « … » prises dans une action en sortent, un astérisque orphelin est fermé.
    */
+  // “Paroles” entre guillemets anglais → « paroles », sauf un mot cité DANS une réplique (« Tu m'appelles encore “belle-maman” ? »)
+  const curlyOut = (t) => String(t).split(/(«[^«»]*»)/).map((g) => (/^«/.test(g) ? g : g.replace(/[“]([^”\n]{2,400})[”]/g, "« $1 »"))).join("");
+  const nested = (t) => { try { return window.leaConv && window.leaConv.quoteFix ? window.leaConv.quoteFix(t) : t; } catch (_) { return t; } };
   function normalizeRpFormat(text) {
-    let s = String(text || "").replace(/\*\*([^*]+)\*\*/g, "*$1*").replace(/\r/g, "");
-    s = s.replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »").replace(/[“]([^”\n]{2,400})[”]/g, "« $1 »");
+    let s = nested(String(text || "").replace(/\*\*([^*]+)\*\*/g, "*$1*").replace(/\r/g, ""));
+    s = s.replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »");
+    s = curlyOut(s);
     // 0) « un vrai *Mr. Bean* du stress » : mot mis en valeur, pas un geste
     s = s.replace(/([a-zà-ÿ,'’] )\*([^*\n]{2,28})\*(?=[ ,.!?;…»])/g, (m, a, w) => (/^(?:je |j['’]|tu |un |une |le |la |les |mes |mon |ma |en |[a-zà-ÿ]+(?:ant|e|s) )/i.test(w) || w.trim().split(/\s+/).length > 3 || !/^[A-ZÀ-Ý]/.test(w) ? m : a + w));
     // 0b) geste glissé DANS une réplique (« Bon. *Je souris.* On y va ? ») → la réplique est ouverte et refermée autour
@@ -8353,7 +8357,8 @@
   function nanoFormat(text, earlier, maxWords) {
     const MAXW = maxWords || 115;
     // Paroles entre "guillemets droits" → « guillemets français » (sinon prises pour de la narration)
-    text = String(text || "").replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »").replace(/[“]([^”\n]{2,400})[”]/g, "« $1 »");
+    text = String(text || "").replace(/(^|[\s(])"([^"\n]{2,400})"(?=$|[\s.,!?;:)])/gm, "$1« $2 »");
+    text = curlyOut(text);
     // lettres seulement : « j ai » et « j'ai », ponctuation ou astérisques en plus ne cachent plus une copie
     const norm = (p) => String(p).toLowerCase().replace(/[^a-zà-ÿ0-9]+/g, "");
     // Paragraphes déjà écrits dans ses réponses précédentes : retirés (Nano recollait ses anciennes répliques)
@@ -9211,7 +9216,7 @@
       const endGesture = (t) => { try { return window.leaConv && !window.leaIsDuo(char) && !playerIsWoman(st) && window.leaConv.grown(char) ? window.leaConv.finish(String(t || ""), rawMsgs) : t; } catch (_) { return t; } };
       // Duo : chaque passage est corrigé pour SA femme (les corrections des personnages seuls prenaient « elle » pour « je »)
       const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), user: String((st && st.userName) || "").trim(), format: normalizeRpFormat }); } catch (_) { return t; } };
-      const unify = (t00) => { if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
+      const unify = (t000) => { const t00 = nested(t000); if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
       const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim(), age: Number(char && char.age) || 0, mate: window.leaConv.mateOf(char), kin: roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "" }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique

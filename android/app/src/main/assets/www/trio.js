@@ -360,7 +360,7 @@
       try { if (!o.woman && grown(c, messages)) t = K.finish(t, vw); } catch (_) {}
       if (B) try { t = bodyFix(t, B, i); } catch (_) {}
       const about = new RegExp("(?<![\\wÀ-ÿ])(?:" + oth + ")(?![\\wÀ-ÿ])").test(t);
-      try { if (words(t) > 8) { const k = K.clean(t, vw, { man: !o.woman && !about, other: about, keep: 7, user: o.user || "", together, seen, kinDuo: famille(c) }); if (words(k) >= Math.min(8, words(t))) t = k; } } catch (_) {}
+      try { if (words(t) > 8) { const k = K.clean(t, vw, { man: !o.woman && !about, other: about, keep: 7, user: o.user || "", together, seen, kinDuo: famille(c), names: n }); if (words(k) >= Math.min(8, words(t))) t = k; } } catch (_) {}
       return { who: s.who, text: String(t).trim() };
     }).filter((s) => s.text && words(s.text));
     // Dans la même réponse, l'une répète la réplique de l'autre (« Ne t'arrête pas. » / « Ne t'arrête pas. »)

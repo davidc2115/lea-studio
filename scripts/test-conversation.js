@@ -215,7 +215,7 @@ test("idées redites avec d'autres mots : « je suis sa mère, et pourtant », �
   const u = U("hmm"), H = [A("« Je suis la mère de ta compagne, et pourtant je reste là. » (Je ne devrais pas être là, chez toi.)"), u, A("« Tu n'es pas juste le compagnon de ma fille. » (Je viens de le dire, chez lui.)"), u, A("« Je suis sa mère, et pourtant je t'embrasse. » (Je ne devrais pas aimer ça, chez toi.)"), u];
   assert.deepEqual(J(C.worn(H)), ["lien", "lieu"]); assert.deepEqual(J(C.worn(H.slice(0, 4))), []);
   const o = C.clean("*Je pose mes lèvres dans ton cou et je guide ta main contre moi.* « Je suis sa mère, et pourtant je tremble. Là, juste là. » (Je suis sa mère, et je me donne à lui dans ton salon.)", H, P0);
-  assert.ok(!/sa mère|salon/.test(o), o); assert.match(o, /« Je tremble\. Là, juste là\. »/); assert.match(o, /\(Je me donne à lui\.\)/);
+  assert.ok(!/sa mère|salon/.test(o), o); assert.match(o, /« Je tremble\. Là, juste là\. »/); assert.match(o, /\(Je me donne à toi\.\)/);
   const n = C.note({ c: HROB, first: "Hélène", user: "David", group: "reservee", messages: H }); assert.match(n, /Déjà posé entre vous, à ne plus rappeler : votre lien de famille[^\n]*chez toi[^\n]*se construit sur autre chose/);
   // l'historique relu par le modèle n'en garde que les deux premières, la conversation affichée ne change pas
   const T = C.thin(H.concat([A("*Je souris dans ton cou.* « Je suis sa mère, et pourtant je veux rester ici avec toi cette nuit. »"), u])); assert.ok(!/sa mère/.test(T[4].content + T[6].content)); assert.match(T[0].content, /la mère de ta compagne/); assert.match(T[6].content, /Je veux rester ici/); assert.match(H[4].content, /sa mère/);
@@ -334,4 +334,28 @@ test("âge : jamais un âge de mineure transformé en âge d'adulte", () => {
 });
 test("accord : « comme si je lui appartenait » → « appartenais »", () => {
   const T = ctx.leaConv.typoFix; assert.equal(T("(Je monte comme si je lui appartenait.)"), "(Je monte comme si je lui appartenais.)"); assert.equal(T("*Elle me regardait, il fait froid.*"), "*Elle me regardait, il fait froid.*"); assert.equal(T("*Tout ce que je t'ai fait.*"), "*Tout ce que je t'ai fait.*");
+});
+const HR = [A("*Je viens te voir après ta dispute avec ma fille.*\n« Raconte-moi ce qui s'est passé entre vous. J'ai juste besoin de comprendre. »"), U("Eh biens entre , mais il b y a pas grand chose a dire tu sais belle-maman")];
+test("mot cité dans une réplique : la ponctuation et la réplique restent entières", () => {
+  const Q = ctx.leaConv.quoteFix, bon = "« Tu m'appelles encore “Belle-maman” ? Pour garder tes distances, c'est ça ? »";
+  assert.equal(Q("« Tu m'appelles encore « Belle-maman » ? Pour garder tes distances, c'est ça ? »"), bon); assert.equal(Q("« Tu m'appelles encore \"Belle-maman\" ? Pour garder tes distances, c'est ça ? »"), bon); assert.equal(Q("« Tu m'appelles encore « Belle-maman » ? Pour garder tes distances, c'est ça ?"), bon); assert.equal(Q(bon), bon);
+  for (const t of ["« Oui. » *Je ris.* « Non. »", "« Oui. » « Non. »", "*Je ris.*\n\n« Et toi ? »"]) assert.equal(Q(t), t);
+});
+test("« tu l'appelles encore belle-maman » : c'est elle qu'il appelle ainsi", () => {
+  const F = ctx.leaConv.callFix; assert.equal(F("« Tu l'appelles encore “Belle-maman”. »", HR), "« Tu m'appelles encore “Belle-maman”. »"); assert.equal(F("« Tu l'appelles encore “chérie”. »", HR), "« Tu l'appelles encore “chérie”. »"); assert.equal(F("« Tu l'appelles ce soir ? »", HR), "« Tu l'appelles ce soir ? »");
+});
+test("pensées : le joueur y est « tu », sauf quand « il » peut être un autre ou une chose", () => {
+  const T = (t) => ctx.leaConv.thinkTu("(" + t + ")", { man: true, user: "David", mate: "Marc" }).slice(1, -1);
+  const oui = { "Je repense à cet après-midi où il avait réparé la fuite sous l'évier, seul, sans un bruit.": "Je repense à cet après-midi où tu avais réparé la fuite sous l'évier, seul, sans un bruit.", "Est-ce qu'il sait seulement ce qui l'attend ?": "Est-ce que tu sais seulement ce qui t'attend ?", "Je repense à son rire quand il m'a aidée, il y a des mois.": "Je repense à ton rire quand tu m'as aidée, il y a des mois.", "J'adore le regarder quand il me prend.": "J'adore te regarder quand tu me prends.", "Il est tard, et il ne dit rien.": "Il est tard, et tu ne dis rien.", "Je suis en train de lui avouer des choses.": "Je suis en train de t'avouer des choses.", "S'il savait.": "Si tu savais." };
+  for (const k in oui) assert.equal(T(k), oui[k]);
+  for (const t of ["Mon verre, il est où ?", "Marc ne sait rien, il dort.", "Mon mari dort et il ronfle.", "Ce canapé… il en a vu d'autres.", "Je suis sa mère, et pourtant c'est lui qui me regarde.", "Elle ne sait rien, et je lui mens.", "Il me regarde et sourit.", "Il faut que je parte.", "A-t-il compris ?", "Le silence dure. Il me pèse."]) assert.equal(T(t), t);
+  assert.equal(ctx.leaConv.thinkTu("(Il me plaît.)", { man: false }), "(Il me plaît.)");
+});
+test("« raconte-moi ce qui s'est passé » : demandé une fois, plus reposé après « pas grand-chose à dire »", async () => {
+  const c = all.find((x) => x.id === "married_mere_de_ma_compagne_11"), H = HR.concat([A("*Je lâche mon sac sur la table.*\n« Elle ne mesure pas ta valeur, David. Pas vraiment. »"), U("je te regarde")]);
+  const n = (m) => ctx.leaConv.note({ c, first: "Hélène", user: "David", messages: m, state: [], hook: ctx.leaConv.hook(c, m, "David") });
+  assert.match(n(HR), /tu ne redemandes pas ce qui s'est passé[^\n]*sa fille ne mesure pas/); assert.ok(!/comprendre ce qui/.test(n(HR)));
+  assert.match(n(H), /il te laisse la main/); assert.ok(!/ne mesure pas/.test(n(H)), n(H));
+  const o = ctx.leaConv.askedFix("« Tu m'appelles encore belle-maman. »\n\n*Je passe la main dans mes cheveux et je te regarde sans ciller.*\n\n« Dis-moi vraiment ce qui s'est passé. Je t'écoute. »", H, 12); assert.ok(!/passé|écoute/.test(o), o); assert.match(o, /belle-maman/);
+  const seul = "« Dis-moi ce qui s'est passé. »"; assert.equal(ctx.leaConv.askedFix(seul, H, 12), seul); assert.match(ctx.leaConv.askedFix("« Dis-moi que tu restes. » « Oui. »", H, 1), /Dis-moi que tu restes/);
 });
