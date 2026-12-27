@@ -324,3 +324,14 @@ test("tout le catalogue : âge et mari exacts, départ et téléphone suivis, au
   const solo = all.filter((c) => !c.duo).filter((_, i) => i % 23 === 0); for (const c of solo) { const r = await ask(c, [A(c.greeting), U("je pose ma main sur ta joue"), A("*Je recule.* « Bonne nuit. » *Je quitte la pièce.*"), U("bonne nuit")]); if (!/TU ES PARTIE/.test(r.last) || /Contact en cours/.test(r.last)) bad.push(c.id + " mémo"); if ((r.out.match(/[A-Za-zÀ-ÿ]+/g) || []).length < 8) bad.push(c.id + " vide " + r.out); }
   assert.deepEqual(bad.slice(0, 8), []);
 });
+test("gestes sans verbe : une phrase entière à la place d'une pose, sans toucher aux phrases qui ont déjà leur verbe", () => {
+  const V = ctx.leaConv.verbFix;
+  assert.equal(V("*Ma main sur ton poignet.*"), "*Je pose ma main sur ton poignet.*"); assert.equal(V("*Mon souffle qui s'accroche à ton épaule.*"), "*Mon souffle s'accroche à ton épaule.*");
+  for (const t of ["*Ma main sur ta cuisse serre.*", "*Ta main sous ma jupe est une brûlure vive.*", "*Tes lèvres chaudes qui rôdent sur ma peau sont une torture douce.*", "« Ma main sur ton poignet. »", "*Je pose ma main sur ton bras.*"]) assert.equal(V(t), t);
+});
+test("âge : jamais un âge de mineure transformé en âge d'adulte", () => {
+  const F = ctx.leaConv.factFix; assert.match(F("« J'ai trente ans. »", { age: 26 }), /vingt-six ans/); assert.equal(F("« J'ai seize ans. »", { age: 26 }), "« J'ai seize ans. »");
+});
+test("accord : « comme si je lui appartenait » → « appartenais »", () => {
+  const T = ctx.leaConv.typoFix; assert.equal(T("(Je monte comme si je lui appartenait.)"), "(Je monte comme si je lui appartenais.)"); assert.equal(T("*Elle me regardait, il fait froid.*"), "*Elle me regardait, il fait froid.*"); assert.equal(T("*Tout ce que je t'ai fait.*"), "*Tout ce que je t'ai fait.*");
+});

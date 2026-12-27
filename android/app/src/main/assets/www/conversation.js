@@ -354,6 +354,8 @@
       .replace(/(?<![\wÀ-ÿ])([Jj]e )(les |la |le )?recroquevi(?:s|t|lle)(?= (?:derrière|sur|autour de) (?:une |mon |l')\s?oreille)/g, (m, a, b) => a + (b || "") + "glisse").replace(/(glisse derrière )une oreille/g, "$1mon oreille").replace(/(?<![\wÀ-ÿ])([JjTt][eu] (?:me |te )?)recroquevi(s|t)(?![\wÀ-ÿ])/g, "$1recroqueville")
       .replace(/(coup(?:e|ait|er)|manque|reprends?|reprendre|retiens|perds?) (la|ma|ta) ressource/g, (m, v, d) => v + " " + d + " respiration").replace(/(?<![\wÀ-ÿ])([Qq]uand tu m)(?:e )?(?:'auras?|e?s?er+as|auras?|seras) eue?(?![\wÀ-ÿ])/g, "$1'auras eue")
       .replace(/(?<![\wÀ-ÿ])([Dd]is|[Dd]onne|[Mm]ontre|[Ff]ais|[Pp]rends|[Rr]ends)-(le|la|les) (moi|lui|nous)(?![\wÀ-ÿ])/g, "$1-$2-$3")
+      .replace(/(?<![\wÀ-ÿ])([Jj]e (?:(?:ne|lui|te|me|le|la|les|y|en|nous|vous) |[tml]')*[a-zà-ÿ]+)ait(?![\wÀ-ÿ])/g, "$1ais")
+      .replace(/([a-zà-ÿ]), lui(?=\s*(?:[.!…]|\)|$))/g, "$1").replace(/(?<![\wÀ-ÿ])([Tt]u) (?:ne )?nous oubl(?:i?es) personne/g, "$1 n'oublies personne").replace(/(?<![\wÀ-ÿ])([Jj]e) ricoche (?:sur )?(ton|ta) ([a-zà-ÿ]+) avec mon pouce/g, "$1 tapote $2 $3 du pouce")
       // Une femme adulte ne se compare pas à une adolescente
       .replace(/,? (?:comme|telle?) (?:une |d'une )?(?:toute )?(?:jeune )?(?:adolescente?|ado|gamine?|collégienne|lycéenne|écolière|fillette|petite fille|gosse|enfant)(?: (?:amoureuse|en faute|prise en faute|de (?:seize|dix-sept|quinze|quatorze|1[0-7]) ans|qui (?:découvre|attend)[^.,!?…*»)]{0,30}))?(?= *(?:[.,;!?…*»)]|et |alors ))/gi, "").replace(/(?<![\wÀ-ÿ])([Jj]e )(serr|mass|frott|press|caress|embrass|grimp|gliss)age(?= (?:mes|mon|ma|tes|ton|ta|les|le|la|contre|sur|plus)(?![\wÀ-ÿ]))/g, "$1$2e")
       .replace(/(je te (?:regarde|vois)) comme tel(?:le)?(?![\wÀ-ÿ])/g, "$1 comme un homme").replace(/(?<![\wÀ-ÿ])([Jj])e (?:te )?baise (?:la|ta) bouche(?![\wÀ-ÿ])/g, "$1e t'embrasse à pleine bouche").replace(/à pleine bouche (plus (?:fort|longtemps|doucement))/g, "$1, à pleine bouche").replace(/(?<![\wÀ-ÿ])([Tt])u me baises? la bouche(?![\wÀ-ÿ])/g, "$1u m'embrasses à pleine bouche")
@@ -697,6 +699,7 @@
   const stemImp = (v) => fold(v).replace(/(.)\1/g, "$1").replace(/(?:ez|er|es|e|s)$/, "");
   // « Tu nous regardes. » après « je vous regarde », « Tu me fais gémir. » après « vous faisant gémir » : elle décrit au lieu de répondre
   const PARROT = /^(?:oui[ ,]+)?(?:tu (?:me|nous|m'|la|le|les|te|ne|n')|je (?:te |le |la |les |l')?(?:regarde|prends?|continue|remplace)(?![a-z]))/;
+  const TELLS = /^(?:(?:oui|moi|moi aussi|et|ah|oh)[ ,!]+)*(?:tu (?:me |la |le |nous |l'|m')?(?:penetres?|prends|touches?|baises?|caresses?|doigtes?|embrasses?|alternes?|fais (?:jouir|venir)|la fais (?:jouir|venir))(?![a-z])|j'ai (?:tes doigts|ta (?:queue|bite|main))(?![a-z])|je regarde [a-z]+ (?:se faire|jouir)|je (?:sens )?tes doigts)/;
   function polish(text, messages, o) {
     const l = talk(messages), hers = l.filter((m) => m.role === "assistant").slice(-14).map((m) => bare(m.content)), his = fold(bare((l.filter((m) => m.role === "user").pop() || {}).content || "").replace(/\([^()]*\)|\[[^\]]*\]/g, " ")).replace(/[\u2019]/g, "'");
     const keep = (o && o.keep) || 18, user = String((o && o.user) || "").trim(), nm = user && !/^le joueur$/i.test(user) ? user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
@@ -706,10 +709,12 @@
     const skey = (s) => { let f = " " + fold(s).replace(/[^a-z' ]+/g, " ") + " "; if (user) f = f.split(" " + fold(user) + " ").join(" "); return f.replace(/ (?:oui|oh|hmm+|ah|mais|alors|et|si|trop|tellement|avec toi|comme ca|encore) (?=.)/g, " ").replace(/ (?:avec toi|comme ca|encore) $/, " ").replace(/\s+/g, " ").trim(); };
     const s6 = (o && o.together || hers.slice(-6)).map((t) => new Set(saidOf(t).map(skey))), imps = new Set((his.match(/(?<![a-z])[a-z]{3,}[- ]moi(?![a-z])/g) || []).map((x) => stemImp(x.replace(/[- ]moi$/, ""))).concat((his.match(/(?:^|[,.!?…] *|alors |allez |oh |ho |oui )(?:remonte|monte|chevauche|reviens|viens|retourne-toi|approche)(?![a-z])/g) || []).map((x) => stemImp(x.replace(/^.*[ ,.!?…]/, ""))))), hisW = new Set(core(his)), yours = his.split(/[.,;!?…\n*]+/).map((x) => x.trim()).filter((x) => x.split(/\s+/).length >= 4 && /(?<![a-z])tu(?![a-z])/.test(x) && !/(?<![a-z])(?:je|j')/.test(x)).map((x) => x.replace(/[^a-z]+/g, ""));
     const plain = (s) => fold(s).replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim(), stock4 = new Set((o && o.together || hers).slice(-4).flatMap((t) => saidOf(t).map(plain)));
-    let talks = saidOf(text).filter((s) => n0(s)).length; const thoughts = hers.flatMap((t) => (t.match(/\([^()]{8,}\)/g) || []).map(core)).filter((k) => k.length);
+    // Phrase entière déjà dite plus tôt (« Le bar est éclairé, on entend les rires… » à huit messages d'écart)
+    const seen = (o && o.seen || talk(messages).filter((m) => m.role === "assistant").map((m) => bare(m.content))).slice(-24), whole = new Set(seen.flatMap((t) => saidOf(t).concat(narrOf(t))).map(plain).filter((k) => k.split(" ").length >= 6));
+    let talks = saidOf(text).filter((s) => n0(s)).length; const thoughts = hers.concat(o && o.together || []).flatMap((t) => (t.match(/\([^()]{8,}\)/g) || []).map(core)).filter((k) => k.length), sameTh = new Set(seen.flatMap((t) => (t.match(/\([^()]{8,}\)/g) || []).map(plain)).filter((k) => k.split(" ").length >= 4));
     const out = String(text).split(/(«[^»]*»|\([^()]*\))/).map((g) => {
       // La même pensée, mot pour mot ou presque, quelques réponses plus loin (« Je n'ai jamais fait ça avec un homme. »)
-      if (/^\(/.test(g)) { const k = core(g); return k.length && thoughts.some((q) => same(k, q)) && take(n0(g), -4) ? "" : g; }
+      if (/^\(/.test(g)) { const k = core(g); return (k.length && thoughts.some((q) => same(k, q)) || sameTh.has(plain(g))) && take(n0(g), -4) ? "" : g; }
       if (/^«/.test(g)) {
         const b = g.slice(1, -1).replace(/([^.!?…\n]+)([.!?…]*)(\s*)/g, (m, a, p) => {
           const n = n0(a); if (!n) return m; const f = fold(a).trim(), im = f.match(/^(?:(?:oui|alors|hmm+|oh|et|allez|vas-y)[ ,]+)*([a-z]{3,})[- ](?:moi|nous)((?:[ ,]+[a-z']+){0,2}?)(?: toutes les (?:deux|trois))?$/);
@@ -717,6 +722,9 @@
           if (im && !/\?/.test(p) && imps.has(stemImp(im[1])) && talks + (/\*/.test(text) ? 1 : 0) > 1) { talks--; left -= n; return ""; }
           const k = f.replace(nm ? new RegExp("(?<![a-z])" + fold(nm) + "(?![a-z])", "g") : /$^/, "").replace(/[^a-z]+/g, ""); if (yours.some((y) => k === y || k === "oui" + y) && talks > 1 && take(n, -8)) { talks--; return ""; }
           if (n <= 7 && !/\?/.test(p) && talks > 1 && PARROT.test(f)) { const pc = core(a); if (pc.length && pc.every((z) => hisW.has(z) || hisW.has(z.replace(/s$/, "")) || [...hisW].some((h) => h.length > 3 && z.length > 3 && h.slice(0, 5) === z.slice(0, 5))) && take(n, -8)) { talks--; return ""; } }
+          if (n >= 6 && whole.has(plain(a)) && talks > 1 && take(n, -8)) { talks--; return ""; }
+          // À deux : l'une raconte tout haut ce qu'il est en train de faire (« Tu la pénètres pendant que tu m'embrasses. »)
+          if (o && o.together && !o.kinDuo && n <= 14 && !/\?/.test(p) && talks > 1 && TELLS.test(f) && !/(?<![a-z])(?:comme|si|trop|tellement|mieux|enfin|jamais|presque)(?![a-z])/.test(f) && take(n, -8)) { talks--; return ""; }
           // « Comme ça. », seule parole de la réponse, trois fois en quatre messages : elle sort, le geste suffit
           if (n <= 4 && !/\?/.test(p) && f && STOCK.test(f.replace(/[^a-z' -]+/g, " ").trim()) && stock4.has(plain(a)) && (talks > 1 || (n0(narrOf(text).join(" ")) >= 22 && saidOf(hers[hers.length - 1] || "").length)) && take(n, -8)) { talks--; return ""; }
           const s = skey(a), w = s.split(" ").length; if (s && w <= 5 && s.length > 4 && !/\?/.test(p) && talks > 1 && s6.filter((S) => S.has(s)).length >= 2 && take(n)) { talks--; return ""; }
@@ -755,7 +763,7 @@
   function factFix(text, o) {
     let t = String(text || ""); const age = Number(o && o.age) || 0, mate = String((o && o.mate) || "").replace(/[^A-Za-zÀ-ÿ-]/g, "");
     if (age >= 18) t = t.replace(/(?<![\wÀ-ÿ])([Jj]'ai (?:déjà |bientôt |presque |plus de |pourtant )?|à )((?:\d{2})|(?:vingt|trente|quarante|cinquante|soixante|quatre-vingts?|dix)(?:[- ](?:et[- ])?[a-zà-ÿ]+){0,3}?) ans(?![\wÀ-ÿ])/g, (m, a, n, at, all) => {
-      const v = /^\d/.test(n) ? Number(n) : AGES[n.toLowerCase()]; if (!v || v === age || /bientôt|presque|plus de/.test(a) || /^à $/.test(a) && !/(?:^|[.!?…«(*,]\s*|et |mais )$/i.test(all.slice(0, at)) || /^\s*(?:de|d'|que|derrière|depuis)/.test(all.slice(at + m.length))) return m;
+      const v = /^\d/.test(n) ? Number(n) : AGES[n.toLowerCase()]; if (!v || v < 18 || v === age || /bientôt|presque|plus de/.test(a) || /^à $/.test(a) && !/(?:^|[.!?…«(*,]\s*|et |mais )$/i.test(all.slice(0, at)) || /^\s*(?:de|d'|que|derrière|depuis)/.test(all.slice(at + m.length))) return m;
       if (/^à $/.test(a)) return Math.abs(v - age) <= 4 ? a + (/^\d/.test(n) ? age : inWords(age)) + " ans" : m; return a + (/^\d/.test(n) ? age : inWords(age)) + " ans"; });
     if (mate) t = t.replace(new RegExp("(?<![\\wÀ-ÿ])([Mm])on (?:fils|frère|père|ami|ex|patron|collègue|voisin|gendre|beau-fils)(?: aîné)?,? (?=" + mate + "(?![\\wÀ-ÿ]))", "g"), "$1on mari ").replace(new RegExp("(?<![\\wÀ-ÿ])" + mate + ", mon (?:fils|frère|père|ami|ex|patron|collègue|gendre)(?![\\wÀ-ÿ])", "g"), mate + ", mon mari");
     if (o && o.kin === "mere") { const say = wordsOf(t).length; const c = t.replace(SENT, (m, a) => (/(?:j'ignore|je ne sa(?:is|vais) (?:pas|même pas)|tu (?:ignores|ne sais (?:pas|même pas))|sans (?:même )?savoir|sans que tu saches|ne te doutes pas)[^.!?]{0,30} qu(?:e|')\s?(?:ma fille est|je suis (?:sa|la) (?:mère|belle-mère)|tu es (?:le|son) (?:compagnon|copain|mari)|elle est (?:ma fille|ta (?:compagne|copine)))/i.test(a) ? "" : m)); if (c !== t && wordsOf(c).length >= Math.min(8, say)) t = tidy(c); }
@@ -805,7 +813,43 @@
       const k = String(w || w2).toLowerCase().replace("tee-", "t-"); if (bareAt >= 0 && bareAt > on && pr) return pr === "à" ? "à tes épaules" : pr === "sous" ? "sur ta peau" : pr + " ton torse";
       if (!own || k === own) return m; const f = FEMT.test(own), D = f ? "ta" : "ton"; return pr ? pr + " " + D + " " + own : (/^T/.test(d2) ? D.charAt(0).toUpperCase() + D.slice(1) : D) + " " + own; }) };
   }
+  // ---------- Poses sans verbe ----------
+  // « Ma main sur ton poignet, tes doigts sur ma hanche. », « Mon souffle qui s'accroche à ton épaule. » : une photo, pas un
+  // geste. La même revenait à chaque réponse, chez l'une puis chez l'autre.
+  const SUBJ = /(?<![\wÀ-ÿ])(?:je|tu|on|il|elle|(?<!(?:sur|de|autour de|entre|contre|à|avec|pour|chez|vers|derrière|devant) )(?:nous|vous)|ils|elles|ça|c'est)(?![\wÀ-ÿ])|(?<![\wÀ-ÿ])(?:j'|t'(?:as|es))/i;
+  const POSE = /^\s*(?:ma|mon|mes|une|ta|ton|tes|sa|son|ses|le|la|les|l')\s?[a-zà-ÿ]/i;
+  const poses = (t) => narrOf(t).filter((s) => !SUBJ.test(s)).flatMap((s) => s.split(/\s*,\s*/)).concat(narrOf(t).filter((s) => SUBJ.test(s)).flatMap((s) => s.split(/\s*,\s*/).slice(1).filter((x) => !SUBJ.test(x)))).filter((x) => POSE.test(x)).map(core).filter((k) => k.length >= 2);
+  const PREP = "sur|contre|dans|sous|autour d[eu]|le long d[eu]|au fond d[eu]|entre|en|à|au|aux|par|hors d[eu]|collée?s? (?:à|contre)|relevée?s?|remontée?s?|par terre", DETS = "ma|mon|mes|une|ta|ton|tes|sa|son|ses|le|la|les";
+  // « Ma main sur ton poignet » : un nom, une place, et rien d'autre (« Ma main sur ta cuisse serre » a son verbe)
+  const POSE1 = new RegExp("^\\s*(?:" + DETS + ") [a-zà-ÿ-]+ (?:" + PREP + ")(?: (?:(?:mon|ma|mes|ton|ta|tes|le|la|les|un|une|son|sa|ses|toi|moi) ?)?(?:[a-zà-ÿ'-]+)?(?: (?:" + PREP + "|de|du|des|à travers) [^,]{2,60})?)?\\s*$", "i");
+  // « Mon souffle qui s'accroche à ton épaule » : seulement si rien ne suit le complément
+  const QUI = new RegExp("^(\\s*(?:" + DETS + ") [a-zà-ÿ-]+(?: [a-zà-ÿ-]+)?) qui ((?:s'|se )?[a-zà-ÿ]{3,}(?:e|ent|t|d)(?: [a-zà-ÿ]+ment)?(?: (?:" + PREP + "|vers|de|du|des)(?: (?:mon|ma|mes|ton|ta|tes|le|la|les|l'|un|une|nos|notre))? ?[a-zà-ÿ'-]+(?: [a-zà-ÿ]+(?:é|ée|és|ées|ie|u|ue))?)*\\s*)$", "i");
+  /** Retire les poses déjà écrites dans les réponses récentes (de l'une ou de l'autre). */
+  function poseFix(text, recent, room) {
+    const old = recent.flatMap(poses); if (!old.length) return text; let left = room;
+    const worn1 = (x) => { if (SUBJ.test(x) || !POSE.test(x)) return false; const k = core(x), n = wordsOf(x).length; return k.length >= 2 && n <= left && old.some((q) => same(k, q)); };
+    const out = String(text || "").split(/(«[^»]*»|\([^()]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(/([^.!?…*\n]+)([.!?…]*)(\s*)/g, (m, a, p, sp) => {
+      if (!wordsOf(a).length) return m; const seg = a.split(/\s*,\s*/), free = POSE1.test(seg[0]) || QUI.test(seg[0]);
+      const kept = seg.filter((x, i) => { if (!i && !(free && seg.slice(1).every((y) => POSE1.test(y) || QUI.test(y)))) return true; if (!worn1(x)) return true; left -= wordsOf(x).length; return false; }); if (kept.length === seg.length) return m;
+      return kept.some((x) => wordsOf(x).length) ? kept.join(", ").replace(/^(\s*)([a-zà-ÿ])/, (z, b, c) => b + c.toUpperCase()) + p + sp : ""; }))).join("");
+    return out === text ? text : tidy(out.replace(/\*([ \t]*)\*/g, " "));
+  }
+  /** Ce qui reste reçoit un verbe : « Je pose ma main sur ton poignet », « Mon souffle s'accroche à ton épaule ». */
+  function verbFix(text, plainOnly) {
+    const lo = (w) => w.charAt(0).toLowerCase() + w.slice(1);
+    return String(text || "").split(/(«[^»]*»|\([^()]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(/([^.!?…*\n]+)([.!?…]*)/g, (s, a, p) => {
+      if (SUBJ.test(a) || !wordsOf(a).length) return s; const ws = (a.match(/^\s*/) || [""])[0], seg = a.slice(ws.length).split(/(\s*,\s*)/), x = seg[0];
+      if (QUI.test(x)) { for (let i = 0; i < seg.length; i += 2) seg[i] = seg[i].replace(QUI, "$1 $2"); return ws + seg.join("") + p; }
+      if (!POSE1.test(x)) return s;
+      seg[0] = x.replace(/^(Ma|Mes|Une) (mains?|doigts|paumes?) (sur|contre|dans|sous|autour d[eu]|le long d[eu]) (?=(?:ton|ta|tes|mon|ma|mes)(?![\wÀ-ÿ]))/, (m, d, w, pr) => (/^(?:sur|contre)$/.test(pr) ? "Je pose " : "Je glisse ") + lo(d) + " " + w + " " + pr + " ")
+        .replace(/^(Ma bouche|Mes lèvres|Ma joue|Mon front|Ma tête) (contre|sur) (?=(?:ton|ta|tes)(?![\wÀ-ÿ]))/, (m, w, pr) => "Je pose " + lo(w) + " " + pr + " ");
+      if (!plainOnly) seg[0] = seg[0].replace(/^(Tes doigts|Ta main|Tes mains|Ton sexe|Ta queue|Ta bite|Ton souffle|Ta bouche|Tes lèvres|Ta langue|Ton torse) (?=(?:au fond de|en|dans|sur|contre|sous|entre|autour de) (?:moi|mon|ma|mes)(?![\wÀ-ÿ]))/, (m) => "Je sens " + lo(m))
+        .replace(/^(Tes doigts|Ta main|Tes mains|Ta bouche|Tes lèvres|Ta queue) (?=(?:dans|sur|contre|entre) (?!Mon |Ma |Mes |Ton |Ta |Tes )[A-ZÀ-Ý][a-zà-ÿ-]+\s*$)/, (m) => "Je regarde " + lo(m))
+        .replace(/^(Mes fesses|Mon cul|Mon bassin|Mes hanches|Mes seins|Ma poitrine|Mon ventre|Mon épaule|Mon genou|Mes cuisses) (?:contre|collée?s? (?:à|contre)) (?=(?:toi|ton|ta|tes)(?![\wÀ-ÿ]))/, (m, w) => "Je presse " + lo(w) + " contre ");
+      return ws + seg.join("") + p; }))).join("");
+  }
   function clean(reply, messages, o) {
+    { const rec = (o && o.together || talk(messages).filter((m) => m.role === "assistant").map((m) => bare(m.content))).slice(-4); reply = verbFix(poseFix(reply, rec, Math.max(0, wordsOf(reply).length - (o && o.together ? 12 : 26))), !!(o && o.kinDuo)); }
     { const kp = Math.max(14, ((o && o.keep) || 18)), r0 = factFix(o && typeof o.man === "boolean" && !o.other ? bodyYou(reply, !o.man) : reply, o), room = () => Math.max(0, wordsOf(reply).length - kp); reply = r0; reply = sceneFacts(reply, messages, room()); reply = leadFix(reply, messages, room()); if (o && o.man && !o.other) reply = topFix(reply, messages).fix; }
     reply = twiceFix(moveFix(handFix(detFix(reply)))).replace(/(je te regarde) jouir(?: en moi)?(?![\wÀ-ÿ])/gi, "$1"); if (o && o.man) reply = thinkFix(reply); if (o && o.kin === "mere") reply = kinFix(reply);
     { const w = worn(messages), th = wornThoughts(messages); if (w.length || th.length) { const r = ideaFix(reply, w, wordsOf(reply).length - Math.max(10, (o && o.keep) || 18), null, th); if (wordsOf(r).length >= Math.min((o && o.keep) || 18, 12)) reply = r; } }
@@ -837,5 +881,5 @@
     return wordsOf(cut).length >= keep ? cut : out;
   }
 
-  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, ownFix, genderFix, youFix, typoFix, handFix, moveFix, stayFix, ideaFix, ideaLine, worn, wornLabels, newDuo, wornThoughts, wornMotifs, motifsOf, motifFix, newLine, sayLine, paceLine, pourFix, deepFix, turnOf, detFix, thinkFix, twiceFix, kinFix, askOf, mouthBusy, polish, factFix, sceneFacts, leadFix, topFix, bodyYou, mateOf, inWords, thoughtLine, owners, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
+  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, ownFix, genderFix, youFix, typoFix, handFix, moveFix, stayFix, ideaFix, ideaLine, worn, wornLabels, newDuo, wornThoughts, wornMotifs, motifsOf, motifFix, newLine, sayLine, paceLine, pourFix, deepFix, turnOf, detFix, thinkFix, twiceFix, kinFix, askOf, mouthBusy, polish, poseFix, verbFix, factFix, sceneFacts, leadFix, topFix, bodyYou, mateOf, inWords, thoughtLine, owners, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
 })();
