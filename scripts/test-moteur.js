@@ -214,6 +214,9 @@ test("à qui sont les mains : geste du joueur vu par elle, corps remis en place,
   const r2 = M.clean(H[18], Object.assign({}, o, { past: [H[14], H[16]], said: H[17], last: H[17] })); assert.doesNotMatch(r2, /Tu prends ma lèvre|sous sa paume/); assert.match(r2, /ma jupe glissant sous ta paume/);
   assert.equal(M.swapBody("*Je pose ma main sur ta cuisse, à mon tour.*", "*ma main sur ta cuisse*"), "*Je pose ma main sur ta cuisse, à mon tour.*");
   const r3 = M.clean(H[8], Object.assign({}, o, { past: [H[2], H[4], H[6]], said: H[7], last: H[7] })); assert.doesNotMatch(r3, /Personne ne me regarde comme ça depuis bien longtemps/);
+  // Racontée à la troisième personne, ou un verbe qui ressemble à un nom : rien ne change de main
+  const k1 = (t) => M.clean(t, Object.assign({}, o, { past: [], said: "x", last: "x" }));
+  for (const k of ["*Hélène fait chauffer l'huile entre ses paumes et te fait signe d'approcher.*", "*Hélène te tend le plat, son pull glissant sur son épaule.*", "« Ce qu'on fabrique la nuit, on ne le montre pas. »", "« Ce collier, je le porte pour toi. »", "« Ta lettre, je la lit en cachette ? »"]) assert.ok(k1(k).replace(/[\u00a0\u202f]/g, " ").includes(k.replace(/^[*«] ?| ?[*»]$/g, "")), k1(k));
   // Presque la même réponse deux fois : redemandée une fois, une seule
   assert.ok(M.echo(H[14], [H[10], H[12]]) >= 0.5); assert.ok(M.echo(H[16], [H[12], H[14]]) < 0.2);
   let n = 0; const w = world((b) => (isCarnet(b) ? "{}" : (n++, n === 1 ? H[14] : "*Je t'attire vers le canapé et je m'assois la première.*\n« Viens là. J'ai les jambes qui tremblent. »\n(Si Marc me voyait.)"))), key = "lea.chat." + c.id, l = [c.greeting, "Entre"].concat(H.slice(8, 14)).map((k, i) => ({ role: i % 2 ? "user" : "assistant", content: k, ts: i + 1 }));
