@@ -333,8 +333,10 @@
     if (U && U !== "le joueur") { const k = t.search(new RegExp("(?:^|\\n)\\s*\\*{0,2}\\[?" + U + "\\]?\\*{0,2}\\s*:", "i")); if (k > 30) t = t.slice(0, k); else if (k >= 0) t = t.replace(new RegExp("(?:^|\\n)\\s*\\*{0,2}\\[?" + U + "\\]?\\*{0,2}\\s*:[^\\n]*", "gi"), ""); }
     if (G) t = labels(t, o.names); else t = t.replace(new RegExp("(^|\\n)\\s*\\*{0,2}\\[?(?:" + [o.name, o.first].filter(Boolean).map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\]?\\*{0,2}\\s*:\\s*(?=\\S)", "g"), "$1");
     t = t.replace(/\*{1,2}[ \t]*\(([^()\n]*)\)[ \t]*\*{1,2}/g, "($1)"); // « *(un temps)* »
+    if (G) t = t.replace(/\(([Ee]lles? [^()\n]{3,300})\)/g, "*$1*"); // « (elle mime un casque) »
     t = stars(acts(t));
     if (o.fmt) { try { t = G ? t.split("\n").map((l) => { const m = l.match(/^(\[[^\]]+\] : )([\s\S]*)$/); return m ? m[1] + o.fmt(m[2]).replace(/\n+/g, " ") : l.trim() ? o.fmt(l) : l; }).join("\n") : o.fmt(t); } catch (_) {} }
+    if (G) t = spoken(t, o.names);
     if (o.said != null) t = hisOwn(t, o.said);
     // Phrases déjà servies
     const dup = repeats(o.past), total = words(t); let left = total;
@@ -343,6 +345,14 @@
     t = t.replace(/\s*:(\s*\*?)\s*$/, ".$1");
     t = t.replace(/\*([^*]*)\*/g, (m, i) => (/[A-Za-zÀ-ÿ0-9]/.test(i) ? m : /\n/.test(i) ? "\n" : "")).replace(/«[\s,.!?…]*»|\([\s,.!?…]*\)/g, "").replace(/^\s*\[[^\]\n]+\] :\s*$/gm, "").replace(/[ \t]+([.,…)])/g, "$1").replace(/([«(])[ \t]{2,}/g, "$1 ").replace(/[ \t]{2,}/g, " ").replace(/^[ \t]*[—–-][ \t]*$/gm, "").replace(/([*»)])[ \t]+[—–][ \t]*$/gm, "$1").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     return t;
+  }
+  /** Réplique dite dans la narration (« Estelle lève un sourcil : « Oh, chéri. » ») : rendue à celle qui vient d'être nommée. */
+  function spoken(t, names) {
+    const N = new RegExp("(?<![A-Za-zÀ-ÿ])(?:" + names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![A-Za-zÀ-ÿ])", "g");
+    return t.split("\n").map((l) => {
+      if (/^\s*\[/.test(l) || !/«[^»]+»/.test(l)) return l; const at = l.indexOf("«"), before = l.slice(0, at).replace(/[\s*]+$/, ""), said = (before.match(/[^.!?…]+[.!?…:,\s]*$/) || [""])[0], who = (said.match(N) || before.match(N) || [])[0]; if (!who || words(before) < 3) return l;
+      const star = /^\s*\*/.test(l); return (star ? "*" + before.replace(/^\s*\*/, "").replace(/\*/g, "") + "*" : before) + "\n[" + who + "] : " + l.slice(at).trim();
+    }).join("\n");
   }
   /** « **Estelle** : », « Estelle : », « *[Estelle] :* » → « [Estelle] : », et la narration sur sa propre ligne. */
   function labels(t, names) {
