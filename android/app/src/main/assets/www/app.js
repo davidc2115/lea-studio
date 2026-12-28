@@ -880,6 +880,15 @@ function formatMessageHtml(text, options) {
     return html;
   }
 
+  // Dans une scène à plusieurs : ce qu'elle fait, ce qu'elle dit, ce qu'elle pense, chacun sur sa ligne
+  function formatCast(value) {
+    const out = [];
+    (String(value || "").match(/\*[^*\n]+\*|\([^()\n]{1,300}\)|«[^»]*»[ \t.,;!?…]*|[^*(«\n]+/g) || []).forEach((g) => {
+      if (!/[A-Za-zÀ-ÿ0-9]/.test(g)) return; const k = /^\*/.test(g) ? "act" : /^\(/.test(g) ? "think" : "say", t = (k === "say" ? g : g.slice(1, -1)).trim(), p = out[out.length - 1];
+      if (p && p.k === k) p.t += k === "say" ? " " + t : " " + t; else out.push({ k, t });
+    });
+    return out.map((p) => '<div class="cast-' + p.k + '"><span class="' + { act: "action", think: "thought", say: "speech" }[p.k] + '">' + escapeText(p.t) + "</span></div>").join("");
+  }
   const parts = raw.split(/\n?@@@SPEAKER:([^@]+)@@@\n?/);
   const activeName = typeof state !== "undefined" && state.character ? String(state.character.name || "") : "";
   // Duo : chacune des deux a sa propre bulle (avant, « [Ambre] » était confondue avec « Ambre & Nora »)
@@ -907,7 +916,7 @@ function formatMessageHtml(text, options) {
     if (name === "__recit__") return '<div class="scene-line">' + formatSegments(body) + "</div>";
     // À chacune sa couleur, toujours la même ; paroles, gestes et pensées comme dans une conversation à deux
     const ci = bubbleTurns ? duoNames.indexOf(duoOf(name)) : -1;
-    if (ci >= 0) return '<div class="bubble them speaker-turn cast-turn cast-' + (ci % 5) + '"><div class="speaker"><span class="cast-dot">' + escapeText(duoNames[ci].charAt(0)) + "</span>" + escapeText(duoNames[ci]) + '</div><div class="speaker-turn-body">' + formatSegments(body) + "</div></div>";
+    if (ci >= 0) return '<div class="bubble them speaker-turn cast-turn cast-' + (ci % 5) + '"><div class="speaker"><span class="cast-dot' + (ci < 2 ? " face-" + ci : "") + '">' + escapeText(duoNames[ci].charAt(0)) + "</span>" + escapeText(duoNames[ci]) + '</div><div class="speaker-turn-body cast-body">' + formatCast(body) + "</div></div>";
     const isMain = isMainSpeaker(name);
     const formatted = formatSegments(body);
     if (!bubbleTurns) {
@@ -918,7 +927,8 @@ function formatMessageHtml(text, options) {
     const speaker = escapeText(name || activeName || "Personnage");
     const bubbleClass = isMain ? "bubble them speaker-turn speaker-main" : "bubble them speaker-turn third-party-turn";
     const bodyClass = isMain ? "speaker-turn-body" : "third-party-body";
-    return '<div class="' + bubbleClass + '"><div class="speaker">' + speaker +
+    const face = isMain ? '<span class="cast-dot face-solo">' + escapeText(String(name || activeName || "").trim().charAt(0)) + "</span>" : "";
+    return '<div class="' + bubbleClass + '"><div class="speaker">' + face + speaker +
       '</div><div class="' + bodyClass + '">' + formatted + "</div></div>";
   }
   const groups = [];
@@ -2527,9 +2537,26 @@ function renderChat() {
   });
 }
 
+/**
+ * Photo de profil sur les bulles. L'adresse de l'image est posée une seule fois, sur la conversation : une image de galerie pèse
+ * plusieurs mégaoctets et ne doit pas être recopiée dans chaque bulle. À deux, chacune a sa moitié de la photo (gauche, droite) ;
+ * si elles sont inversées sur l'image, un appui sur la pastille les échange.
+ */
+function bubbleFace(box, c) {
+  let src = ""; try { src = c ? resolveImgSrc(c.cover || (c.gallery && c.gallery[0]) || "") : ""; } catch (_) {}
+  if (src) box.style.setProperty("--ava", 'url("' + String(src).replace(/["\\\n]/g, encodeURIComponent) + '")'); else box.style.removeProperty("--ava");
+  let swap = false; try { swap = !!(c && localStorage.getItem("lea.faces." + c.id) === "1"); } catch (_) {}
+  box.classList.toggle("has-ava", !!src); box.classList.toggle("ava-swap", swap);
+  if (!box.dataset.faces) { box.dataset.faces = "1"; box.addEventListener("click", (e) => {
+    const d = e.target && e.target.closest ? e.target.closest(".cast-dot") : null, k = state.character; if (!d || !k || !box.classList.contains("has-ava") || !Array.isArray(k.duo)) return;
+    const on = !box.classList.contains("ava-swap"); box.classList.toggle("ava-swap", on); try { if (on) localStorage.setItem("lea.faces." + k.id, "1"); else localStorage.removeItem("lea.faces." + k.id); } catch (_) {} toast("Visages échangés sur les bulles.");
+  }); }
+}
+
 function paintMessages() {
   const box = $("chat-msgs");
   if (!box) return;
+  bubbleFace(box, state.character);
   const msgs = (state.chat && state.chat.messages) || [];
   // Longues conversations (200+ messages) : tout re-dessiner à chaque message figeait l'appli. On affiche les 50
   // derniers ; « messages précédents » en ajoute 50 de plus. La conversation entière reste enregistrée.
@@ -3385,11 +3412,11 @@ function renderSettings() {
           <p class="hint">Celui qui écrit d'abord ; l'autre prend le relais s'il ne répond pas.</p>
         </div>
         <div class="settings-block">
-          <label>Avant de répondre</label>
-          <div class="set-seg" id="set-nvthink-seg" data-key="nvThink">
-            ${[["off", "⚡ Direct"], ["low", "🧠 Réfléchir un peu"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.nvThink || "off") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+          <label>Relire la scène avant de répondre</label>
+          <div class="set-seg" id="set-nvthink-seg" data-key="nvReflexion">
+            ${[["auto", "✨ Auto"], ["low", "🧠 Toujours"], ["off", "⚡ Jamais"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.nvReflexion || (s.nvThink === "low" ? "low" : "auto")) === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
           </div>
-          <p class="hint">« Réfléchir un peu » : le modèle relit la scène avant d'écrire. Plus lent de quelques secondes ; à essayer si les lieux ou les positions se mélangent.</p>
+          <p class="hint">Le modèle relit la scène avant d'écrire : à qui tu parles, qui est où, ce qui a déjà été dit. Quelques secondes de plus. « Auto » : oui dans les conversations et les scènes à plusieurs, non pendant une scène intime à deux.</p>
         </div>
       </div>
       <div class="section">
@@ -3644,7 +3671,7 @@ function renderSettings() {
         userGender: (() => { const b = document.querySelector("#set-gender-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.userGender || "homme"); })(),
         chatEngine: ($("set-model") && $("set-model").value) || "gemini",
         nvModel: (() => { const b = document.querySelector("#set-nvmodel-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.nvModel || "super"); })(),
-        nvThink: (() => { const b = document.querySelector("#set-nvthink-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.nvThink || "off"); })(),
+        nvReflexion: (() => { const b = document.querySelector("#set-nvthink-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.nvReflexion || "auto"); })(),
         promptV1: false,
       });
       saveSettings(next);

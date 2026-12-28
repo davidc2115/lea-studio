@@ -74,6 +74,8 @@
     return { intimate, score: s, at: s < 8 ? 0 : s < 22 ? 1 : 2, hurt: his.slice(-3).some((t) => RUDE.test(t)), opened: his.length > 0 && CONF.test(his[his.length - 1]) };
   }
   function arcOf(c, group) { const v = V(), f = v ? v.family(c, group) : ""; return group === "audace" ? "audace" : ARC[f] || { reservee: "timide", froide: "froide", douce: "douce", vive: "vive" }[group] || "douce"; }
+  /** Le même constat, sans texte : { arc, at (0 à 2), intimate, hurt }. */
+  function closeness(c, group, messages) { const s = stageOf(messages), a = arcOf(c, group); return { arc: a, at: s.at === 2 && !s.intimate && /^(?:timide|froide|trouble)$/.test(a) ? 1 : s.at, intimate: s.intimate, hurt: s.hurt }; }
   function evolution(c, group, messages) {
     const s = stageOf(messages), a = arcOf(c, group);
     // Quinze messages de conversation ne suffisent pas : une réservée ne « prend les devants » qu'après une vraie intimité
@@ -1064,5 +1066,5 @@
     return wordsOf(cut).length >= keep ? cut : out;
   }
 
-  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, ownFix, genderFix, youFix, typoFix, handFix, moveFix, stayFix, ideaFix, ideaLine, worn, wornLabels, newDuo, wornThoughts, wornMotifs, motifsOf, motifFix, newLine, sayLine, paceLine, pourFix, deepFix, turnOf, detFix, thinkFix, twiceFix, kinFix, askOf, mouthBusy, polish, poseFix, verbFix, quoteFix, callFix, outfit, moves, askOut, clothFix, dressFix, earlyFix, startWear, thinkTu, askedFix, factFix, sceneFacts, leadFix, topFix, bodyYou, mateOf, inWords, thoughtLine, owners, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
+  window.leaConv = { character, closeness, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, ownFix, genderFix, youFix, typoFix, handFix, moveFix, stayFix, ideaFix, ideaLine, worn, wornLabels, newDuo, wornThoughts, wornMotifs, motifsOf, motifFix, newLine, sayLine, paceLine, pourFix, deepFix, turnOf, detFix, thinkFix, twiceFix, kinFix, askOf, mouthBusy, polish, poseFix, verbFix, quoteFix, callFix, outfit, moves, askOut, clothFix, dressFix, earlyFix, startWear, thinkTu, askedFix, factFix, sceneFacts, leadFix, topFix, bodyYou, mateOf, inWords, thoughtLine, owners, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
 })();

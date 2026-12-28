@@ -6381,7 +6381,8 @@
   // bloqués 90 s en file d'attente : en dernier
   const NV_PREFER = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "deepseek-ai/deepseek-v4-pro", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
   /** Réglages > NVIDIA : modèle de dialogue (super / ultra) et réflexion courte avant de répondre. */
-  function nvPref() { const st = settings() || {}; return { model: String(st.nvModel || "super"), think: String(st.nvThink || "off") }; }
+  function nvPref() { const st = settings() || {}; // « auto » : réflexion courte pour les conversations et les scènes à plusieurs, réponse directe pendant une scène intime (plus vive)
+    const k = String(st.nvReflexion || (st.nvThink === "low" ? "low" : "auto")); return { model: String(st.nvModel || "super"), think: /^(?:auto|low|off)$/.test(k) ? k : "auto" }; }
   async function nvidiaModels(key) {
     // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
     // Seuls les modèles ÉPROUVÉS (ont répondu ET accepté le registre adulte au test) servent aux conversations :
@@ -9660,6 +9661,7 @@
     // Journal de toute l'histoire, passages anciens dont il reparle : calculés sur le téléphone, aucun appel en plus
     x.long = (before, room) => { if (!window.leaLong) return ""; const q = said + " " + String((lastA && lastA.content) || "").replace(/\*[^*]*\*/g, " ").slice(0, 400);
       return window.leaLong.block(charId, rawMsgs, before, q, eng, { cap: room.long, recall: room.recall, size: room.size }).replace(/^JOURNAL DE TOUTE L'HISTOIRE \([^)]*\)\n/, duo ? "" : "(« Toi » = " + first + ", « Lui » = " + user + ")\n").replace(/PASSAGES ANCIENS LIÉS À CE QU'IL DIT \([^)]*\)/, "Mot pour mot, les passages dont " + (pw ? "elle" : "il") + " reparle :").replace(/(^|→ |- )Toi : /gm, duo ? "$1Elles : " : "$1Toi : "); };
+    x.acting = acting;
     // Après : combien de réponses depuis la fin (0 : c'est maintenant que tout retombe)
     { let k = -1; for (let i = PH.length - 1; i >= 0 && /^(?:apres|climax)$/.test(PH[i]); i--) k = i; if (k >= 0) { x.after = { n: msgs.slice(k).filter((m) => m.role === "assistant").length }; } }
     // Son corps intime n'est donné qu'une fois la scène devenue intime : avant, le modèle trouvait moyen d'en parler
@@ -9685,7 +9687,7 @@
     if (duo) {
       const n = D.names(c), all = D.members(c), rel = (sc.match(/Relation\s*:\s*([^\n]+)/) || [])[1] || "", firsts = all.map((p) => String(p.name || "").split(" ")[0]);
       x.frank = !kin && c.blood_relation !== true && D.grown(c) && !/soeurs|tante/i.test(String(c.duo_type || "")); x.tender = x.frank;
-      x.members = all.map((p, i) => { const s = D.solo(c, i), g = tempGroup(s); let arc = ""; try { arc = K.evolution(s, g, D.view(msgs, i, n)); } catch (_) {} return { c: s, first: firsts[i], group: g, trait: pov(s.trait), job: pov(s.role), tier: T.tier(s, g, past), arc }; });
+      x.members = all.map((p, i) => { const s = D.solo(c, i), g = tempGroup(s); let near = null; try { near = K.closeness(s, g, D.view(msgs, i, n)); } catch (_) {} return { c: s, first: firsts[i], group: g, trait: pov(s.trait), job: pov(s.role), tier: T.tier(s, g, past), near }; });
       x.between = pov(rel); x.link = pov(section(/Lien avec toi\s*\n/));
       x.story = pov(section(/Leur histoire\s*\n/).split(/(?<=[.!?…])\s+/).filter((q) => !firsts.some((f) => new RegExp("^" + f + "[^:.]{0,60}\\d+ ans[^:.]{0,60}:").test(q))).join(" "));
       x.mood = pov(section(/Dynamique\s*\n/).split(/(?<=[.!?])\s+/).filter((q) => !/Cadre adulte|dire non|«\s*non\s*»|un non |consensuel/i.test(q)).join(" "));
@@ -9704,9 +9706,12 @@
     const nature = (pers.match(/temp[ée]rament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
     if (!nature) x.persona = pov(pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "")).slice(0, 700);
     x.stage = low1(pov(nature)).split(/(?<=[.;:])\s/)[0].replace(/[.;:\s]+$/, "").slice(0, 110) || String(c.temperament || "").replace(/_/g, " ");
-    try { x.arc = K.evolution(c, tg, msgs); } catch (_) {}
+    try { x.arc = MT.nearer(K.closeness(c, tg, msgs), pw); } catch (_) {}
     x.secret = pov(((String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,620})/i) || [])[1] || "").replace(/\s+/g, " "));
     if (window.leaProfil) { try { x.profile = his(window.leaProfil.lines(st, c, profilCtx(c, role))); } catch (_) {} } else if (st && st.userBio) x.profile = [String(st.userBio).slice(0, 400)];
+    // Rappel court de qui est qui, à la fin de la demande : au dixième message, elle parlait à « Hélène », sa propre personne
+    { const k = String(KIN[role] || "").replace(/^tu es (?=la |le |l'|sa |son )/, ""), sp = String(c.spouse_name || "").trim(), own = /^[A-ZÀ-Ý][a-zà-ÿ-]+$/.test(sp), mate = ((x.profile || []).join(" ").match(/\(([A-ZÀ-Ý][a-zà-ÿ-]+) n'est PAS/) || [])[1] || "";
+      x.roles = [/^vous venez/.test(k) ? "qui " + (pw ? "la" : "le") + " rencontre tout juste" : k && !/^tu /.test(k) ? k.split(/ : | \(/)[0].toLowerCase() : "", own ? "mariée à " + sp : ""].filter(Boolean).join(", "); x.absents = [mate, own ? sp : ""].filter((z, i, l) => z && z !== first && z !== user && l.indexOf(z) === i); }
     const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1] || "", started = Array.isArray(c.tags) && c.tags.indexOf("réveil coquin") >= 0;
     const scen = scenarioForPrompt(c).split(/🤫|Élément personnel|Secret\s*:|💬\s*Dynamique/)[0].replace(/Rôle\s*:[^\n]*\n?|Conjoint\s*:[^\n]*\n?|🔗 Lien avec toi[\s\S]*?(?=🏠|$)/g, "").replace(/🏠\s*Scénario de départ\s*/, "").replace(/\s+/g, " ").trim();
     const mood = pov(dyn.replace(/([.!?…])[^.!?…]*$/, "$1").replace(/Cadre adulte[^.]*\.?/i, "").split(/(?<=[.!?])\s+/).filter((q) => !/(?:Ne décide jamais|Le personnage prend|respecte (?:une gêne|immédiatement)|chacun peut faire machine arrière|garde l'initiative et reste dans la scène|n'est pas un refus ; un non clair|prend des initiatives concrètes liées|peu[tx] lui parler, (?:la|le|te|se) rapprocher|prend l'initiative de la conversation et peut flirter)/i.test(q)).join(" ").trim());
@@ -9763,17 +9768,22 @@
     const errors = []; let weak = null;
     for (const eng of order) {
       try {
-        const x = moteurCtx(char, messages, st, charId, eng), q = MT.build(x), names = x.members ? x.members.map((p) => p.first) : [];
+        const x = moteurCtx(char, messages, st, charId, eng); x.think = eng === "nvidia" && !x.cue && (nvPref().think === "low" || nvPref().think === "auto" && (duo || !x.acting));
+        const q = MT.build(x), names = x.members ? x.members.map((p) => p.first) : [];
         // Sans clé NVIDIA (moteurs à quota) : le carnet reste écrit à la suite de la réponse, une seule demande par message
         const inline = !keys.nvidia.length && !x.cue, sys = q.system + (inline ? "\n\n" + (duo ? window.leaDuo.memoryRule(window.leaDuo.names(char)) : window.leaConv.memoryRule()) : "");
-        const ask = (skip) => eng === "nvidia" ? callNvidia(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 750, think: nvPref().think === "low", skip })
+        const ask = (skip) => eng === "nvidia" ? callNvidia(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 750, temperature: 0.8, think: !skip.length && x.think, skip })
           : eng === "groq" ? callGroq(keys.groq, sys, q.messages, { maxTokens: 950, skipOss: true }) : eng === "gemini" ? callGemini(keys.gemini, sys, q.messages) : callOpenAI(keys.openai, sys, q.messages);
         let out = extractMemoryEnvelope(await ask([]));
         if (isRefusalReply(out.reply) && eng === "nvidia") { const used = String(window.__leaLastModel || ""); try { out = extractMemoryEnvelope(await ask([used])); } catch (_) {} }
         if (isRefusalReply(out.reply)) { errors.push(eng + ": refus du modèle"); continue; }
-        const raw = trimToLastSentence(String(out.reply || "")), past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
+        const past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content);
+        // La réponse recopie la précédente (« Ma main se glisse dans tes cheveux, je tire un tout petit peu… », deux fois de suite) : c'est une
+        // réponse ratée, redemandée une seule fois
+        if (eng === "nvidia" && !x.cue && past.length > 1) { const e1 = MT.echo(out.reply, past); if (e1 >= 0.5) { const m = q.messages[q.messages.length - 1], keep = m.content; m.content += "\n[Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = extractMemoryEnvelope(await ask([])); if (o2.reply && !isRefusalReply(o2.reply) && MT.echo(o2.reply, past) < e1) out = o2; } catch (_) {} m.content = keep; } }
+        const raw = trimToLastSentence(String(out.reply || "")), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
@@ -9798,7 +9808,7 @@
       if (me.refus && !/refus|(?<![a-zà-ÿ])(?:non|pas|stop)(?![a-zà-ÿ])|attend|arr[êe]t|repouss|déclin/i.test(flatE(me.refus))) me.refus = "";
       const g = (k, n) => clipE(me[k], n);
       mergeEtat(charId, me);
-      if (sep) { const e = loadEtat(charId), duo = !!window.leaIsDuo(char); e.sc = { at: window.leaMoteur.mark(reply), lieu: g("lieu", 160), position: g("position", 420), elle: g("elle_porte", 420), lui: g("il_porte", 220), acte: g("acte", 200) };
+      if (sep) { const e = loadEtat(charId), duo = !!window.leaIsDuo(char); e.sc = { at: window.leaMoteur.mark(reply), lieu: g("lieu", 160), position: g("position", 420), mains: g("mains", 260), elle: g("elle_porte", 420), lui: g("il_porte", 220), acte: g("acte", 200) };
         // Le carnet lit toute la scène : sa tenue remplace les vêtements devinés par mots-clés
         if (e.sc.elle && !duo) { e.tenue_etat = {}; e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((z) => fold1(e.sc.elle + " " + e.sc.lui).indexOf(fold1(String(z).replace(/^lui : /, "")).split(" ")[0]) < 0 || /retir|enlev|au sol|par terre|sans |ote/.test(fold1(e.sc.elle + " " + e.sc.lui))); }
         try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} }

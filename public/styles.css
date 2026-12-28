@@ -424,10 +424,24 @@ main {
 /* Scène à plusieurs : une bulle par femme, une couleur par femme ; le reste comme dans une conversation à deux */
 .cast-0 { --who: #c4a5ff; } .cast-1 { --who: #ff8fc7; } .cast-2 { --who: #86e0a8; } .cast-3 { --who: #ffb570; } .cast-4 { --who: #ff9a9a; }
 .chat-msgs .bubble.cast-turn { width: 100%; max-width: 100%; box-sizing: border-box; border-left: 3px solid var(--who); margin: 0 0 8px; }
-.chat-msgs .bubble.cast-turn .speaker { color: var(--who); font-size: .95em; gap: 7px; margin-bottom: 6px; }
-.cast-dot { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--who); color: #1a0a2e; font-weight: 800; font-size: 12px; line-height: 1; }
+.chat-msgs .bubble.cast-turn .speaker { color: var(--who); font-size: 1em; gap: 9px; margin-bottom: 7px; }
+.cast-dot { position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--who, #c4a5ff); color: #1a0a2e; font-weight: 800; font-size: 16px; line-height: 1; box-shadow: 0 0 0 2px var(--who, #c4a5ff); }
+.cast-dot[class*="face-"]::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background-image: var(--ava, none); background-repeat: no-repeat; }
+.cast-dot.face-solo::after { background-size: 150% auto; background-position: 50% 6%; }
+.cast-dot.face-0::after { background-size: 230% auto; background-position: 12% 9%; }
+.cast-dot.face-1::after { background-size: 230% auto; background-position: 88% 9%; }
+.ava-swap .cast-dot.face-0::after { background-position: 88% 9%; }
+.ava-swap .cast-dot.face-1::after { background-position: 12% 9%; }
+.chat-msgs .bubble .speaker:has(.cast-dot) { gap: 9px; margin-bottom: 7px; font-size: .95em; }
 [data-theme="light"] .cast-0 { --who: #6d3fd1; } [data-theme="light"] .cast-1 { --who: #c2307f; } [data-theme="light"] .cast-2 { --who: #1f7a45; } [data-theme="light"] .cast-3 { --who: #a65300; } [data-theme="light"] .cast-4 { --who: #b83232; }
-[data-theme="light"] .chat-msgs .bubble.cast-turn { border-left-color: var(--who) !important; } [data-theme="light"] .chat-msgs .bubble.cast-turn .speaker { color: var(--who); } [data-theme="light"] .cast-dot { color: #fff; }
+[data-theme="light"] .chat-msgs .bubble.them.cast-turn { border-left-color: var(--who) !important; } [data-theme="light"] .chat-msgs .bubble.cast-turn .speaker { color: var(--who); } [data-theme="light"] .cast-dot { color: #fff; }
+.chat-msgs .bubble.cast-turn { padding: 11px 14px 12px; }
+.cast-body > div + div { margin-top: 7px; }
+.cast-body .cast-act { font-size: .94em; line-height: 1.42; }
+.cast-body .cast-say { font-size: 1.03em; line-height: 1.45; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--who) 45%, transparent); }
+.cast-body .cast-say .speech { font-style: normal; }
+.cast-body .cast-think { font-size: .92em; line-height: 1.4; padding-left: 22px; position: relative; }
+.cast-body .cast-think::before { content: "💭"; position: absolute; left: 0; top: 0; font-size: .9em; }
 /* Décor ou geste commun qui ouvre la scène */
 .scene-line { margin: 2px 6px 10px; padding: 2px 0 2px 12px; border-left: 2px solid rgba(255,143,184,.35); color: var(--action); font-style: italic; line-height: 1.5; font-size: .97em; }
 .scene-line .speech { color: inherit; } .scene-line .thought { color: var(--thought); }
