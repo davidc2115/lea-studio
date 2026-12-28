@@ -5061,6 +5061,15 @@
    * lieu, position, tenues, actes, positions, refus, secrets, promesses, faits, personnes, histoire, derniers
    * événements), écriture. Les dernières informations sont en fin de consigne, au plus près de la réponse.
    */
+  /** Ce que le profil du joueur doit savoir de la fiche : lien, âge, lien de sang, inconnus. */
+  function profilCtx(c, role) {
+    const r = role === undefined ? roleKeyOf(c, String((c && c.personality) || "")) : role, kl = kinLine(c);
+    const kin = r === "mere-de-ma-compagne" ? "ta fille" : r === "belle-soeur" && /s(?:œ|oe)ur/i.test(kl) ? "ta sœur" : r === "amie-de-ta-compagne" ? "ton amie" : "";
+    const fam = !!(c && Array.isArray(c.duo) && (c.duo_blood || /^(?:jumelles?|mere-fille|soeurs|soeurs_amies|tante_et_amie)$/i.test(String(c.duo_type || ""))));
+    const age = c && Array.isArray(c.duo) ? Math.min.apply(null, c.duo.map((x) => Number(x.age) || 0)) : Number(c && c.age) || 0;
+    return { role: r, kin, grown: age >= 21 && !fam, blood: !!(c && c.blood_relation === true), stranger: r === "rencontre", duo: !!(c && Array.isArray(c.duo)), name: String((c && c.name) || "").split(" ")[0] };
+  }
+  const bioFor = (st, c) => { const b = String((st && st.userBio) || "").trim(); if (!window.leaProfil) return b; try { return window.leaProfil.bio(st, c, profilCtx(c)); } catch (_) { return b; } };
   function coreSystem(c, st, charId, histMsgs, eng, longTxt) {
     c = c || LEA; st = st || {};
     const name = String(c.name || "elle"), first = name.split(" ")[0];
@@ -5103,7 +5112,9 @@
     if (/^(?:mere-de-ma-compagne|belle-soeur|amie-de-ta-compagne)$/.test(role) && /(?:disput\w*|désaccord|tensions?|querelle)[^.\n]{0,40}(?:ta (?:compagne|femme|petite amie)|votre couple)/i.test(String(c.title || "") + "\n" + String(c.scenario || "")) && !/sépar[ée]|rupture|ancienne compagne|divorc/i.test(kinLine(c) + " " + ((String(c.scenario || "").match(/Scénario de départ\s*\n([^\n]+)/) || [])[1] || ""))) L.push("- Lui et sa compagne sont TOUJOURS ENSEMBLE : ils se sont disputés, ce n'est pas une rupture, sauf si l'histoire l'a dit depuis.");
     // Vous vous connaissez déjà (l'amie de sa fille disait « Tu t'appelles David, non ? J'ai entendu parler de toi »)
     if (role && !/^(?:rencontre|autre|duo|commercante|)$/.test(role)) L.push("- Vous vous CONNAISSEZ DÉJÀ par ce lien : tu sais qui il est et tu connais son prénom ; ne fais pas comme si tu le découvrais ou si on t'avait seulement parlé de lui.");
-    L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
+    L.push("- Le joueur : " + userName + ", " + (pw ? "une FEMME (accorde tout au féminin)" : "un HOMME (accorde tout au masculin)") + (bio && !window.leaProfil ? " — " + bio.slice(0, 260) : "") + ". Tu lui parles en « tu ». Tu ne joues JAMAIS à sa place : ni ses gestes, ni ses paroles, ni ses pensées.");
+    // Profil du joueur, case par case : ce que l'histoire de la fiche dit déjà (sa compagne, sa fille) passe avant
+    if (window.leaProfil) { try { window.leaProfil.lines(st, c, profilCtx(c, role)).forEach((x) => L.push("- " + x)); } catch (_) {} }
     // Accueil en « vous » (117 fiches, surtout des secrétaires) puis « tu » imposé dès la réponse : le passage se dit une fois
     { const g0 = (histMsgs || []).filter((m) => m && m.role === "assistant"), s0 = g0.length === 1 ? String(g0[0].content || "").replace(/\*[^*]*\*/g, " ") : "";
       if (/(?<![\wÀ-ÿ])(?:vous|votre|vos)(?![\wÀ-ÿ])/i.test(s0) && !/(?<![\wÀ-ÿ])(?:tu|te|toi|ton|ta|tes)(?![\wÀ-ÿ])/i.test(s0)) L.push("- Tu l'as vouvoyé en l'accueillant : passe au « tu » maintenant, avec naturel, en le relevant d'une demi-phrase à ta façon, puis garde le « tu »."); }
@@ -5191,7 +5202,7 @@
     add("Derniers événements", Array.isArray(e.chrono) ? e.chrono.slice(-6).join(" → ") : "");
     if (longTxt) L.push(longTxt);
     if (M.length) { L.push("MÉMOIRE DE L'HISTOIRE (état actuel ; fait foi, ne la récite pas)"); L.push(...M); }
-    L.push(C.writing({ group: tg, over: sceneOver, blood: c.blood_relation === true, grown: Number(c.age) >= 21, adult: Number(c.age) < 28, tipsy: c.blood_relation !== true && /(?:ivre|pompette|éméchée|punch)[^.\n]{0,60}(?:lucide|tête claire)/i.test([c.greeting, c.scenario, c.personality].join("\n")) }));
+    L.push(C.writing({ group: tg, woman: pw, tier: window.leaTemp ? window.leaTemp.tier(c, tg, Array.isArray(e.actes) && e.actes.length > 0) : 1, over: sceneOver, blood: c.blood_relation === true, grown: Number(c.age) >= 21, adult: Number(c.age) < 28, tipsy: c.blood_relation !== true && /(?:ivre|pompette|éméchée|punch)[^.\n]{0,60}(?:lucide|tête claire)/i.test([c.greeting, c.scenario, c.personality].join("\n")) }));
     return L.join("\n");
   }
   window.leaCoreSystem = coreSystem;
@@ -5334,7 +5345,7 @@
     return M;
   }
   function duoSystem(c, st, charId, hist, eng, longTxt) {
-    return window.leaDuo.system(c, { user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), bio: String((st && st.userBio) || "").trim(), messages: hist || [], memory: duoMemory(charId, eng, longTxt),
+    return window.leaDuo.system(c, { user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), bio: bioFor(st, c), messages: hist || [], memory: duoMemory(charId, eng, longTxt),
       long: String(longTxt || "").replace(/(^|→ |- )Toi : /gm, "$1Elles : ") });
   }
   window.leaDuoSystem = duoSystem;
@@ -5366,12 +5377,14 @@
       }
       const offAll = Array.isArray(e.retires) ? e.retires.map(String) : [], hisOff = offAll.filter((x) => /^lui : /.test(x)).map((x) => x.slice(6)), off = offAll.filter((x) => !/^lui : /.test(x));
       const te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      // « ma main sous ta jupe » : elle est encore sur elle, même si elle disait l'avoir enlevée
+      { const on = [...fold1(txt).matchAll(/(?:sous|dans|a travers|soulev\w*|relev\w*|remont\w*|retrouss\w*) (?:ta|ton) ([a-z-]+)/g)].map((z) => z[1]); if (on.length) for (let i = off.length - 1; i >= 0; i--) if (on.some((w) => fold1(off[i]).indexOf(w) === 0)) off.splice(i, 1); }
       const wr = away ? { elle: [], lui: [], off: { elle: [], lui: [] } } : C.wear(msgs), uniq = (a) => Array.from(new Set(a)), gone = (w, o) => o.concat(wr.off[w]).some((x) => x && fold1(w0).indexOf(fold1(x).split(" ")[0]) >= 0); let w0 = "";
       // Tenue décrite par le modèle (plus précise) ou, à défaut, relevée dans les messages ; ce qui a été retiré depuis en sort
       const on = (w, txt0, o) => (txt0 ? String(txt0).split(/\s*[,;·]\s*/) : wr[w]).filter((x) => { w0 = x; return x && (/(?:nue?|retiré|enlevé|baissé|ouvert)/i.test(x) || !gone(w, o)); });
       // Ce que l'histoire n'a pas dit de sa tenue est complété une fois pour toutes ; un dessous couvert est noté comme tel
       const worn0 = on("elle", e.elle_porte, off), fill = away || sc && sc.phase || Array.isArray(e.actes) && e.actes.length ? { add: [], dessous: [] } : C.outfit(char, msgs, worn0.concat(te), uniq(off.concat(wr.off.elle)));
-      const vis = worn0.filter((x) => !fill.dessous.includes(x)), isTop = fill.add[0] && !/^(?:jupe|jean|pantalon|short)/.test(fill.add[0]); if (fill.add.length) isTop ? vis.unshift(...fill.add) : vis.push(...fill.add);
+      const vis = (window.leaCoh ? window.leaCoh.dress(worn0.filter((x) => !fill.dessous.includes(x)), msgs, C.startWear(char)) : worn0.filter((x) => !fill.dessous.includes(x))), isTop = fill.add[0] && !/^(?:jupe|jean|pantalon|short)/.test(fill.add[0]); if (fill.add.length) isTop ? vis.unshift(...fill.add) : vis.push(...fill.add);
       const mine = [vis.join(", ") + (fill.dessous.length ? " (dessous, caché : " + fill.dessous.join(", ") + ")" : ""), te.join(", "), uniq(off.concat(wr.off.elle)).length ? "retiré : " + uniq(off.concat(wr.off.elle)).join(", ") : ""].filter(Boolean).join(" ; "), his = [on("lui", e.il_porte, hisOff).join(", "), uniq(hisOff.concat(wr.off.lui)).length ? "retiré : " + uniq(hisOff.concat(wr.off.lui)).join(", ") : ""].filter(Boolean).join(" ; ");
       if (mine || his) state.push("Tenues : " + [mine ? "toi, " + mine.slice(0, 220) : "", his ? "lui, " + his.slice(0, 180) : ""].filter(Boolean).join(" — ") + "." + (/retiré|baissé|ouvert|défait|descendu/.test(mine + his) || C.closeNow(msgs) ? " Ce qui est retiré le reste ; le reste est encore sur vous (pas de peau nue dessous sans l'enlever d'abord)." : "") + (fill.dessous.length ? " Un dessous ne se voit pas et ne s'enlève pas avant le vêtement qui le couvre." : ""));
       const used = []; let hook = "";
@@ -5383,9 +5396,11 @@
         const u = ((fl.match(/Gestes usés, interdits cette fois : ([^.]*)\./) || [])[1] || "").split(", ").concat(window.leaLong ? window.leaLong.usedGestures(msgs) : []).filter(Boolean); u.forEach((x) => { if (used.indexOf(x) < 0) used.push(x); });
         hook = C.hook(char, msgs, String((st && st.userName) || "").trim() || "le joueur");
       } catch (_) {}
+      const inAct = !!(sc && /^(?:acte|climax)$/.test(sc.phase)), past = !inAct && Array.isArray(e.actes) && e.actes.length > 0, kin = roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "";
+      let thread = ""; try { if (window.leaCoh) { const sn = window.leaCoh.sense(msgs, { mate: C.mateOf(char) }); if (sn) state.unshift(sn); if (!away) thread = window.leaCoh.thread(char, msgs, { turn: C.turnOf(msgs), act: inAct, kin }); } } catch (_) {}
       let phase = ""; if (over) phase = window.leaScene.phaseNote(sc);
       const refus = keptRefusals(e.refus, sc && sc.phase === "acte" && C.given(msgs)).slice(-2).join(" ; "); if (refus && sc && sc.phase) state.push("Tu as déjà refusé : " + refus + ". Tu t'en souviens.");
-      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, woman: playerIsWoman(st), humeur: e.humeur || "", away, bye: pr.bye, intimate: !away && !!(sc && sc.phase), pos: (sc && sc.pos) || "", act: (sc && sc.act) || "", initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
+      return C.note({ c: char, first, user: String((st && st.userName) || "").trim() || "le joueur", group: tg, messages: msgs, state, phase, sense, used, hook, inAct, past, thread, woman: playerIsWoman(st), humeur: e.humeur || "", away, bye: pr.bye, intimate: !away && !!(sc && sc.phase), pos: (sc && sc.pos) || "", act: (sc && sc.act) || "", initiative: !over && (tg === "audace" || tg === "vive") ? initiativeNote(msgs) : "" });
     } catch (_) { return ""; }
   }
   /** État compact pour la fin du dernier message (lu juste avant d'écrire). */
@@ -5768,7 +5783,7 @@
   function buildSystemPrompt(char, st, memory) {
     const c = char || LEA;
     const userName = (st && st.userName) || "toi";
-    const userBio = (st && st.userBio) || "";
+    const userBio = bioFor(st, c);
     const charName = c.name || "elle";
     const pw = playerIsWoman(st);
     const pg = pw ? { n: "femme", lui: "elle", il: "elle", adj: "au FÉMININ (« tu es belle, gentille, prête »)", ana: "une femme adulte (anatomie féminine)" }
@@ -9289,7 +9304,7 @@
       const duoFix = (t) => { try { return window.leaDuo.clean(dropEcho(cjkFix(t), lastUserTxt), rawMsgs, char, { woman: playerIsWoman(st), user: String((st && st.userName) || "").trim(), format: normalizeRpFormat }); } catch (_) { return t; } };
       const unify = (t000) => { const t00 = nested(t000); if (duoNew) return duoFix(t00); const t = endGesture(t00); const e = skinFix(selfLookFix(cjkFix(selfThirdFix(selfBodyFix(playerThirdFix(voiceFix(decorFix(orificeFix(dropEcho(t, lastUserTxt), lastUserTxt))))))))); const n0 = normalizeRpFormat(e); return endFix(convFix(flowFix(sceneFix(redoFix(normalizeRpFormat(nanoFormat(n0, earlierA, 130) || nanoFormat(n0, [], 130) || n0))))), earlierT); };
       // Exemple de voix recopié, commentaire sur ses propres phrases (« Je viens vraiment de dire ça ») répété
-      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim(), age: Number(char && char.age) || 0, mate: window.leaConv.mateOf(char), kin: roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "" }) : t; } catch (_) { return t; } };
+      const convFix = (t) => { try { return window.leaConv && !window.leaIsDuo(char) ? window.leaConv.clean(t, rawMsgs, { man: !playerIsWoman(st), user: String((st && st.userName) || "").trim(), age: Number(char && char.age) || 0, mate: window.leaConv.mateOf(char), c: char, group: tempGroup(char), act: /^(?:acte|climax)$/.test((sceneNow(rawMsgs) || {}).phase || ""), past: (((loadEtat(charId) || {}).actes) || []).length > 0, kin: roleKeyOf(char, String((char && char.personality) || "")) === "mere-de-ma-compagne" ? "mere" : "" }) : t; } catch (_) { return t; } };
       // Il vient d'accepter : la question « tu es prêt ? / on y va ? » est retirée de la réplique
       const accepted = /(?:\n\[|• )Il ACCEPTE/.test(lastUserRaw);
       const noReask = (t) => accepted ? String(t).replace(/«([^»]*)»/g, (q, inner) => { const k = inner.replace(/[^.!?…]*\b(tu es prêt|t'es prêt|prêt à|prête à|on y va|tu viens|ça te dit|tu veux (?:bien )?(?:venir|qu'on))[^.!?…]*\?\s*/gi, "").trim(); return k ? "« " + k + " »" : ""; }) : t;
