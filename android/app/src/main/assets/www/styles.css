@@ -421,7 +421,14 @@ main {
   border: 0;
 }
 .bubble .speaker::before { content: none; }
-/* Narration d'une scène à plusieurs : entre les bulles, sans prénom */
+/* Scène à plusieurs : une bulle par femme, une couleur par femme ; le reste comme dans une conversation à deux */
+.cast-0 { --who: #c4a5ff; } .cast-1 { --who: #ff8fc7; } .cast-2 { --who: #86e0a8; } .cast-3 { --who: #ffb570; } .cast-4 { --who: #ff9a9a; }
+.chat-msgs .bubble.cast-turn { width: 100%; max-width: 100%; box-sizing: border-box; border-left: 3px solid var(--who); margin: 0 0 8px; }
+.chat-msgs .bubble.cast-turn .speaker { color: var(--who); font-size: .95em; gap: 7px; margin-bottom: 6px; }
+.cast-dot { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--who); color: #1a0a2e; font-weight: 800; font-size: 12px; line-height: 1; }
+[data-theme="light"] .cast-0 { --who: #6d3fd1; } [data-theme="light"] .cast-1 { --who: #c2307f; } [data-theme="light"] .cast-2 { --who: #1f7a45; } [data-theme="light"] .cast-3 { --who: #a65300; } [data-theme="light"] .cast-4 { --who: #b83232; }
+[data-theme="light"] .chat-msgs .bubble.cast-turn { border-left-color: var(--who) !important; } [data-theme="light"] .chat-msgs .bubble.cast-turn .speaker { color: var(--who); } [data-theme="light"] .cast-dot { color: #fff; }
+/* Décor ou geste commun qui ouvre la scène */
 .scene-line { margin: 2px 6px 10px; padding: 2px 0 2px 12px; border-left: 2px solid rgba(255,143,184,.35); color: var(--action); font-style: italic; line-height: 1.5; font-size: .97em; }
 .scene-line .speech { color: inherit; } .scene-line .thought { color: var(--thought); }
 .bubble.speaker-turn { margin: 0 0 8px; }

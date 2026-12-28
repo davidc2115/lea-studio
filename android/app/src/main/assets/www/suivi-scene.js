@@ -136,6 +136,12 @@
     return s;
   }
 
+  /** Phase après chaque message (« acte », « climax », « apres », « ») : pour savoir où un moment intime commence et finit. */
+  function phases(messages) {
+    const l = Array.isArray(messages) ? messages : [], none = new Set(); let s = Object.assign({}, EMPTY);
+    return l.map((m, i) => { if (talk(m)) { s = step(s, m.role, m.content, i, none); if (/(?<![a-z])(?:le lendemain|quelques jours|plus tard dans la (?:soiree|journee))(?![a-z])/.test(fold(m.content))) s = Object.assign({}, EMPTY); } return s.phase; });
+  }
+
   // ---------- Présence ----------
   // « Je sors par la porte, sans me retourner », puis à la réponse suivante « je retire ma main de ton torse » : son départ
   // n'était suivi que pour quelques tournures.
@@ -319,5 +325,5 @@
   /** Un moment intime a-t-il déjà eu lieu dans cette conversation ? */
   const happened = (messages) => { const l = (Array.isArray(messages) ? messages : []).filter(talk), none = new Set(); let st = Object.assign({}, EMPTY); return l.some((m, i) => { st = step(st, m.role, m.content, i, none); return st.phase !== ""; }); };
 
-  window.leaScene = { presence, isBack: (t) => { const f = fold(clean(t)); return BACK.test(f) || HOLDS.test(f.replace(/baiser[^.!?]{0,12} (?:de la main|de loin)/, " ")); }, hasLeft: (t) => !!leftAt(fold(clean(t)).replace(/«[^»]*»|\([^()]*\)/g, " ")), hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
+  window.leaScene = { phases, presence, isBack: (t) => { const f = fold(clean(t)); return BACK.test(f) || HOLDS.test(f.replace(/baiser[^.!?]{0,12} (?:de la main|de loin)/, " ")); }, hasLeft: (t) => !!leftAt(fold(clean(t)).replace(/«[^»]*»|\([^()]*\)/g, " ")), hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
 })();
