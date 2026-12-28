@@ -70,7 +70,8 @@
     if (txt(p.signes, 90)) A.push(txt(p.signes, 90)); if (p.orient) A.push(low(lab("orient", p.orient, w)));
     return A;
   }
-  function intimate(st) { const w = woman(st), p = get(st); if (w) { const t = num(p.tour, 75, 130); return p.bonnet && /^[A-H]$/.test(p.bonnet) ? "poitrine " + (t || "bonnet ") + p.bonnet : ""; } const n = num(p.long, 8, 30), e = p.epais ? low(lab("epais", p.epais)) : ""; return n || e ? "queue" + (n ? " de " + n + " cm" : "") + (e ? ", " + e : "") : ""; }
+  function intimate(st) { const w = woman(st), p = get(st); if (w) { const t = num(p.tour, 75, 130); return p.bonnet && /^[A-H]$/.test(p.bonnet) ? "poitrine " + (t || "bonnet ") + p.bonnet : ""; } const n = num(p.long, 8, 30), e = p.epais ? low(lab("epais", p.epais)) : ""; // En mots : le nombre ressortait à voix haute, et de travers (« Vingt centimètres d'épaisseur, c'est ce qu'on dit »)
+    const t = !n ? "" : n >= 22 ? "très longue" : n >= 18 ? "longue" : n >= 15 ? "de belle taille" : n >= 12 ? "de taille moyenne" : "plutôt petite"; return n || e ? "queue " + [t, e].filter(Boolean).join(", ") : ""; }
   /** o : { role, kin (ta fille, ta sœur…), grown, blood, stranger } */
   function lines(st, c, o) {
     o = o || {}; const w = woman(st), p = get(st), s = story(c), out = [], F = facts(st), il = g(w, "il", "elle"), Il = g(w, "Il", "Elle");
