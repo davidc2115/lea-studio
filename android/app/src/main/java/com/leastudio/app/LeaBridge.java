@@ -1527,20 +1527,24 @@ public class LeaBridge {
             try {
                 String scene = loadGalleryImage(k1);
                 if (scene != null && scene.length() > 1000) {
-                    JSONObject c2 = new JSONObject(cf.toString());
-                    // Visage posé sur la scène, puis UNE image à harmoniser : avec 2 images, FLUX rendait parfois la photo du visage
+                    // Visage posé sur la scène puis harmonisé ; s'il ne s'y superpose pas (tête tournée, penchée, téléphone devant), ou si
+                    // la retouche a changé le cadrage, retouche à deux images. Deux essais au plus, sinon la scène reste telle quelle.
                     String comp = composeFaceOnto(scene, "data:image/jpeg;base64," + face0.replaceFirst("^data:image/[^;]+;base64,", ""));
-                    boolean one = comp != null && comp.length() > 1000;
-                    // « keep » : cheveux, teint et silhouette de la fiche, jamais ceux de la photo de profil
-                    c2.put("prompt", (one
-                        ? "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic."
-                        : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only give her the facial features of the woman of image 1 (same adult woman: same eyes, nose, lips and face shape). The hair is the one of image 0. Photorealistic, seamless.") + cf.optString("keep"));
-                    if (one) c2.put("faceRef", "");
-                    String k2 = cloudflareBlockingRef(c2, charId, account, token, one ? comp : scene);
-                    if (k2 != null && !k2.isEmpty()) {
-                        boolean same = sameComposition(k1, k2);
-                        try { deleteGalleryImage(same ? k1 : k2); } catch (Exception ignored) {}
-                        if (same) return k2;
+                    final boolean fits = comp != null && comp.length() > 1000;
+                    for (int go = 0; go < 2; go++) {
+                        final boolean one = fits && go == 0;
+                        JSONObject c2 = new JSONObject(cf.toString());
+                        // « keep » : cheveux, teint et silhouette de la fiche, jamais ceux de la photo de profil
+                        c2.put("prompt", (one
+                            ? "[[edit]] Edit image 0: keep it exactly as it is - same framing, pose, clothes, place, lighting, body and the same woman's face. Only blend the face naturally with the head, hair, neck and light of the photo, without visible edges. Photorealistic."
+                            : "[[edit]] Edit image 0: keep image 0 exactly as it is - same framing, pose, clothes, place, lighting, body shape and bust size. Only give her the facial features of the woman of image 1 (same adult woman: same eyes, nose, lips and face shape). The hair is the one of image 0. Photorealistic, seamless.") + cf.optString("keep"));
+                        if (one) c2.put("faceRef", "");
+                        String k2 = cloudflareBlockingRef(c2, charId, account, token, one ? comp : scene);
+                        if (k2 != null && !k2.isEmpty()) {
+                            boolean same = sameComposition(k1, k2);
+                            try { deleteGalleryImage(same ? k1 : k2); } catch (Exception ignored) {}
+                            if (same) return k2;
+                        }
                     }
                 }
             } catch (Exception ignored) {}
@@ -1861,20 +1865,19 @@ public class LeaBridge {
         return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o);
     }
 
-    /** Boîte du visage (coordonnées de l'image), un seul visage net, sinon null. */
     /**
      * Détection plus tenace pour les plein pied : si le visage (petit) n'est pas trouvé sur l'image
      * entière, on cherche dans la moitié haute agrandie. Sans ça la passe « visage net » était
      * sautée et le visage restait flou.
      */
-    private static android.graphics.RectF detectFaceRectDeep(android.graphics.Bitmap src) {
-        android.graphics.RectF r = detectFaceRect(src);
+    private static float[] detectFaceDeep(android.graphics.Bitmap src) {
+        float[] r = detectFace(src);
         if (r != null || src == null) return r;
         android.graphics.Bitmap top = null;
         try {
             int h = Math.round(src.getHeight() * 0.55f);
             top = android.graphics.Bitmap.createBitmap(src, 0, 0, src.getWidth(), h);
-            return detectFaceRect(top); // mêmes coordonnées (crop en haut à gauche)
+            return detectFace(top); // mêmes coordonnées (crop en haut à gauche)
         } catch (Throwable e) {
             return null;
         } finally {
@@ -1908,7 +1911,14 @@ public class LeaBridge {
         }
     }
 
-    private static android.graphics.RectF detectFaceRect(android.graphics.Bitmap src) {
+    /** Boîte du visage dans l'image (rognée aux bords). */
+    private static android.graphics.RectF faceBox(float[] f, int W, int H) {
+        float d = f[2], x = Math.max(0, f[0] - d * 1.6f), y = Math.max(0, f[1] - d * 2.4f);
+        return new android.graphics.RectF(x, y, x + Math.min(d * 3.2f, W - x), y + Math.min(d * 4.3f, H - y));
+    }
+
+    /** Un seul visage net : { milieu des yeux x, y, distance entre les yeux } en pixels de l'image, sinon null. */
+    private static float[] detectFace(android.graphics.Bitmap src) {
         android.graphics.Bitmap rgb = null;
         try {
             // Agrandit les petites images (visage minuscule dans un plein pied) : détection bien plus fiable
@@ -1924,12 +1934,8 @@ public class LeaBridge {
             android.graphics.PointF eyes = new android.graphics.PointF();
             faces[0].getMidPoint(eyes);
             float d = faces[0].eyesDistance();
-            double inv = 1.0 / scale;
-            double x = Math.max(0, (eyes.x - d * 1.6) * inv);
-            double y = Math.max(0, (eyes.y - d * 2.4) * inv);
-            double fw = Math.min(d * 3.2 * inv, src.getWidth() - x);
-            double fh = Math.min(d * 4.3 * inv, src.getHeight() - y);
-            return new android.graphics.RectF((float) x, (float) y, (float) (x + fw), (float) (y + fh));
+            float inv = (float) (1.0 / scale);
+            return new float[] { eyes.x * inv, eyes.y * inv, d * inv };
         } catch (Throwable e) {
             return null;
         } finally {
@@ -2036,72 +2042,6 @@ public class LeaBridge {
         return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
     }
 
-    /** Ajuste les couleurs du patch (moyenne / contraste par canal) sur la zone cible : raccord de teint invisible. */
-    private static void colorMatch(android.graphics.Bitmap patch, android.graphics.Bitmap target, int tx, int ty) {
-        int pw = patch.getWidth(), ph = patch.getHeight();
-        int[] p = new int[pw * ph];
-        patch.getPixels(p, 0, pw, 0, 0, pw, ph);
-        int x0 = Math.max(0, tx), y0 = Math.max(0, ty);
-        int x1 = Math.min(target.getWidth(), tx + pw), y1 = Math.min(target.getHeight(), ty + ph);
-        if (x1 - x0 < 4 || y1 - y0 < 4) return;
-        int[] t = new int[(x1 - x0) * (y1 - y0)];
-        target.getPixels(t, 0, x1 - x0, x0, y0, x1 - x0, y1 - y0);
-        double[] mp = new double[3], sp = new double[3], mt = new double[3], st = new double[3];
-        int np = 0;
-        // Centre seulement (le visage), pas les bords/fond
-        for (int y = ph / 4; y < ph * 3 / 4; y++) for (int x = pw / 4; x < pw * 3 / 4; x++) {
-            int c = p[y * pw + x];
-            if ((c >>> 24) < 200) continue;
-            np++;
-            for (int k = 0; k < 3; k++) { int v = (c >> (16 - 8 * k)) & 255; mp[k] += v; sp[k] += v * v; }
-        }
-        int tw = x1 - x0, th = y1 - y0, nt = 0;
-        for (int y = th / 4; y < th * 3 / 4; y++) for (int x = tw / 4; x < tw * 3 / 4; x++) {
-            int c = t[y * tw + x];
-            nt++;
-            for (int k = 0; k < 3; k++) { int v = (c >> (16 - 8 * k)) & 255; mt[k] += v; st[k] += v * v; }
-        }
-        if (np < 16 || nt < 16) return;
-        double[] gain = new double[3];
-        for (int k = 0; k < 3; k++) {
-            mp[k] /= np; mt[k] /= nt;
-            double sdp = Math.sqrt(Math.max(1, sp[k] / np - mp[k] * mp[k]));
-            double sdt = Math.sqrt(Math.max(1, st[k] / nt - mt[k] * mt[k]));
-            gain[k] = Math.max(0.7, Math.min(1.4, sdt / sdp));
-        }
-        for (int i = 0; i < p.length; i++) {
-            int c = p[i];
-            int a = c >>> 24;
-            if (a == 0) continue;
-            int[] ch = new int[3];
-            for (int k = 0; k < 3; k++) {
-                int v = (c >> (16 - 8 * k)) & 255;
-                double nv = (v - mp[k]) * gain[k] + mt[k];
-                ch[k] = (int) Math.max(0, Math.min(255, Math.round(v * 0.25 + nv * 0.75)));
-            }
-            p[i] = (a << 24) | (ch[0] << 16) | (ch[1] << 8) | ch[2];
-        }
-        patch.setPixels(p, 0, pw, 0, 0, pw, ph);
-    }
-
-    /** Masque alpha elliptique : opaque jusqu'à `solid` (fraction du rayon), puis fondu doux jusqu'au bord de l'ovale. */
-    private static void ovalMask(android.graphics.Bitmap b, float cxF, float cyF, float rxF, float ryF, float solid) {
-        int w = b.getWidth(), h = b.getHeight();
-        int[] px = new int[w * h];
-        b.getPixels(px, 0, w, 0, 0, w, h);
-        float cx = w * cxF, cy = h * cyF, rx = w * rxF, ry = h * ryF;
-        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
-            float dx = (x - cx) / rx, dy = (y - cy) / ry;
-            float d = (float) Math.sqrt(dx * dx + dy * dy);
-            float a = d <= solid ? 1f : d >= 1f ? 0f : 1f - (d - solid) / (1f - solid);
-            a = a * a * (3f - 2f * a); // smoothstep
-            int i = y * w + x;
-            int alpha = Math.round(((px[i] >>> 24) & 255) * a);
-            px[i] = (alpha << 24) | (px[i] & 0x00FFFFFF);
-        }
-        b.setPixels(px, 0, w, 0, 0, w, h);
-    }
-
     /** Masque alpha d'un carré : bords fondus sur `band` (fraction du côté). */
     private static void squareFeather(android.graphics.Bitmap b, float band) {
         int w = b.getWidth(), h = b.getHeight();
@@ -2119,36 +2059,16 @@ public class LeaBridge {
         b.setPixels(px, 0, w, 0, 0, w, h);
     }
 
-    /** Colle le visage de ref (rBox) sur target (tBox), mêmes proportions, teint raccordé, bords fondus. */
-    private static boolean pasteFace(android.graphics.Bitmap target, android.graphics.RectF tBox,
-                                     android.graphics.Bitmap ref, android.graphics.RectF rBox) {
-        int W = target.getWidth(), H = target.getHeight();
-        float gcx = tBox.centerX(), gcy = tBox.centerY();
-        // Zone = boîte du visage seule (pas de marge) : on ne colle jamais les cheveux ni le fond de la photo,
-        // sinon on obtient un effet « double exposition » (mèches fantômes, deux lignes de front).
-        float gw = tBox.width(), gh = tBox.height();
-        float gx = gcx - gw / 2, gy = gcy - gh / 2;
-        if (gx < 0 || gy < 0 || gx + gw > W || gy + gh > H) return false; // visage coupé par le bord : on ne colle pas
-        int pw = Math.max(8, Math.round(gw)), ph = Math.max(8, Math.round(gh));
-        float rW = rBox.width(), rH = rW * (gh / gw);
-        float rx = rBox.centerX() - rW / 2, ry = rBox.centerY() - rH / 2;
-        float sx0 = Math.max(0, rx), sy0 = Math.max(0, ry);
-        float sx1 = Math.min(ref.getWidth(), rx + rW), sy1 = Math.min(ref.getHeight(), ry + rH);
-        if (sx1 - sx0 < 4 || sy1 - sy0 < 4) return false;
-        android.graphics.Bitmap patch = android.graphics.Bitmap.createBitmap(pw, ph, android.graphics.Bitmap.Config.ARGB_8888);
-        try {
-            android.graphics.Canvas pc = new android.graphics.Canvas(patch);
-            float kx = pw / rW, ky = ph / rH;
-            pc.drawBitmap(ref, new android.graphics.Rect(Math.round(sx0), Math.round(sy0), Math.round(sx1), Math.round(sy1)),
-                new android.graphics.RectF((sx0 - rx) * kx, (sy0 - ry) * ky, (sx1 - rx) * kx, (sy1 - ry) * ky), FILTER);
-            colorMatch(patch, target, Math.round(gx), Math.round(gy));
-            // Ovale des traits (sourcils → menton, joue à joue), bords très progressifs
-            ovalMask(patch, 0.5f, 0.62f, 0.37f, 0.37f, 0.62f);
-            new android.graphics.Canvas(target).drawBitmap(patch, gx, gy, null);
-            return true;
-        } finally {
-            patch.recycle();
-        }
+    /** Pose le visage de `ref` sur `target` s'ils se superposent vraiment (FaceFit : échelle, inclinaison, teint). */
+    private static boolean pasteFace(android.graphics.Bitmap target, float[] t, android.graphics.Bitmap ref, float[] r) {
+        if (t == null || r == null) return false;
+        int W = target.getWidth(), H = target.getHeight(), rw = ref.getWidth(), rh = ref.getHeight();
+        int[] tp = new int[W * H], rp = new int[rw * rh];
+        target.getPixels(tp, 0, W, 0, 0, W, H);
+        ref.getPixels(rp, 0, rw, 0, 0, rw, rh);
+        if (!FaceFit.paste(tp, W, H, t, rp, rw, rh, r)) return false;
+        target.setPixels(tp, 0, W, 0, 0, W, H);
+        return true;
     }
 
     /** Colle le visage de la photo de profil sur l'image générée (bords fondus) → base64 JPEG brut, ou null. */
@@ -2158,10 +2078,7 @@ public class LeaBridge {
             gen = decodeDataUrl(generatedDataUrl, true);
             ref = decodeDataUrl(coverDataUrl, false);
             if (gen == null || ref == null) return null;
-            android.graphics.RectF gBox = detectFaceRect(gen);
-            android.graphics.RectF rBox = detectFaceRect(ref);
-            if (gBox == null || rBox == null) return null;
-            return pasteFace(gen, gBox, ref, rBox) ? jpegB64(gen, 92) : null;
+            return pasteFace(gen, detectFaceDeep(gen), ref, detectFaceDeep(ref)) ? jpegB64(gen, 92) : null;
         } catch (Throwable e) {
             return null;
         } finally {
@@ -2184,10 +2101,10 @@ public class LeaBridge {
             gen = decodeDataUrl(loadGalleryImage(genKey), true);
             ref = decodeDataUrl(coverDataUrl, false);
             if (gen == null || ref == null) return null;
-            android.graphics.RectF g = detectFaceRectDeep(gen);
-            android.graphics.RectF r = detectFaceRectDeep(ref);
-            if (g == null || r == null) return null;
+            float[] ga = detectFaceDeep(gen), r = detectFaceDeep(ref);
+            if (ga == null || r == null) return null;
             int W = gen.getWidth(), H = gen.getHeight();
+            android.graphics.RectF g = faceBox(ga, W, H);
             int side = Math.round(Math.min(Math.max(g.width(), g.height()) * 2.2f, Math.min(W, H)));
             side = Math.max(48, side);
             int cx = Math.round(g.centerX() - side / 2f), cy = Math.round(g.centerY() - side / 2f);
@@ -2197,15 +2114,14 @@ public class LeaBridge {
             new android.graphics.Canvas(crop).drawBitmap(gen, new android.graphics.Rect(cx, cy, cx + side, cy + side),
                 new android.graphics.RectF(0, 0, side0, side0), FILTER);
             float k = (float) side0 / side;
-            android.graphics.RectF gIn = new android.graphics.RectF((g.left - cx) * k, (g.top - cy) * k, (g.right - cx) * k, (g.bottom - cy) * k);
-            if (!pasteFace(crop, gIn, ref, r)) return null;
+            if (!pasteFace(crop, new float[] { (ga[0] - cx) * k, (ga[1] - cy) * k, ga[2] * k }, ref, r)) return null;
             String key2 = hordeGenerateBlocking("[[mode:face]] " + (xl ? "[[xl]] " : "") + prompt, charId, charId, jpegB64(crop, 92), hordeKey, registered,
                 xl ? Math.min(strength, 0.38) : strength, prog); // en SDXL, 0,45 changeait déjà les traits
             res = decodeDataUrl(loadGalleryImage(key2), false);
             deleteGalleryImage(key2);
             if (res == null) return null;
             // Contrôle qualité : le gros plan doit contenir exactement un visage net, sinon on garde la 1re image
-            if (detectFaceRect(res) == null) return null;
+            if (detectFace(res) == null) return null;
             patch = android.graphics.Bitmap.createBitmap(side, side, android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas pc = new android.graphics.Canvas(patch);
             pc.drawBitmap(res, null, new android.graphics.RectF(0, 0, side, side), FILTER);
@@ -2213,7 +2129,7 @@ public class LeaBridge {
             // (un fondu circulaire large superposait deux chevelures et créait des traces).
             squareFeather(patch, 0.14f);
             new android.graphics.Canvas(gen).drawBitmap(patch, cx, cy, null);
-            if (detectFaceRectDeep(gen) == null) return null; // visage abîmé ou dédoublé : on garde la 1re image
+            if (detectFaceDeep(gen) == null) return null; // visage abîmé ou dédoublé : on garde la 1re image
             String key = saveGalleryImage(charId, "data:image/jpeg;base64," + jpegB64(gen, 92));
             return key != null && key.startsWith("gallery:") ? key : null;
         } finally {

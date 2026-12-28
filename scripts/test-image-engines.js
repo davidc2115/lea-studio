@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 const R = fileURLToPath(new URL("../android/app/src/main/", import.meta.url)), W = R + "assets/www/";
-const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.__leaImg = {", "window.__b = buildPhysicalImagePrompt; window.__m = rewardMorphologyProfile; window.__leaImg = {");
+const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.__leaImg = {", "window.__b = buildPhysicalImagePrompt; window.__m = rewardMorphologyProfile; window.__l = { animeTraitTags, buildAnimeScenePrompt, buildAnimePrompt, buildDuoImagePrompt, duoFocusPrompt, duoFamily, charOneHair, lookNeg, adultSkirt, buildHordePromptFromPhysique }; window.__leaImg = {");
 const java = fs.readFileSync(R + "java/com/leastudio/app/LeaBridge.java", "utf8");
 const store = {}, el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: (i) => Object.keys(store)[i], get length() { return Object.keys(store).length; } };
@@ -233,4 +233,80 @@ test("AI Horde : une seule horloge par image, une demande jamais renvoyée en bo
   const t = new Function(wait.slice(0, wait.indexOf("/** Attend la fin")) + "; return hordeWaitText;")();
   assert.equal(t("pending:queue=812,wait=540s"), "file AI Horde, encore environ 9 min"); assert.equal(t("pending:queue=0,wait=0s"), "AI Horde la dessine…"); assert.equal(t("pending"), "");
   assert.match(src, /faceXl: \(localStorage/);
+});
+
+// ——— Le physique de la fiche doit arriver jusqu'au moteur, pour tout le catalogue ———
+const L = ctx.__l, sheet = (p) => String((p.physique && p.physique.prompt_en) || p.looks_en || "").toLowerCase().replace(/\(([^():]+):[0-9.]+\)/g, "$1");
+const people = loadCatalogue(W).flatMap((c) => (Array.isArray(c.duo) ? c.duo : [c]));
+const hairOf = (p) => (sheet(p).match(/[^,]*hair[^,]*/) || [""])[0], skinOf = (p) => (sheet(p).match(/[^,]*\bskin\b[^,]*/) || [""])[0];
+const balanced = (t) => (t.match(/\(/g) || []).length === (t.match(/\)/g) || []).length;
+
+test("manga : teint, coupe et lunettes de la fiche (« rectangular glasses » ne rend plus la peau mate)", () => {
+  let bob = 0, specs = 0;
+  for (const p of people) {
+    const t = L.animeTraitTags(p), skin = skinOf(p), hair = hairOf(p);
+    if (/\b(?:fair|pale|porcelain|ivory)\b/.test(skin)) assert.ok(!/tan skin|dark skin/.test(t), p.name + " " + skin + " → " + t);
+    if (/caramel|bronzed|olive/.test(skin)) assert.ok(!/pale skin/.test(t), p.name + " " + skin + " → " + t);
+    if (/\bbob\b/.test(hair)) { bob++; assert.ok(/bob cut/.test(t) && !/(?:^|, )(?:very )?long hair/.test(t), p.name + " " + hair + " → " + t); }
+    if (/pixie/.test(hair)) assert.ok(/short hair/.test(t) && !/hair bun|ponytail|braid/.test(t), p.name + " → " + t);
+    if (/glasses/.test(sheet(p)) && !/sunglasses/.test(sheet(p))) { specs++; assert.match(t, /glasses, (?:gold|black)-framed eyewear/, p.name); }
+  }
+  assert.ok(bob > 400 && specs > 400, bob + " " + specs);
+});
+
+test("manga d'une scène : l'essentiel du physique passe avant la scène, couleurs de cheveux fantaisie exclues", () => {
+  const sc = { nsfw: false, withMan: false, outfit: "white blouse, navy skirt", action: "sitting on a chair", place: "kitchen", extra: "", tags: "" };
+  for (const c of all) {
+    const p = L.buildAnimeScenePrompt(c, sc), [pos, neg] = p.split(" ### ");
+    assert.ok(p.length <= 2400 && balanced(pos), c.name + " " + p.length);
+    assert.ok(neg.startsWith("child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest"), c.name);
+    assert.match(neg, /pleated skirt/, c.name);
+    if (ctx.leaIsDuo(c)) continue;
+    const at = pos.indexOf("sitting on a chair"), skin = pos.search(/(?:pale|tan|light|dark|brown) skin/);
+    assert.ok(at > 0 && pos.search(/ hair\b/) < at && pos.search(/ breasts/) < at && (skin < 0 || skin < at), c.name + " " + pos);
+    assert.match(pos, /fitted pencil skirt/, c.name);
+    if (!/pink|purple|blue|green|teal|dyed|streak|violet|ros[ée]|bleu|vert|mèche/.test(String(sheet(c).match(/[^,]*hair[^,]*/g)).replace(/blue-black/g, "") + String((c.physique || {}).cheveux || "").toLowerCase().replace(/noir bleut[ée]/g, ""))) assert.match(neg, /pink hair, purple hair/, c.name);
+  }
+  assert.equal(L.adultSkirt("black pencil skirt, leather skirt, skirt suit"), "black pencil skirt, leather skirt, skirt suit");
+});
+
+test("photos : les exclusions ne contredisent jamais la fiche", () => {
+  for (const p of people) {
+    const n = L.lookNeg([p]), hair = hairOf(p), skin = skinOf(p);
+    if (/blond/.test(hair)) assert.ok(!/blonde hair/.test(n), p.name); if (/red|auburn|copper|ginger/.test(hair)) assert.ok(!/red hair/.test(n), p.name);
+    if (/black|dark brown|chocolate/.test(hair)) assert.ok(!/dark brown hair|black hair/.test(n), p.name + n);
+    if (/bob|pixie|short/.test(hair)) assert.ok(!/short hair/.test(n), p.name); if (/long back|very long/.test(hair)) assert.ok(!/long hair/.test(n), p.name);
+    if (/fair|pale|porcelain|ivory|milky/.test(skin)) assert.ok(!/pale skin/.test(n), p.name); if (/dark|ebony|brown/.test(skin)) assert.ok(!/dark skin/.test(n), p.name);
+  }
+});
+
+test("duos : les deux fiches en entier, avant la pose, avec les couleurs qu'aucune n'a en exclusion", () => {
+  let n = 0;
+  for (const c of all) {
+    if (!ctx.leaIsDuo(c) || L.duoFamily(c)) continue;
+    n++;
+    const p = L.buildDuoImagePrompt(c, "horde", { poseEn: "sitting on bar stools", placeEn: "hotel bar", outfitEn: "cocktail dresses" }), [pos, neg] = p.split(" ### ");
+    const at = pos.indexOf("sitting on bar stools");
+    for (const w of c.duo.slice(0, 2)) { const h = hairOf(w).trim(); assert.ok(h && pos.toLowerCase().indexOf(h) > 0 && pos.toLowerCase().indexOf(h) < at, c.name + " " + h + " " + pos); if (/glasses/.test(sheet(w))) assert.match(pos, /glasses:1\.2\)/, c.name); }
+    assert.ok(balanced(pos) && p.length <= 2300, c.name + p.length);
+    if (c.duo.every((w) => !/blond|golden|honey|grey|silver|white|salt|dyed/.test(hairOf(w)))) assert.match(neg, /blonde hair/, c.name);
+    const cf = L.buildDuoImagePrompt(c, "cloudflare", { pose: "assise" });
+    assert.ok(cf.length <= 1590 && /exactly two people in the picture\.$/.test(cf), c.name + cf.length);
+  }
+  assert.ok(n > 250, String(n));
+});
+
+test("duo, scène à deux : la seconde femme est décrite à côté de la première, visages dans l'image", () => {
+  const c = all.find((x) => x.id === "duo_jumelles_02"), msgs = [{ role: "user", content: "*je relève ta jupe doucement*" }];
+  const p = L.duoFocusPrompt(c, { nsfw: true, withMan: true, outfit: "", action: "", place: "hotel room", extra: "", tags: "" }, msgs), [pos, neg] = p.split(" ### ");
+  assert.match(pos, /2women/); assert.match(pos, /both faces visible/); assert.match(pos, /another adult woman right next to her on the (?:left|right)/);
+  assert.match(pos, /bob cut/); assert.match(pos, /glasses/); assert.ok(!/smaller in the background|pov hands on her/.test(pos), pos);
+  assert.match(neg, /extra hands, extra arms/); assert.ok(!/2girls, 2women/.test(neg)); assert.ok(p.length <= 2400);
+});
+
+test("visage : posé seulement s'il se superpose à celui de l'image (échelle, inclinaison)", () => {
+  assert.match(java, /if \(!FaceFit\.paste\(tp, W, H, t, rp, rw, rh, r\)\) return false;/);
+  assert.ok(!/ovalMask|private static void colorMatch/.test(java));
+  const fit = fs.readFileSync(R + "java/com/leastudio/app/FaceFit.java", "utf8");
+  assert.match(fit, /m\[0\] < MIN \|\| Math\.abs\(m\[2\]\) > Math\.toRadians\(27\)/);
 });
