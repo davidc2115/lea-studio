@@ -382,7 +382,11 @@
       // « tes mains dans les siennes » : les miennes ; « le mien qui frôle le sien » : le tien
       .replace(/(?<![\wÀ-ÿ])(le|la|les) (sien(?:ne)?s?)(?![\wÀ-ÿ])/g, (m, d, w, at) => { const l = (s.slice(0, at).match(/(?<![\wÀ-ÿ])(?:mon|ma|mes|mienn?e?s?|ton|ta|tes|tienn?e?s?)(?![\wÀ-ÿ])/gi) || []).pop() || "m"; return d + " " + w.replace("sien", /^t/i.test(l) ? "mien" : "tien"); })
       .replace(new RegExp("(?<![\\wÀ-ÿ])(sans|en) " + LE + " (quitter|lâcher|quittant|fixant|dévisageant) (des yeux|du regard)", "g"), "$1 te $2 $3")
-      .replace(new RegExp("(?<![\\wÀ-ÿ])en " + LE + " (fixant|dévisageant|regardant)(?=\\s*[.,*]|$)", "g"), "en te $1"))))).join("");
+      .replace(new RegExp("(?<![\\wÀ-ÿ])en " + LE + " (fixant|dévisageant|regardant)(?=\\s*[.,*]|$)", "g"), "en te $1")
+      // « pour le laisser venir », « sans le laisser deviner », « de son approche »
+      .replace(new RegExp("(?<![\\wÀ-ÿ])(pour|sans|à|de) " + LE + " (laisser (?:venir|faire|parler|deviner|croire|approcher|partir)|faire (?:attendre|languir|réagir|parler|taire|rire)|embrasser|provoquer|déstabiliser|rassurer|taquiner|retenir)(?![\\wÀ-ÿ])", "g"), (m, p, v) => p + " " + (/^e/.test(v) ? "t'" : "te ") + v)
+      .replace(woman ? /$^/ : /(?<![\wÀ-ÿ])(pour|avant|afin|sans|que|assez pour) qu'il (sente|sache|croie|voie|comprenne|parte|reste|vienne|remarque|devine|entende|réagisse|recule|parle|tienne|approche|regarde)(?![\wÀ-ÿ])/g, "$1 que tu $2s")
+      .replace(/(?<![\wÀ-ÿ])(de|à|par) son approche(?![\wÀ-ÿ])/g, "$1 ton approche"))))).join("");
   }
   /** Fautes de frappe et élisions du modèle : « ton torre », « je te embrasse », « Je détourne le regard, lent. » */
   function typoFix(text) {
@@ -705,7 +709,7 @@
   }
   // « Je pose mes mains sur tes épaules pour sentir ton mouvement, je relève ma jupe pour voir… » : un geste n'a pas besoin de
   // son mode d'emploi à chaque fois. Le premier « pour… » reste, les suivants sortent.
-  const POUR = /(?<=(?<![\wÀ-ÿ])(?:pose|passe|glisse|porte|serre|resserre|relève|remonte|cambre|contracte|presse|garde|écarte|agrippe|caresse|enroule|noue|appuie|saisis|attrape|prends|enfonce|creuse|incline|plaque|colle|soulève)(?![\wÀ-ÿ])[^.!?«»*;]{0,100}?),? pour (?!(?:l[ea]s? |l')(?:re)?(?:poser|guider|mettre|placer|glisser|porter|serrer))(?:(?:mieux|te|me|le|la|les|lui) |[tmls]')*[a-zà-ÿ]+(?:er|ir|re|oir)(?![\wÀ-ÿ])[^.!?«»*,;()]*?(?=\s*(?:[,.;!?…*]|$)| et (?:je |j')| (?:tandis|alors|pendant) que)/g;
+  const POUR = /(?<=(?<![\wÀ-ÿ])(?:pose|passe|glisse|porte|serre|resserre|relève|remonte|cambre|contracte|presse|garde|écarte|agrippe|caresse|enroule|noue|appuie|saisis|attrape|prends|enfonce|creuse|incline|plaque|colle|soulève)(?![\wÀ-ÿ])[^.!?«»*;]{0,100}?)(?<!(?<![\wÀ-ÿ])(?:pas|trop|assez|rien|juste|seulement|plus)),? pour (?!(?:l[ea]s? |l')(?:re)?(?:poser|guider|mettre|placer|glisser|porter|serrer))(?:(?:mieux|te|me|le|la|les|lui) |[tmls]')*[a-zà-ÿ]+(?:er|ir|re|oir)(?![\wÀ-ÿ])[^.!?«»*,;()]*?(?=\s*(?:[,.;!?…*]|$)| et (?:je |j')| (?:tandis|alors|pendant) que)/g;
   function pourFix(text, room, first) {
     let left = room, n = first ? 1 : 0; return String(text || "").split(/(«[^»]*»|\([^()]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(POUR, (m) => { const k = wordsOf(m).length; if (n++ < 1 || k > left) return m; left -= k; return ""; }))).join("");
   }

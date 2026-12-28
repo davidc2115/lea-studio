@@ -78,6 +78,10 @@ test("la main, le moment et les vêtements restent ceux de l'histoire", () => {
   const h = K.handSwap("*Je pose ma main sur ton genou.* *Je baisse le regard sur ta main qui repose sur ma cuisse.*", m, ""); assert.match(h, /ma main qui repose sur ton genou/);
   const t = [A("« Oui. »"), U("je pose ma main sur ta cuisse")], same = "*Je regarde ta main qui repose sur ma cuisse.*"; assert.equal(K.handSwap(same, t, "sur ta cuisse"), same); assert.equal(K.handSwap(same, t, ""), same);
   assert.match(K.clothes("*Je défais un bouton de ton t-shirt.*"), /soulève un peu le bas de ton t-shirt/); assert.equal(K.clothes("*Je défais un bouton de ta chemise.*"), "*Je défais un bouton de ta chemise.*");
+  assert.equal(C.youFix("*Je m'écarte d'un pas, pour le laisser venir, sans le laisser deviner que j'ai reculé.*", false), "*Je m'écarte d'un pas, pour te laisser venir, sans te laisser deviner que j'ai reculé.*");
+  assert.equal(C.youFix("*Je garde la main là, juste assez pour qu'il sente la chaleur.*", false), "*Je garde la main là, juste assez pour que tu sentes la chaleur.*");
+  assert.match(C.pourFix("*Je pose ma main là pour te sentir, je serre ta manche — pas pour te retenir, mais pour rester.*", 40), /pas pour te retenir, mais/);
+  assert.equal(C.quoteFix("« Elle a de la chance, avec toi », murmuré-je en regardant un cadre."), "« Elle a de la chance, avec toi » je murmure en regardant un cadre."); assert.equal(C.quoteFix("([« Ce pull est trop fin. »])"), "(Ce pull est trop fin.)");
   assert.ok(!/nue sous/.test(K.fix("*Je me recale contre le dossier, nue sous mes vêtements encore portés.* « Viens. »", m, {})));
   assert.match(K.sense([A("« Oui. »"), U("j'ai vu comme tu le regardais quand j'ai réparé la porte")], {}), /tu ME regardais/); assert.equal(K.sense([A("« Mon mari est là. »"), U("j'ai vu comme tu le regardais")], {}), "");
   // Jupe dite enlevée, mais il écrit « sous ta jupe » : elle la porte encore
