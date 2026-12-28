@@ -33,7 +33,7 @@ test("tous les personnages : consigne complète, courte, sans trou ni « tu » m
     const why = [];
     if (/undefined|(?<![\wÀ-ÿ])(?:null|NaN)(?![\wÀ-ÿ])|\[object/.test(s + last)) why.push("trou");
     if (s.length > 13500) why.push("trop longue " + s.length);
-    if (last.length > 900) why.push("note " + last.length);
+    if (last.length > 1050) why.push("note " + last.length);
     if (!/^Bah entre, rentre donc\n\n\[/.test(last)) why.push("dernier message");
     if (/un geste, une parole|sujet :|Je tire ta chemise|Exemple de/.test(s)) why.push("dictée");
     if (/Son corps, côté intime/.test(s) && !/queue|bite|sexe|braguette|boxer|caleçon|déshabill|suce|baise/i.test(c.greeting)) why.push("corps intime du joueur donné d'emblée");
@@ -224,6 +224,34 @@ test("à qui sont les mains : geste du joueur vu par elle, corps remis en place,
   assert.equal(n, 2); assert.match(r.reply, /J'ai les jambes qui tremblent/); await wait(100);
   // Le carnet note où sont les mains, et la note le redit
   assert.match(M.archive({ first: "Hélène", user: "David", last: [{ role: "user", content: "x" }] }).messages[0].content, /"mains" : où est chaque main à cet instant/);
+});
+
+test("ce qu'elle a commencé continue : mains suivies des deux côtés, geste oublié redemandé une fois (extrait du 28/12, 22:41)", async () => {
+  const c = by("married_mere_de_ma_compagne_11"), H = [c.greeting, "Entre"].concat(["*Je sens tes doigts glisser sous le tissu de ma jupe, plus haut, sur ma peau nue, et ton autre main qui réchauffe mes hanches. Ma bouche s'ouvre sous la tienne, et je réponds à ce baiser avec une avidité qui me surprend.*\n*Je porte mes lèvres contre ton oreille, et je murmure contre ta peau.*\n« Ne t'arrête pas. »\n*Est-ce que je suis encore moi-même, là ?*", "*j approfondis se baiser , la langue glissant contre le tien e , la mains sous ta jupe trouvant ta culotte , et lon pouce caressant ton clito*", "*Je halète contre ta bouche, et ma langue répond à la tienne. Ton pouce me fait frissonner, là où personne ne m'a touchée depuis si longtemps déjà.*\n« C'est trop… et pas assez. »\n*Ma main descend vers ta ceinture, je cherche ton poignet pour le retenir contre moi, pour sentir ce que tu veux vraiment. Je ne veux plus réfléchir maintenant.*", "*je glisse ma mains dans ta culotte , pour caresser ton clito directement hmmm Hélène*", "*Ton pouce me touche directement, sans rien entre nous, et je retiens mon souffle. Ma main quitte ta nuque pour descendre, défaire le bouton de ton pantalon, glisser sous ton vêtement. Je veux sentir ta peau contre ma paume, et ton souffle contre mon cou. Je me colle un peu plus à toi.*\n« Plus fort, David. Ne t'arrête pas. Je ne veux plus réfléchir. »\n*Marc ne m'a jamais touché comme ça.*", "*je glisse mes doigts délicatement et tendrement dans ta chatte oui Hélène*", "*Tes doigts glissent en moi, lents et certains, et je ferme les yeux. Ma respiration s'accélère contre ton cou, entrecoupée de petits soupirs que je n'arrive pas à retenir.*\n« Continue. Juste comme ça. »\n*Tu es dur, chaud, et je serre un peu pour voir ta réaction.*\n*Est-ce que je suis encore raisonnable ?*", "*je continue , gardant ce rythme avec les doigts en toi hmmm Hélène tu sens comme tu le rend dur*", "*Ton doigt remue en moi, et je sens ton membre dur contre ma hanche. Ça me serre la gorge, David. Ça me fait quelque chose que je n'ai pas nommé depuis longtemps.*\n« Tu es dur pour moi. » « Je veux que tu continues, mais je veux aussi te toucher. »\n*Je ne sais plus qui je suis, là.*"]);
+  const ms = (n) => H.slice(0, n).map((k, i) => ({ role: i % 2 ? "user" : "assistant", content: k, ts: i + 1 }));
+  const note = async (n, reply, ch) => { const w = world((b) => (isCarnet(b) ? "{}" : reply || "*Je t'embrasse.*\n« Viens là, je ne te lâche plus. »\n*Ma main ne te quitte pas.*")), k = ch || c, l = ms(n); w.ctx.localStorage.setItem("lea.chat." + k.id, JSON.stringify({ messages: l })); const r = await w.ctx.leaNativeApi("/api/chat/" + k.id, { method: "POST", body: JSON.stringify({ message: l[l.length - 1].content, messages: l, character: k, settings: ST }) }); const b = w.bodies.filter((z) => !isCarnet(z)); return { r, n: b.length, t: b[0].messages[b[0].messages.length - 1].content }; };
+  const mk = (k, l) => ctx.__x.moteurCtx(k, l, ST, k.id, "nvidia");
+  // Elle a dit « ma main descend vers ta ceinture » : la note le lui rend
+  const a = await note(6); assert.match(a.t, /Tu as commencé à défaire la ceinture de David : ça ne reste pas en l'air/); assert.match(a.t, /celles de David : [^.\]]*dans ta culotte/);
+  // Sa main est dans le pantalon : ça continue, ce n'est plus une envie ; et on ne lui demande plus « ce que toi, tu aimerais »
+  const b = await note(10); assert.match(b.t, /les tiennes : [^;]*dans le pantalon de David/); assert.match(b.t, /Ce que ta main fait à David vient de toi : [^\]]*ça continue ou ça avance/); assert.doesNotMatch(b.t, /ce que toi, tu aimerais/); assert.match(b.t, /il continue, gardant ce rythme avec les doigts en toi\./); assert.equal(b.n, 1);
+  // Le geste a disparu de la réponse : redemandée une fois, une seule ; et « je veux aussi te toucher » sort de la réplique
+  const d = await note(10, H[10]); assert.equal(d.n, 2); assert.match(d.r.reply, /Je veux que tu continues\. »/); assert.doesNotMatch(d.r.reply, /aussi te toucher/);
+  // Moins de 21 ans, ou lien de sang : rien d'intime n'est relevé
+  for (const k of all.filter((z) => Number(z.age) < 21 || z.blood_relation === true).slice(0, 60)) { const x = mk(k, ms(10)); M.build(x); assert.doesNotMatch(x.hold ? x.hold.line + x.hold.go : "", /pantalon|culotte|sexe|ceinture|en toi|jupe/, k.id); }
+  // Le relevé lui-même
+  const S = world(() => "").ctx.leaScene, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t }), el = (...l) => { const h = S.hands(l); return h.elle.s.map((z) => S.place(z, "David")).join(" | ") + (h.elle.open ? " > " + h.elle.open.what : ""); }, lui = (...l) => S.hands(l).lui.s.map((z) => S.place(z, "")).join(" | ");
+  assert.equal(el(A("*Je te prends la main et je t'entraîne vers le canapé.*"), U("ok")), "sur la main de David"); assert.equal(el(A("*Mes doigts s'attaquent aux boutons de ta chemise.*"), U("ok")), " > boutons");
+  assert.equal(el(A("*Ma main posée sur ta cuisse remonte.*"), U("oh"), A("*Je retire ma main.*"), U("pardon")), ""); assert.equal(el(A("*Ma main posée sur ta cuisse remonte.*"), U("oh"), A("*Je me lève et je recule d'un pas.*"), U("pardon")), "");
+  assert.equal(el(A("*Je tire sur ta ceinture.*"), U("je défais ma ceinture")), "");
+  for (const k of ["*Je veux poser ma main sur ta joue, mais je n'ose pas.*", "*J'ouvre la porte de ta voiture et je pose mon sac sur le siège.*", "*Je baisse les yeux sur tes mains.*", "*Je porte la tasse à mes lèvres.*", "*Je sens ta main sur ma cuisse.*"]) assert.equal(el(A(k), U("ok")), "", k);
+  assert.equal(lui(A("*Je ris.*"), U("mes mains sur tes hanches , je t'attire contre moi")), "sur tes hanches"); assert.equal(lui(A("*Je ris.*"), U("je pose ma main sur la table et te regarde")), "");
+  // Il dit stop : on ne lui demande pas de continuer
+  { const l = ms(10); l[9].content = "Non, arrête Hélène"; const x = mk(c, l); M.build(x); assert.equal(x.hold.go, ""); } { const l = ms(10); l[9].content = "ne t'arrête pas"; const x = mk(c, l); M.build(x); assert.notEqual(x.hold.go, ""); }
+  // Doute répété, et accord
+  const past = ["(Je ne sais plus qui je suis.)", "*Je ne veux plus réfléchir.*", "(Est-ce que je suis encore raisonnable ?)"].map((k) => k + " *Je t'embrasse longuement, contre le mur du couloir.*");
+  assert.doesNotMatch(M.undoubt("*Je t'embrasse, une main dans tes cheveux, et je ris contre ta bouche sans savoir pourquoi, parce que tout est simple avec toi ce soir.* *Je ne veux plus réfléchir maintenant.*", past), /réfléchir/);
+  assert.match(M.clean("*Marc ne m'a jamais touché comme ça.* « Oui. »", { first: "Hélène", name: "Hélène Robert", user: "David", names: [], tu: true, fmt: (k) => k }), /jamais touchée comme ça/); assert.match(M.clean("*Il m'a touché la main.* « Oui. »", { first: "Hélène", name: "Hélène Robert", user: "David", names: [], tu: true, fmt: (k) => k }), /m'a touché la main/);
 });
 
 test("réponse puis carnet séparé : la scène notée sert au message suivant, et disparaît avec la réponse remplacée", async () => {
