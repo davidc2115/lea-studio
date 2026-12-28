@@ -9664,6 +9664,8 @@
     const showLook = hot || LOOK.test(said) || msgs.filter((m) => m.role === "assistant").length > 2 && !LOOK.test(replies);
     const his = (l) => l.map((t0) => { let t = String(t0); if (!(hot && x.frank)) t = t.replace(/Son corps, côté intime :[^.]*\.(?:[^.]*(?:découvre|en sais|en savent)[^.]*\.)?/g, "");
       return t.replace(/Son physique et son âge \([^)]*\) : ([^.]*)\./, (m, f) => { const F = f.split(/,\s*/), age = F.filter((z) => /^\d+ ans$/.test(z)), rest = F.filter((z) => !/^\d+ ans$/.test(z)); return [age.length ? cap1(age.join(", ")) + "." : "", showLook && rest.length ? "Son apparence, si elle compte à cet instant : " + rest.join(", ") + "." : ""].filter(Boolean).join(" "); }).trim(); }).filter(Boolean);
+    // Tenues rappelées juste avant la réponse : seulement si la scène ou son message y touche
+    x.dress = hot || /(?<![\wÀ-ÿ])(?:tenue|habill\w*|vêtements?|porte[sz]? (?:quoi|une?|ta|ton|tes)|robe|jupe|chemis\w+|pull|veste|manteau|jean|pantalon|culotte|soutien-gorge|bretelles?|boutons?|nue?s?|caress\w*|embrass\w*|touche\w*|cuisses?|hanches?|taille|sous (?:ta|ton)|contre moi|dans mes bras)(?![\wÀ-ÿ])/i.test(said);
     x.sized = hot || /(?<![\wÀ-ÿ])(?:bonnet|soutien-gorge|poitrine|seins|quelle taille)(?![\wÀ-ÿ])/i.test(said);
     // Où l'on était, d'après les suivis du téléphone, quand le carnet n'a pas (encore) noté ce dernier message
     if (acting && !over && !pw) { try { const p = positionNow(msgs); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {} x.act = sn.act === "penetration" ? "pénétration" : sn.act || ""; }
@@ -9709,7 +9711,9 @@
       const dressed = new RegExp("(?<![a-zà-ÿ])(?:" + window.leaLong.OBJ + "|maillot|bikini|pyjama|kimono|déshabillé|combinaison|uniforme|tenue|nue)(?![a-zà-ÿ])", "i").test(String(c.greeting || "") + " " + scen);
       const wr = K.wear(msgs), offAll = (Array.isArray(e.retires) ? e.retires : []).map(String), off = offAll.filter((z) => !/^lui : /.test(z)).concat(wr.off.elle), hisOff = offAll.filter((z) => /^lui : /.test(z)).map((z) => z.slice(6)).concat(wr.off.lui), uniq = (a) => Array.from(new Set(a.filter(Boolean)));
       const gone = (w, o) => o.some((z) => fold1(w).indexOf(fold1(z).split(" ")[0]) >= 0), on = (txt, l, o) => (txt ? String(txt).split(/\s*[,;·]\s*/) : l).filter((z) => z && !gone(z, o));
-      const her = on(e.elle_porte, wr.elle.length ? wr.elle : dressed ? [] : K.startWear(c), off), his = on(e.il_porte, wr.lui, hisOff), te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      // « ma jupe » relevé dans une réplique ne remplace pas la tenue entière (chemisier crème, jupe bleu marine)
+      const base = dressed ? [] : K.startWear(c), seen = wr.elle.filter((z) => !base.some((b) => fold1(b).indexOf(fold1(z).split(" ")[0]) >= 0));
+      const her = on(e.elle_porte, base.concat(seen), off), his = on(e.il_porte, wr.lui, hisOff), te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       x.wearHer = [her.concat(te).join(", "), uniq(off).length ? "retiré : " + uniq(off).join(", ") : ""].filter(Boolean).join(" ; "); x.wearHim = [his.join(", "), uniq(hisOff).length ? "retiré : " + uniq(hisOff).join(", ") : ""].filter(Boolean).join(" ; ");
     } catch (_) {}
     return x;
@@ -9743,14 +9747,14 @@
         const x = moteurCtx(char, messages, st, charId, eng), q = MT.build(x), names = x.members ? x.members.map((p) => p.first) : [];
         // Sans clé NVIDIA (moteurs à quota) : le carnet reste écrit à la suite de la réponse, une seule demande par message
         const inline = !keys.nvidia.length && !x.cue, sys = q.system + (inline ? "\n\n" + (duo ? window.leaDuo.memoryRule(window.leaDuo.names(char)) : window.leaConv.memoryRule()) : "");
-        const ask = (skip) => eng === "nvidia" ? callNvidia(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 1100, think: nvPref().think === "low", skip })
+        const ask = (skip) => eng === "nvidia" ? callNvidia(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 750, think: nvPref().think === "low", skip })
           : eng === "groq" ? callGroq(keys.groq, sys, q.messages, { maxTokens: 950, skipOss: true }) : eng === "gemini" ? callGemini(keys.gemini, sys, q.messages) : callOpenAI(keys.openai, sys, q.messages);
         let out = extractMemoryEnvelope(await ask([]));
         if (isRefusalReply(out.reply) && eng === "nvidia") { const used = String(window.__leaLastModel || ""); try { out = extractMemoryEnvelope(await ask([used])); } catch (_) {} }
         if (isRefusalReply(out.reply)) { errors.push(eng + ": refus du modèle"); continue; }
         const raw = trimToLastSentence(String(out.reply || "")), past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, said: x.cue ? null : lastU, fmt });
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
