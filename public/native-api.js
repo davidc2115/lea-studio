@@ -9644,7 +9644,7 @@
     // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : au « je », comme tout ce qu'elle écrira
     if (!duo && msgs[0] && msgs[0].role === "assistant") { try { msgs[0].content = V.self1(msgs[0].content, first); } catch (_) {} }
     const lastSeen = [...msgs].reverse().find((m) => m.role === "assistant"), lastMark = lastSeen ? MT.mark((list.find((m) => m._ix === lastSeen._ix) || lastSeen).content) : "";
-    try { msgs = K.thin(msgs); } catch (_) {}
+    // (l'allègement de ses redites se fait dans moteur.js : l'ancien coupait au milieu des phrases, « « mais j'ai peur… » », et perdait ses raisons)
     const lastU = [...msgs].reverse().find((m) => m.role === "user"), lastA = [...msgs].reverse().find((m) => m.role === "assistant"), said = String((lastU && lastU.content) || "");
     RECALL_QUERY = msgs.slice(-3).map((m) => m.content).join(" ").slice(0, 3000);
     const sn = duo ? null : sceneNow(msgs), over = !!(sn && /^(?:apres|climax)$/.test(sn.phase)), acting = !!(sn && /^(?:acte|climax)$/.test(sn.phase)), past = Array.isArray(e.actes) && e.actes.length > 0;
@@ -9668,7 +9668,13 @@
     x.dress = hot || /(?<![\wÀ-ÿ])(?:tenue|habill\w*|vêtements?|porte[sz]? (?:quoi|une?|ta|ton|tes)|robe|jupe|chemis\w+|pull|veste|manteau|jean|pantalon|culotte|soutien-gorge|bretelles?|boutons?|nue?s?|caress\w*|embrass\w*|touche\w*|cuisses?|hanches?|taille|sous (?:ta|ton)|contre moi|dans mes bras)(?![\wÀ-ÿ])/i.test(said);
     x.sized = hot || /(?<![\wÀ-ÿ])(?:bonnet|soutien-gorge|poitrine|seins|quelle taille)(?![\wÀ-ÿ])/i.test(said);
     // Où l'on était, d'après les suivis du téléphone, quand le carnet n'a pas (encore) noté ce dernier message
-    if (acting && !over && !pw) { try { const p = positionNow(msgs); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {} x.act = sn.act === "penetration" ? "pénétration" : sn.act || ""; }
+    // (son message change la position : c'est lui qui fait foi. « Vous n'avez pas bougé » contredisait « puis je remonte pour capturer tes lèvres »)
+    const moved = /(?<![\wÀ-ÿ])(?:remont\w+|relèv\w+|relev\w+|soulèv\w+|soulev\w+|retourn\w+|plaqu\w+|port\w+ (?:jusqu|vers|sur)|allong\w+|couch\w+|assois|assied\w*|assis\w*|pench\w+|bascul\w+|à genoux|a genoux|quatre pattes|califourchon|lev(?:e|er)|debout|t'emmène|t'entraîne|change de position)(?![\wÀ-ÿ])/i.test(said);
+    if (acting && !over && !pw) { try { const p = positionNow(msgs); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {}
+      if (moved && /^Vous n'avez pas bougé/.test(x.position || "")) x.position = "";
+      // « Tu es assise » alors qu'elle est debout, dos au mur, depuis le début
+      if (x.position) { const at = (re) => { for (let i = msgs.length - 1; i >= 0; i--) if (re.test(msgs[i].content)) return i; return -1; }, up = at(/contre (?:le|un|ce) mur|contre la porte|(?<![\wÀ-ÿ])debout(?![\wÀ-ÿ])/i), low = at(/(?<![\wÀ-ÿ])(?:lit|matelas|canapé|chaise|fauteuil|table|bureau|tapis|sol|assise|allongée|plan de travail)(?![\wÀ-ÿ])/i); if (up > low) x.position = x.position.replace(/Tu es assise, jambes ouvertes/, "Tu es debout").replace(/Tu es (?:assise|allongée)(?=[,.])/, "Tu es debout"); }
+      x.act = sn.act === "penetration" ? "pénétration" : sn.act || ""; }
     if (over && sn.n - 1 - sn.since <= 2) x.act = sn.phase === "climax" ? "tu jouis maintenant, puis tout retombe" : "le moment intime vient de se terminer ; vous reprenez votre souffle";
     if (duo) {
       const n = D.names(c), all = D.members(c), rel = (sc.match(/Relation\s*:\s*([^\n]+)/) || [])[1] || "", firsts = all.map((p) => String(p.name || "").split(" ")[0]);
@@ -9682,6 +9688,8 @@
     }
     // ----- Un personnage seul -----
     const tg = tempGroup(c), kl = kinLine(c), KIN = kinTable(c, role); x.group = tg; x.age = Number(c.age) >= 18 ? c.age : ""; x.adult = Number(c.age) < 28; x.tier = T.tier(c, tg, past);
+    // Un baiser échangé dans cette scène : une réservée n'en est plus au tout premier pas
+    if (x.tier === 0 && msgs.slice(-30).filter((m) => /(?<![\wÀ-ÿ])(?:t'embrasse|embrasse-moi|baiser|tes lèvres sur les miennes)(?![\wÀ-ÿ])/i.test(m.content)).length >= 2) x.tier = 1;
     x.frank = K.grown(c); x.tender = c.blood_relation !== true;
     x.prof = ((pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "").trim(); x.spouse = spouseText(c.spouse_name) || (pers.match(/Mariée? à (?!ton |ta )([^\n.]+)/i) || [])[0] || "";
     x.kin = KIN[role] || ""; x.link = kl && !/Votre lien est(?: celui indiqué par le rôle)? ?:/i.test(kl) ? pov(kl.trim()) : "";
@@ -9754,7 +9762,7 @@
         if (isRefusalReply(out.reply)) { errors.push(eng + ": refus du modèle"); continue; }
         const raw = trimToLastSentence(String(out.reply || "")), past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }

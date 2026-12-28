@@ -816,6 +816,12 @@ function stripLeaMemory(text) {
 
 function formatMessageHtml(text, options) {
   let raw = stripLeaMemory(text);
+  // Scène à plusieurs : une bulle par femme, avec ce qu'elle fait, ce qu'elle dit et ce qu'elle pense. La narration n'est plus
+  // posée entre les bulles (six morceaux pour une réponse) : chaque geste va dans la bulle de celle qui le fait.
+  const cast = typeof state !== "undefined" && state.character && Array.isArray(state.character.duo) ? state.character.duo.concat(Array.isArray(state.character.autres) ? state.character.autres : []).map((p) => String((p && p.name) || "").split(/\s+/)[0]).filter(Boolean) : [];
+  if (cast.length > 1 && options && options.bubbleTurns && window.leaMoteur && window.leaMoteur.passages) {
+    try { const P = window.leaMoteur.passages(raw, cast); if (P.length) raw = P.map((p) => (p.who ? "[" + p.who + "] : " + p.text : "[__recit__] : " + p.text)).join("\n"); } catch (_) {}
+  }
   // Format remis d'aplomb à l'affichage (tes messages comme les siens) : actions sur plusieurs lignes, « paroles » dans une action
   try { if (window.leaNormalizeRp) raw = window.leaNormalizeRp(raw); } catch (_) {}
   raw = raw
@@ -844,7 +850,9 @@ function formatMessageHtml(text, options) {
     return String(value || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
+      .replace(/>/g, "&gt;")
+      // « et ? ne restent plus seuls en bout ou en début de ligne
+      .replace(/« /g, "«\u00a0").replace(/ (?=[»?!:;](?:\s|$|[»)*]))/g, "\u00a0");
   }
 
   function formatSegments(value) {
@@ -872,14 +880,6 @@ function formatMessageHtml(text, options) {
     return html;
   }
 
-  // Scène à plusieurs racontée avec les prénoms : une ligne *entre astérisques* où aucune ne dit « je » est la narration de
-  // la scène, pas la bulle de celle qui vient de parler
-  const isCast = typeof state !== "undefined" && state.character && Array.isArray(state.character.duo);
-  if (isCast && options && options.bubbleTurns) {
-    const castN = state.character.duo.concat(Array.isArray(state.character.autres) ? state.character.autres : []).map((p) => String((p && p.name) || "").split(/\s+/)[0]).filter(Boolean);
-    const named = new RegExp("(?<![A-Za-zÀ-ÿ])(?:" + castN.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + "|elles?|tu|te|toi|ton|ta|tes)(?![A-Za-zÀ-ÿ])", "i");
-    raw = raw.split("\n").map((l) => (/^\s*\*[^*]+\*\s*$/.test(l) && named.test(l) && !/(?<![A-Za-zÀ-ÿ])(?:je|j['’]|me|m['’]|mon|ma|mes)(?![A-Za-zÀ-ÿ])/i.test(l) ? "@@@SPEAKER:__recit__@@@\n" + l.trim() : l)).join("\n");
-  }
   const parts = raw.split(/\n?@@@SPEAKER:([^@]+)@@@\n?/);
   const activeName = typeof state !== "undefined" && state.character ? String(state.character.name || "") : "";
   // Duo : chacune des deux a sa propre bulle (avant, « [Ambre] » était confondue avec « Ambre & Nora »)
@@ -905,6 +905,9 @@ function formatMessageHtml(text, options) {
   }
   function renderTurn(name, body) {
     if (name === "__recit__") return '<div class="scene-line">' + formatSegments(body) + "</div>";
+    // À chacune sa couleur, toujours la même ; paroles, gestes et pensées comme dans une conversation à deux
+    const ci = bubbleTurns ? duoNames.indexOf(duoOf(name)) : -1;
+    if (ci >= 0) return '<div class="bubble them speaker-turn cast-turn cast-' + (ci % 5) + '"><div class="speaker"><span class="cast-dot">' + escapeText(duoNames[ci].charAt(0)) + "</span>" + escapeText(duoNames[ci]) + '</div><div class="speaker-turn-body">' + formatSegments(body) + "</div></div>";
     const isMain = isMainSpeaker(name);
     const formatted = formatSegments(body);
     if (!bubbleTurns) {

@@ -52,7 +52,7 @@ test("tous les personnages : consigne complète, courte, sans trou ni « tu » m
 test("la conversation récente part entière, la narration de l'accueil d'un groupe aussi", () => {
   const c = by("belle_mere_amies_03"), q = build(c, ["Eh bien venez le mesurer vous-mêmes"]);
   assert.match(q.messages[0].content, /couronne en plastique/); assert.equal((q.system + q.messages[0].content).split("minuit quatre").length - 1, 1, "l'accueil n'est donné qu'une fois");
-  assert.match(q.system, /une seule scène, pas trois monologues/); assert.match(q.messages[1].content, /Estelle, Apolline et Yseult/); assert.match(q.messages[1].content, /David répond à Yseult, qui demandait « Tu fais du combien de tour de cou \? »/);
+  assert.match(q.system, /une seule scène, pas trois monologues/); assert.match(q.messages[1].content, /deux ou trois passages, un par femme concernée ; « je » = celle dont le prénom ouvre le passage/); assert.match(q.system, /un seul passage par femme/); assert.match(q.messages[1].content, /David répond à Yseult, qui demandait « Tu fais du combien de tour de cou \? »/);
 });
 
 test("ce qu'il lui demande de faire est dit en clair à la fin du message", () => {
@@ -99,10 +99,55 @@ test("nettoyage : mise en forme et redites seulement", () => {
   assert.equal(M.clean("*Je passe le seuil.*\n« J'ai dit que je ne prenais pas parti. » *(ma voix est douce, un peu trop)* « Mais je t'écoute. » *(un temps)* « Commence. »", o), "*Je passe le seuil.*\n« J'ai dit que je ne prenais pas parti. » *ma voix est douce, un peu trop* « Mais je t'écoute. » *un temps* « Commence. »");
   assert.equal(M.clean("« Je te vois. »\nJe baisse les yeux, puis je te regarde à travers mes cils.*", o), "« Je te vois. »\n*Je baisse les yeux, puis je te regarde à travers mes cils.*");
   const G = Object.assign({}, o, { names: ["Estelle", "Apolline", "Yseult"], past: [], said: null });
-  assert.equal(M.clean("*Apolline fait glisser le mètre autour de ta nuque pendant qu'Estelle lit le chiffre.*\n**Estelle** : « Quarante ! »\n*[Yseult] :* « Adjugé. »\n[Estelle & Apolline] : *Elles rient.*", G), "*Apolline fait glisser le mètre autour de ta nuque pendant qu'Estelle lit le chiffre.*\n[Estelle] : « Quarante ! »\n[Yseult] : « Adjugé. »\n*Elles rient.*");
+  assert.equal(M.clean("*Apolline fait glisser le mètre autour de ta nuque pendant qu'Estelle lit le chiffre.*\n**Estelle** : « Quarante ! »\n*[Yseult] :* « Adjugé. »\n[Estelle & Apolline] : *Elles rient.*", G), "[Apolline] : *Je fais glisser le mètre autour de ta nuque pendant qu'Estelle lit le chiffre.*\n[Estelle] : « Quarante ! »\n[Yseult] : « Adjugé. » *Elles rient.*");
   assert.equal(M.clean("*Apolline serre le nœud. Estelle, assise sur le canapé, lève un sourcil en riant : « Oh, il va se dénouer tout seul, chéri. » Elle attrape son verre.*\n[Yseult] : « J'ai des règles de sécurité. » *(elle mime un casque avec ses mains)* « Un plan B ? »", Object.assign({}, G, { fmt: ctx.leaNormalizeRp })),
-    "*Apolline serre le nœud. Estelle, assise sur le canapé, lève un sourcil en riant :*\n[Estelle] : « Oh, il va se dénouer tout seul, chéri. » *Elle attrape son verre.*\n[Yseult] : « J'ai des règles de sécurité. » *elle mime un casque avec ses mains* « Un plan B ? »");
-  assert.equal(M.clean("[Yseult] : « Je joue la sirène ! » Elle ouvre grand les bras. « Au sérieux ? »\nEstelle ricane dans son coin.\n[Apolline] : *tire une chaise* « Assieds-toi. »", G), "[Yseult] : « Je joue la sirène ! » *Elle ouvre grand les bras.* « Au sérieux ? »\n*Estelle ricane dans son coin.*\n[Apolline] : *tire une chaise* « Assieds-toi. »");
+    "[Apolline] : *Je serre le nœud.*\n[Estelle] : *Assise sur le canapé, je lève un sourcil en riant :* « Oh, il va se dénouer tout seul, chéri. » *J'attrape mon verre.*\n[Yseult] : « J'ai des règles de sécurité. » *Je mime un casque avec mes mains* « Un plan B ? »");
+  assert.equal(M.clean("[Yseult] : « Je joue la sirène ! » Elle ouvre grand les bras. « Au sérieux ? »\nEstelle ricane dans son coin.\n[Apolline] : *tire une chaise* « Assieds-toi. »", G), "[Yseult] : « Je joue la sirène ! » *J'ouvre grand les bras.* « Au sérieux ? »\n[Estelle] : *Je ricane dans mon coin.*\n[Apolline] : *tire une chaise* « Assieds-toi. »");
+});
+
+test("scène à plusieurs : une bulle par femme, au « je », dans l'ordre (captures du 28/12, 19:23)", () => {
+  const N = ["Audrey", "Mathilde"], o = { names: N, first: "Audrey", name: "Audrey & Mathilde", user: "David", past: [], said: "", last: "Oh vraiment", fmt: (t) => t };
+  const hall = "*Au bar de l'hôtel, Audrey et Mathilde s'assoient de chaque côté de toi, commandent trois verres et posent chacune une main sur ton genou.*\n[Audrey] : « On a parié sur toi. »\n[Mathilde] : « C'était son idée… mais je tiens à gagner. »";
+  const six = "*Mathilde retire lentement sa main des doigts d’Audrey, puis repose les deux coudes sur le comptoir. Audrey boit une gorgée, se rapproche et recule sa chaise d’un autre pouce.*\n[Audrey] : « Convaincante, c’est ça ? Tu vas voir. »\n*Elle pose son verre vide et laisse sa main sur ton genou.*\n[Mathilde] : « Elle va faire son numéro. » *Elle regarde sa main sur ton genou, puis les tiennes.* « Toi, tu ne dis rien. »";
+  const flat = (t) => (t.replace(/\[[^\]]*\] :/g, "").match(/[A-Za-zÀ-ÿ]+/g) || []).length;
+  assert.equal(M.passages(hall, N).map((p) => p.who).join(">"), ">Audrey>Mathilde", "l'ouverture commune reste au-dessus des bulles");
+  assert.equal(M.passages(six, N).map((p) => p.who).join(">"), "Mathilde>Audrey>Mathilde"); assert.equal(flat(M.passages(six, N).map((p) => p.text).join(" ")), flat(six), "rien ne se perd");
+  const out = M.clean(six, o).split("\n"); assert.equal(out.length, 3); assert.match(out[1], /^\[Audrey\] : \*Je bois une gorgée, me rapproche et recule ma chaise.*« Convaincante.*\*Je pose mon verre vide et laisse ma main sur ton genou\.\*$/); assert.match(out[2], /Je regarde la main d'Audrey sur ton genou/);
+  assert.match(M.clean("*La main de Mathilde se pose sur ton bras.*\n[Audrey] : « Bon. »", o), /^\[Mathilde\] : \*Ma main se pose sur ton bras\.\*/);
+  assert.equal(M.passages("[Audrey] : « Trois verres. »\n[Serveur] : « Tout de suite. »", N).map((p) => p.who).join(">"), "Audrey>Serveur");
+  // Tous les groupes : l'accueil se découpe sans perte, et la demande dit la mise en page et qui commence
+  const cast = all.filter((c) => ctx.leaIsDuo(c)); assert.ok(cast.length > 300);
+  for (const c of cast) { const ns = c.duo.concat(c.autres || []).map((p) => p.name.split(/\s+/)[0]), P = M.passages(c.greeting, ns); assert.equal(flat(P.map((p) => p.text).join(" ")), flat(c.greeting), c.id); assert.ok(P.slice(1).every((p) => p.who), c.id); }
+  const c = by("duo_jumelles_02"), H = [hall, "Et votre pari ?", "[Audrey] : *Je fais tourner mon verre.* « Toi. »\n[Mathilde] : « Absurde. »", "Ah oui ?", "[Audrey] : *Je ris.* « Oui. »\n[Mathilde] : « Non. »"], note = (t) => { const q = build(c, H.concat([t]).map((k, i) => ({ role: i % 2 ? "user" : "assistant", content: k }))); return q.messages[q.messages.length - 1].content; };
+  assert.match(note("Vas-y, raconte"), /deux passages, \[Mathilde\] : … puis, à la ligne, \[Audrey\] : … ; .* ; Mathilde commence, cette fois/); assert.match(note("Audrey, à toi"), /Audrey commence, c'est à elle qu'il parle/);
+  H[2] = "[Audrey] : « Toi. »"; H[4] = "[Audrey] : « Oui. »"; assert.match(note("Audrey, à toi"), /on n'a pas entendu Mathilde depuis un moment, elle a son passage/);
+});
+
+test("elle ne tourne plus en rond : traits non récités, surplace détecté, refus gardés (extraits du 28/12, 19:46)", () => {
+  const c = by("married_mere_de_ma_compagne_11"), A = [
+    "*Je ne bouge pas. Je ne me lève pas non plus. Je reste assise, mains crispées sur les accoudoirs, et je laisse mes yeux parcourir ton visage.*\n« Attends… »\n*Je ne t'embrasse pas. Je laisse venir, sans faire le dernier pas.*",
+    "*Je ne bouge pas, je ne recule pas.*\n« Attends… j'ai besoin d'une minute. Je suis la mère d'Angeline. »\n*Je ferme les yeux un instant, les mains crispées sur les accoudoirs. Je ne fais pas le dernier pas.*",
+    "*Je reste assise, les mains crispées sur les accoudoirs, et je laisse venir. Ton souffle, l'odeur de ton col : je ne fais pas le dernier pas.*\n« Je ne peux pas… »\n*Je n'embrasse pas en retour, mais je ne t'arrête pas non plus.*"];
+  const H = [c.greeting, "Oh belle-maman, entre", A[0], "Tu es sûre ?", A[1], "Alors embrasse moi Hélène", A[2], "Pourquoi Hélène ?"].map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t })), q = build(c, H), note = q.messages[q.messages.length - 1].content;
+  assert.match(note, /font du surplace.*Ou bien c'est oui.*ou bien c'est non, tu l'arrêtes, tu dis pourquoi/); assert.match(note, /formules usées[^\]]*« [^»]*crispées sur les accoudoirs »/);
+  assert.match(q.system, /Une hésitation ne dure pas/); assert.doesNotMatch(q.system, /tu ne bouges pas, tu ne recules pas|sans faire le dernier pas|attends…|surprise de ne pas l'arrêter|en train de regarder/, "les gestes de la fiche ne sont plus dictés");
+  const read = q.messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n"); assert.ok(read.split("accoudoirs").length - 1 <= 2, "ses boucles sortent de ce qu'elle relit"); assert.match(read, /Je ne peux pas…/); assert.match(read, /besoin d'une minute/); assert.match(read, /Je suis la mère d'Angeline/);
+  // Une conversation qui avance n'est pas bousculée
+  const ok = build(c, [c.greeting, "Entre", "*Je passe le seuil et je pose mon sac.*\n« Merci. Tu as dîné ? »", "Pas encore", "*J'ouvre ton frigo sans demander.*\n« Des œufs. On fera avec. »", "Tu cuisines ?", "*Je casse le premier œuf au bord du bol.*\n« Marc dit que non. »", "Haha"].map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t }))); assert.doesNotMatch(ok.messages[ok.messages.length - 1].content, /surplace|formules usées|ne font que l'encourager/);
+  // Celle qui mène ne se contente pas d'encourager
+  const m = by("au_af_04"), E = ["*Je relève le menton.*\nVas-y, continue. Ne t'arrête pas.", "*Je ris tout bas.*\nPlus vite. Je veux tout sentir."], g = build(m, [m.greeting, "Oui ?", "*Je t'attire par le col.*\nViens.", "je t'embrasse", E[0], "je continue", E[1], "encore"].map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t })));
+  assert.match(g.messages[g.messages.length - 1].content, /c'est toi qui changes quelque chose à ce qui se passe, à ta manière/); assert.match(g.messages[4].content, /« Vas-y, continue\. Ne t'arrête pas\. »/, "ses paroles retrouvent leurs guillemets dans ce qu'elle relit");
+  // Toutes les manières d'être existent, au « tu » et au « elle »
+  for (const f of Object.keys(ctx.leaTemp.FAM)) if (f !== "lea") { assert.equal((M.MAN[f] || []).length, 2, f); for (const t of M.MAN[f]) assert.doesNotMatch(M.she(t).replace(/«[^»]*»/g, ""), /(?<![\wÀ-ÿ'-])(?:tu|toi|ta|tes|te)(?![\wÀ-ÿ'-])/, f); }
+});
+
+test("tutoiement tenu, fautes du modèle, guillemets", () => {
+  const o = { first: "Hélène", name: "Hélène Robert", user: "David", names: [], past: [], said: null, fmt: (t) => t, tu: true }, cl = (t, p) => M.clean(t, Object.assign({}, o, p));
+  assert.equal(cl("« Ne dites pas ça. »\n*Je ne vous enlève pas votre main de la table, même si votre pouce me fait frissonner.*"), "« Ne dis pas ça. »\n*Je ne t'enlève pas ta main de la table, même si ton pouce me fait frissonner.*");
+  assert.equal(cl("« Je sais que tu comptes pour elle, même quand vous vous disputez. »"), "« Je sais que tu comptes pour elle, même quand vous vous disputez. »"); assert.match(cl("« Vous êtes sûr ? »", { tu: false }), /Vous êtes sûr/);
+  assert.ok(M.tutoie([{ role: "assistant", content: "« Tu veux un café ? »" }, { role: "user", content: "oui" }])); assert.ok(!M.tutoie([{ role: "assistant", content: "« Vous désirez, monsieur ? »" }, { role: "user", content: "un café" }]));
+  assert.equal(cl("*Je détourne les yeux, puis je les reviens vers toi.*\n« Oui. »"), "*Je détourne les yeux, puis je les ramène vers toi.*\n« Oui. »");
+  assert.equal(cl("*Je relève le menton vers toi.*\nTu vas me laisser comme ça longtemps ?"), "*Je relève le menton vers toi.*\n« Tu vas me laisser comme ça longtemps ? »");
 });
 
 test("réponse puis carnet séparé : la scène notée sert au message suivant, et disparaît avec la réponse remplacée", async () => {
