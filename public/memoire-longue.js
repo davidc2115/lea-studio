@@ -135,7 +135,7 @@
   const OPEN = "déf(?:ai[st]|aire|aisant|asse|ont)|détach(?:e|es|er|ant|ent)|débouton(?:ne|nes|ner|nant|nent)|dégraf(?:e|es|er|ant|ent)|ouvr(?:e|es|ir|ant|ent)|dézipp(?:e|es|er|ant)|dessér?r(?:e|es|er|ant)|desserr(?:e|es|er|ant)|débouc?l(?:e|es|er|ant)|dénou(?:e|es|er|ant)";
   const OFF = "enl[eè]v(?:e|es|er|ant)|retir(?:e|es|er|ant)|ôt(?:e|es|er|ant)|arrach(?:e|es|er|ant)|(?:fai[st]|laiss(?:e|es)) (?:tomber|glisser)|(?:faire|laisser|faisant|laissant) (?:tomber|glisser)|débarrass(?:e|es|er|ant)";
   const DOWN = "baiss(?:e|es|er|ant)|descend(?:s|re|ant)?|(?:fai[st]|faire|faisant) (?:descendre|glisser)";
-  const ACT = new RegExp(B + "(?:(" + OPEN + ")|(" + DOWN + ")|(" + OFF + "))(?:-(?:moi|toi))?((?:\\s+(?:enfin|lentement|doucement|vite|rapidement|d'un geste|d'une main|complètement|fébrilement|maladroitement|déjà|aussi|de|la boucle|le bouton|les boutons|l'attache|du|de la)){0,3})\\s+(mon|ma|mes|ton|ta|tes|son|sa|ses|le|la|les|cette|ce|ces|l')\\s*(?:(?:petite?|dernier|dernière|jolie?)\\s+)?(" + OBJ + ")" + E, "gi");
+  const ACT = new RegExp(B + "(?:(" + OPEN + ")|(" + DOWN + ")|(" + OFF + "))(?:-(?:moi|toi))?((?:\\s+(?:enfin|lentement|doucement|vite|rapidement|d'un geste|d'une main|complètement|fébrilement|maladroitement|[a-zà-ÿ]{4,}ment|déjà|aussi|de|la boucle|le bouton|les boutons|l'attache|du|de la)){0,3})\\s+(mon|ma|mes|ton|ta|tes|son|sa|ses|le|la|les|cette|ce|ces|l')\\s*(?:(?:petite?|dernier|dernière|jolie?)\\s+)?(" + OBJ + ")" + E, "gi");
   const STATE = new RegExp(B + "(mon|ma|mes|ton|ta|tes|le|la|les)\\s+(" + OBJ + ")\\s+(?:est |sont |déjà |enfin )*(défaite?s?|ouverte?s?|détachée?s?|déboutonnée?s?|dégrafée?s?|baissée?s?|descendue?s?|retirée?s?|enlevée?s?|tombe(?:nt)?|glisse(?:nt)? (?:au sol|à (?:mes|tes) pieds|le long)|rejoint|cède(?:nt)?|s'ouvre(?:nt)?|par terre|au sol)" + E, "gi");
   const BACK = new RegExp(B + "(?:remet\\w*|renfil\\w*|rattach\\w*|reboutonn\\w*|referm\\w*(?![\\wÀ-ÿ]|\\s+sur)|rajust\\w*|remont(?:e|es|er|ant)|enfil\\w*|rebouc?l\\w*)[^.!?\\n]{0,25}?(mon|ma|mes|ton|ta|tes|le|la|les)\\s+(" + OBJ + ")" + E, "gi");
   const TOPS = ["chemisier", "chemise", "pull", "t-shirt", "débardeur", "robe", "nuisette", "blouse"];
@@ -180,10 +180,12 @@
     const s = new RegExp(STATE.source, "gi"); while ((m = s.exec(sent))) if (!NEG.test(sent.slice(0, m.index)) && !/\?\s*$/.test(sent.trim())) push(/^(?:défai|ouver|détach|débout|dégraf|cède|s'ouvre)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], "fait", m.index, m[0].length);
     // « Je fais descendre mon chemisier le long de mes bras jusqu'à le laisser tomber à mes pieds » : il est retiré, pas baissé
     out.forEach((x) => { if (x.st === "baissé" && /(?:tomb\w*|gliss\w*)[^.!?]{0,14}(?:au sol|par terre|aux pieds|à (?:mes|tes|vos|nos) pieds)|par-dessus (?:ma|ta) tête/i.test(sent.slice(x.at))) x.st = "retiré"; });
+    // « J'ôte mon soutien-gorge et le laisse glisser le long de mes bras, pour le déposer sur le fauteuil » : retiré aussi
+    out.forEach((x) => { if (x.st === "baissé" && /(?<![\wÀ-ÿ])(?:le |la |les )(?:dépos|pos|jet|lanc|abandonn)[a-zà-ÿ]* (?:sur|au|à|par|dans|derrière)(?![\wÀ-ÿ])/i.test(sent.slice(x.at))) x.st = "retiré"; });
     return out;
   }
   // Le joueur écrit souvent sans accents (« deboutonne mon pantalon », « j'enleve ») : le geste n'était pas suivi
-  const accents = (t) => t.replace(/(?<![\wÀ-ÿ])([Dd])e(bouton|graf|tach|fai|zipp|bouc|nou|sserr)(?=[a-zà-ÿ])/g, "$1é$2").replace(/(?<![\wÀ-ÿ])([Ee])nleve/g, "$1nlève").replace(/déssé?rr/g, "desserr");
+  const accents = (t) => t.replace(/(?<![\wÀ-ÿ])([Dd])e(bouton|graf|tach|fai|zipp|bouc|nou|sserr)(?=[a-zà-ÿ])/g, "$1é$2").replace(/(?<![\wÀ-ÿ])([Ee])nleve/g, "$1nlève").replace(/déssé?rr/g, "desserr").replace(/(?<![\wÀ-ÿ])soutien gorge/gi, "soutien-gorge");
   const CONSENT = /(?<![\wÀ-ÿ])(?:voilà|c'est fait|je le fais|ok|oui|d'accord|comme tu veux|avec plaisir|je m'exécute|j'obéis|je t'obéis|tout de suite)(?![\wÀ-ÿ])/i;
   /** Registre à jour : { fait: {"lui|ceinture": {st, i}}, demande: {"lui|ceinture": {n, i}} }. */
   function register(messages) {

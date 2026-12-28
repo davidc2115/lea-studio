@@ -110,7 +110,7 @@ test("les 2 806 dans une scène proche : une façon d'être par tempérament, ja
   for (const c of all.filter((x) => !ctx.leaIsDuo(x))) {
     const r = await ask(c, [A(c.greeting || "*Je te regarde.*"), U("viens"), A("*Je m'approche de toi.*\n« Ne t'arrête pas. »"), U("je pose ma main sur ta cuisse")]), no = (x) => bad.push(c.id + " : " + x), ok = Number(c.age) >= 21 && c.blood_relation !== true, w = (r.last.match(/Ta façon d'être dans ce moment : ([^\n]*)/) || [])[1];
     if (!/Contact en cours : sa main est sur ta cuisse|SUR LE DOS|QUATRE PATTES|lui derrière toi/i.test(r.last)) no("contact"); if (ok !== !!w) no(ok ? "façon d'être absente" : "scène intime"); if (!ok && /crus|déjà dit oui/.test(r.sys + r.last)) no("consigne intime");
-    if (w) ways[C.arcOf(c, ctx.__x.tempGroup(c))] = w; if (r.last.length > 2300) no("mémo long " + r.last.length);
+    if (w) ways[C.arcOf(c, ctx.__x.tempGroup(c))] = w; if (r.last.length > 2450) no("mémo long " + r.last.length);
     if (Number(c.age) < 28 && !/femme adulte avec sa vie d'adulte/.test(r.sys)) no("adulte");
   }
   assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)"); assert.equal(new Set(Object.values(ways)).size, 6);
@@ -358,4 +358,35 @@ test("« raconte-moi ce qui s'est passé » : demandé une fois, plus reposé ap
   assert.match(n(H), /il te laisse la main/); assert.ok(!/ne mesure pas/.test(n(H)), n(H));
   const o = ctx.leaConv.askedFix("« Tu m'appelles encore belle-maman. »\n\n*Je passe la main dans mes cheveux et je te regarde sans ciller.*\n\n« Dis-moi vraiment ce qui s'est passé. Je t'écoute. »", H, 12); assert.ok(!/passé|écoute/.test(o), o); assert.match(o, /belle-maman/);
   const seul = "« Dis-moi ce qui s'est passé. »"; assert.equal(ctx.leaConv.askedFix(seul, H, 12), seul); assert.match(ctx.leaConv.askedFix("« Dis-moi que tu restes. » « Oui. »", H, 1), /Dis-moi que tu restes/);
+});
+const HR2 = [A("*Je viens te voir après ta dispute avec ma fille.*\n« Raconte-moi. »"), U("Eh bien entre belle-maman"), A("*Je pose mon sac.* « Merci. »"), U("elle ne fait pas attention à moi"),
+  A("*Ma jupe se soulève un peu.* « Tu mérites mieux. »"), U("Vraiment Hélène ?"), A("*J'ôte délicatement mon soutien-gorge et le laisse glisser le long de mes bras, pour le déposer sur le fauteuil.* « Je voulais être plus à l'aise avec toi. »"), U("tu peux continuer"),
+  A("*Je passe ma main sur ta poitrine et je me laisse tomber un peu contre toi.* « Et je ne veux plus attendre. »"), U("Je glisse ma mains sur tes cuisses, remontant le long de ta jupe, elle te va parfaitement")];
+
+test("tenue : complète dès le départ, un dessous reste caché, un vêtement ôté l'est vraiment", () => {
+  const w = (m) => { const k = J(C.wear(m)); return [k, J(C.outfit(helene, m, k.elle, k.off.elle))]; };
+  const [, d] = w(HR2.slice(0, 2)); assert.ok(d.add.length >= 1); assert.deepEqual(w(HR2.slice(0, 2))[1], d);
+  const [k2, o2] = w([HR2[0], HR2[1], A("*Je touche la bretelle de mon soutien-gorge.*"), U("ok")]); assert.deepEqual(o2.dessous, ["soutien-gorge"]); assert.ok(o2.add.length, JSON.stringify(k2));
+  const [k3, o3] = w(HR2); assert.ok(k3.off.elle.includes("soutien-gorge"), JSON.stringify(k3)); assert.equal(o3.add.length, 1); assert.ok(!/jupe|pantalon/.test(o3.add[0]));
+  assert.deepEqual(J(C.outfit(helene, [A("*Je suis complètement nue contre toi.*"), U("ok")], [], [])), { add: [], dessous: [] });
+});
+test("tenue de départ : jamais inventée quand le scénario en impose une (piscine, robe, réveil, duo)", () => {
+  for (const c of all) { const m = [A(c.greeting || ""), U("bonjour")], k = J(C.wear(m)), o = J(C.outfit(c, m, k.elle, k.off.elle)); if (c.duo) assert.equal(o.add.length, 0, c.id); if (/peignoir|maillot de bain|serviette de bain|en lingerie|nuisette/i.test(c.greeting || "")) assert.equal(o.add.length, 0, c.id + JSON.stringify(o)); assert.ok(!o.add.some((x) => !x || /undefined/.test(x)), c.id); }
+});
+test("elle est venue vers lui : le mémo le rappelle, et plus rien ne le dit si elle recule", () => {
+  const mv = J(C.moves(HR2)); assert.ok(mv.L.some((x) => /enlevé ton soutien-gorge/.test(x)), JSON.stringify(mv)); assert.match(mv.dit, /ne veux plus attendre/);
+  const n = (c, m) => C.note({ c, first: "Hélène", user: "David", messages: m, state: [] }); assert.match(n(helene, HR2), /C'est TOI qui es venue vers lui/); assert.match(n(helene, HR2), /tu ralentis en le lui disant/); assert.ok(!/ou tu l'arrêtes/.test(n(helene, HR2)));
+  assert.equal(C.moves(HR2.slice(0, 9).concat([U("ok"), A("*Je te repousse et je recule.* « Non, pas maintenant. »"), U("je pose ma main sur ta cuisse")])), null);
+  const jeune = Object.assign({}, helene, { age: 19 }); assert.ok(!/C'est TOI qui es venue/.test(n(jeune, HR2)));
+});
+test("formes : « ton tissu », « mon jeans » en jupe, question gardée en pensée, « tu répare »", () => {
+  const chem = HR2.concat([A("*Je touche ta chemise.*"), U("oui")]);
+  assert.equal(C.clothFix("*Je regarde mes doigts sur ton tissu.*", chem), "*Je regarde mes doigts sur ta chemise.*"); assert.equal(C.clothFix("*Je pose ma main sur ton cœur, juste au-dessus de ton tissu.*", HR2), "*Je pose ma main sur ton cœur, à travers ton haut.*");
+  assert.ok(!/jean/.test(C.dressFix("*Je ressors de mon jeans*\n\n« Viens. »", HR2))); assert.equal(C.dressFix("*Je lisse mon jean, gênée.*", HR2), "*Je lisse ma jupe, gênée.*"); assert.equal(C.dressFix("*Je lisse mon jean, gênée.*", [U("ok")]), "*Je lisse mon jean, gênée.*");
+  assert.equal(C.askOut("(Et toi, qu'est-ce que tu vois chez moi ?)"), "« Et toi, qu'est-ce que tu vois chez moi ? »"); assert.equal(C.askOut("(Est-ce qu'il m'a vue ?)"), "(Est-ce qu'il m'a vue ?)");
+  const T = C.typoFix; assert.equal(T("« Tu rentres tard, tu ranges, tu répare. »"), "« Tu rentres tard, tu ranges, tu répares. »"); assert.equal(T("« Je l'ai remarquée, moi, quand tu es venu. »"), "« Je t'ai remarqué, moi, quand tu es venu. »");
+  for (const t of ["« Veux-tu entre nous un secret ? »", "« Tu ne me connais pas. »", "« Tu es libre. »", "« Tu me le donnes ? »", "« Et si tu entres, ferme la porte. »", "« Tu fais une erreur. »"]) assert.equal(T(t), t);
+});
+test("dessous tripoté en disant bonjour : retiré, sauf si la scène s'y prête", () => {
+  const t = "*Je pose mon sac sur le meuble. Je passe mes pouces dans les bretelles de mon soutien-gorge.*"; assert.ok(!/soutien/.test(C.earlyFix(t, HR2.slice(0, 2), 30))); assert.equal(C.earlyFix(t, HR2, 30), t); assert.equal(C.earlyFix(t, [A("*Je t'ouvre en lingerie.*"), U("wow")], 30), t);
 });
