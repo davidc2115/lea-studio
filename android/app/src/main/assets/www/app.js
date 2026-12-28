@@ -928,16 +928,17 @@ function formatMessageHtml(text, options) {
         }
         group.bodies.push(content);
       }
-      // Duo : un début sans prénom appartient à celle qui ne parle pas juste après (sinon à celle qui est nommée)
+      // Duo : un début sans prénom appartient à la femme nommée seule, ou au duo si les deux ou aucune ne sont nommées
       let lead = activeName;
       // (seulement pour ses messages à elle : tes propres messages ne sont jamais attribués à Ambre ou Nora)
       if (bubbleTurns && duoNames.length >= 2 && String(parts[0] || "").trim()) {
-        const next = duoOf(String(parts[1] || "").trim());
-        if (next) lead = duoNames.find((d) => d !== next) || duoNames[0];
+        const t = nrm(parts[0]);
+        const named = duoNames.filter((d) => (" " + t + " ").indexOf(" " + nrm(d) + " ") >= 0);
+        if (named.length === 1) lead = named[0];
+        else if (named.length >= 2) lead = activeName;
         else {
-          const t = nrm(parts[0]);
-          const pos = duoNames.map((d) => { const i = (" " + t + " ").indexOf(" " + nrm(d) + " "); return i < 0 ? 1e9 : i; });
-          lead = pos[1] < pos[0] ? duoNames[1] : duoNames[0];
+          const next = duoOf(String(parts[1] || "").trim());
+          lead = next && /^\s*\*?\s*(?:je |j')/i.test(t) ? (duoNames.find((d) => d !== next) || duoNames[0]) : activeName;
         }
       }
       addTurn(lead, parts[0]);
@@ -2340,12 +2341,14 @@ function renderChat() {
     return;
   }
   const cover = c.cover || (c.gallery && c.gallery[0]) || "";
+  const coverSrc = resolveImgSrc(cover);
   root.innerHTML = `
     <div class="chat-wrap">
       <div class="chat-header chat-header--compact">
         <button type="button" class="chat-back-icon" id="chat-back" title="Conversations">←</button>
-        <button type="button" class="chat-header-avatar" id="chat-open-profile" title="Voir le profil">
-          <img src="${escapeHtml(resolveImgSrc(cover))}" alt="" />
+        <button type="button" class="chat-header-avatar" id="chat-open-profile" title="Voir le profil" style="--hue:${avatarHue(c.id)}">
+          ${coverSrc ? `<img src="${escapeHtml(coverSrc)}" alt="" onerror="this.remove()" />` : ""}
+          <span class="chat-header-initials" aria-hidden="true">${escapeHtml(initials(c.name))}</span>
         </button>
         <div class="info" id="chat-open-profile-info" role="button" tabindex="0" title="Voir le profil">
            <strong>${escapeHtml(c.name)}</strong>

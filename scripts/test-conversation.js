@@ -391,3 +391,12 @@ test("formes : « ton tissu », « mon jeans » en jupe, question gardée en pen
 test("dessous tripoté en disant bonjour : retiré, sauf si la scène s'y prête", () => {
   const t = "*Je pose mon sac sur le meuble. Je passe mes pouces dans les bretelles de mon soutien-gorge.*"; assert.ok(!/soutien/.test(C.earlyFix(t, HR2.slice(0, 2), 30))); assert.equal(C.earlyFix(t, HR2, 30), t); assert.equal(C.earlyFix(t, [A("*Je t'ouvre en lingerie.*"), U("wow")], 30), t);
 });
+test("profil + youFix + pensée : partenaire absente de la scène, « je lui tape l'épaule » → « je te tape l'épaule »", () => {
+  const p = ctx.leaProfil.lines({ userName: "David", profil: { age: 38, barbe: "courte", statut: "marie", partenaire: "Angeline" } }, helene, { duo: true });
+  assert.match(p.join(" "), /Angeline n'est PAS présente dans la scène/);
+  assert.match(p.join(" "), /n'en parle pas artificiellement/);
+  assert.equal(C.youFix("*Je lui tape l'épaule en riant.* « Tu te souviens ? »", false), "*Je te tape l'épaule en riant.* « Tu te souviens ? »");
+  assert.equal(C.youFix("*Je lui tape l'épaule en regardant Apolline.*", false, /(?<![\wÀ-ÿ])Apolline(?![\wÀ-ÿ])/i), "*Je lui tape l'épaule en regardant Apolline.*");
+  const th = C.thoughtLine(HEL, "douce");
+  if (th) assert.ok(!/détail idiot de la pièce ou de ta tenue/.test(th), th);
+});

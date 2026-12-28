@@ -149,3 +149,10 @@ test("duos : pas de souvenir d'hier quand elles viennent de le rencontrer", () =
 test("duos avec lien de famille (28/12) : rien de ces ajouts dans le mémo", () => {
   for (const c of duos.filter((c) => /^(?:jumelles|mere-fille|soeurs)$/.test(String(c.duo_type || "")) || c.duo_blood === true)) { const m = D.note({ c, user: "David", messages: [A(c.greeting)].concat(ALTN.slice(1)), etat: {} }); assert.ok(!/va de l'une à l'autre|PLACES : il est|C'est réglé/.test(m), c.id); }
 });
+test("duos : « je lui tape l'épaule » adressé au joueur devient « je te tape l'épaule », coordination vêtements", () => {
+  const estelle = duos.find((c) => c.id === "belle_mere_amies_03");
+  const o = D.clean("[Estelle] : *Je lui tape l'épaule en riant.* « Tu te souviens ? »\n[Apolline] : *Je souris.* « Raconte ! »", [A(estelle.greeting), U("oui")], estelle, { user: "David" });
+  assert.match(o, /Je te tape l'épaule en riant/);
+  const s = D.system(sofia, { user: "David", messages: TROIS, memory: [] });
+  assert.match(s, /une seule touche ou défait un même vêtement à la fois/);
+});

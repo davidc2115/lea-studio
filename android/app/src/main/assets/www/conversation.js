@@ -376,13 +376,15 @@
   }
   /** « le mien qui frôle le sien », « sans le quitter des yeux » : dans son récit, l'autre c'est lui → « tu ». */
   const OTHERS = /(?<![\wÀ-ÿ])(?:(?:mon|ton|son|ma|ta|sa|notre|un|une) (?:ex|mari|père|fils|frère|patron|chef|ami|amie|voisin|voisine|mère|fille|sœur|collègue|chien|chat|serveur|serveuse))(?![\wÀ-ÿ])/i;
-  function youFix(text, woman) {
+  function youFix(text, woman, othersRe) {
     const LE = woman ? "la" : "le";
-    return String(text || "").replace(/[’‘]/g, "'").split(/(«[^»]*»)/).map((g) => (/^«/.test(g) ? g : g.replace(/[^.!?…\n]+[.!?…]*/g, (s) => (OTHERS.test(s) ? s : s
+    return String(text || "").replace(/[’‘]/g, "'").split(/(«[^»]*»)/).map((g) => (/^«/.test(g) ? g : g.replace(/[^.!?…\n]+[.!?…]*/g, (s) => (OTHERS.test(s) || (othersRe && othersRe.test(s)) ? s : s
       // « tes mains dans les siennes » : les miennes ; « le mien qui frôle le sien » : le tien
       .replace(/(?<![\wÀ-ÿ])(le|la|les) (sien(?:ne)?s?)(?![\wÀ-ÿ])/g, (m, d, w, at) => { const l = (s.slice(0, at).match(/(?<![\wÀ-ÿ])(?:mon|ma|mes|mienn?e?s?|ton|ta|tes|tienn?e?s?)(?![\wÀ-ÿ])/gi) || []).pop() || "m"; return d + " " + w.replace("sien", /^t/i.test(l) ? "mien" : "tien"); })
       .replace(new RegExp("(?<![\\wÀ-ÿ])(sans|en) " + LE + " (quitter|lâcher|quittant|fixant|dévisageant) (des yeux|du regard)", "g"), "$1 te $2 $3")
       .replace(new RegExp("(?<![\\wÀ-ÿ])en " + LE + " (fixant|dévisageant|regardant)(?=\\s*[.,*]|$)", "g"), "en te $1")
+      // « Je lui tape l'épaule » : adressé au joueur (« Je te tape l'épaule »)
+      .replace(/(?<![\wÀ-ÿ])([Jj]e|[Oo]n) lui (?=(?:tape|souris|prends|touche|serre|caresse|glisse|lance|jette|chuchote|murmure|souffle|dis|demande|réponds|tends|donne|montre|fais|offre|envoie|adresse|pose|passe)(?![\wÀ-ÿ]))([a-zà-ÿ]+)/g, (m, su, v) => su + (/^[aàâeéèêiîoôuûyhœ]/i.test(v) ? " t'" : " te ") + v)
       // « pour le laisser venir », « sans le laisser deviner », « de son approche »
       .replace(new RegExp("(?<![\\wÀ-ÿ])(pour|sans|à|de) " + LE + " (laisser (?:venir|faire|parler|deviner|croire|approcher|partir)|faire (?:attendre|languir|réagir|parler|taire|rire)|embrasser|provoquer|déstabiliser|rassurer|taquiner|retenir)(?![\\wÀ-ÿ])", "g"), (m, p, v) => p + " " + (/^e/.test(v) ? "t'" : "te ") + v)
       .replace(woman ? /$^/ : /(?<![\wÀ-ÿ])(pour|avant|afin|sans|que|assez pour) qu'il (sente|sache|croie|voie|comprenne|parte|reste|vienne|remarque|devine|entende|réagisse|recule|parle|tienne|approche|regarde)(?![\wÀ-ÿ])/g, "$1 que tu $2s")
@@ -473,7 +475,7 @@
   // « parfois (une pensée brève) » : dès que deux réponses n'en avaient pas, le modèle recopiait la forme de l'historique et
   // n'en écrivait plus une seule en 27 réponses.
   const THINK = { timide: "ce que tu n'oses pas lui dire", froide: "ce que tu ne lui laisseras pas voir", douce: "ce que tu ressens et que tu gardes pour toi", vive: "ce qui te passe par la tête, drôle ou très sincère", audace: "ce que tu prépares, ou ce qu'il ignore encore", trouble: "ce qui se bat en toi" };
-  const THEME = ["un souvenir précis de lui, avant aujourd'hui", "un détail idiot de la pièce ou de ta tenue, là, tout de suite", "une découverte sur soi", "l'après : ce soir, ou demain", "une question que tu te poses sur lui, sans la lui poser", "une moquerie envers soi-même"];
+  const THEME = ["un souvenir précis de lui, avant aujourd'hui (sans inventer de prénom absent de l'histoire)", "ce que tu remarques dans son attitude ou sa voix, là, tout de suite", "une découverte sur soi", "l'après : ce soir, ou demain", "une question que tu te poses sur lui, sans la lui poser", "une moquerie envers soi-même"];
   // « (Et toi, qu'est-ce que tu vois chez moi ?) » : elle lui parle, ce n'est pas une pensée
   const askOut = (t) => String(t || "").replace(/\(\s*((?:Et toi|Dis[- ]moi|Tu m'écoutes|Et si on)[^()«»]{0,140}\?)\s*\)/g, "« $1 »");
   // « au-dessus de ton tissu », « mes doigts sur ton tissu » : le vêtement qu'il porte
@@ -1038,7 +1040,7 @@
       if (hs.filter((t) => { DEEP.lastIndex = 0; return DEEP.test(narrT(t)); }).length >= 2) reply = deepFix(reply); DEEP.lastIndex = 0;
       reply = motifFix(reply, wornMotifs(messages), room(), /embrasse[- ]?(?:moi|nous)/.test(hisF) ? ["baiser"] : /regarde[- ]?moi/.test(hisF) ? ["regard"] : []);
       reply = pourFix(reply, room(), hs.slice(-2).length === 2 && hs.slice(-2).every((t) => (t.match(POUR) || []).length >= 1)); }
-    reply = typoFix(youFix(reply, !!(o && o.man === false))); if (o && o.man) reply = ownFix(bodyFix(reply), messages);
+    reply = typoFix(youFix(reply, !!(o && o.man === false), o && o.otherNames ? new RegExp("(?<![\\wÀ-ÿ])(?:" + o.otherNames + ")(?![\\wÀ-ÿ])", "i") : null)); if (o && o.man) reply = ownFix(bodyFix(reply), messages);
     if (o && typeof o.man === "boolean" && !o.other) reply = genderFix(reply, !o.man);
     const before = talk(messages).filter((m) => m.role === "assistant").slice(-8).map((m) => bare(m.content));
     const said = (t) => String(t).replace(/[«»*()]/g, "\n").split(/(?<=[.!?…])\s+|\n+/);

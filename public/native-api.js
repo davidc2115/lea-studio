@@ -8974,7 +8974,7 @@
     const fresh = props.filter((p) => !ctx.includes(p));
     return fresh.length ? fresh.join(", ") : "";
   }
-  const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie).";
+  const perspectiveBlock = "POINT DE VUE : tu es " + String(char.name || "le personnage") + " (« je/mon/ma »), parle au joueur en « tu/ton/ta » (jamais « il », ni vouvoiement s'il tutoie). N'invente aucun prénom ou personnage absent de l'histoire.";
     // Analyse de scène (modèle rapide) avant la réponse, et souvenirs rappelés par mots-clés
     const aux = auxPrefs();
     let sceneState = null;
