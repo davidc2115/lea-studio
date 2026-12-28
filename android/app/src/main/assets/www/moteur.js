@@ -188,6 +188,17 @@
     return "[" + x.user + " répond à " + (who || "ta question") + (who ? ", qui demandait" : "") + " « " + one(q) + " » : son message parle de ça.]";
   }
 
+  // « Bah entre, rentre donc », « assis toi », « venez le mesurer vous-mêmes » : il lui demande de FAIRE quelque chose, et ça doit se voir
+  const DO_IT = "entre(?! (?:nous|toi|vous|eux|elles|les|le|la|deux|mes|tes|ses|temps|autres))|entrez|rentrez?|viens|venez|approchez?|assieds|assis(?= toi)|assois|asseyez|installez?|posez?|suis(?=[- ]moi)|suivez|restez?|attends|attendez|racontez?|dis(?=[- ](?:moi|nous|lui))|dites|expliquez?|regardez?|ecoutez?|donnez?|montrez?|prends|prenez|bois|buvez|mangez?|goutez?|embrassez?|enlevez?|retirez?|ote|fermez?|ouvrez?|tournez?|retournez?|allongez?|couchez?|mets|mettez|touchez?|caressez?|deshabillez?|sers|servez|appelez?|appelle|arretez?|lachez?|continuez?|parlez?|dansez?|sors|sortez|pars|partez|va(?= )|vas[- ]y|allez(?=[- ](?:y|vous))|reposez?|laissez?|fais|faites|mesurez?|verifiez?|choisis|choisissez|devinez?|prouvez?|essaie|essayez|aidez?|leve|levez|relevez?|detends|calmez?|souris|repete|repetez|recommencez?|depeche|promets|jure|avouez?|guidez?|serrez?|tiens(?=[- ]moi)";
+  const LEADIN = "(?:(?:bah|ben|beh|bon|allez|aller|alors|oui|non|ok|okay|ouais|eh bien|et bien|he bien|hein|he|hey|oh|ah|maintenant|d'accord|mais|et|puis|stp|s'il te plait|vas[- ]y|tiens|donc|juste|[a-z]+,)[ ,.!…]*)*";
+  /** Ce qu'il lui demande de faire, mot pour mot (« entre , rentre donc »), ou "". */
+  function asked(text) {
+    const raw = bare(text).replace(/\*[^*]*\*|\([^()]*\)|\[[^\]]*\]/g, " . ").replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim(); if (!raw) return "";
+    const f = raw.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); if (f.length !== raw.normalize("NFC").length) return "";
+    const m = new RegExp("(?:^|[.!?;…«\"] ?|, ?)" + LEADIN + "((?:" + DO_IT + ")(?![a-z])[^.!?;…»\"]{0,60})").exec(f); if (!m) return "";
+    const at = m.index + m[0].length - m[1].length; return one(raw.normalize("NFC").slice(at, at + m[1].length)).replace(/\s+([,])/g, "$1").replace(/[\s,]+$/, "");
+  }
+
   // ---------- Historique ----------
   /** Messages récents, entiers. Les pensées du joueur restent dans sa tête ; ses photos à elle deviennent un événement. */
   function turns(x) {
@@ -228,8 +239,10 @@
     if (end && end.role === "user" && !x.cue) {
       const s = scene(x), v = variety(x), who = G ? "" : one(x.stage || ""), N = [], q = after(x);
       if (s.length) N.push("[Où en est la scène — " + s.map((k) => k.replace(/[.\s]+$/, "")).join(". ") + ".]");
-      if (q) N.push(q);
-      N.push("[" + (G ? "La suite de la scène, avec " + et(x.members.map((p) => p.first)) + ", à partir de ce que " + him + " vient d'écrire" : "À toi, " + x.first + (who ? " (" + who + ")" : "") + " : ta réponse à ce que " + him + " vient d'écrire") + (v ? " ; " + v : "") + ".]");
+      const wish = asked(end.content); if (wish) N.push("[" + him + (G ? " leur demande" : " te demande") + " : « " + wish + " ». " + (G ? "On voit ce qu'elles en font" : "On voit ce que tu en fais") + " dès le début de la réponse.]");
+      if (q && !(wish && G === false)) N.push(q);
+      if (!end.content.replace(/\[(?:il|elle) pense, sans le dire : [^\]]*\]/g, "").replace(/[\s.!?…*]+/g, "")) N.push("[" + him + " n'a rien dit à voix haute : seul" + (x.woman ? "e" : "") + " " + (x.woman ? "elle" : "lui") + " connaît cette pensée.]");
+      N.push("[" + (G ? "La suite de la scène, avec " + et(x.members.map((p) => p.first)) + ", à partir de ce que " + him + " vient d'écrire" : "À toi, " + x.first + (who ? " (" + who + ")" : "") + " : ta réponse à ce que " + him + " vient d'écrire, en lui disant « tu »") + (v ? " ; " + v : "") + ".]");
       end.content += "\n\n" + N.join("\n");
     }
     return { system: L.filter(Boolean).join("\n\n"), messages: T };
@@ -243,7 +256,7 @@
     const now = [["lieu", s.lieu || e.lieu], ["positions", s.position || e.position], [G ? "elles portent" : "elle porte", s.elle || e.elle_porte || x.wear], [him + " porte", s.lui || e.il_porte]].filter((k) => one(k[1])).map((k) => k[0] + " : " + one(k[1])).join("\n");
     const known = [["faits", m.facts], ["promesses", m.promises], ["moments", m.moments], ["relation", m.relationship]].filter((k) => one(k[1])).map((k) => k[0] + " : " + one(k[1]).slice(-900)).join("\n");
     const system = "Tu tiens le carnet de continuité d'une fiction interactive entre adultes consentants, en français. Tu n'écris pas la suite de l'histoire : tu notes ce que les derniers messages établissent, exactement, sans rien ajouter ni adoucir, pour que rien ne se perde des semaines plus tard. " +
-      (G ? "Les femmes : " + her + ". Écris toujours laquelle fait ou dit quoi." : "« elle » = " + her + ".") + " « lui » = " + him + (x.woman ? " (une femme)" : "") + ". Tu réponds par un seul objet JSON valide, sans aucun texte autour.";
+      (G ? "Les femmes : " + her + ". Écris toujours laquelle fait ou dit quoi." : "« elle » = " + her + ".") + " « lui » = " + him + (x.woman ? " (une femme)" : "") + ". Tous sont adultes. " + (x.who ? "Qui est qui : " + dot(x.who) + " " : "") + "Tu réponds par un seul objet JSON valide, sans aucun texte autour.";
     const u = (now ? "SCÈNE NOTÉE AVANT CES MESSAGES\n" + now + "\n\n" : "") + (known ? "DÉJÀ DANS LE CARNET (ne pas le recopier)\n" + known + "\n\n" : "") + "DERNIERS MESSAGES\n" + x.last.map((k) => (k.role === "user" ? him.toUpperCase() : G ? "RÉCIT" : her.toUpperCase()) + " : " + cut(bare(k.content), 1600)).join("\n\n") +
       "\n\nÉCRIS LE CARNET, tel que tout est APRÈS le dernier message. Clés, dans cet ordre :\n" + [
         "\"resume\" : une phrase au passé, 15 à 40 mots : ce qui s'est dit et fait dans le dernier échange, avec les prénoms et les détails qui compteront plus tard",
@@ -268,6 +281,18 @@
       if (l.length) keep.push((label ? label + " : " : "") + l.join(", "));
     });
     return keep.join(" ; ");
+  }
+
+  /**
+   * Rien d'inventé dans la mémoire : un morceau qui cite un prénom, un âge ou un chiffre absent de la fiche et de la
+   * conversation est retiré (« sa fille, 17 ans », « Julien, son ex »…). Sans prénom ni chiffre, il est gardé.
+   */
+  const COMMON = /^(?:je|tu|il|elle|on|nous|vous|ils|elles|le|la|les|un|une|des|du|de|ce|cette|ces|sa|son|ses|ma|mon|mes|ta|ton|tes|leur|leurs|lui|eux|qui|que|quand|si|et|mais|puis|apres|avant|pendant|premier|premiere|premieres|promesse|dispute|aveu|baiser|relation|scene|dans|sur|chez|avec|sans|pour|par|au|aux|en|a|y|noel|paques|nouvel|dieu|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|l'|d'|c'est|qu'il|qu'elle|pas|plus|tres|deux|trois|elles?|l'une|l'autre|chacune|tous|toutes|aucun|aucune)$/;
+  function grounded(text, corpus) {
+    const C = " " + fold(corpus).replace(/[^a-z0-9]+/g, " ") + " ", has = (w) => C.indexOf(" " + w + " ") >= 0;
+    const ok = (t) => { if ((t.match(/\d+/g) || []).some((n) => !has(String(Number(n))) && !has(n))) return false;
+      return !(t.match(/(?<![A-Za-zÀ-ÿ])[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).some((w) => { const k = fold(w); return !COMMON.test(k) && !has(k) && !new RegExp("(?:^|[.!?…«:;·(-]\\s*)" + w).test(t); }); };
+    return String(text || "").split(/\s*(?:·|;|\n)\s*|(?<=[.!?…])\s+/).map((p) => p.trim()).filter((p) => p && ok(p)).join(" · ");
   }
 
   // ---------- Mise en forme de la réponse ----------
@@ -307,6 +332,7 @@
     // Il écrit à la place du joueur : tout ce qui suit est retiré
     if (U && U !== "le joueur") { const k = t.search(new RegExp("(?:^|\\n)\\s*\\*{0,2}\\[?" + U + "\\]?\\*{0,2}\\s*:", "i")); if (k > 30) t = t.slice(0, k); else if (k >= 0) t = t.replace(new RegExp("(?:^|\\n)\\s*\\*{0,2}\\[?" + U + "\\]?\\*{0,2}\\s*:[^\\n]*", "gi"), ""); }
     if (G) t = labels(t, o.names); else t = t.replace(new RegExp("(^|\\n)\\s*\\*{0,2}\\[?(?:" + [o.name, o.first].filter(Boolean).map((n) => String(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\]?\\*{0,2}\\s*:\\s*(?=\\S)", "g"), "$1");
+    t = t.replace(/\*{1,2}[ \t]*\(([^()\n]*)\)[ \t]*\*{1,2}/g, "($1)"); // « *(un temps)* »
     t = stars(acts(t));
     if (o.fmt) { try { t = G ? t.split("\n").map((l) => { const m = l.match(/^(\[[^\]]+\] : )([\s\S]*)$/); return m ? m[1] + o.fmt(m[2]).replace(/\n+/g, " ") : l.trim() ? o.fmt(l) : l; }).join("\n") : o.fmt(t); } catch (_) {} }
     if (o.said != null) t = hisOwn(t, o.said);
@@ -327,5 +353,5 @@
     // Une étiquette pour toutes (« [Estelle & Apolline] : ») : c'est de la narration
     return t.replace(/(^|\n)\[(?:Narration|Récit|Scène|Narrateur|Narratrice|[A-ZÀ-Ý][a-zà-ÿ-]+(?: ?(?:&|et|,) ?[A-ZÀ-Ý][a-zà-ÿ-]+)+)\][ \t]*:[ \t]*/g, "$1");
   }
-  window.leaMoteur = { realWear, build, archive, clean, mark, she, room, ROOM, kinDuo, rules, memory, scene, variety, turns, labels };
+  window.leaMoteur = { asked, grounded, realWear, build, archive, clean, mark, she, room, ROOM, kinDuo, rules, memory, scene, variety, turns, labels };
 })();

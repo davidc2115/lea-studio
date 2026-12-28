@@ -55,6 +55,13 @@ test("la conversation récente part entière, la narration de l'accueil d'un gro
   assert.match(q.system, /une seule scène, pas trois monologues/); assert.match(q.messages[1].content, /Estelle, Apolline et Yseult/); assert.match(q.messages[1].content, /David répond à Yseult, qui demandait « Tu fais du combien de tour de cou \? »/);
 });
 
+test("ce qu'il lui demande de faire est dit en clair à la fin du message", () => {
+  const c = by("married_mere_de_ma_compagne_11"), end = (t) => { const q = build(c, [t]); return q.messages[q.messages.length - 1].content; };
+  assert.match(end("Bah entre , rentre donc"), /David te demande : « entre, rentre donc »\. On voit ce que tu en fais/); assert.match(end("Assis toi , tu veux boire quelque chose ?"), /« Assis toi, tu veux boire/);
+  for (const t of ["Entre nous, c'est compliqué", "je suis fatigué ce soir", "Le reste viendra", "Exactement oui", "Il va bien, merci"]) assert.doesNotMatch(end(t), /te demande/, t);
+  assert.match(end("(elle a l'air fatiguée)"), /n'a rien dit à voix haute/);
+});
+
 test("histoire longue : rien ne se perd entre les messages récents, le journal et les passages rappelés", () => {
   const c = by("married_mere_de_ma_compagne_11"), l = [{ role: "assistant", content: c.greeting, ts: 1 }];
   for (let i = 0; i < 260; i++) { l.push({ role: "user", content: i === 6 ? "Mon frère Bastien tient un garage à Beaune, il m'a prêté sa Triumph" : "Message numéro " + i + " : on parle du jardin et de la lumière du soir, tranquillement", ts: 10 + 2 * i });
@@ -75,6 +82,7 @@ test("nettoyage : mise en forme et redites seulement", () => {
   assert.doesNotMatch(M.clean("*Je passe le seuil, le manteau encore boutonné, et je cherche des yeux où poser mes affaires dans ton entrée. Je pose mon sac sur la table basse.*\n« Tu as repeint ? Je me trompe ? J'aimais bien le vert d'avant, il allait avec le carrelage. »", o), /Je pose mon sac sur la table basse/);
   assert.doesNotMatch(M.clean("*Je passe le seuil, le manteau encore boutonné, et je cherche des yeux où poser mes affaires dans ton entrée. Tu hoches la tête et tu souris.*\n« Tu as repeint ? Je me trompe ? J'aimais bien le vert d'avant, il allait avec le carrelage. »\n(Il faut que j'arrête de regarder les murs.)", o), /Tu hoches/);
   assert.match(M.clean("*Je passe le seuil. Tu hoches la tête.*\n« Tu as repeint ? Je me trompe ? J'aimais bien le vert d'avant, il allait avec le carrelage. »\n(Il faut que j'arrête de regarder les murs, ça se voit.) *Je défais mon manteau, lentement, un bouton après l'autre.*", Object.assign({}, o, { said: "je hoche la tête, entre" })), /Tu hoches/);
+  assert.equal(M.clean("*Je passe le seuil.*\n« J'ai dit que je ne prenais pas parti. » *(ma voix est douce, un peu trop)* « Mais je t'écoute. » *(un temps)* « Commence. »", o), "*Je passe le seuil.*\n« J'ai dit que je ne prenais pas parti. » *ma voix est douce, un peu trop* « Mais je t'écoute. » *un temps* « Commence. »");
   const G = Object.assign({}, o, { names: ["Estelle", "Apolline", "Yseult"], past: [], said: null });
   assert.equal(M.clean("*Apolline fait glisser le mètre autour de ta nuque pendant qu'Estelle lit le chiffre.*\n**Estelle** : « Quarante ! »\n*[Yseult] :* « Adjugé. »\n[Estelle & Apolline] : *Elles rient.*", G), "*Apolline fait glisser le mètre autour de ta nuque pendant qu'Estelle lit le chiffre.*\n[Estelle] : « Quarante ! »\n[Yseult] : « Adjugé. »\n*Elles rient.*");
   assert.equal(M.clean("[Yseult] : « Je joue la sirène ! » Elle ouvre grand les bras. « Au sérieux ? »\nEstelle ricane dans son coin.\n[Apolline] : *tire une chaise* « Assieds-toi. »", G), "[Yseult] : « Je joue la sirène ! » *Elle ouvre grand les bras.* « Au sérieux ? »\n*Estelle ricane dans son coin.*\n[Apolline] : *tire une chaise* « Assieds-toi. »");
@@ -82,14 +90,16 @@ test("nettoyage : mise en forme et redites seulement", () => {
 
 test("réponse puis carnet séparé : la scène notée sert au message suivant, et disparaît avec la réponse remplacée", async () => {
   const c = by("married_mere_de_ma_compagne_11"); let k = 0;
-  const w = world((b) => (isCarnet(b) ? "```json\n" + JSON.stringify({ resume: "Hélène est entrée et a accepté un café, son sac sur les genoux.", etat: { lieu: "salon de David", position: { elle: "assise au bord du canapé", lui: "debout devant elle" }, elle_porte: "chemisier crème, jupe bleu marine", il_porte: "", acte: "", personnes: { Camille: "la fille d'Hélène" } }, suspens: ["pourquoi il a dormi au bureau"], facts: k > 1 ? "" : "David boit son café sans sucre", affinite: 2, reaction: "accepte", raison: "il l'a fait entrer", suggestions: ["Tu veux du sucre ?", "Elle t'a parlé ?", "*Je m'assois près de toi*"] }) + "\n```" : (k++, "*Je passe le seuil derrière toi et je m'assois au bord du canapé, mon sac sur les genoux.*\n« Un café, oui, je veux bien. Tu le prends toujours sans sucre ? »\n(Il a l'air fatigué, version " + k + ".)")));
+  const w = world((b) => (isCarnet(b) ? "```json\n" + JSON.stringify({ resume: "Hélène est entrée et a accepté un café, son sac sur les genoux.", etat: { lieu: "salon de David", position: { elle: "assise au bord du canapé", lui: "debout devant elle" }, elle_porte: "chemisier crème, jupe bleu marine", il_porte: "", acte: "", personnes: { Camille: "la fille d'Hélène", Julien: "l'ex de Camille", "leur nièce": "17 ans, en conflit avec lui" } }, suspens: ["pourquoi il a dormi au bureau"], facts: k > 1 ? "" : "David boit son café sans sucre · David a deux chats, Pixel et Moka, depuis 2019", affinite: 2, reaction: "accepte", raison: "il l'a fait entrer", suggestions: ["Tu veux du sucre ?", "Elle t'a parlé ?", "*Je m'assois près de toi*"] }) + "\n```" : (k++, "*Je passe le seuil derrière toi et je m'assois au bord du canapé, mon sac sur les genoux.*\n« Un café, oui, je veux bien. Tu le prends toujours sans sucre ? »\n(Il a l'air fatigué, version " + k + ".)")));
   const key = "lea.chat." + c.id, post = async (messages) => { w.ctx.localStorage.setItem(key, JSON.stringify({ messages })); return w.ctx.leaNativeApi("/api/chat/" + c.id, { method: "POST", body: JSON.stringify({ message: messages[messages.length - 1].content, messages, character: c, settings: ST }) }); };
-  const start = [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: "Bah entre, tu veux un café ?", ts: 2 }];
+  const start = [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: "Bah entre, tu veux un café ? Camille dort encore", ts: 2 }];
   const r = await post(start.slice()); assert.match(r.reply, /Un café, oui/);
   assert.equal(w.bodies.length, 1, "la réponse s'affiche sans attendre le carnet"); assert.equal(w.bodies[0].model, "nvidia/nemotron-3.5-super-vl-120b-a12b"); assert.equal(w.bodies[0].chat_template_kwargs.enable_thinking, false); assert.doesNotMatch(JSON.stringify(w.bodies[0]), /LEA_MEMORY/);
   await wait(200); assert.equal(w.bodies.length, 2); assert.ok(isCarnet(w.bodies[1]));
   let chat = JSON.parse(w.store[key]).messages, last = chat[chat.length - 1]; assert.match(last.resume, /accepté un café/); assert.equal(last.suggest.length, 3);
   let e = w.ctx.__x.loadEtat(c.id); assert.equal(e.sc.lieu, "salon de David"); assert.match(e.sc.position, /assise au bord du canapé/); assert.equal(e.personnes.Camille, "la fille d'Hélène");
+  assert.deepEqual(Object.keys(e.personnes), ["Camille"], "prénoms et âges inventés par le carnet : écartés"); assert.doesNotMatch(w.ctx.__x.loadLongTermMemory(c.id).facts, /Pixel|2019/);
+  assert.match(w.bodies[1].messages[0].content, /Tous sont adultes\. Qui est qui : Hélène Robert, 50 ans\. elle est la mère de sa compagne/i);
   // Message suivant : la scène du carnet est dans la note, les faits dans la mémoire
   await post(chat.concat([{ role: "user", content: "Voilà, il est chaud", ts: 5 }])); const b = w.bodies[2], note = b.messages[b.messages.length - 1].content;
   assert.match(note, /Lieu : salon de David\. Positions \(« elle » = toi\) : elle assise au bord du canapé/); assert.match(b.messages[0].content, /sans sucre/); assert.match(b.messages[0].content, /dormi au bureau/);

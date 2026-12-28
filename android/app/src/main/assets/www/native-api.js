@@ -9765,9 +9765,14 @@
   const CARNET = {};
   /** Range un carnet (mémoire, scène, résumé, affinité, suggestions). `sep` : il décrit exactement cette réponse. */
   function applyCarnet(charId, char, gen, reply, sep, corpus) {
-    const p = Object.assign({}, gen.memoryUpdate || {}), me = p.etat ? Object.assign({}, p.etat) : null; delete p.etat; delete p.resume; delete p.story; delete p.storyUpTo; delete p.scene; delete p.wardrobe; delete p.clothesLocation;
+    const p = Object.assign({}, gen.memoryUpdate || {}); if (corpus) { ["facts", "promises", "moments", "intimacy", "relationship"].forEach((k) => { if (p[k]) p[k] = window.leaMoteur.grounded(p[k], corpus); }); if (Array.isArray(gen.suspens)) gen.suspens = gen.suspens.map((z) => window.leaMoteur.grounded(z, corpus)).filter(Boolean); }
+    const me = p.etat ? Object.assign({}, p.etat) : null; delete p.etat; delete p.resume; delete p.story; delete p.storyUpTo; delete p.scene; delete p.wardrobe; delete p.clothesLocation;
     if (me) {
+      if (corpus && me.personnes && typeof me.personnes === "object" && !Array.isArray(me.personnes)) Object.keys(me.personnes).forEach((k) => { const v = flatE(me.personnes[k]); if (!window.leaMoteur.grounded("cette personne " + k, corpus) || !window.leaMoteur.grounded("c'est " + v, corpus)) delete me.personnes[k]; });
       if (corpus) ["elle_porte", "il_porte"].forEach((k) => { if (me[k]) me[k] = window.leaMoteur.realWear(flatE(me[k]), corpus); });
+      // « En cours » : l'intime seulement ; « refus » : un vrai refus
+      if (me.acte && !/embrass|baiser|caress|p[ée]n[ée]tr|suc[eé]|l[eèé]ch|(?<![a-z])nue?s?(?![a-z])|sexe|queue|(?<![a-z])bite|seins|déshabill|étreint|enlac|jou[iî]|branl|doigt[eé]|cuisse|fesse|bassin|gémi/i.test(flatE(me.acte))) me.acte = "";
+      if (me.refus && !/refus|(?<![a-zà-ÿ])(?:non|pas|stop)(?![a-zà-ÿ])|attend|arr[êe]t|repouss|déclin/i.test(flatE(me.refus))) me.refus = "";
       const g = (k, n) => clipE(me[k], n);
       mergeEtat(charId, me);
       if (sep) { const e = loadEtat(charId), duo = !!window.leaIsDuo(char); e.sc = { at: window.leaMoteur.mark(reply), lieu: g("lieu", 160), position: g("position", 420), elle: g("elle_porte", 420), lui: g("il_porte", 220), acte: g("acte", 200) };
@@ -9792,18 +9797,19 @@
       const MT = window.leaMoteur, duo = !!window.leaIsDuo(char), D = window.leaDuo; let g = null;
       try {
         const last = messages.filter((m) => m && /^(?:user|assistant)$/.test(m.role) && String(m.content || "").trim() && !window.leaConv.photo(m)).slice(-4).map((m) => ({ role: m.role, content: stripNotes(m.content) }));
-        const q = MT.archive({ user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), first: String((char && char.name) || "Elle").split(" ")[0], names: duo ? D.members(char).map((p) => String(p.name || "").split(" ")[0]) : null, etat: loadEtat(charId), mem: loadLongTermMemory(charId), last, wear: duo ? "" : window.leaConv.startWear(char).join(", "), frank: duo ? !MT.kinDuo(char) && D.grown(char) : window.leaConv.grown(char) });
+        let who = ""; try { const x = moteurCtx(char, messages, st, charId, "groq"), caps = (t) => String(t || "").replace(/[A-ZÀ-Ý]{2,}/g, (w) => w.toLowerCase()); who = x.members ? [x.members.map((p) => p.first + ", " + p.c.age + " ans" + (p.job ? ", " + p.job : "")).join(" ; "), x.between, x.link].filter(Boolean).join(". ") : [x.name + (x.age ? ", " + x.age + " ans" : ""), MT.she(caps(x.kin)), caps(x.spouse).replace(/ton mari/g, "son mari"), caps(x.link)].filter(Boolean).join(". "); } catch (_) {}
+        const q = MT.archive({ who, user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), first: String((char && char.name) || "Elle").split(" ")[0], names: duo ? D.members(char).map((p) => String(p.name || "").split(" ")[0]) : null, etat: loadEtat(charId), mem: loadLongTermMemory(charId), last, wear: duo ? "" : window.leaConv.startWear(char).join(", "), frank: duo ? !MT.kinDuo(char) && D.grown(char) : window.leaConv.grown(char) });
         g = parseCarnet(await callNvidia(splitKeys(st.nvidiaKeys), q.system, q.messages, { plain: true, temperature: 0.4, maxTokens: 1100, label: "carnet" }));
       } catch (_) { g = null; }
       // La réponse a été remplacée ou supprimée entre-temps : ce carnet ne vaut plus rien
       const key = "lea.chat." + charId, chat = load(key, { messages: [] }), at = (chat.messages || []).map((m) => m && m.role === "assistant" && MT.mark(m.content)).lastIndexOf(MT.mark(reply)); if (at < 0) return;
       if (userText) updateBond(charId, userText, g && g.affinity, char);
       if (g) {
-        const e0 = loadEtat(charId), corpus = [char && char.greeting, char && char.scenario, e0.elle_porte, e0.il_porte, duo ? "" : window.leaConv.startWear(char).join(" ")].concat((chat.messages || []).slice(-80).map((m) => m && m.content)).join(" ");
+        const e0 = loadEtat(charId), m0 = loadLongTermMemory(charId), corpus = [JSON.stringify([char && char.name, char && char.greeting, char && char.scenario, char && char.personality, char && char.system_extra, char && char.spouse_name, char && char.age, char && (char.duo || []).concat(char.autres || []).map((q) => [q.name, q.age, q.role]), st && st.userName, st && st.userBio, st && st.profil, e0.personnes]), m0.facts, m0.story, e0.elle_porte, e0.il_porte, duo ? "" : window.leaConv.startWear(char).join(" ")].concat((chat.messages || []).map((m) => m && m.content)).join(" ");
         applyCarnet(charId, char, g, reply, at === chat.messages.length - 1 || !chat.messages.slice(at + 1).some((m) => m && m.role === "assistant"), corpus);
         // Arrivé après le début du message suivant : la copie « avant ce tour » reçoit aussi ce carnet
         try { const s = JSON.parse(localStorage.getItem(snapKey(charId)) || "null"); if (s && String(s.k).endsWith("|" + MT.mark(reply))) { s.e = localStorage.getItem(etatKey(charId)); s.m = localStorage.getItem(memoryKey(charId)); localStorage.setItem(snapKey(charId), JSON.stringify(s)); } } catch (_) {}
-        const m = chat.messages[at], res = String(g.memoryUpdate.resume || ""); if (res && window.leaLong) window.leaLong.tag(m, res); if (g.suggestions && g.suggestions.length) m.suggest = g.suggestions; save(key, chat);
+        const m = chat.messages[at], res = MT.grounded(String(g.memoryUpdate.resume || ""), corpus).replace(/ · /g, " "); if (res && window.leaLong) window.leaLong.tag(m, res); if (g.suggestions && g.suggestions.length) m.suggest = g.suggestions; save(key, chat);
         try { if (typeof CustomEvent === "function" && window.dispatchEvent) window.dispatchEvent(new CustomEvent("lea:carnet", { detail: { charId, mark: MT.mark(reply), resume: res, suggest: m.suggest || null } })); } catch (_) {}
       }
     })().catch(() => {}).then(() => { if (CARNET[charId] === job) delete CARNET[charId]; });
