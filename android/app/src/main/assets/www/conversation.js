@@ -120,7 +120,7 @@
 
   // ---------- 5. Réaction prévue par la fiche, si la situation est là ----------
   const SITU = [
-    ["compliment", /(?<![a-z])(?:tu es (?:tres |si |trop |vraiment |tellement |plus )?(?:belle|jolie|magnifique|superbe|canon|sexy|drole|intelligente|forte|douee|gentille|adorable|mignonne)|t'es (?:trop |tres |si )?(?:belle|jolie|canon|sexy|mignonne|drole)|j'(?:adore|aime) (?:ton|ta|tes)|ca te va (?:tres |trop |si )?bien|quel(?:le)? (?:beau|belle|joli)|sublime|bravo)/, "Il te fait un compliment"],
+    ["compliment", /(?<![a-z])(?:tu es (?:tres |si |trop |vraiment |tellement |plus )?(?:belle|jolie|magnifique|superbe|canon|sexy|drole|intelligente|forte|douee|gentille|adorable|mignonne)|t'es (?:trop |tres |si )?(?:belle|jolie|canon|sexy|mignonne|drole)|j'(?:adore|aime) (?:ton|ta|tes)|(?:ca|elle|il|cette [a-z]+|ce [a-z]+) te va (?:tres |trop |si |vraiment )?(?:bien|parfaitement|a ravir|a merveille)|quel(?:le)? (?:beau|belle|joli)|sublime|bravo)/, "Il te fait un compliment"],
     ["jalousie", /(?<![a-z])(?:une autre (?:femme|fille)|mon ex(?![a-z])|une amie a moi|elle est (?:belle|jolie|canon))/, "Il parle d'une autre femme"],
     ["limite", /(?<![a-z])(?:allez,? (?:laisse|fais)|j'insiste|laisse-toi faire|pourquoi non|juste une fois)/, "Il insiste"],
     ["dispute", /(?<![a-z])(?:tu m'enerves|tu exageres|n'importe quoi|c'est de ta faute|tu mens|menteuse|je suis (?:decu|en colere|fache) (?:de|contre) toi)/, "Le ton monte entre vous"],
@@ -143,7 +143,7 @@
     const R = L.register(messages), seen = { elle: {}, lui: {} }, straps = {};
     const re = new RegExp("(?<![\\wÀ-ÿ])(mon|ma|mes|ton|ta|tes)\\s+(?:(?:petite?s?|longue|courte|légère?s?|fine?s?|nouvelle|nouveau|belle|joli|jolie|grosse?s?)\\s+)?(" + L.OBJ + ")(?![\\wÀ-ÿ])", "gi");
     talk(messages).slice(-60).forEach((m) => {
-      const t = bare(m.content).replace(/\([^()]*\)/g, " "); let x; re.lastIndex = 0;
+      const t = bare(m.content).replace(/\([^()]*\)/g, " ").replace(/soutien gorge/gi, "soutien-gorge"); let x; re.lastIndex = 0;
       while ((x = re.exec(t))) { const mine = /^m/i.test(x[1]), w = (m.role === "assistant") === mine ? "elle" : "lui", o = L.normObj(x[2].toLowerCase()); if (!/^(?:braguette|chaussures|chaussettes|talons|manteau)$/.test(o)) seen[w][o] = 1; }
       if (/bretelles?[^.!?«»]{0,40}(?:gliss|tomb|descend|baiss)|(?:gliss|tomb|descend|baiss|fai[ts]|écart)[^.!?«»]{0,30}bretelles?/i.test(t)) straps.elle = 1;
       if (/(?<![\wÀ-ÿ])rhabill|le lendemain|quelques jours/i.test(t)) { straps.elle = 0; }
@@ -158,6 +158,29 @@
     { const h = topFix("", messages), T = new RegExp("^(?:" + TOPS + "|haut|top)(?: \\(|$)"); if (h.bare) { if (out.lui.some((x) => T.test(x))) out.off.lui.push(h.own || "haut"); out.lui = out.lui.filter((x) => !T.test(x)); } else if (h.own) out.lui = out.lui.filter((x) => !T.test(x) || x.indexOf(h.own) === 0); }
     ["elle", "lui"].forEach((w) => { if (Object.keys(seen[w]).some((o) => /^(?:chemisier|chemise|pull|t-shirt|débardeur|robe|nuisette)$/.test(o))) { out[w] = out[w].filter((x) => !/^(?:haut|top)(?: \(|$)/.test(x)); out.off[w] = out.off[w].filter((x) => !/^(?:haut|top)$/.test(x)); } });
     return out;
+  }
+
+  // ---------- 5 bis (suite). Une tenue entière dès le départ ----------
+  // Rien ne disait ce qu'elle portait. Le modèle écrivait « les bretelles de mon soutien-gorge » en arrivant ; le suivi notait
+  // alors « Tenues : toi, soutien-gorge », comme si elle n'avait que ça, et trois réponses plus tard elle l'enlevait sans raison.
+  const W_HAUT = /^(?:chemisier|chemise(?! de nuit)|pull|t-shirt|tee-shirt|débardeur|haut|top|blouse|tunique|caraco|polo|sweat|cardigan|gilet|body)(?![a-zà-ÿ])/i, W_BAS = /^(?:jupe|jean|pantalon|short|legging|jogging)(?![a-zà-ÿ])/i, W_DESSOUS = /^(?:soutien-gorge|culotte|string|tanga|shorty|collants?|bas(?![a-zà-ÿ])|porte-jarretelles|sous-vêtements?)/i, W_SUR = /^(?:veste|blazer|manteau|chaussures?|talons|escarpins|bottes|bijoux?|collier|ceinture|écharpe|foulard|sac)(?![a-zà-ÿ])/i;
+  const SPECIAL = /(?<![a-z])(?:robe de mariee|la mariee|future mariee|jour d[eu] (?:\w+ )?mariage|noces|ceremonie|demoiselle d'honneur|voile|piscine|plage|douche|bain|jacuzzi|sauna|spa|serviette|peignoir|pyjama|reveil(?:le)?|au lit|nue?s?|lingerie|nuisette|maillot|bikini|uniforme|blouse|tenue|costume|deguis\w*|hopital|infirmiere|salle de sport|entrainement|yoga|danse\w*|massage|sous-vetements?|rien (?:en )?dessous|robe|chemise|jean|combinaison|tablier|gala|cocktail|reception|bal|boite de nuit|discotheque|soiree (?:chic|costumee|masquee|mousse|pyjama))(?![a-z])/;
+  const GARDE = { chic: [["chemisier crème", "jupe bleu marine"], ["chemisier bleu nuit", "pantalon gris à pinces"], ["pull fin noir", "jupe plissée beige"], ["chemisier rayé", "pantalon noir taille haute"], ["chemisier ivoire", "jupe droite grise"], ["robe portefeuille vert sombre", ""], ["robe droite bleu nuit", ""]], simple: [["pull gris à col en V", "jean brut"], ["chemise blanche", "jean clair"], ["t-shirt blanc", "pantalon large beige"], ["pull écru", "jupe en jean"], ["débardeur noir", "jean taille haute"], ["robe en maille bordeaux", ""], ["robe à fleurs", ""]] };
+  /** { add: [vêtements à ajouter], dessous: [sous-vêtements encore couverts] } ; on ne contredit jamais ce que l'histoire a dit. */
+  function outfit(c, messages, mine, off) {
+    const none = { add: [], dessous: [] }; if (!c || c.duo) return none; const known = (mine || []).concat(off || []).map((x) => String(x).trim()), l = talk(messages);
+    const outer = (mine || []).filter((x) => !W_DESSOUS.test(x) && !W_SUR.test(x)), under = (mine || []).filter((x) => W_DESSOUS.test(x));
+    const own = l.map((m) => { const f = fold(m.role === "assistant" ? narrT(bare(m.content)) : bare(m.content)); return m.role === "assistant" ? /(?:suis|reste|retrouve|toute) (?:completement |entierement |presque |a moitie )?(?:nue|en (?:sous-vetements|lingerie|culotte|soutien-gorge))(?![a-z])|(?:seins|poitrine) nue?s?(?![a-z])/.test(f) : /(?<![a-z])tu es (?:toute |completement |presque )?nue(?![a-z])|tes seins nus/.test(f); }).some(Boolean);
+    if (own) return none; const has = (re) => known.some((x) => re.test(x)), full = known.some((x) => !W_HAUT.test(x) && !W_BAS.test(x) && !W_DESSOUS.test(x) && !W_SUR.test(x));
+    if (full) return { add: [], dessous: under.length && outer.length ? under : [] };
+    let add = [];
+    if (!has(W_HAUT) || !has(W_BAS)) {
+      const sc = String(c.scenario || ""), deb = (sc.match(/Scénario de départ\s*([\s\S]*?)(?=\n\s*\n|$)/) || [])[1] || (sc.length < 900 ? sc : sc.slice(0, 500));
+      const depart = fold([c.title, deb, c.greeting, c.opening_action, Array.isArray(c.tags) ? c.tags.join(" ") : ""].join(" ")), sp = SPECIAL.test(depart); if (sp && !has(W_HAUT) && !has(W_BAS)) return none;
+      const st = fold(((String(c.appearance || "").match(/Style\s*:[^\n]*/i) || [""])[0]) + " " + String(c.role_hint || "")), chic = /elegan|chic|raffin|class|sophisti|soign/.test(st) || Number(c.age) >= 38, P = GARDE[chic ? "chic" : "simple"]; let h = 0; String(c.id || c.name || "").split("").forEach((z) => { h = (h * 31 + z.charCodeAt(0)) >>> 0; });
+      const p = P[h % P.length], q = P[h % 3], dit = l.filter((m) => m.role === "assistant").map((m) => (bare(m.content).match(/(?<![\wÀ-ÿ])(?:ma|mon|cette|ce) (chemisier|chemise|pull|t-shirt|débardeur)(?![\wÀ-ÿ])/i) || [])[1]).filter(Boolean).pop(); if (!has(W_HAUT) && !has(W_BAS)) add = p.filter(Boolean); else if (!has(W_HAUT)) add = [dit ? dit.toLowerCase() : q[0]]; else add = [q[1]];
+    }
+    return { add, dessous: outer.length || add.length ? under : [] };
   }
 
   // ---------- 5 ter. De quoi parler : ce que la fiche prévoit et qu'elle n'a pas encore dit ----------
@@ -362,6 +385,11 @@
       .replace(/(coup(?:e|ait|er)|manque|reprends?|reprendre|retiens|perds?) (la|ma|ta) ressource/g, (m, v, d) => v + " " + d + " respiration").replace(/(?<![\wÀ-ÿ])([Qq]uand tu m)(?:e )?(?:'auras?|e?s?er+as|auras?|seras) eue?(?![\wÀ-ÿ])/g, "$1'auras eue")
       .replace(/(?<![\wÀ-ÿ])([Dd]is|[Dd]onne|[Mm]ontre|[Ff]ais|[Pp]rends|[Rr]ends)-(le|la|les) (moi|lui|nous)(?![\wÀ-ÿ])/g, "$1-$2-$3")
       .replace(/(?<![\wÀ-ÿ])([Jj]e (?:(?:ne|lui|te|me|le|la|les|y|en|nous|vous) |[tml]')*[a-zà-ÿ]+)ait(?![\wÀ-ÿ])/g, "$1ais")
+      .replace(/(?<![\wÀ-ÿ])gagne toi(?![\wÀ-ÿ])/g, "te gagne").replace(/(?<![\wÀ-ÿ])(me [a-zà-ÿ]+ )tout entier(?![a-zà-ÿ])/g, "$1tout entière")
+      // « tu répare », « tu range » : il manque le s
+      .replace(/(?<![\wÀ-ÿ-])([Tt]u (?:(?:ne|me|le|la|les|lui|y|en|nous) |[mtln]')*)(?!elle|comme|même|entre |une |quelque|chaque|autre|encore|seule)([a-zà-ÿ]{3,}[bcdfghjklmnpqrstvxzuiy]e)(?![\wÀ-ÿ'-])/g, "$1$2s")
+      // « Je l'ai remarquée, moi, quand tu es venu » : c'est lui
+      .replace(/(?<![\wÀ-ÿ])([Jj])e l'ai remarquée?(?=,? (?:moi,? )?(?:quand|le jour où|la fois où|dès que) tu )/g, "$1e t'ai remarqué")
       .replace(/([a-zà-ÿ]), lui(?=\s*(?:[.!…]|\)|$))/g, "$1").replace(/(?<![\wÀ-ÿ])([Tt]u) (?:ne )?nous oubl(?:i?es) personne/g, "$1 n'oublies personne").replace(/(?<![\wÀ-ÿ])([Jj]e) ricoche (?:sur )?(ton|ta) ([a-zà-ÿ]+) avec mon pouce/g, "$1 tapote $2 $3 du pouce")
       // Une femme adulte ne se compare pas à une adolescente
       .replace(/,? (?:comme|telle?) (?:une |d'une )?(?:toute )?(?:jeune )?(?:adolescente?|ado|gamine?|collégienne|lycéenne|écolière|fillette|petite fille|gosse|enfant)(?: (?:amoureuse|en faute|prise en faute|de (?:seize|dix-sept|quinze|quatorze|1[0-7]) ans|qui (?:découvre|attend)[^.,!?…*»)]{0,30}))?(?= *(?:[.,;!?…*»)]|et |alors ))/gi, "").replace(/(?<![\wÀ-ÿ])([Jj]e )(serr|mass|frott|press|caress|embrass|grimp|gliss)age(?= (?:mes|mon|ma|tes|ton|ta|les|le|la|contre|sur|plus)(?![\wÀ-ÿ]))/g, "$1$2e")
@@ -388,6 +416,25 @@
   const closeNow = (messages) => !!contact(messages) || talk(messages).slice(-2).some((m) => HOT.test(fold(bare(m.content)))) || talk(messages).slice(-4).some((m) => KISS.test(fold(bare(m.content))));
   // Scènes intimes : femmes de 21 ans et plus, sans lien de sang (même seuil que les images)
   const grown = (c) => Number(c && c.age) >= 21 && c.blood_relation !== true;
+  // Elle ôte son soutien-gorge, dit « je ne veux plus attendre », lui parle de sa jupe ; il répond enfin à tout ça, et le mémo
+  // disait seulement « réponds, ou arrête-le si tu n'es pas prête » : elle le repoussait, choquée, comme si rien n'avait eu lieu.
+  const DEVET = /(?<![\wÀ-ÿ])(ôte|retire|enlève|dégrafe|déboutonne|ouvre|défais|fais (?:glisser|tomber)|laisse (?:glisser|tomber))(?: [a-zà-ÿ]+ment)? (mon|ma|mes) (chemisier|chemise|pull|t-shirt|débardeur|robe|jupe|jean|pantalon|soutien-gorge|culotte|nuisette|haut|top)(?![\wÀ-ÿ])/i;
+  const AVANCE = [
+    [/je t'embrasse(?! sur la joue)|mes levres (?:sur|contre|trouvent) (?:les tiennes|ta bouche|tes levres)/, "tu l'as embrassé"],
+    [/je me (?:laisse (?:re)?tomber|blottis|colle|serre|presse|love)[^.!?]{0,24}contre toi|ma poitrine[^.!?]{0,14}(?:effleure|frole|contre) (?:presque )?(?:ta|ton)|sur tes genoux/, "tu t'es collée à lui"],
+    [/mains?[^.!?]{0,14}(?:sur|dans|sous) (?:tes cheveux|ta poitrine|ton torse|ta chemise|ta cuisse|ta nuque|ton c(?:oe|œ)ur)/, "tu as posé tes mains sur lui"]];
+  const DIRE = /(?<![a-z])(?:(?:ne )?veux plus attendre|j'ai envie de toi|je te veux|touche-moi|embrasse-moi|a l'aise avec toi|je (?:n'ai|ai) (?:jamais )?(?:porte|mis) [^.!?]{0,30}(?:jupe|robe))/;
+  /** Ce qu'ELLE a fait vers lui dans ses cinq dernières réponses, tant que personne n'est revenu en arrière. */
+  function moves(messages) {
+    let L = [], dit = "", nu = false; talk(messages).slice(-11).forEach((m) => {
+      const t = bare(m.content), f = fold(t); if (m.role === "user") { if (LET.test(" " + f + " ")) { L = []; dit = ""; nu = false; } return; }
+      if (OFFHER.test(fold(narrT(t))) || saidOf(t).some((s) => NOHER.test(fold(s)) && !YESHER.test(fold(s)))) { L = []; dit = ""; nu = false; return; }
+      const d = narrT(t).match(DEVET); if (d) { nu = true; L.push("tu as " + (/^(?:ouvre|déboutonne|défais)/i.test(d[1]) ? "ouvert " : "enlevé ") + d[2].replace(/^m/i, "t") + " " + d[3].toLowerCase()); }
+      const g = fold(narrT(t)); AVANCE.forEach(([re, s]) => { if (re.test(g)) L.push(s); });
+      const s = saidOf(t).map((z) => z.trim()).find((z) => DIRE.test(fold(z)) && z.length < 80); if (s) dit = s.replace(/^(?:et|mais|oui)[ ,]+/i, "").replace(/[.!…]+$/, "");
+    });
+    L = Array.from(new Set(L)); return nu || L.length + (dit ? 1 : 0) >= 2 ? { L: L.slice(-3), dit } : null;
+  }
   function closeLines(x) {
     const L = [], ct = contact(x.messages), g = given(x.messages), at = stageOf(x.messages).at, a = arcOf(x.c, x.group);
     const hot = talk(x.messages).slice(-2).some((m) => HOT.test(fold(bare(m.content))));
@@ -396,11 +443,12 @@
     const mine = herHand(x.messages); if (mine) L.push("En même temps, ta main à toi est " + mine + ".");
     if (!x.woman && (x.intimate || mine || /sous|cuisses|poitrine|fesses/.test(ct))) { const w = wear(x.messages), c1 = (l) => l.map((y) => y.replace(/ \(.*$/, "")).slice(0, 3); L.push("À qui est quoi : clito, chatte, seins" + (w.elle.length ? ", " + c1(w.elle).join(", ") : "") + " sont à TOI (« mon, ma, mes ») ; queue, torse" + (w.lui.length ? ", " + c1(w.lui).join(", ") : "") + " sont à LUI (« ton, ta, tes »)."); }
     if (g) L.push("Tu lui as déjà dit oui (« " + g + " ») : c'est acquis, sans revenir sur ta peur ni ton hésitation ; si un geste nouveau ne te convient pas, tu le dis clairement, une fois.");
+    const mv = x.intimate ? null : moves(x.messages); if (mv) L.push("C'est TOI qui es venue vers lui : " + mv.L.join(", ") + (mv.dit ? (mv.L.length ? " et " : "") + "tu as dit « " + low(mv.dit) + " »" : "") + ". Son geste y répond : ni choc, ni reproche. Si ça va trop vite pour toi, tu ralentis en le lui disant doucement.");
     L.push("Ta façon d'être dans ce moment : " + low(CLOSE[a][at]) + " Tu écris l'instant : une sensation précise, une phrase qui ne pourrait venir que de toi.");
     const sl = stall(x.messages), pd = pending(x.messages);
     if (sl.back >= 2 || (sl.hold >= 2 && g)) L.push("Tu lui as déjà rendu la main ou fait durer l'attente plusieurs fois (« montre-moi », « dis-moi », un pas en arrière) : cette fois c'est toi qui agis, et tu finis sur un geste ou un aveu, pas sur une demande.");
     if (pd) L.push("GESTE COMMENCÉ, PAS FINI : ta main est " + (pd.n > 1 ? "revenue " + pd.n + " fois" : "déjà") + " sur " + (/^(?:ceinture|chemise|braguette|veste)$/.test(pd.o) ? "sa " : "son ") + pd.o + " sans que rien ne se passe. " + (g || a === "audace" ? "Maintenant " + FINISH[pd.o] + " pour de bon, dans cette réponse, et tu enchaînes." : "Tu vas au bout (" + FINISH[pd.o] + ") ou tu retires ta main en lui disant pourquoi ; tu ne la reposes pas au même endroit."));
-    else if (!x.intimate && !hot) { const st = steps(x.messages); L.push((kissed(x.messages) ? "" : "Vous ne vous êtes pas encore embrassés. ") + (g || a === "audace" ? "La scène avance d'un pas grâce à TOI" : "Tu réponds à son geste par un geste à toi, ou tu l'arrêtes si tu n'es pas prête") + (st.length ? " ; par exemple : " + st.join(", ou ") : "") + "."); }
+    else if (!x.intimate && !hot) { const st = steps(x.messages); L.push((kissed(x.messages) ? "" : "Vous ne vous êtes pas encore embrassés. ") + (g || a === "audace" ? "La scène avance d'un pas grâce à TOI" : mv ? "Tu réponds à son geste par un geste à toi" : "Tu réponds à son geste par un geste à toi, ou tu l'arrêtes si tu n'es pas prête") + (st.length ? " ; par exemple : " + st.join(", ou ") : "") + "."); }
     return L;
   }
 
@@ -410,7 +458,27 @@
   // « parfois (une pensée brève) » : dès que deux réponses n'en avaient pas, le modèle recopiait la forme de l'historique et
   // n'en écrivait plus une seule en 27 réponses.
   const THINK = { timide: "ce que tu n'oses pas lui dire", froide: "ce que tu ne lui laisseras pas voir", douce: "ce que tu ressens et que tu gardes pour toi", vive: "ce qui te passe par la tête, drôle ou très sincère", audace: "ce que tu prépares, ou ce qu'il ignore encore", trouble: "ce qui se bat en toi" };
-  const THEME = ["un souvenir précis de lui, avant aujourd'hui", "un détail idiot de la pièce ou de ta tenue, là, tout de suite", "une découverte sur soi", "l'après : ce soir, ou demain", "une question sur lui", "une moquerie envers soi-même"];
+  const THEME = ["un souvenir précis de lui, avant aujourd'hui", "un détail idiot de la pièce ou de ta tenue, là, tout de suite", "une découverte sur soi", "l'après : ce soir, ou demain", "une question que tu te poses sur lui, sans la lui poser", "une moquerie envers soi-même"];
+  // « (Et toi, qu'est-ce que tu vois chez moi ?) » : elle lui parle, ce n'est pas une pensée
+  const askOut = (t) => String(t || "").replace(/\(\s*((?:Et toi|Dis[- ]moi|Tu m'écoutes|Et si on)[^()«»]{0,140}\?)\s*\)/g, "« $1 »");
+  // « au-dessus de ton tissu », « mes doigts sur ton tissu » : le vêtement qu'il porte
+  function clothFix(text, messages) {
+    if (!/(?<![\wÀ-ÿ])ton tissu(?![\wÀ-ÿ])/i.test(text)) return text; const w = wear(messages).lui.map((x) => x.replace(/ \(.*$/, "")).find((x) => /^(?:chemise|t-shirt|pull|débardeur|veste|haut|top)$/.test(x)) || "haut", d = /^(?:chemise|veste)$/.test(w) ? "ta " : "ton ";
+    return String(text).replace(/(?:juste )?au-dessus de ton tissu/gi, "à travers " + d + w).replace(/(?<![\wÀ-ÿ])ton tissu(?![\wÀ-ÿ])/g, d + w);
+  }
+  // « Je ressors de mon jeans » alors qu'elle est en jupe depuis cinq réponses
+  function dressFix(text, messages) {
+    let bas = ""; const re = /(?<![\wÀ-ÿ])(mon|ma|ton|ta) (?:petite |longue |courte )?(jupe|robe|jean|pantalon|short|legging)s?(?![\wÀ-ÿ])/gi, l = talk(messages).slice(-14);
+    l.forEach((m) => { const t = bare(m.content).replace(/\([^()]*\)/g, " "); if (/chang(?:e|er|ée?) de tenue|me changer|rhabill|enfile|le lendemain/i.test(t)) bas = ""; let x; re.lastIndex = 0; while ((x = re.exec(t))) if ((m.role === "assistant") === /^m/i.test(x[1])) bas = x[2].toLowerCase(); });
+    const out = String(text || "").replace(/(^|[*.!?…]\s*)Je (?:res)?sors de (?:mon|ma) (?:jeans?|jupe|robe|pantalon)[.!…]*(?=\s*(?:\*|$|[A-ZÀ-Ý]))/g, "$1"); if (!/^(?:jupe|robe)$/.test(bas) || wear(messages).off.elle.includes(bas)) return out === text ? text : tidy(out.replace(/\*\s*\*/g, ""));
+    return tidy(out.replace(/\*\s*\*/g, "").replace(/(?<!(?:sur|dans|sous|contre|de|vers|à|dé[a-zà-ÿ]+|ouvre|baisse) )(?<![\wÀ-ÿ])([Mm])on (?:jeans?|pantalon|short|legging)(?= *(?:[,.;!?…*»]|et |sur |contre |du |dans |pour |$))/g, "$1a " + bas));
+  }
+  // Une bretelle de soutien-gorge tripotée en disant bonjour, sans que rien ne s'y prête
+  function earlyFix(text, messages, room) {
+    const l = talk(messages), all = l.map((m) => fold(bare(m.content))).join(" "); if (l.filter((m) => m.role === "assistant").length > 2 || /soutien|lingerie|culotte|nuisette|dessous|embrass|caress|nue?(?![a-z])|seins/.test(all)) return text;
+    let left = room; const out = String(text || "").split(/(«[^»]*»|\([^()]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(/([^.!?…*\n]+)[.!?…]*\s*/g, (m, a) => { const k = wordsOf(a).length; if (!/(?<![\wÀ-ÿ])(?:mon soutien-gorge|ma culotte|ma lingerie)(?![\wÀ-ÿ])/i.test(a) || k > left) return m; left -= k; return ""; }))).join("");
+    return out === text ? text : tidy(out.replace(/\*\s*\*/g, ""));
+  }
   const ORDER = ["un geste, une parole, puis ta (pensée), et un dernier geste", "ta parole d'abord, un geste, puis ta (pensée)", "un geste, ta (pensée), puis ta parole", "ta (pensée) d'abord, puis un geste et ta parole"];
   const thought = (t) => /\([^()]{4,}\)/.test(String(t));
   /** Pensée demandée cette fois ? Oui, sauf si ses deux dernières réponses en avaient déjà une. */
@@ -427,7 +495,7 @@
   // la forme demandée ne tournait plus (« ta pensée d'abord » à chaque réponse)
   function turnOf(messages) { const l = talk(messages), z = l[l.length - 1] || {}; return typeof z._ix === "number" ? Math.floor(z._ix / 2) : l.filter((m) => m.role === "assistant").length; }
   function ideaLine(messages) {
-    const w = worn(messages); wornThoughts(messages).forEach((k) => { if (k === "lien" || k === "mari") if (!w.includes(k)) w.push(k); }); if (!w.length) return ""; const h = turnOf(messages);
+    const w = worn(messages); const dit = talk(messages).filter((m) => m.role === "assistant").slice(-14).flatMap((m) => ideasOf(m.content)); wornThoughts(messages).forEach((k) => { if ((k === "lien" || k === "mari") && dit.includes(k)) if (!w.includes(k)) w.push(k); }); if (!w.length) return ""; const h = turnOf(messages);
     return "Déjà posé entre vous, à ne plus rappeler : " + w.map((k) => IDEAS.find((x) => x[0] === k)[1]).join(" ; ") + ". Cette réponse se construit sur autre chose : " + FRESH[h % FRESH.length] + ".";
   }
   /** Ce qu'il demande (« embrasse-moi »), ou "" ; loose : accepte « embrasser moi » et « embrassez-nous ». */
@@ -466,6 +534,7 @@
       else if (!ans && PASSIF.test(f)) L.push("Il ne dit presque rien : il te laisse la main. Tu ne lui demandes pas de parler ; tu fais un vrai pas dans l'histoire (un aveu, une décision, un geste qui compte)." + has);
       else if (told && !/\?/.test(said)) L.push("Tu lui as déjà demandé de raconter : appuie-toi sur ce qu'il a répondu, sans reposer la question.");
     }
+    if (hers.length <= 2 && !close && !x.phase && /(?:^|[,.!] ?|(?<![a-z])(?:bien|vas-y|viens|allez|mais|je t'en prie) )(?:entre|rentre|installe-toi|assieds-toi)(?![a-z-])(?! (?:nous|toi|elle|lui|les|deux|ton|ta|tes|mes))/.test(fold(said))) L.push("Il te fait entrer : vous êtes encore debout près de la porte. Si vous allez vous asseoir, montre-le (où, comment) avant de parler de chaise ou de canapé.");
     if (close && !x.phase) closeLines(x).forEach((s) => L.push(s));
     const gk = core(given(x.messages)), wi = worn(x.messages), lp = loops(x.messages).filter((p) => !same(core(p), gk) && !ideasOf(p).some((k) => wi.includes(k))); if (lp.length) L.push("Il le sait déjà, tu l'as dit plusieurs fois : « " + lp.join(" », « ") + " ». La conversation est plus loin : dis ou fais quelque chose de nouveau.");
     { const w = ideaLine(x.messages); if (w) L.push(w); }
@@ -474,7 +543,7 @@
     if (x.user && x.user !== "le joueur" && hers.slice(-2).some((t) => saidOf(t).some((s) => s.indexOf(x.user) >= 0))) L.push("Tu viens de l'appeler « " + x.user + " » : pas cette fois.");
     const doneQ = (String(x.initiative || "").match(/«[^»]*»/) || [])[0];
     if (x.phase && !x.away) L.push(String(x.phase).trim()); else if (x.away) { /* partie : rien à enchaîner sur lui */ } else if (close && doneQ) L.push("Ton dernier geste (" + doneQ + ") est fait : enchaîne avec le suivant, différent."); else if (x.initiative) L.push(String(x.initiative).trim());
-    const lr = lore(x.c, x.messages, x.user); if (lr) L.push("Ça te parle, tu peux y faire allusion si ça vient bien (« elle » = toi) : " + low(lr) + ".");
+    const lr = close || /\?/.test(said) ? "" : lore(x.c, x.messages, x.user); if (lr) L.push("Ça te parle, tu peux y faire allusion si ça vient bien (« elle » = toi) : " + low(lr) + ".");
     const q = hers.slice(-2).filter(endsQ).length;
     if (q && !close && !/ il répond (?:OUI|NON) : /.test(L.join(" "))) L.push("Tu l'as déjà beaucoup questionné : cette fois tu lui DONNES quelque chose — ton avis net, un fait précis, un aveu, un désaccord, une décision — et tu finis dessus." + (x.hook ? " Tu as de quoi (« elle » = toi) : " + low(x.hook) : ""));
     const th = thoughtLine(x.messages, arcOf(x.c, x.group)); if (th) L.push(th);
@@ -559,7 +628,7 @@
   const MOTIFS = [
     ["jambes", "les jambes autour de sa taille", /(?:jambes?|cuisses?|chevilles?)[^.!?,]{0,30}(?:autour (?:de |du )?|contre )(?:ta taille|tes hanches|toi|tes reins|ton dos|ton bassin)/],
     ["baiser", "l'embrasser", /(?:je |pour |et |me |a )(?:t')?embrass\w*(?! (?:ton|ta|tes) (?:torse|ventre|queue|gland|epaule))|(?:mes|tes) levres[^.!?,]{0,18}(?:tiennes|miennes|ta bouche|ma bouche)|ta bouche (?:contre|sur) la mienne/],
-    ["epaules", "les mains sur ses épaules ou son torse", /(?:mains?|doigts|paumes?|ongles)[^.!?,]{0,26}(?:tes epaules|ton epaule|ton torse|ta poitrine)|(?:agripp|accroch)\w* (?:a )?(?:tes epaules|ton epaule)/],
+    ["epaules", "les mains sur ses épaules ou son torse", /(?:mains?|doigts|paumes?|ongles)[^.!?,]{0,26}(?:tes epaules|ton epaule|ton torse|ta poitrine|ton coeur)|(?:agripp|accroch)\w* (?:a )?(?:tes epaules|ton epaule)/],
     ["nuque", "la main sur sa nuque ou dans ses cheveux", /(?:mains?|doigts|bras)[^.!?,]{0,26}(?:ta nuque|ton cou|tes cheveux)|(?:saisis|agrippe|tire|attrape|empoigne) (?:sur )?tes cheveux/],
     ["fesses", "les mains sur ses fesses, ses hanches ou son dos", /(?:mains?|doigts|ongles)[^.!?,]{0,26}(?:tes fesses|tes hanches|ton dos|tes reins)/],
     ["cambre", "cambrer, lever le bassin", /cambre|(?:leve|souleve|presse|bascule|ondule|bouge)[^.!?,]{0,14}(?:mon bassin|mes hanches|le bassin|les hanches|mes reins)/],
@@ -619,7 +688,7 @@
   }
   // « Je pose mes mains sur tes épaules pour sentir ton mouvement, je relève ma jupe pour voir… » : un geste n'a pas besoin de
   // son mode d'emploi à chaque fois. Le premier « pour… » reste, les suivants sortent.
-  const POUR = /(?<=(?<![\wÀ-ÿ])(?:pose|passe|glisse|porte|serre|resserre|relève|remonte|cambre|contracte|presse|garde|écarte|agrippe|caresse|enroule|noue|appuie|saisis|attrape|prends|enfonce|creuse|incline|plaque|colle|soulève)(?![\wÀ-ÿ])[^.!?«»*,;]{0,80}?),? pour (?!(?:l[ea]s? |l')(?:re)?(?:poser|guider|mettre|placer|glisser|porter|serrer))(?:(?:mieux|te|me|le|la|les|lui) |[tmls]')*[a-zà-ÿ]+(?:er|ir|re|oir)(?![\wÀ-ÿ])[^.!?«»*,;()]*?(?=\s*(?:[,.;!?…*]|$)| et (?:je |j')| (?:tandis|alors|pendant) que)/g;
+  const POUR = /(?<=(?<![\wÀ-ÿ])(?:pose|passe|glisse|porte|serre|resserre|relève|remonte|cambre|contracte|presse|garde|écarte|agrippe|caresse|enroule|noue|appuie|saisis|attrape|prends|enfonce|creuse|incline|plaque|colle|soulève)(?![\wÀ-ÿ])[^.!?«»*;]{0,100}?),? pour (?!(?:l[ea]s? |l')(?:re)?(?:poser|guider|mettre|placer|glisser|porter|serrer))(?:(?:mieux|te|me|le|la|les|lui) |[tmls]')*[a-zà-ÿ]+(?:er|ir|re|oir)(?![\wÀ-ÿ])[^.!?«»*,;()]*?(?=\s*(?:[,.;!?…*]|$)| et (?:je |j')| (?:tandis|alors|pendant) que)/g;
   function pourFix(text, room, first) {
     let left = room, n = first ? 1 : 0; return String(text || "").split(/(«[^»]*»|\([^()]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(POUR, (m) => { const k = wordsOf(m).length; if (n++ < 1 || k > left) return m; left -= k; return ""; }))).join("");
   }
@@ -654,6 +723,7 @@
     ["interdit", "l'interdit (« je ne devrais pas »)", /ne devr(?:ais|ait|ions) (?:pas|jamais)|n'aurais (?:pas|jamais) du|j'aurais du m'arreter|c'est (?:mal|interdit|defendu)(?![a-z])|franchir? une ligne/],
     ["nouveau", "la première fois (« je n'ai jamais fait ça »)", /jamais (?:fait|ressenti|connu|ose|vecu|vu) (?:ca|cela|un homme|personne|rien)|jamais ose(?![a-z])|c'est (?:tout )?nouveau/],
     ["souffle", "le souffle et le cœur", /souffle (?:court|coupe|s'arrete|se (?:coupe|bloque))|(?:retiens|retenir) (?:mon|ma) (?:souffle|respiration)|coeur (?:bat|cogne|s'emballe|tambourine)|pouls/],
+    ["vue", "« moi, je te vois », « elle ne te remarque pas »", /je te vois(?= *[.!…,»]|$)|(?:moi, )?je (?:te )?remarque(?![a-z])|elle ne (?:te )?(?:voit|remarque|regarde|leve)(?![a-z])|ne (?:le )?voit (?:meme )?(?:pas|plus)|mesure (?:pas|jamais) (?:toujours )?(?:ta|sa) valeur|ce qu'elle (?:perd|a|ignore)(?= *[.!…,»]|$)|merites? (?:mieux|quelqu'un)/],
     ["ordre", "les ordres courts (« continue », « ne t'arrête pas »)", /ne t'arrete pas|(?<![a-z])continue(?:z)?(?= *[.!…,»])/]];
   const ideasOf = (t) => { const f = fold(bare(t)); return IDEAS.filter((x) => x[2].test(f)).map((x) => x[0]); };
   /** Idées présentes dans au moins trois de ses cinq dernières réponses, dont l'une des deux dernières. */
@@ -714,10 +784,11 @@
   const INF = /^\s?[a-zà-ÿ]+(?:er|ir|oir|re)(?![\wÀ-ÿ])/;
   function thinkTu(text, o) {
     if (!o || o.man !== true) return text; const user = String(o.user || ""), mate = String(o.mate || ""), t2 = (s) => (/^[aàâeéèêiîoôuûyhœ]/i.test(s) ? "t'" : "te ");
-    return String(text || "").replace(/\(([^()]{6,})\)/g, (m, a0) => {
+    // « (Sa chemise est très bien repassée, ça m'énerve.) » : la sienne, à lui
+    return String(text || "").replace(/\(\s*(Sa (?=(?:chemise|cravate|barbe|ceinture|voix)(?![\wÀ-ÿ]))|Son (?=(?:torse|costume|parfum|pantalon|sourire)(?![\wÀ-ÿ])))([^()]*)\)/g, (m, d, r) => (FEMME.test(r) || HOMME.test(r) || /(?<![\wÀ-ÿ])(?:il|lui|son|sa|ses)(?![\wÀ-ÿ])/i.test(r) ? m : "(" + (d === "Sa " ? "Ta " : "Ton ") + r + ")")).replace(/\(([^()]{6,})\)/g, (m, a0) => {
       const a = a0.replace(/[’‘]/g, "'").replace(IMP, "$1\u0001l "); if (!/(?<![\wÀ-ÿ])(?:il|lui)(?![\wÀ-ÿ-])/i.test(a)) return m;
-      if (HOMME.test(a) || mate && a.includes(mate) || /-il(?![\wÀ-ÿ])|(?<![\wÀ-ÿ])ils(?![\wÀ-ÿ])/i.test(a)) return m;
-      if ((a.match(/(?<=[a-zà-ÿ,;'] ?)[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).some((n) => n !== user && !(o.names || []).includes(n))) return m;
+      if (HOMME.test(a) || mate && a.includes(mate) || /-(?:il|lui)(?![\wÀ-ÿ])|(?<![\wÀ-ÿ])ils(?![\wÀ-ÿ])/i.test(a)) return m;
+      if ((a.match(/(?<=[a-zà-ÿ,;'] ?)[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).some((n) => !/^(?:Noël|Pâques|Toussaint|Nouvel|Paris|Lyon|Dijon|Dieu)$/.test(n) && n !== user && !(o.names || []).includes(n))) return m;
       if (/(?:^|[.!?…]\s*)(?:mon|ton|son|le|ce|cet|un|l')\s?[a-zà-ÿ-]+(?:[,…]+\s*il(?![\wÀ-ÿ])|(?! (?:où|que|quand)) [^.!?…]*[.!?…]+\s*il(?![\wÀ-ÿ]))/i.test(a)) return m;
       if (/(?<![\wÀ-ÿ])il [^.!?…,]*(?<![\wÀ-ÿ])(?:et|puis|mais) (?!il|je|j'|moi|que|qu'|quand|pas|si|tu|c'|ça|cela|le |la |les |l'|un|une|mon|ma|mes|son|sa|ses|ce|cette|à|de|d'|en|pour|sans|avec|tout|rien|plus|maintenant|alors|après|peut-être|surtout)[a-zà-ÿ]/i.test(a)) return m;
       // « Je suis sa mère » : la mère de l'autre femme, jamais la sienne à lui
@@ -727,6 +798,7 @@
         const w = verb2(v); if (!w) { ok = false; return z; }
         const pre = !p ? (/^I/.test(z) ? "Tu " : "tu ") : p.replace(/qu'$/i, (q) => (q[0] === "Q" ? "Que " : "que ")).replace(/^s'$/i, (q) => (q[0] === "S" ? "Si " : "si ")) + "tu ";
         return pre + cl.replace(/se /g, "te ").replace(/s'/g, "t'") + w; });
+      b = b.replace(/((?<![\wÀ-ÿ])tu (?:ne |n')?(?:vas|veux|peux|dois|sais|oses|voudrais|pourrais|viens de|commences à|essaies de|finis par)(?: pas| plus| jamais| bientôt| enfin)? )(s'|se )/gi, (z, h, r) => h + (r === "se " ? "te " : "t'"));
       b = b.replace(new RegExp("(?<![\\wÀ-ÿ])lui qui (" + CLI + ")([a-zà-ÿ]+)", "g"), (z, cl, v) => { const w = verb2(v); if (!w) { ok = false; return z; } return "toi qui " + cl.replace(/se /g, "te ").replace(/s'/g, "t'") + w; });
       b = b.replace(/(?<![\wÀ-ÿ])(?:([Jj]e|ne|on|tu|[Çç]a) )?([Ll])ui(-même)?(?![\wÀ-ÿ])(\s?)/g, (z, sub, L, me, sp, at, all) => {
         if (me) return (sub ? sub + " " : "") + "toi-même" + sp; const rest = all.slice(at + z.length), clit = !!sub || INF.test(rest); if (clit && other) { ok = false; return z; }
@@ -736,7 +808,7 @@
         .replace(/((?:qui|ça|cela|rien ne) )l'(?=(?:attend|attendait|arrête|amuse|inquiète|excite|empêche|intéresse|agace)(?![\wÀ-ÿ]))/g, "$1t'")
         .replace(/(?<![\wÀ-ÿ])([Jj]e (?:ne )?)(?:le |l')(?=(?:regarde|vois|veux|désire|aime|touche|connais|trouve|déteste|embrasse|garde|suis|écoute|attends|suce|lèche|prends|serre|caresse|retiens|chevauche|guide|laisse|quitte|cherche|rejoins|adore)(?![\wÀ-ÿ]))/g, (z, j, at, all) => j + t2(all.slice(at + z.length)));
       // « je l'ai… », « je le <verbe inconnu> » : lui ou une chose ? Dans le doute, la pensée reste entière
-      if (/(?<![\wÀ-ÿ])[Jj]e (?:ne )?(?:le |l')(?!(?:sais|savais|dis|dirai|pense|pensais|regrette|jure|fais|ferai|ferais|refais|admets|avoue|cache|nie)(?![\wÀ-ÿ]))[a-zà-ÿ]/.test(b)) ok = false;
+      if (/(?<![\wÀ-ÿ])[Jj]e (?:ne )?(?:le |l')(?!(?:sais|savais|dis|dirai|pense|pensais|regrette|jure|fais|ferai|ferais|refais|admets|avoue|cache|nie)(?![\wÀ-ÿ])|ai pas (?:oublié|cru|dit|inventé|rêvé|vu venir)(?![\wÀ-ÿ]))[a-zà-ÿ]/.test(b)) ok = false;
       return ok ? "(" + b.replace(/\u0001/g, "").replace(/(^|[.!?…]\s*)il /g, "$1Il ") + ")" : m;
     });
   }
@@ -779,7 +851,7 @@
   const stemImp = (v) => fold(v).replace(/(.)\1/g, "$1").replace(/(?:ez|er|es|e|s)$/, "");
   // « Tu nous regardes. » après « je vous regarde », « Tu me fais gémir. » après « vous faisant gémir » : elle décrit au lieu de répondre
   const PARROT = /^(?:oui[ ,]+)?(?:tu (?:me|nous|m'|la|le|les|te|ne|n')|je (?:te |le |la |les |l')?(?:regarde|prends?|continue|remplace)(?![a-z]))/;
-  const TELLS = /^(?:(?:oui|moi|moi aussi|et|ah|oh)[ ,!]+)*(?:tu (?:me |la |le |nous |l'|m')?(?:penetres?|prends|touches?|baises?|caresses?|doigtes?|embrasses?|alternes?|fais (?:jouir|venir)|la fais (?:jouir|venir))(?![a-z])|j'ai (?:tes doigts|ta (?:queue|bite|main))(?![a-z])|je regarde [a-z]+ (?:se faire|jouir)|je (?:sens )?tes doigts)/;
+  const TELLS = /^(?:(?:oui|moi|moi aussi|et|ah|oh)[ ,!]+)*(?:tu (?:me |la |le |nous |l'|m')?(?:penetres?|prends|touches?|baises?|caresses?|doigtes?|embrasses?|alternes?|fais (?:jouir|venir)|la fais (?:jouir|venir))(?![a-z])|j'ai (?:tes doigts|ta (?:queue|bite|main))(?![a-z])|(?:tu|il) (?:changes? de|passes? de (?:moi|l'une|[a-z]+ a)|es[t]? (?:entre nous|en [a-z]+(?= *[.!…,]|$)|(?:tout |bien |si )?(?:profond\w* )?en moi)|serres? (?:ma|mon|mes)|me (?:serres?|possedes?|tiens?|remplis)|nous (?:tiens?|touches?|serres?))|tes doigts sont partout|elle (?:regarde|sent nos)|je regarde [a-z]+ (?:se faire|jouir)|je (?:sens )?tes doigts)/;
   function polish(text, messages, o) {
     const l = talk(messages), hers = l.filter((m) => m.role === "assistant").slice(-14).map((m) => bare(m.content)), his = fold(bare((l.filter((m) => m.role === "user").pop() || {}).content || "").replace(/\([^()]*\)|\[[^\]]*\]/g, " ")).replace(/[\u2019]/g, "'");
     const keep = (o && o.keep) || 18, user = String((o && o.user) || "").trim(), nm = user && !/^le joueur$/i.test(user) ? user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
@@ -929,7 +1001,8 @@
       return ws + seg.join("") + p; }))).join("");
   }
   function clean(reply, messages, o) {
-    reply = quoteFix(reply); if (!(o && o.together)) reply = askedFix(reply, messages, Math.max(20, (o && o.keep) || 0));
+    reply = quoteFix(reply); if (!(o && o.together)) { reply = clothFix(dressFix(askOut(reply), messages), messages); reply = earlyFix(reply, messages, wordsOf(reply).length - 30); }
+    if (!(o && o.together)) reply = askedFix(reply, messages, Math.max(20, (o && o.keep) || 0));
     { const rec = (o && o.together || talk(messages).filter((m) => m.role === "assistant").map((m) => bare(m.content))).slice(-4); reply = verbFix(poseFix(reply, rec, Math.max(0, wordsOf(reply).length - (o && o.together ? 12 : 26))), !!(o && o.kinDuo)); }
     { const kp = Math.max(14, ((o && o.keep) || 18)), r0 = factFix(o && typeof o.man === "boolean" && !o.other ? bodyYou(reply, !o.man) : reply, o), room = () => Math.max(0, wordsOf(reply).length - kp); reply = r0; reply = sceneFacts(reply, messages, room()); reply = leadFix(reply, messages, room()); if (o && o.man && !o.other) reply = topFix(reply, messages).fix; }
     reply = twiceFix(moveFix(handFix(detFix(reply)))).replace(/(je te regarde) jouir(?: en moi)?(?![\wÀ-ÿ])/gi, "$1"); reply = callFix(reply, messages); if (o && o.man) reply = thinkFix(thinkTu(reply, o)); if (o && o.kin === "mere") reply = kinFix(reply);
@@ -964,5 +1037,5 @@
     return wordsOf(cut).length >= keep ? cut : out;
   }
 
-  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, ownFix, genderFix, youFix, typoFix, handFix, moveFix, stayFix, ideaFix, ideaLine, worn, wornLabels, newDuo, wornThoughts, wornMotifs, motifsOf, motifFix, newLine, sayLine, paceLine, pourFix, deepFix, turnOf, detFix, thinkFix, twiceFix, kinFix, askOf, mouthBusy, polish, poseFix, verbFix, quoteFix, callFix, thinkTu, askedFix, factFix, sceneFacts, leadFix, topFix, bodyYou, mateOf, inWords, thoughtLine, owners, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
+  window.leaConv = { character, evolution, stageOf, arcOf, lore, answer, herQuestion, trigger, wear, hook, contact, given, loops, gestures, herHand, bodyFix, ownFix, genderFix, youFix, typoFix, handFix, moveFix, stayFix, ideaFix, ideaLine, worn, wornLabels, newDuo, wornThoughts, wornMotifs, motifsOf, motifFix, newLine, sayLine, paceLine, pourFix, deepFix, turnOf, detFix, thinkFix, twiceFix, kinFix, askOf, mouthBusy, polish, poseFix, verbFix, quoteFix, callFix, outfit, moves, askOut, clothFix, dressFix, earlyFix, thinkTu, askedFix, factFix, sceneFacts, leadFix, topFix, bodyYou, mateOf, inWords, thoughtLine, owners, pending, stall, finish, thin, kissed, steps, closeNow, grown, CLOSE, note, writing, memoryRule, clean, photo, STAGES };
 })();

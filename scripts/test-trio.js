@@ -130,3 +130,22 @@ test("duos : la même pose sans verbe ne passe pas de l'une à l'autre, la même
   const o = D.clean(`[${K1}] : *Ma main sur ton poignet.* « On va marcher un peu, le bar me donne chaud. » *Je prends mon manteau sur la chaise.*\n[${K2}] : *Je pousse la porte et je sors la première.* « Venez, il ne pleut plus. » (Mon verre, il est où ?)`, H, DUO2, {});
   assert.ok(!/main sur ton poignet/.test(o), o); assert.ok(!/Mon verre/.test(o), o); assert.match(o, /il ne pleut plus/);
 });
+const ALTN = [A(DUO2.greeting), U("je vous veux toutes les deux, pourquoi choisir"), A(`[${K1}] : « D'accord. »\n[${K2}] : « On verra. »`), U("je caresse vos clito"), A(`[${K1}] : « Oui. »\n[${K2}] : « Encore. »`), U(`derrière vous deux , vous êtes penché sur le comptoir , je pénètre ${K1} , profondément , puis rapidement ${K2} , en alternant entre vous deux`)];
+test("duos (28/12) : il alterne, il est derrière elles, ses mains ne sont plus où elles étaient", () => {
+  const n = [K1, K2], b = J(D.bodies(ALTN, n)); assert.equal(b.alt, true); assert.deepEqual(b.back, [true, true]); assert.equal(b.sup, "au comptoir"); assert.deepEqual(b.hand, ["", ""]); assert.equal(D.phase(ALTN, n), "acte");
+  const m = D.note({ c: DUO2, user: "David", messages: ALTN, etat: {} }); assert.match(m, /va de l'une à l'autre/); assert.match(m, /DERRIÈRE elles deux[^\n]*penchées sur le comptoir/); assert.ok(!/EN AUDREY|EN MATHILDE|Ses doigts sont/.test(m), m); assert.match(m, /jupe|réglé/); assert.ok(!/undefined|NaN/.test(m));
+  const plus = ALTN.concat([A(`[${K1}] : « Oui. »\n[${K2}] : « Encore. »`), U("je continue plus fort")]); assert.equal(D.bodies(plus, n).alt, true);
+  const une = plus.concat([A(`[${K1}] : « Oui. »\n[${K2}] : « Encore. »`), U(`je glisse ma queue dans la chatte de ${K2}`)]); assert.equal(D.bodies(une, n).alt, false); assert.equal(D.bodies(une, n).q, 1);
+  const face = plus.concat([A(`[${K1}] : « Oui. »\n[${K2}] : « Encore. »`), U("je vous retourne et je vous allonge sur le lit")]); assert.deepEqual(J(D.bodies(face, n).back), [false, false]);
+});
+test("duos (28/12) : dos à lui, pas de mains sur ses épaules ; « il » devient « tu » ; plus de « qui en premier ? »", () => {
+  const o = D.clean(`[${K1}] : *Je pose mes mains sur tes épaules et je retiens mon souffle.* « Il ne va pas s'arrêter. J'ai chaud partout. Dis-nous qui tu touches en premier. »\n[${K2}] : *Je m'appuie contre le comptoir et je ferme les yeux.* « Tu changes de moi à ${K1} sans prévenir. Mes jambes tremblent, et je m'en moque. » (Il a les deux mains sur nous.)`, ALTN, DUO2, { user: "David" });
+  assert.ok(!/épaules/.test(o), o); assert.match(o, /m'agrippe au comptoir/); assert.match(o, /Tu ne vas pas t'arrêter/); assert.ok(!/en premier|changes de moi/.test(o), o); assert.match(o, /Mes jambes tremblent/); assert.match(o, /\(Tu as les deux mains sur nous\.\)/);
+  const S = (t) => D.sayTu(t, 0, [K1, K2], {}); assert.equal(S(`« Il a déjà sa main entre mes cuisses, ${K2}. »`), `« Il a déjà sa main entre mes cuisses, ${K2}. »`); assert.equal(S("« Tu crois qu'il va choisir ? »"), "« Tu crois qu'il va choisir ? »"); assert.equal(S("« Le premier qui parvient à te faire rire. »"), "« La première qui parvient à te faire rire. »");
+});
+test("duos : pas de souvenir d'hier quand elles viennent de le rencontrer", () => {
+  assert.ok(D.inconnu(DUO2)); for (let i = 1; i <= 8; i++) { const m = [A(DUO2.greeting)]; for (let k = 0; k < i; k++) m.push(U("oui"), A(`[${K1}] : « Bien. »\n[${K2}] : « Bon. »`)); m.push(U("et alors")); assert.ok(!/avant aujourd'hui/.test(D.note({ c: DUO2, user: "David", messages: m, etat: {} }))); }
+});
+test("duos avec lien de famille (28/12) : rien de ces ajouts dans le mémo", () => {
+  for (const c of duos.filter((c) => /^(?:jumelles|mere-fille|soeurs)$/.test(String(c.duo_type || "")) || c.duo_blood === true)) { const m = D.note({ c, user: "David", messages: [A(c.greeting)].concat(ALTN.slice(1)), etat: {} }); assert.ok(!/va de l'une à l'autre|PLACES : il est|C'est réglé/.test(m), c.id); }
+});
