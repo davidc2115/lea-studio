@@ -9736,7 +9736,7 @@
       const wr = K.wear(msgs), offAll = (Array.isArray(e.retires) ? e.retires : []).map(String), off = offAll.filter((z) => !/^lui : /.test(z)).concat(wr.off.elle), hisOff = offAll.filter((z) => /^lui : /.test(z)).map((z) => z.slice(6)).concat(wr.off.lui), uniq = (a) => Array.from(new Set(a.filter(Boolean)));
       const gone = (w, o) => o.some((z) => fold1(w).indexOf(fold1(z).split(" ")[0]) >= 0), on = (txt, l, o) => (txt ? String(txt).split(/\s*[,;·]\s*/) : l).filter((z) => z && !gone(z, o));
       // « ma jupe » relevé dans une réplique ne remplace pas la tenue entière (chemisier crème, jupe bleu marine)
-      const base = dressed ? [] : K.startWear(c), seen = wr.elle.filter((z) => !base.some((b) => fold1(b).indexOf(fold1(z).split(" ")[0]) >= 0));
+      const base = dressed ? [] : K.startWear(c), seen = wr.elle.filter((z) => !base.some((b) => fold1(b).indexOf(fold1(z).split(" ")[0]) >= 0) && !(/^(?:haut|top)$/.test(fold1(z)) && base.concat(wr.elle).some((b) => /chemis|pull|t-shirt|tee-shirt|robe|debardeur|blouse|sweat|corsage/.test(fold1(b)))));
       const her = on(e.elle_porte, base.concat(seen), off), his = on(e.il_porte, wr.lui, hisOff), te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
       x.wearHer = [her.concat(te).join(", "), uniq(off).length ? "retiré : " + uniq(off).join(", ") : ""].filter(Boolean).join(" ; "); x.wearHim = [his.join(", "), uniq(hisOff).length ? "retiré : " + uniq(hisOff).join(", ") : ""].filter(Boolean).join(" ; ");
     } catch (_) {}
@@ -9780,10 +9780,12 @@
         const past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content);
         // La réponse recopie la précédente (« Ma main se glisse dans tes cheveux, je tire un tout petit peu… », deux fois de suite) : c'est une
         // réponse ratée, redemandée une seule fois
-        if (eng === "nvidia" && !x.cue && past.length > 1) { const e1 = MT.echo(out.reply, past); if (e1 >= 0.5) { const m = q.messages[q.messages.length - 1], keep = m.content; m.content += "\n[Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = extractMemoryEnvelope(await ask([])); if (o2.reply && !isRefusalReply(o2.reply) && MT.echo(o2.reply, past) < e1) out = o2; } catch (_) {} m.content = keep; } }
+        // … ou elle oublie le geste que le personnage avait lui-même commencé (« ma main descend vers ta ceinture », puis plus rien)
+        if (eng === "nvidia" && !x.cue && past.length > 1) { const bad = (t) => MT.echo(t, past) + (MT.dropped(t, x.hold, names) ? 0.6 : 0), e1 = bad(out.reply); if (e1 >= 0.5) { const m = q.messages[q.messages.length - 1], keep = m.content, lost = MT.dropped(out.reply, x.hold, names);
+          m.content += "\n[" + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = extractMemoryEnvelope(await ask([])); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
         const raw = trimToLastSentence(String(out.reply || "")), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
@@ -9808,7 +9810,7 @@
       if (me.refus && !/refus|(?<![a-zà-ÿ])(?:non|pas|stop)(?![a-zà-ÿ])|attend|arr[êe]t|repouss|déclin/i.test(flatE(me.refus))) me.refus = "";
       const g = (k, n) => clipE(me[k], n);
       mergeEtat(charId, me);
-      if (sep) { const e = loadEtat(charId), duo = !!window.leaIsDuo(char); e.sc = { at: window.leaMoteur.mark(reply), lieu: g("lieu", 160), position: g("position", 420), mains: g("mains", 260), elle: g("elle_porte", 420), lui: g("il_porte", 220), acte: g("acte", 200) };
+      if (sep) { const e = loadEtat(charId), duo = !!window.leaIsDuo(char); e.sc = { at: window.leaMoteur.mark(reply), lieu: g("lieu", 160), position: g("position", 420), mains: g("mains", 260), entame: g("entame", 160), elle: g("elle_porte", 420), lui: g("il_porte", 220), acte: g("acte", 200) };
         // Le carnet lit toute la scène : sa tenue remplace les vêtements devinés par mots-clés
         if (e.sc.elle && !duo) { e.tenue_etat = {}; e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((z) => fold1(e.sc.elle + " " + e.sc.lui).indexOf(fold1(String(z).replace(/^lui : /, "")).split(" ")[0]) < 0 || /retir|enlev|au sol|par terre|sans |ote/.test(fold1(e.sc.elle + " " + e.sc.lui))); }
         try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} }

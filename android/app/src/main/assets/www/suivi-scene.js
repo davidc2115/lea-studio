@@ -325,5 +325,92 @@
   /** Un moment intime a-t-il déjà eu lieu dans cette conversation ? */
   const happened = (messages) => { const l = (Array.isArray(messages) ? messages : []).filter(talk), none = new Set(); let st = Object.assign({}, EMPTY); return l.some((m, i) => { st = step(st, m.role, m.content, i, none); return st.phase !== ""; }); };
 
-  window.leaScene = { phases, presence, isBack: (t) => { const f = fold(clean(t)); return BACK.test(f) || HOLDS.test(f.replace(/baiser[^.!?]{0,12} (?:de la main|de loin)/, " ")); }, hasLeft: (t) => !!leftAt(fold(clean(t)).replace(/«[^»]*»|\([^()]*\)/g, " ")), hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
+
+  // ---------- Où sont les mains, et ce qui est commencé ----------
+  // « Ma main descend vers ta ceinture », « défaire le bouton de ton pantalon »… puis, deux messages plus tard, « je veux aussi te
+  // toucher » : rien ne rappelait au personnage ce qu'il avait lui-même commencé (Hélène Robert, 28/12, 22:41). Le joueur et le
+  // personnage écrivent tous les deux « je » et « tu » : le même relevé sert pour les deux, chacun n'engageant que ses propres mains.
+  const HAND = "(?:mains?|doigts?|pouces?|paumes?|index)";
+  const ZONES = [ // clé, famille, mots, préposition, intime
+    ["sexe", "bas", "queue|bite|sexe|membre|verge|gland|erection|chatte|clito\\w*|fente|intimite|vulve", "sur", 1], ["fesses", "bas", "fesses?|cul", "sur", 1], ["seins", "haut", "seins?|tetons?|mamelons?", "sur", 1],
+    ["cuisse", "bas", "cuisses?", "sur", 0], ["genou", "bas", "genoux?", "sur", 0], ["hanches", "taille", "hanches?|taille|reins", "sur", 0], ["ventre", "haut", "ventre", "sur", 0], ["torse", "haut", "torse|poitrine|pectoraux", "sur", 0], ["dos", "taille", "dos", "sur", 0],
+    ["nuque", "tete", "nuque", "sur", 0], ["cheveux", "tete", "cheveux|criniere", "dans", 0], ["cou", "tete", "cou", "sur", 0], ["joue", "tete", "joues?|visage|machoire|menton", "sur", 0], ["levres", "tete", "levres?|bouche", "sur", 0],
+    ["epaule", "bras", "epaules?", "sur", 0], ["bras", "bras", "bras|avant-bras|coudes?", "sur", 0], ["poignet", "bras", "poignets?", "sur", 0], ["main", "bras", "mains?|doigts", "sur", 0]];
+  const LOW = "pantalon|jean|short|jogging|calecon|boxer|slip|culotte|string|tanga|shorty|braguette", SKIRT = "jupe|robe|nuisette|peignoir|serviette", TOP = "haut|chemisier|chemise|t-shirt|tee-shirt|pull|top|debardeur|sweat|soutien-gorge|gilet|veste|manteau|blouson|caraco|body";
+  const FAST = "cravate|echarpe|ceinture|bouton|boutons|braguette|fermeture|boucle|zip|lacet|noeud", OPENV = "defai\\w*|defer\\w*|debouton\\w*|degraf\\w*|desserr\\w*|denou\\w*|ouvr\\w*|baiss\\w*|debarrass\\w*|retir\\w*|enlev\\w*|ote\\w*|fai\\w* (?:glisser|tomber|descendre)";
+  const START = /(?<![a-z])(?:vers|cherch\w*|commenc\w*|essa(?:ie|y)\w*|tent\w*|s'attaqu\w*|jou\w* avec|accroch\w*|s'arret\w* (?:sur|a)|trouv\w*|se pos\w*|frol\w*|effleur\w*|atteint|atteign\w*|tir\w*)(?![a-z])/;
+  const TOUCH = /(?<![a-z])(?:gliss|pos|remont|descend|caress|serr|resserr|agripp|effleur|touch|enserr|saisi|prend|prenn|attrap|tiens|tien[ts]|gard|laiss|rest|repos|cherch|mass|press|plaqu|accroch|enroul|entour|trouv|s'aventur|s'attard|plong|port|pass|court|frol|parcour|explor|referm|empoign|branl|masturb|doigt|soulev|appui|appuy|enfonc|rentr|petri|malax|tir)\w*/;
+  const APART = /(?<![a-z])(?:je (?:me (?:leve|releve|rhabille|recule|degage|detache)|recule|m'ecarte|m'eloigne|te (?:lache|repousse)|sors de|quitte la|pars|vais (?:a la|dans|chercher|vers|ouvrir))|on (?:se rhabille|s'arrete)|je mets fin)(?![a-z])/;
+  const zonesIn = (c) => { const out = []; for (const [k, fam, w, prep, hot] of ZONES) { const r = new RegExp("(?<![a-z])(?:(sous|dans|sur|contre|entre|autour de|le long de) )?(?:la peau (?:nue? )?de )?(t(?:a|on|es) )(?:propre |autre |deux )?(?:" + w + ")(?![a-z-])", "g"); let m; while ((m = r.exec(c))) out.push({ k, fam, prep, hot: !!hot, at: m.index, pr: m[1] || "", w: c.slice(m.index + m[0].lastIndexOf(m[2]) + m[2].length, m.index + m[0].length).replace(/^(?:propre|autre|deux) /, "") }); }
+    let m; const r2 = new RegExp("(?<![a-z])(sous|dans) (?:le tissu de |l'elastique de |la dentelle de )?t(?:a|on|es) (" + LOW + "|" + SKIRT + "|" + TOP + "|vetements?)(?![a-z])", "g"); while ((m = r2.exec(c))) out.push({ under: m[2].replace(/^vetements$/, "vetement"), pre: m[1], fam: new RegExp("^(?:" + TOP + ")$").test(m[2]) ? "haut" : "bas", hot: new RegExp("^(?:" + LOW + "|" + SKIRT + ")$").test(m[2]), at: m.index });
+    if (/(?<![a-z])(?:en|dans|au fond de|a l'interieur de) toi(?![a-z])/.test(c) && /doigts?|pouce|phalange/.test(c)) out.push({ k: "dedans", fam: "bas", prep: "", hot: true, at: c.search(/(?:en|dans|au fond de|interieur de) toi/) });
+    return out.sort((a, b) => a.at - b.at); };
+  /** Un message, écrit à la première personne, par celui ou celle dont H tient les mains. */
+  function grip(H, raw, i, mine) {
+    const src = fold(raw).replace(/(?<![a-z])[jcdlmnst] (?=[aeiouyh])/g, (m) => m[0] + "'").replace(/(?<![a-z])(m|t)(a|on) (main|cuisse|joue|jambe|hanche)s(?![a-z])/g, "$1$2 $3").replace(/(?<![a-z])lon (?=pouce|doigt|index)/g, "mon ")
+      // « je te prends la main » = « je prends ta main »
+      .replace(/(?<![a-z])(je |et |puis |en )(?:te |t')([a-z]+) (?:la|le|les|l') ?(?=(?:mains?|nuque|taille|hanches|cuisses?|joues?|visage|cou|dos|bras|poignets?|epaules?|ceinture|chemise|pantalon)(?![a-z]))/g, "$1$2 tes "); let hit = false;
+    for (const sen of src.split(/[.!?…;:\n*]+/)) {
+      let subj = "", other = false, moved = null, own = false;
+      if (APART.test(sen) && !/(?<![a-z])(?:ne|n')[^,]{0,20}(?:pas|plus)(?![a-z])/.test(sen)) { H.s = []; H.open = null; H.apart = i; continue; }
+      if (/(?<![a-z])je (?:continue|poursuis|garde|n'arrete pas|ne m'arrete pas|ralentis|accelere|recommence)(?![a-z])/.test(sen)) { H.s.forEach((z) => { z.i = i; }); if (H.s.length) hit = true; }
+      for (const c0 of sen.split(/,| puis | et (?=(?:je|j'|ma|mon|mes|m'|ta|ton|tes|tu|t'|[a-z]+(?:er|ir|re|ant)(?![a-z])))| pour (?=(?:te |t'|le |la |les |l'|me |m'|y )?[a-z]+(?:er|ir|re)(?![a-z]))/)) {
+        const c = " " + c0.trim() + " "; if (c.length < 4) continue;
+        const me = c.search(new RegExp("(?<![a-z])(?:je |j'|m(?:a|on|es) (?:autre )?" + HAND + "|m(?:a|on|es) (?:autre )?(?:bouche|levres?|langue|front|visage|corps|bassin|jambes?|cuisses?|poitrine|joue|respiration|voix|coeur|souffle|regard|yeux))")), you = c.search(new RegExp("(?<![a-z])(?:tu |t(?:a|on|es) (?:autre )?" + HAND + " (?=[a-z']+)|t(?:a|on|es) (?:bouche|levres?|langue|corps|bassin|souffle|regard) (?=[a-z']+))"));
+        const feel = /(?<![a-z])je (?:sens|regarde|guide|laisse|vois|ecoute|imagine|savoure) (?:que |comme )?t(?:a|on|es) /.test(c), handAt = c.search(new RegExp("(?<![a-z])m(?:a|on|es) (?:autre )?" + HAND)), la = mine ? -1 : c.search(new RegExp("^ (?:et |avec )?(?:la|les) " + HAND + "(?![a-z])| avec les doigts"));
+        if (la >= 0) { subj = "main"; own = true; }
+        else if (feel || you >= 0 && (me < 0 || you < me)) { subj = "autre personne"; }
+        else if (me >= 0) subj = handAt >= 0 ? "main" : /(?<![a-z])(?:je |j')/.test(c) ? "je" : "corps";
+        if (!subj || subj === "autre personne" || subj === "corps") continue;
+        if (/(?<![a-z])(?:ne |n')[^,]{0,24}(?:pas|plus|jamais|rien)(?![a-z])/.test(c)) { if (!/(?:retir|lach|arret|quitt|enlev)/.test(c)) continue; H.s.forEach((z) => { z.i = i; }); if (H.s.length) hit = true; const z = zonesIn(c).filter((k) => k.k)[0]; if (z && subj === "main" && /(?:retir|enlev)/.test(c) && !H.s.some((k) => k.fam === z.fam)) { H.s.push(Object.assign({ under: "", pre: "", i }, z)); while (H.s.length > 2) H.s.shift(); hit = true; } continue; }
+        if (/(?<![a-z])je (?:veux|voudrais|aimerais|pense|reve|pourrais|sais|crois)(?![a-z])/.test(c)) continue;
+        other = new RegExp("m(?:a|on|es) autre").test(c); const Z = zonesIn(c), q = c.search(/(?<![a-z])(?:quitt|lach|abandonn|s'ecart|s'echapp|se detach)\w*/), pulls = /(?<![a-z])retir\w* m(?:a|es|on) /.test(c);
+        if (pulls) { const z = Z[0]; H.s = z && !/m(?:es) /.test(c) ? H.s.filter((k) => k.fam !== z.fam) : /m(?:es) /.test(c) ? [] : H.s.slice(0, -1); hit = true; continue; }
+        if (q >= 0) { const z = Z.filter((k) => k.at > q)[0]; moved = z ? H.s.filter((k) => k.k === z.k)[0] || null : H.s[H.s.length - 1] || null; if (moved) H.s = H.s.filter((k) => k !== moved); hit = true; const rest = z ? Z.filter((k) => k !== z) : Z; if (!rest.length) continue; Z.length = 0; rest.forEach((k) => Z.push(k)); }
+        // Un vêtement qu'on défait
+        let g = c.match(new RegExp("(?<![a-z])(?:t(?:a|on|es)|l[ae]s?|aux?|d[ue]s?|un|deux) (" + FAST + ")(?: (?:de|du|a) (?:t(?:a|on|es)|l[ae]) (" + LOW + "|" + TOP + "|" + SKIRT + "|ceinture))?(?![a-z])")) || c.match(new RegExp("(?<![a-z])t(?:a|on|es) (" + LOW + "|" + TOP + "|" + SKIRT + ")(?![a-z])")), uc = c.replace(new RegExp("(?<![a-z])fai[a-z]* (?:glisser|descendre|tomber) (?:m(?:a|on|es)|la|les) (?:autre )?" + HAND, "g"), " "), undo = new RegExp("(?<![a-z])(?:" + OPENV + ")(?![a-z])").test(uc);
+        // « la ceinture de mon jean », « un bouton » sans dire de quoi : ce n'est pas un vêtement de l'autre
+        if (g && !/^t(?:a|on|es) /.test(g[0].trim()) && !g[2] && (!/^(?:ceinture|braguette|cravate)$/.test(g[1]) || new RegExp(g[1] + " (?:de|du) (?!t(?:a|on|es) )").test(c))) g = null;
+        if (g && (undo || START.test(c) && new RegExp("^(?:" + FAST + ")$").test(g[1]))) { H.open = { what: g[1], of: g[2] || "", done: undo && !new RegExp("(?:commenc|essa(?:ie|y)|tent)[a-z]* [^,]{0,8}(?:" + OPENV + ")").test(uc), v: /(?<![a-z])(?:baiss|fai\w* (?:glisser|tomber|descendre))/.test(uc) ? "baisser" : /(?<![a-z])(?:retir|enlev|ote|debarrass)/.test(uc) ? "enlever" : "", i }; H.last = H.open; hit = true; if (!Z.length) continue; }
+        if (!Z.length) { if (subj === "je" && H.s.length && /(?<![a-z])(?:serr|caress|mass|accelere|ralenti|branl|masturb|remu|boug)\w*/.test(c)) { const k = H.s[H.s.length - 1]; k.i = i; if (k.hot && /(?<![a-z])dure?(?![a-z])|gonfl|raide|palpit/.test(sen)) { k.k = "sexe"; k.prep = "sur"; k.fam = "bas"; } hit = true; } continue; }
+        if (subj === "je" && (!TOUCH.test(c) || /(?<![a-z])(?:remont|descend|parcour|explor|court|embrass|lech|suc)/.test(c) || Z.every((k) => k.k === "levres"))) continue;
+        if (subj === "main" && /(?<![a-z])(?:prends?|attrape|saisis) m(?:a|es) /.test(c)) continue;
+        const under = Z.filter((k) => k.under).pop(), part = Z.filter((k) => k.k).pop(); if (part && part.k === "main" && new RegExp("m(?:a|on|es) (?:autre )?" + HAND + "[^,]{0,20}t(?:a|es) (?:mains?|doigts)").test(c) === false && subj === "main" && !/(?:sur|dans|contre|entre) t(?:a|es) (?:mains?|doigts)|(?:serr|prend|prenn|cherch|trouv)\w* t(?:a|es) /.test(c)) continue;
+        if (under && under.under === "vetement") { const o = H.open && H.open.i === i ? H.open.of || H.open.what : ""; if (new RegExp("^(?:" + LOW + "|" + TOP + "|" + SKIRT + ")$").test(o)) { under.under = o; under.fam = new RegExp("^(?:" + TOP + ")$").test(o) ? "haut" : "bas"; under.hot = under.fam === "bas"; under.pre = under.fam === "bas" ? "dans" : "sous"; } else under.fam = "bas"; }
+        if (part && part.k === "sexe" && part.pr === "dans" && !mine) { part.k = "dedans"; part.prep = ""; }
+        const z = { k: part ? part.k : "", w: part ? part.w : "", prep: part ? part.prep : "", under: under ? under.under : "", pre: under ? under.pre : "", fam: part && part.fam !== "taille" ? part.fam : under ? under.fam : part.fam, hot: !!(part && part.hot || under && under.hot), i, both: /(?<![a-z])mes (?:deux )?(?:mains|paumes)(?![a-z])/.test(c) };
+        // La même main avance : ce qu'on savait de l'endroit reste vrai (« sous ta jupe », puis « ton clito »)
+        const same = other ? null : H.s.filter((k) => k.fam === z.fam)[0]; if (same) { if (!z.under && same.under && z.fam === same.fam && (z.hot || same.k === z.k)) { z.under = same.under; z.pre = same.pre; } if (!z.k && same.k && z.under === same.under) { z.k = same.k; z.prep = same.prep; z.w = same.w; } H.s = H.s.filter((k) => k !== same); }
+        if (z.both) H.s = []; H.s.push(z); while (H.s.length > 2) H.s.shift(); if (z.under && H.open && new RegExp("^(?:" + LOW + ")$").test(z.under)) H.open = null; hit = true; moved = null;
+      }
+    }
+    if (hit) H.at = i; return hit;
+  }
+  /**
+   * { [prénom ou "elle"]: mains, "lui": mains } après tous les messages. Une main dont personne n'a parlé depuis trois échanges
+   * n'est plus nulle part.
+   */
+  function hands(messages, o) {
+    const N = (o && o.names) || [], out = { lui: { s: [], open: null, at: -1 } }, keys = N.length ? N : ["elle"]; keys.forEach((n) => { out[n] = { s: [], open: null, at: -1 }; });
+    const list = (Array.isArray(messages) ? messages : []).filter(talk).slice(-16); let to = "";
+    list.forEach((m, i) => {
+      const t = clean(m.content);
+      // Il défait lui-même sa ceinture : ce qu'elle avait commencé est fait
+      if (m.role === "user" && new RegExp("(?<![a-z])(?:" + OPENV + "|descend\\w*) (?:m(?:a|on)|l[ae]) (?:" + LOW + "|" + FAST + "|" + TOP + ")(?![a-z])").test(fold(t))) keys.forEach((n) => { out[n].open = null; });
+      if (m.role === "user") { const nm = N.filter((n) => fold(t).indexOf(fold(n)) >= 0); if (nm.length) to = nm[0]; const b = out.lui.s.length; const ok = grip(out.lui, t.replace(/\([^()]*\)|\[[^\]]*\]|«[^»]*»/g, ". "), i, false); if (ok) out.lui.s.forEach((z) => { if (z.i === i && (!z.to || nm.length)) z.to = to; }); if (out.lui.apart === i && b >= 0) keys.forEach((n) => { out[n].s = []; out[n].open = null; }); return; }
+      const parts = N.length ? t.split(/\n+/).map((l) => { const h = l.match(/^\s*\[([^\]\n]+)\]\s*:?\s*/); return h && N.indexOf(h[1]) >= 0 ? [h[1], l.slice(h[0].length)] : null; }).filter(Boolean) : [["elle", t]];
+      parts.forEach(([n, x]) => { grip(out[n], x.replace(/\([^()]*\)|\[[^\]]*\]|«[^»]*»/g, ". "), i, true); if (out[n].apart === i && !N.length) { out.lui.s = []; } });
+    });
+    const last = list.length - 1; Object.keys(out).forEach((k) => { const H = out[k]; H.s = H.s.filter((z) => last - z.i <= 6); if (H.open && last - H.open.i > (H.open.done ? 1 : 3)) H.open = null; H.n = last; }); return out;
+  }
+  const FEMW = /^(?:nuque|hanche|cuisses?|joues?|epaules?|taille|machoire|main|bouche|levre|poitrine|jupe|robe|nuisette|serviette|chemise|veste|culotte|braguette|ceinture|cravate|echarpe|queue|bite|verge|chatte|fente|intimite|vulve|fermeture|boucle|criniere|erection)$/, PLUR = /^(?:cheveux|hanches|levres|fesses|seins|cuisses|epaules|joues|mains|doigts|genoux|poignets|reins|boutons|tetons|mamelons|pectoraux|bras)$/;
+  const ACC = { echarpe: "écharpe", machoire: "mâchoire", levres: "lèvres", levre: "lèvre", epaule: "épaule", epaules: "épaules", tetons: "tétons", debardeur: "débardeur", calecon: "caleçon", criniere: "crinière", vetement: "vêtement", vetements: "vêtements", erection: "érection", intimite: "intimité", noeud: "nœud" };
+  /** « sous ta jupe, sur ta cuisse » ; whose = "" (tu), ou un prénom. */
+  function place(z, whose) {
+    const P = (w) => { const f = ACC[w] || w; if (!whose) return (PLUR.test(w) ? "tes " : FEMW.test(w) && !/^[aeiouy]/.test(w) ? "ta " : "ton ") + f; const de = /^[AEIOUYHÀ-Ý]/.test(whose) ? " d'" + whose : " de " + whose; return (PLUR.test(w) ? "les " : /^[aeiouy]/.test(w) ? "l'" : FEMW.test(w) ? "la " : "le ") + f + de; };
+    const u = z.under ? (z.pre || "sous") + " " + P(z.under) : ""; if (z.k === "dedans") return "en " + (whose || "toi") + (u ? ", " + u : "");
+    const w0 = z.k === "sexe" ? "sexe" : z.w, b = z.k ? z.prep + " " + (u && whose ? (PLUR.test(w0) ? "ses " : FEMW.test(w0) && !/^[aeiouy]/.test(w0) ? "sa " : "son ") + (ACC[w0] || w0) : P(w0)) : ""; return [u, b].filter(Boolean).join(", ").replace(/sur les bras/, "sur le bras").replace(/sur tes bras/, "sur ton bras");
+  }
+
+  window.leaScene = { hands, place, grip, phases, presence, isBack: (t) => { const f = fold(clean(t)); return BACK.test(f) || HOLDS.test(f.replace(/baiser[^.!?]{0,12} (?:de la main|de loin)/, " ")); }, hasLeft: (t) => !!leftAt(fold(clean(t)).replace(/«[^»]*»|\([^()]*\)/g, " ")), hisClimax: (t) => hisClimax(fold(clean(t)), "user"), brief, happened, state, position, phaseNote, fix, sayNote };
 })();
