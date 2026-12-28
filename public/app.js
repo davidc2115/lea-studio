@@ -821,8 +821,9 @@ function formatMessageHtml(text, options) {
   raw = raw
     .replace(/\*\*([^*]+)\*\*/g, "*$1*")
     .replace(/(^|\n)[ \t]*(?:\*{0,2})(?:actions?|dialogues?|pens[eé]es?|thoughts?|paroles?)\s*[:：]\s*/gi, "$1")
-    .replace(/\*{1,2}\s*\[([^\]]{1,80})\]\s*:\*{0,2}/g, "[$1]:")
-    .replace(/\*{1,2}\s*\[([^\]]{1,80})\]\s*\*{0,2}\s*:/g, "[$1]:")
+    // (sur la même ligne seulement : l'étoile qui ferme la narration de la ligne d'avant était avalée)
+    .replace(/\*{1,2}[ \t]*\[([^\]]{1,80})\][ \t]*:\*{0,2}/g, "[$1]:")
+    .replace(/\*{1,2}[ \t]*\[([^\]]{1,80})\][ \t]*\*{0,2}[ \t]*:/g, "[$1]:")
     .replace(/\b(?:actions?|dialogues?|pens[eé]es?|thoughts?)\s*[:：]\s*/gi, "");
 
   // Speaker labels may appear mid-line or at the beginning of a line.
@@ -871,6 +872,14 @@ function formatMessageHtml(text, options) {
     return html;
   }
 
+  // Scène à plusieurs racontée avec les prénoms : une ligne *entre astérisques* où aucune ne dit « je » est la narration de
+  // la scène, pas la bulle de celle qui vient de parler
+  const isCast = typeof state !== "undefined" && state.character && Array.isArray(state.character.duo);
+  if (isCast && options && options.bubbleTurns) {
+    const castN = state.character.duo.concat(Array.isArray(state.character.autres) ? state.character.autres : []).map((p) => String((p && p.name) || "").split(/\s+/)[0]).filter(Boolean);
+    const named = new RegExp("(?<![A-Za-zÀ-ÿ])(?:" + castN.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + "|elles?|tu|te|toi|ton|ta|tes)(?![A-Za-zÀ-ÿ])", "i");
+    raw = raw.split("\n").map((l) => (/^\s*\*[^*]+\*\s*$/.test(l) && named.test(l) && !/(?<![A-Za-zÀ-ÿ])(?:je|j['’]|me|m['’]|mon|ma|mes)(?![A-Za-zÀ-ÿ])/i.test(l) ? "@@@SPEAKER:__recit__@@@\n" + l.trim() : l)).join("\n");
+  }
   const parts = raw.split(/\n?@@@SPEAKER:([^@]+)@@@\n?/);
   const activeName = typeof state !== "undefined" && state.character ? String(state.character.name || "") : "";
   // Duo : chacune des deux a sa propre bulle (avant, « [Ambre] » était confondue avec « Ambre & Nora »)
@@ -895,6 +904,7 @@ function formatMessageHtml(text, options) {
     return candidate === active.split(/\s+/)[0];
   }
   function renderTurn(name, body) {
+    if (name === "__recit__") return '<div class="scene-line">' + formatSegments(body) + "</div>";
     const isMain = isMainSpeaker(name);
     const formatted = formatSegments(body);
     if (!bubbleTurns) {
@@ -913,6 +923,10 @@ function formatMessageHtml(text, options) {
       function addTurn(name, body) {
         const content = String(body || "").trim();
         if (!content) return;
+        if (name === "__recit__") {
+          const g0 = groups[groups.length - 1]; if (g0 && g0.key === "__recit__") g0.bodies.push(content); else groups.push({ name, key: name, bodies: [content] });
+          return;
+        }
         const main = isMainSpeaker(name);
         const dn = duoNames.length ? duoOf(name) : "";
         const label = dn ? dn : main ? (activeName || String(name || "Personnage").trim()) : String(name || "Tierce personne").trim();
@@ -2873,6 +2887,21 @@ function renderSuggestions() {
   });
 }
 
+// Carnet écrit après la réponse (native-api.js) : résumé et suggestions rejoignent le message affiché
+window.addEventListener("lea:carnet", (ev) => {
+  const d = (ev && ev.detail) || {};
+  try {
+    if (!state.character || String(state.character.id) !== String(d.charId) || !state.chat || !window.leaMoteur) return;
+    const l = state.chat.messages || []; let m = null;
+    for (let i = l.length - 1; i >= 0 && !m; i--) if (l[i] && l[i].role === "assistant" && window.leaMoteur.mark(l[i].content) === d.mark) m = l[i];
+    if (!m) return;
+    if (d.resume && window.leaLong) window.leaLong.tag(m, d.resume);
+    if (Array.isArray(d.suggest) && d.suggest.length) m.suggest = d.suggest;
+    try { localStorage.setItem("lea.chat." + state.character.id, JSON.stringify(state.chat)); } catch (_) {}
+    if (!state.sending) renderSuggestions();
+  } catch (_) {}
+});
+
 async function sendMessage(opts) {
   if (state.sending) return;
   const regenerate = !!(opts && opts.regenerate);
@@ -3346,11 +3375,18 @@ function renderSettings() {
       <div class="section">
         <h2>✍️ Écriture</h2>
         <div class="settings-block">
-          <label>Style de dialogue</label>
-          <div class="set-seg" id="set-dstyle-seg">
-            ${[["actuel", "✨ Actuel"], ["classique", "📜 Classique (avant NVIDIA)"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.promptV1 ? "classique" : "actuel") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+          <label>Modèle NVIDIA</label>
+          <div class="set-seg" id="set-nvmodel-seg" data-key="nvModel">
+            ${[["super", "Super 120B"], ["ultra", "Ultra 550B"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.nvModel || "super") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
           </div>
-          <p class="hint">Classique : l'ancienne consigne complète du personnage (celle d'avant l'arrivée de NVIDIA), avec la mémoire actuelle. À comparer sur une nouvelle conversation.</p>
+          <p class="hint">Celui qui écrit d'abord ; l'autre prend le relais s'il ne répond pas.</p>
+        </div>
+        <div class="settings-block">
+          <label>Avant de répondre</label>
+          <div class="set-seg" id="set-nvthink-seg" data-key="nvThink">
+            ${[["off", "⚡ Direct"], ["low", "🧠 Réfléchir un peu"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.nvThink || "off") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
+          </div>
+          <p class="hint">« Réfléchir un peu » : le modèle relit la scène avant d'écrire. Plus lent de quelques secondes ; à essayer si les lieux ou les positions se mélangent.</p>
         </div>
       </div>
       <div class="section">
@@ -3604,7 +3640,9 @@ function renderSettings() {
         profil: (loadSettings() || {}).profil,
         userGender: (() => { const b = document.querySelector("#set-gender-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.userGender || "homme"); })(),
         chatEngine: ($("set-model") && $("set-model").value) || "gemini",
-        promptV1: (() => { const b = document.querySelector("#set-dstyle-seg .set-seg-btn.is-on"); return b ? b.dataset.value === "classique" : !!s.promptV1; })(),
+        nvModel: (() => { const b = document.querySelector("#set-nvmodel-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.nvModel || "super"); })(),
+        nvThink: (() => { const b = document.querySelector("#set-nvthink-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.nvThink || "off"); })(),
+        promptV1: false,
       });
       saveSettings(next);
       if (hordeApiKey && hordeApiKey !== "0000000000") {
@@ -3678,12 +3716,14 @@ function renderSettings() {
   };
   bindProfil();
   if ($("pf-open")) $("pf-open").onclick = () => { const t = root.querySelector('.set-tabs [data-tab="profil"]'); if (t) { t.click(); try { t.scrollIntoView({ inline: "center", block: "nearest" }); } catch (_) {} } };
-  root.querySelectorAll("#set-dstyle-seg .set-seg-btn").forEach((b) => {
-    b.onclick = () => {
-      root.querySelectorAll("#set-dstyle-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
-      try { saveSettings(Object.assign({}, loadSettings(), { promptV1: b.dataset.value === "classique" })); } catch (_) {}
-      try { toast(b.dataset.value === "classique" ? "📜 Dialogue classique (consigne d'avant NVIDIA)." : "✨ Dialogue actuel."); } catch (_) {}
-    };
+  root.querySelectorAll("#set-nvmodel-seg, #set-nvthink-seg").forEach((seg) => {
+    seg.querySelectorAll(".set-seg-btn").forEach((b) => {
+      b.onclick = () => {
+        seg.querySelectorAll(".set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+        try { saveSettings(Object.assign({}, loadSettings(), { [seg.dataset.key]: b.dataset.value })); } catch (_) {}
+        try { toast(b.textContent.trim() + " : c'est noté."); } catch (_) {}
+      };
+    });
   });
   root.querySelectorAll("#set-model-seg .set-seg-btn").forEach((b) => {
     b.onclick = () => {

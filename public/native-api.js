@@ -4199,10 +4199,11 @@
     wardrobe: 700,
     clothesLocation: 600,
     relationship: 1200,
-    intimacy: 4500,
-    promises: 2500,
-    facts: 3000,
-    moments: 2500,
+    // Agrandis : au-delà, le milieu de l'histoire était coupé (« … ») dans une longue conversation
+    intimacy: 8000,
+    promises: 5000,
+    facts: 9000,
+    moments: 6000,
     story: 2600,
     storyUpTo: 12,
   };
@@ -5070,16 +5071,8 @@
     return { role: r, kin, grown: age >= 21 && !fam, blood: !!(c && c.blood_relation === true), stranger: r === "rencontre", duo: !!(c && Array.isArray(c.duo)), name: String((c && c.name) || "").split(" ")[0] };
   }
   const bioFor = (st, c) => { const b = String((st && st.userBio) || "").trim(); if (!window.leaProfil) return b; try { return window.leaProfil.bio(st, c, profilCtx(c)); } catch (_) { return b; } };
-  function coreSystem(c, st, charId, histMsgs, eng, longTxt) {
-    c = c || LEA; st = st || {};
-    const name = String(c.name || "elle"), first = name.split(" ")[0];
-    const userName = String(st.userName || "toi").trim() || "toi";
-    const pw = playerIsWoman(st);
-    const bio = String(st.userBio || "").trim();
-    const pers = String(c.personality || "");
-    const L = [];
-    // QUI EST QUI
-    const role = roleKeyOf(c, pers);
+  /** Qui elle est pour lui, en une phrase, d'après le rôle et la ligne « Lien avec toi » de la fiche. */
+  function kinTable(c, role) {
     const KIN = { "mere-de-ma-compagne": "tu es la MÈRE de sa compagne : sa compagne est TA FILLE (« ma fille »)",
       "mere-d-un-ami": "tu es la MÈRE de son ami : son ami est TON FILS (« mon fils »)",
       "meilleure-amie-de-ta-fille": "tu es la MEILLEURE AMIE de sa fille",
@@ -5098,6 +5091,19 @@
       const ended = /divorc[ée]e|s[ée]par[ée]e/i.test(kl) ? "est ton EX-MARI (c'est fini entre vous)" : /veuve/i.test(kl) ? "était ton mari (tu es veuve, tu en parles avec douceur)" : "";
       if (ended && /TON MARI$|ton mari ou ton compagnon$/.test(KIN[role] || "")) KIN[role] = KIN[role].replace(/est (?:TON MARI|ton mari ou ton compagnon)$/, ended);
       if (/compagne (?:d'autrefois|d'avant)|ancienne compagne|compagne, dont tu es s[ée]par[ée]/i.test(kl) && KIN[role]) KIN[role] = KIN[role].replace(/SA COMPAGNE/g, "SON ANCIENNE COMPAGNE").replace(/(MÈRE de |: )sa compagne/g, "$1son ancienne compagne") + " (ils ne sont plus ensemble)"; }
+    return KIN;
+  }
+  function coreSystem(c, st, charId, histMsgs, eng, longTxt) {
+    c = c || LEA; st = st || {};
+    const name = String(c.name || "elle"), first = name.split(" ")[0];
+    const userName = String(st.userName || "toi").trim() || "toi";
+    const pw = playerIsWoman(st);
+    const bio = String(st.userBio || "").trim();
+    const pers = String(c.personality || "");
+    const L = [];
+    // QUI EST QUI
+    const role = roleKeyOf(c, pers);
+    const KIN = kinTable(c, role);
     const prof = (pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "";
     // « mariée à ton frère » : écrit du point de vue du joueur, le modèle y lisait SON PROPRE frère (36 fiches) ; et « mariée à
     // son mari souvent absent » n'est pas un nom
@@ -5469,6 +5475,7 @@
       if (lui) e.il_porte = lui[1].trim();
       const her = wd.replace(/(?:^|·)\s*Lui\s*:[^·]*/i, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
       if (her && !/^sans /.test(her)) { e.elle_porte = her; e.tenue_etat = {}; }
+      if (e.sc) Object.assign(e.sc, { lieu: e.lieu || "", position: e.position || "", elle: e.elle_porte || "", lui: e.il_porte || "" });
       e.maj = Date.now();
       localStorage.setItem(etatKey(String(charId)), JSON.stringify(e));
     } catch (_) {}
@@ -6373,6 +6380,8 @@
   // Nemotron 3 Ultra 550B, Nemotron 3.5 Super, Qwen 4… ; GLM 5.3 Flash / DeepSeek V4.1 Flash / Gemma 4 31B restent
   // bloqués 90 s en file d'attente : en dernier
   const NV_PREFER = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "z-ai/glm-5.3", "moonshotai/kimi-k3.1-pro", "deepseek-ai/deepseek-v4-pro", "mistralai/mistral-large-4-1t-a52b", "minimaxai/minimax-m3.1-flash", "qwen/qwen4-35b-a3b", "stepfun-ai/step-5-preview", "nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3.1-pro", "z-ai/glm-5.3-flash"];
+  /** Réglages > NVIDIA : modèle de dialogue (super / ultra) et réflexion courte avant de répondre. */
+  function nvPref() { const st = settings() || {}; return { model: String(st.nvModel || "super"), think: String(st.nvThink || "off") }; }
   async function nvidiaModels(key) {
     // Modèles qui ont répondu au « Tester mes clés », du plus rapide au plus lent : essayés en premier
     // Seuls les modèles ÉPROUVÉS (ont répondu ET accepté le registre adulte au test) servent aux conversations :
@@ -6380,14 +6389,15 @@
     let fast = [], refuse = [];
     try { const f = JSON.parse(localStorage.getItem("lea.nvFast") || "null"); if (f && f.list && Date.now() - f.at < 7 * 24 * 3600e3) { fast = f.list.filter(Boolean); refuse = (f.refuse || []).filter(Boolean); } } catch (_) {}
     fast = fast.filter((m) => refuse.indexOf(m) < 0);
-    const PROVEN = ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"];
+    // Modèle choisi dans Réglages : Super 120B par défaut (demande du joueur), Ultra 550B en secours, ou l'inverse
+    const ultraFirst = nvPref().model === "ultra", PROVEN = ultraFirst ? ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"] : ["nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b"];
     // Toujours 2 candidats : si le test n'en a gardé qu'un (l'autre lent ce jour-là), l'autre Nemotron sert de secours
     fast = fast.concat(PROVEN.filter((m) => fast.indexOf(m) < 0 && refuse.indexOf(m) < 0));
     if (!fast.length) fast = PROVEN.slice();
     // Ultra 550B et Super 120B TOUJOURS en premier (dans l'ordre du test : Ultra d'abord s'il répond en moins de 25 s) ;
     // les petits modèles rapides (Lightning 30B…) n'écrivaient que 3 phrases plates : seulement en tout dernier secours
-    // Ordre FIXE : Nemotron Ultra, puis Super, puis les autres gros modèles éprouvés (GLM 5.3, Kimi K3, DeepSeek V4 Pro…)
-    const rk = (m) => /nemotron-3-ultra/i.test(m) ? 0 : /nemotron-3\.5-super/i.test(m) ? 1 : /lightning|nano|-30b|-35b|-3b\b|flash/i.test(m) ? 3 : 2;
+    // Ordre FIXE : les deux gros Nemotron, puis les autres gros modèles éprouvés (GLM 5.3, Kimi K3, DeepSeek V4 Pro…)
+    const rk = (m) => /nemotron-3-ultra/i.test(m) ? (ultraFirst ? 0 : 1) : /nemotron-3\.5-super/i.test(m) ? (ultraFirst ? 1 : 0) : /lightning|nano|-30b|-35b|-3b\b|flash/i.test(m) ? 3 : 2;
     return fast.map((m, i) => [m, i]).sort((a, b) => rk(a[0]) - rk(b[0]) || a[1] - b[1]).map((x) => x[0]);
   }
   async function nvidiaModelsRaw(key) {
@@ -6407,7 +6417,9 @@
     } catch (_) {}
     return NV_PREFER.slice(0, 4);
   }
-  async function callNvidia(keys, system, messages) {
+  /** o : { temperature, maxTokens, plain (consigne déjà complète), think (réflexion courte), skip (modèles à passer), label } */
+  async function callNvidia(keys, system, messages, o) {
+    o = o || {};
     CUR_REQ_CHARS = reqChars(system, messages);
     const t0 = Date.now();
     const tries = [];
@@ -6415,7 +6427,7 @@
     const off = (k) => { try { return Number(localStorage.getItem(k) || 0) > Date.now(); } catch (_) { return false; } };
     // Modèle en délai récent : passé en dernier (pas retiré — sinon il ne restait que des modèles non éprouvés)
     const all = await nvidiaModels(String(keys[0]).trim());
-    const models = all.filter((m) => !off("lea.nvBad." + m)).concat(all.filter((m) => off("lea.nvBad." + m)));
+    const models = all.filter((m) => !off("lea.nvBad." + m)).concat(all.filter((m) => off("lea.nvBad." + m))).filter((m) => !(o.skip || []).includes(m.split("/").pop()));
     const msgs = [{ role: "system", content: system }].concat(messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") })));
     let kStart = 0;
     try { kStart = (Number(localStorage.getItem("lea.nvKeyIdx") || 0) || 0) % keys.length; localStorage.setItem("lea.nvKeyIdx", String(kStart + 1)); } catch (_) {}
@@ -6433,20 +6445,29 @@
         const nemo = /nemotron/i.test(model);
         const thinker = !nemo && /glm-5|kimi-k3|deepseek-v4/i.test(model);
         // Nemotron Super (120B) répond beaucoup plus court que l'Ultra (550B) : longueur rappelée en fin de consigne
-        const shortish = /super|lightning|nano/i.test(model);
+        const shortish = !o.plain && /super|lightning|nano/i.test(model);
         const msgs2 = shortish ? msgs.map((mm, ix) => ix === 0 && mm.role === "system" ? { role: "system", content: mm.content + (/femmes adultes à la fois/.test(mm.content) ? "\nLONGUEUR : 90 à 150 mots en tout ; chaque femme a son passage, avec un geste et de vraies phrases." : "\nLONGUEUR : 60 à 120 mots, forme vivante et variée (geste, parole, parfois une pensée) ; jamais une seule phrase sèche.") } : mm) : msgs;
-        const body = { model, messages: msgs2, temperature: 1, top_p: 0.95, max_tokens: nemo || thinker ? 1500 : 1100, stream: false };
+        const body = { model, messages: msgs2, temperature: o.temperature || 1, top_p: 0.95, max_tokens: o.maxTokens || (nemo || thinker ? 1500 : 1100), stream: false };
         // Réglages conseillés par NVIDIA pour Nemotron 3 : température 1, top_p 0,95, sans pénalité. Les pénalités de
         // répétition (0,5 / 0,4) punissaient « je », les virgules et les guillemets : mots bizarres et carnet JSON cassé.
         // « detailed thinking off » (commande d'anciens Nemotron) prenait la place de la consigne principale : la fiche du
         // personnage passait en second. La réflexion se coupe par l'option enable_thinking ci-dessous.
-        if (nemo) body.chat_template_kwargs = { enable_thinking: false };
+        // « Réflexion courte » (Réglages) : quelques phrases de préparation, invisibles ; elles comptent dans max_tokens
+        const think = nemo && o.think && calls === 1;
+        if (think) { if (/3\.5/.test(model)) body.reasoning_effort = "low"; else body.chat_template_kwargs = { enable_thinking: true, low_effort: true }; body.max_tokens = 4000; }
+        else if (nemo) body.chat_template_kwargs = { enable_thinking: false };
         // GLM / Kimi / DeepSeek : mode réflexion coupé aussi (sinon réflexion longue, délai ou réponse vide)
         if (thinker) body.chat_template_kwargs = { thinking: false, enable_thinking: false };
-        const r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
-          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(/nemotron-3-ultra/i.test(model) ? 34000 : 28000, 56000 - (Date.now() - t0))) });
-        const d = r.json || {};
-        const msg = d.choices && d.choices[0] && d.choices[0].message;
+        let r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
+          { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(think ? 42000 : /nemotron-3-ultra/i.test(model) ? 34000 : 30000, 56000 - (Date.now() - t0))) });
+        let d = r.json || {}, msg = d.choices && d.choices[0] && d.choices[0].message;
+        // Réflexion trop longue : le texte revient vide (défaut connu de Nemotron 3.5) ; même modèle, sans réflexion
+        if (think && !(msg && String(msg.content || "").trim()) && Date.now() - t0 < 40000) {
+          tries.push(model.split("/").pop() + " ✗ réflexion trop longue");
+          delete body.reasoning_effort; body.chat_template_kwargs = { enable_thinking: false }; body.max_tokens = o.maxTokens || 1500;
+          r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body, { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(28000, 66000 - (Date.now() - t0))) });
+          d = r.json || {}; msg = d.choices && d.choices[0] && d.choices[0].message;
+        }
         let text = String((msg && msg.content) || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*?<\/think>/i, "").trim();
         // Réponse rangée dans le champ de réflexion (certains Nemotron) : on prend la partie qui ressemble à la réplique
         if (!text && msg && typeof msg.reasoning_content === "string" && /[*«]/.test(msg.reasoning_content)) {
@@ -6457,7 +6478,7 @@
         const short = model.split("/").pop();
         if (r.ok && text && !d.error) {
           tries.push(short + " ✓ " + Math.round((Date.now() - ta) / 100) / 10 + "s");
-          llmTrace({ engine: "nvidia", model: short, ms: Date.now() - t0, tries });
+          llmTrace({ engine: "nvidia", model: short + (o.label ? " (" + o.label + ")" : ""), ms: Date.now() - t0, tries });
           return text;
         }
         const err = String(r.error || "") + " " + String((d.error && (d.error.message || d.error)) || d.detail || d.title || "") + " " + String(r.text || "").slice(0, 300);
@@ -6467,12 +6488,12 @@
         if (why === "clé refusée") { try { localStorage.setItem("lea.nvKeyOff." + String(key).slice(-8), String(Date.now() + 6 * 3600e3)); } catch (_) {} lastErr = "clé NVIDIA refusée — vérifie-la dans Réglages"; continue; }
         if (why === "quota minute") continue; // clé suivante
         if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 24 * 3600e3)); localStorage.removeItem("lea.nvModels2"); } catch (_) {} }
-        if (why === "délai" || why === "surchargé") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 3 * 60e3)); } catch (_) {} }
+        if (!o.label && (why === "délai" || why === "surchargé")) { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 3 * 60e3)); } catch (_) {} }
         continue outer;
       }
     }
     // Tout en délai dépassé : NVIDIA mis de côté 20 min (sinon chaque message attendait ~50 s avant Gemini)
-    if (tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 2 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — Groq/Gemini pendant 2 min"; }
+    if (!o.label && tries.length && tries.every((x) => /délai/.test(x))) { try { localStorage.setItem("lea.nvOff", String(Date.now() + 2 * 60e3)); } catch (_) {} lastErr = "NVIDIA : aucun modèle n'a répondu à temps (file d'attente des modèles gratuits) — Groq/Gemini pendant 2 min"; }
     llmTrace({ engine: "nvidia", model: "", ms: Date.now() - t0, tries, error: lastErr });
     throw new Error(lastErr || "NVIDIA : aucun modèle disponible");
   }
@@ -6739,7 +6760,7 @@
   }
 
   function llmTrace(entry) {
-    try { if (entry && entry.model) window.__leaLastModel = String(entry.model); } catch (_) {}
+    try { if (entry && entry.model && !/\(/.test(String(entry.model))) window.__leaLastModel = String(entry.model); } catch (_) {}
     try {
       const t = JSON.parse(localStorage.getItem("lea.llmTrace") || "[]");
       t.push(Object.assign({ at: Date.now(), chars: CUR_REQ_CHARS }, entry));
@@ -7079,7 +7100,7 @@
       const msgs = [{ role: "user", content: todo.lines }];
       const nk = splitKeys(st.nvidiaKeys), gk = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), qk = splitKeys(st.groqKeys);
       let text = "";
-      if (nk.length) { try { text = await callNvidia(nk, system, msgs); } catch (_) {} }
+      if (nk.length) { try { text = await callNvidia(nk, system, msgs, { plain: true, temperature: 0.5, maxTokens: 500, label: "chapitre" }); } catch (_) {} }
       if (!text && gk.length) { try { text = await callGemini(gk, system, msgs); } catch (_) {} }
       if (!text && qk.length) { try { text = await callGroq(qk, system, msgs, { maxTokens: 400 }); } catch (_) {} }
       text = String(text || "").replace(/<LEA_MEMORY>[\s\S]*$/gi, "").replace(/[*#«»]/g, "").trim();
@@ -8614,6 +8635,17 @@
     try { SCENE_DUO = !!window.leaIsDuo(char); } catch (_) { SCENE_DUO = false; }
     try { syncEtatConversation(charId, messages); } catch (_) {}
     messages = dedupeConsecutive(messages);
+    if (moteurOn(st) && [st.nvidiaKeys, st.groqKeys, st.geminiKeys, st.GEMINI_API_KEYS, st.openaiKeys].some((k) => splitKeys(k).length)) {
+      // Le carnet du message précédent finit de s'écrire : on l'attend un peu, il dit où en est la scène
+      if (CARNET[charId]) await Promise.race([CARNET[charId], sleep(3500)]);
+      turnSnapshot(charId, messages);
+      try { return await moteurReply(char, messages, st, charId); }
+      catch (e) {
+        const why = String((e && e.message) || e); if (!localReady()) {
+          if (/quota|délai|timeout|503|429|surcharg|indisponible/i.test(why)) throw new Error("Les moteurs en ligne sont au quota ou surchargés pour le moment : réessaie dans quelques minutes. Détail : " + why.slice(0, 300));
+          throw e; }
+      }
+    }
     const tReply0 = Date.now();
     // Temps passé dans l'analyse de scène : ne compte pas dans la marge des relances
     let auxSpent = 0;
@@ -9598,6 +9630,192 @@
     throw new Error(joined);
   }
 
+  // ===== MOTEUR DE DIALOGUE (moteur.js) =====
+  // Un seul chemin pour les personnages seuls, les duos et les groupes ; l'ancienne chaîne ne sert plus qu'au modèle local.
+  const moteurOn = (st) => !!(window.leaMoteur && window.leaConv && window.leaVoix && window.leaTemp && window.leaDuo && !(st && st.ancienMoteur));
+  /** Tout ce que le moteur doit savoir du personnage, de l'histoire et de la scène. */
+  function moteurCtx(char, rawMsgs, st, charId, eng) {
+    const c = char || LEA, MT = window.leaMoteur, V = window.leaVoix, K = window.leaConv, T = window.leaTemp, D = window.leaDuo, duo = !!window.leaIsDuo(c), pw = playerIsWoman(st);
+    const user = String((st && st.userName) || "").trim() || "le joueur", pers = String(c.personality || ""), sc = String(c.scenario || "").replace(/[’‘]/g, "'"), first = String(c.name || "Elle").split(" ")[0];
+    const pov = (t) => { try { return c.blood_relation === true ? String(t || "") : V.pov(String(t || ""), user); } catch (_) { return String(t || ""); } };
+    const role = duo ? "" : roleKeyOf(c, pers), e = loadEtat(charId) || {}, mem = loadLongTermMemory(charId) || {}, kin = duo && MT.kinDuo(c);
+    const list = (Array.isArray(rawMsgs) ? rawMsgs : []).map((m, i) => (m && typeof m === "object" ? Object.assign({}, m, { _ix: i, content: stripNotes(String(m.content || "").replace(/<LEA_MEMORY>[\s\S]*$/i, "")) }) : null)).filter((m) => m && /^(?:user|assistant)$/.test(m.role));
+    let msgs = list.filter((m) => m.content.trim() && !K.photo(m) && !(m.role === "assistant" && m.content.length < 400 && (isRefusalReply(m.content) || /^Je n'arrive pas à répondre pour le moment/.test(m.content))));
+    // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : au « je », comme tout ce qu'elle écrira
+    if (!duo && msgs[0] && msgs[0].role === "assistant") { try { msgs[0].content = V.self1(msgs[0].content, first); } catch (_) {} }
+    const lastSeen = [...msgs].reverse().find((m) => m.role === "assistant"), lastMark = lastSeen ? MT.mark((list.find((m) => m._ix === lastSeen._ix) || lastSeen).content) : "";
+    try { msgs = K.thin(msgs); } catch (_) {}
+    const lastU = [...msgs].reverse().find((m) => m.role === "user"), lastA = [...msgs].reverse().find((m) => m.role === "assistant"), said = String((lastU && lastU.content) || "");
+    RECALL_QUERY = msgs.slice(-3).map((m) => m.content).join(" ").slice(0, 3000);
+    const sn = duo ? null : sceneNow(msgs), over = !!(sn && /^(?:apres|climax)$/.test(sn.phase)), acting = !!(sn && /^(?:acte|climax)$/.test(sn.phase)), past = Array.isArray(e.actes) && e.actes.length > 0;
+    const section = (re) => { const p = sc.split(re)[1]; return p ? p.split(/\n\s*\n(?=\S{1,3} )|🔗|🏠|💬|👗|📖|🤫|🎭/)[0].replace(/\s+/g, " ").trim() : ""; };
+    const x = { c, name: String(c.name || "elle"), first, user, woman: pw, eng, etat: e, mem, messages: msgs, lastMark, kinDuo: kin,
+      memFor: (k, n) => memoryForPrompt(String(mem[k] || "").trim(), n), refus: keptRefusals(e.refus, !!(acting && !duo && K.given(msgs))),
+      tipsy: c.blood_relation !== true && /(?:ivres?|pompettes?|éméchées?|punch|un peu gaies)[^.\n]{0,80}(?:lucide|tête claire)/i.test([c.greeting, c.scenario, c.personality].join("\n")),
+      cue: /Hors scène — consigne/.test(said), sms: /Hors scène — consigne/.test(said) && /texte du SMS/.test(said), world: D.lastMan(c) ? D.WORLD.replace(/^- /, "") : "" };
+    // Journal de toute l'histoire, passages anciens dont il reparle : calculés sur le téléphone, aucun appel en plus
+    x.long = (before, room) => { if (!window.leaLong) return ""; const q = said + " " + String((lastA && lastA.content) || "").replace(/\*[^*]*\*/g, " ").slice(0, 400);
+      return window.leaLong.block(charId, rawMsgs, before, q, eng, { cap: room.long, recall: room.recall, size: room.size }).replace(/^JOURNAL DE TOUTE L'HISTOIRE \([^)]*\)\n/, duo ? "" : "(« Toi » = " + first + ", « Lui » = " + user + ")\n").replace(/PASSAGES ANCIENS LIÉS À CE QU'IL DIT \([^)]*\)/, "Mot pour mot, les passages dont " + (pw ? "elle" : "il") + " reparle :").replace(/(^|→ |- )Toi : /gm, duo ? "$1Elles : " : "$1Toi : "); };
+    // Son corps intime n'est donné qu'une fois la scène devenue intime : avant, le modèle trouvait moyen d'en parler
+    const hot = acting || past || /(?<![\wÀ-ÿ])(?:queue|bite|sexe|braguette|boxer|caleçon|déshabill\w*|suce\w*|baise(?:-moi|r)?)(?![\wÀ-ÿ])/i.test(msgs.slice(-6).map((m) => m.content).join(" "));
+    // Barbe, lunettes, carrure : données quand elles peuvent servir, retirées dès qu'elle vient d'en parler (elles revenaient à chaque
+    // réponse, « ta barbe », « tes lunettes », sans rapport avec le message)
+    const replies = msgs.filter((m) => m.role === "assistant").slice(-8).map((m) => m.content).join(" "), LOOK = /(?<![\wÀ-ÿ])(?:barbe|moustache|lunettes|tatou\w*|cicatrice|musclée?|carrure|tes yeux|tes cheveux)(?![\wÀ-ÿ])/i;
+    const showLook = hot || LOOK.test(said) || msgs.filter((m) => m.role === "assistant").length > 2 && !LOOK.test(replies);
+    const his = (l) => l.map((t0) => { let t = String(t0); if (!(hot && x.frank)) t = t.replace(/Son corps, côté intime :[^.]*\.(?:[^.]*(?:découvre|en sais|en savent)[^.]*\.)?/g, "");
+      return t.replace(/Son physique et son âge \([^)]*\) : ([^.]*)\./, (m, f) => { const F = f.split(/,\s*/), age = F.filter((z) => /^\d+ ans$/.test(z)), rest = F.filter((z) => !/^\d+ ans$/.test(z)); return [age.length ? cap1(age.join(", ")) + "." : "", showLook && rest.length ? "Son apparence, si elle compte à cet instant : " + rest.join(", ") + "." : ""].filter(Boolean).join(" "); }).trim(); }).filter(Boolean);
+    x.sized = hot || /(?<![\wÀ-ÿ])(?:bonnet|soutien-gorge|poitrine|seins|quelle taille)(?![\wÀ-ÿ])/i.test(said);
+    // Où l'on était, d'après les suivis du téléphone, quand le carnet n'a pas (encore) noté ce dernier message
+    if (acting && !over && !pw) { try { const p = positionNow(msgs); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {} x.act = sn.act === "penetration" ? "pénétration" : sn.act || ""; }
+    if (over && sn.n - 1 - sn.since <= 2) x.act = sn.phase === "climax" ? "tu jouis maintenant, puis tout retombe" : "le moment intime vient de se terminer ; vous reprenez votre souffle";
+    if (duo) {
+      const n = D.names(c), all = D.members(c), rel = (sc.match(/Relation\s*:\s*([^\n]+)/) || [])[1] || "", firsts = all.map((p) => String(p.name || "").split(" ")[0]);
+      x.frank = !kin && c.blood_relation !== true && D.grown(c) && !/soeurs|tante/i.test(String(c.duo_type || "")); x.tender = x.frank;
+      x.members = all.map((p, i) => { const s = D.solo(c, i), g = tempGroup(s); let arc = ""; try { arc = K.evolution(s, g, D.view(msgs, i, n)); } catch (_) {} return { c: s, first: firsts[i], group: g, trait: pov(s.trait), job: pov(s.role), tier: T.tier(s, g, past), arc }; });
+      x.between = pov(rel); x.link = pov(section(/Lien avec toi\s*\n/));
+      x.story = pov(section(/Leur histoire\s*\n/).split(/(?<=[.!?…])\s+/).filter((q) => !firsts.some((f) => new RegExp("^" + f + "[^:.]{0,60}\\d+ ans[^:.]{0,60}:").test(q))).join(" "));
+      x.mood = pov(section(/Dynamique\s*\n/).split(/(?<=[.!?])\s+/).filter((q) => !/Cadre adulte|dire non|«\s*non\s*»|un non |consensuel/i.test(q)).join(" "));
+      x.start = pov(section(/Scénario de départ\s*\n/)).slice(0, 1200); x.startSeen = ""; x.profile = his([bioFor(st, c)].filter(Boolean));
+      return x;
+    }
+    // ----- Un personnage seul -----
+    const tg = tempGroup(c), kl = kinLine(c), KIN = kinTable(c, role); x.group = tg; x.age = Number(c.age) >= 18 ? c.age : ""; x.adult = Number(c.age) < 28; x.tier = T.tier(c, tg, past);
+    x.frank = K.grown(c); x.tender = c.blood_relation !== true;
+    x.prof = ((pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "").trim(); x.spouse = spouseText(c.spouse_name) || (pers.match(/Mariée? à (?!ton |ta )([^\n.]+)/i) || [])[0] || "";
+    x.kin = KIN[role] || ""; x.link = kl && !/Votre lien est(?: celui indiqué par le rôle)? ?:/i.test(kl) ? pov(kl.trim()) : "";
+    const together = /^(?:mere-de-ma-compagne|belle-soeur|amie-de-ta-compagne)$/.test(role) && /(?:disput\w*|désaccord|tensions?|querelle)[^.\n]{0,40}(?:ta (?:compagne|femme|petite amie)|votre couple)/i.test(String(c.title || "") + "\n" + sc) && !/sépar[ée]|rupture|ancienne compagne|divorc/i.test(kl);
+    x.known = (role && !/^(?:rencontre|autre|duo|commercante)$/.test(role) ? " Vous vous connaissez déjà : tu sais qui " + (pw ? "elle" : "il") + " est." : "") + (together ? " " + user + " et sa compagne se sont disputés, mais ils sont toujours ensemble." : "");
+    const nature = (pers.match(/temp[ée]rament\s*:\s*[^.]*\.\s*([^\n]{10,200})/i) || [])[1] || "";
+    if (!nature) x.persona = pov(pers.replace(/\s+/g, " ").replace(/R[ôo]le fixe\s*:[^.]*\.\s*/i, "")).slice(0, 700);
+    x.stage = low1(pov(nature)).split(/(?<=[.;:])\s/)[0].replace(/[.;:\s]+$/, "").slice(0, 110) || String(c.temperament || "").replace(/_/g, " ");
+    try { x.arc = K.evolution(c, tg, msgs); } catch (_) {}
+    x.secret = pov(((String(c.system_extra || "").match(/secret actuel\s*:\s*([^\n]{10,620})/i) || [])[1] || "").replace(/\s+/g, " "));
+    if (window.leaProfil) { try { x.profile = his(window.leaProfil.lines(st, c, profilCtx(c, role))); } catch (_) {} } else if (st && st.userBio) x.profile = [String(st.userBio).slice(0, 400)];
+    const dyn = (String(c.scenario || "").match(/Dynamique\s*\n+([^\n]{20,400})/i) || [])[1] || "", started = Array.isArray(c.tags) && c.tags.indexOf("réveil coquin") >= 0;
+    const scen = scenarioForPrompt(c).split(/🤫|Élément personnel|Secret\s*:|💬\s*Dynamique/)[0].replace(/Rôle\s*:[^\n]*\n?|Conjoint\s*:[^\n]*\n?|🔗 Lien avec toi[\s\S]*?(?=🏠|$)/g, "").replace(/🏠\s*Scénario de départ\s*/, "").replace(/\s+/g, " ").trim();
+    const mood = pov(dyn.replace(/([.!?…])[^.!?…]*$/, "$1").replace(/Cadre adulte[^.]*\.?/i, "").split(/(?<=[.!?])\s+/).filter((q) => !/(?:Ne décide jamais|Le personnage prend|respecte (?:une gêne|immédiatement)|chacun peut faire machine arrière)/i.test(q)).join(" ").trim());
+    // L'accueil recopié dans le scénario : une seule fois, tant que le premier message est dans la conversation envoyée
+    const plain = (t) => fold1(t).replace(/[^a-z0-9]+/g, " ").trim(), G0 = plain(c.greeting), tidy = (t) => t.replace(/(?:📖|🎬|📌|🎭)\s*(?:Son histoire|Initiative de départ\s*:?)?\s*/g, "").replace(/\s+/g, " ").trim();
+    const once = tidy(scen).replace(/«[^»]*»/g, (q) => (G0.indexOf(plain(q)) >= 0 ? "" : q)).split(/(?<=[.!?…*»])\s+/).filter((q) => { const k = plain(q); return !(k.length > 14 && G0.indexOf(k) >= 0); }).join(" ");
+    const tail = (mood ? " " + mood : "") + (started ? " " + user + " est allongé, à peine réveillé ; vous en étiez convenus la veille, et tu as déjà commencé." : tg === "audace" ? "" : " (« elle / " + first + " » = toi" + (x.tier <= 1 ? " ; ce qui est annoncé ici et n'a pas encore été dit se découvre peu à peu, au fil des échanges" : "") + ".)");
+    x.start = pov(tidy(scen)).slice(0, 1100) + tail; x.startSeen = pov(once).slice(0, 1100) + tail;
+    x.startAt = /(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi|vient te voir (?:après une dispute|pour vider son sac|en secret)/i.test(sc) ? "La scène s'ouvre chez " + user + " : c'est toi qui arrives chez " + (pw ? "elle" : "lui") + ", tu es son invitée."
+      : /tu (?:viens|passes|arrives|montes|sonnes|frappes|débarques)[^.!?]{0,25} (?:chez elle|à sa porte)|t'(?:invite|a invitée?|ouvre|reçoit|accueille)[^.!?]{0,12} (?:chez elle|sa porte)/i.test(sc) ? "La scène s'ouvre chez toi : " + user + " est ton invité" + (pw ? "e" : "") + "." : "";
+    try { x.lore = K.lore(c, msgs, user); } catch (_) {}
+    // Elle est partie dans l'histoire (« je claque la porte ») : elle ne lui parle plus en face
+    try { const pr = window.leaScene.presence(msgs); x.away = !!(pr.gone || e.absente && !window.leaScene.isBack(said)); } catch (_) {}
+    // Tenue : ce que l'histoire en a dit, sinon la sienne au départ ; ce qui est retiré le reste
+    try {
+      const dressed = new RegExp("(?<![a-zà-ÿ])(?:" + window.leaLong.OBJ + "|maillot|bikini|pyjama|kimono|déshabillé|combinaison|uniforme|tenue|nue)(?![a-zà-ÿ])", "i").test(String(c.greeting || "") + " " + scen);
+      const wr = K.wear(msgs), offAll = (Array.isArray(e.retires) ? e.retires : []).map(String), off = offAll.filter((z) => !/^lui : /.test(z)).concat(wr.off.elle), hisOff = offAll.filter((z) => /^lui : /.test(z)).map((z) => z.slice(6)).concat(wr.off.lui), uniq = (a) => Array.from(new Set(a.filter(Boolean)));
+      const gone = (w, o) => o.some((z) => fold1(w).indexOf(fold1(z).split(" ")[0]) >= 0), on = (txt, l, o) => (txt ? String(txt).split(/\s*[,;·]\s*/) : l).filter((z) => z && !gone(z, o));
+      const her = on(e.elle_porte, wr.elle.length ? wr.elle : dressed ? [] : K.startWear(c), off), his = on(e.il_porte, wr.lui, hisOff), te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      x.wearHer = [her.concat(te).join(", "), uniq(off).length ? "retiré : " + uniq(off).join(", ") : ""].filter(Boolean).join(" ; "); x.wearHim = [his.join(", "), uniq(hisOff).length ? "retiré : " + uniq(hisOff).join(", ") : ""].filter(Boolean).join(" ; ");
+    } catch (_) {}
+    return x;
+  }
+  const cap1 = (t) => String(t || "").replace(/^[a-zà-ÿ]/, (m) => m.toUpperCase());
+  const low1 = (t) => String(t || "").trim().replace(/^([A-ZÀ-Ý])(?=[a-zà-ÿ])/, (m) => m.toLowerCase());
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ----- Retour en arrière : « Autre réponse » ou message modifié -----
+  // La mémoire tirée de la réponse REMPLACÉE restait dans l'histoire (faits jamais arrivés, vêtement retiré deux fois)
+  const snapKey = (charId) => "lea.avant." + charId;
+  function turnSnapshot(charId, messages) {
+    try {
+      const MT = window.leaMoteur, l = (messages || []).filter((m) => m && m.role === "assistant" && String(m.content || "").trim()), f0 = (messages || []).find((m) => m) || {}, k = (f0.ts || "") + "|" + l.length + "|" + (l.length ? MT.mark(l[l.length - 1].content) : "");
+      const s = JSON.parse(localStorage.getItem(snapKey(charId)) || "null"), put = (key, v) => (v == null ? localStorage.removeItem(key) : localStorage.setItem(key, v));
+      if (s && s.k === k) { put(etatKey(charId), s.e); put(memoryKey(charId), s.m); return true; }
+      localStorage.setItem(snapKey(charId), JSON.stringify({ k, e: localStorage.getItem(etatKey(charId)), m: localStorage.getItem(memoryKey(charId)) }));
+    } catch (_) {}
+    return false;
+  }
+
+  /** Une réponse : consigne construite pour chaque moteur, le premier qui répond est gardé, texte à peine nettoyé. */
+  async function moteurReply(char, messages, st, charId) {
+    const MT = window.leaMoteur, duo = !!window.leaIsDuo(char), keys = { nvidia: splitKeys(st.nvidiaKeys), groq: splitKeys(st.groqKeys), gemini: splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), openai: splitKeys(st.openaiKeys) };
+    const chosen = (st && st.chatEngine) || "gemini", rest = keys.openai.some(isMistralKey) ? ["groq", "openai", "gemini"] : ["groq", "gemini", "openai"];
+    let nvOff = false; try { const sig = keys.nvidia.map((k) => String(k).trim().slice(-6)).join(","); if (localStorage.getItem("lea.nvSig") !== sig) { localStorage.setItem("lea.nvSig", sig); localStorage.removeItem("lea.nvOff"); } else nvOff = Number(localStorage.getItem("lea.nvOff") || 0) > Date.now(); } catch (_) {}
+    const order = [...new Set((nvOff ? [] : ["nvidia"]).concat([chosen], rest, ["nvidia"]))].filter((e) => keys[e] && keys[e].length);
+    const errors = []; let weak = null;
+    for (const eng of order) {
+      try {
+        const x = moteurCtx(char, messages, st, charId, eng), q = MT.build(x), names = x.members ? x.members.map((p) => p.first) : [];
+        // Sans clé NVIDIA (moteurs à quota) : le carnet reste écrit à la suite de la réponse, une seule demande par message
+        const inline = !keys.nvidia.length && !x.cue, sys = q.system + (inline ? "\n\n" + (duo ? window.leaDuo.memoryRule(window.leaDuo.names(char)) : window.leaConv.memoryRule()) : "");
+        const ask = (skip) => eng === "nvidia" ? callNvidia(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 1100, think: nvPref().think === "low", skip })
+          : eng === "groq" ? callGroq(keys.groq, sys, q.messages, { maxTokens: 950, skipOss: true }) : eng === "gemini" ? callGemini(keys.gemini, sys, q.messages) : callOpenAI(keys.openai, sys, q.messages);
+        let out = extractMemoryEnvelope(await ask([]));
+        if (isRefusalReply(out.reply) && eng === "nvidia") { const used = String(window.__leaLastModel || ""); try { out = extractMemoryEnvelope(await ask([used])); } catch (_) {} }
+        if (isRefusalReply(out.reply)) { errors.push(eng + ": refus du modèle"); continue; }
+        const raw = trimToLastSentence(String(out.reply || "")), past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
+        const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, said: x.cue ? null : lastU, fmt });
+        const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
+        const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
+        if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
+        return res;
+      } catch (e) { errors.push(eng + ": " + String((e && e.message) || e)); }
+    }
+    if (weak) return weak;
+    throw new Error(errors.join(" · ") || "Aucune clé API configurée");
+  }
+
+  // ----- Carnet, écrit après la réponse par une demande séparée -----
+  const CARNET = {};
+  /** Range un carnet (mémoire, scène, résumé, affinité, suggestions). `sep` : il décrit exactement cette réponse. */
+  function applyCarnet(charId, char, gen, reply, sep, corpus) {
+    const p = Object.assign({}, gen.memoryUpdate || {}); if (corpus) { ["facts", "promises", "moments", "intimacy", "relationship"].forEach((k) => { if (p[k]) p[k] = window.leaMoteur.grounded(p[k], corpus); }); if (Array.isArray(gen.suspens)) gen.suspens = gen.suspens.map((z) => window.leaMoteur.grounded(z, corpus)).filter(Boolean); }
+    const me = p.etat ? Object.assign({}, p.etat) : null; delete p.etat; delete p.resume; delete p.story; delete p.storyUpTo; delete p.scene; delete p.wardrobe; delete p.clothesLocation;
+    if (me) {
+      if (corpus && me.personnes && typeof me.personnes === "object" && !Array.isArray(me.personnes)) Object.keys(me.personnes).forEach((k) => { const v = flatE(me.personnes[k]); if (!window.leaMoteur.grounded("cette personne " + k, corpus) || !window.leaMoteur.grounded("c'est " + v, corpus)) delete me.personnes[k]; });
+      if (corpus) ["elle_porte", "il_porte"].forEach((k) => { if (me[k]) me[k] = window.leaMoteur.realWear(flatE(me[k]), corpus); });
+      // « En cours » : l'intime seulement ; « refus » : un vrai refus
+      if (me.acte && !/embrass|baiser|caress|p[ée]n[ée]tr|suc[eé]|l[eèé]ch|(?<![a-z])nue?s?(?![a-z])|sexe|queue|(?<![a-z])bite|seins|déshabill|étreint|enlac|jou[iî]|branl|doigt[eé]|cuisse|fesse|bassin|gémi/i.test(flatE(me.acte))) me.acte = "";
+      if (me.refus && !/refus|(?<![a-zà-ÿ])(?:non|pas|stop)(?![a-zà-ÿ])|attend|arr[êe]t|repouss|déclin/i.test(flatE(me.refus))) me.refus = "";
+      const g = (k, n) => clipE(me[k], n);
+      mergeEtat(charId, me);
+      if (sep) { const e = loadEtat(charId), duo = !!window.leaIsDuo(char); e.sc = { at: window.leaMoteur.mark(reply), lieu: g("lieu", 160), position: g("position", 420), elle: g("elle_porte", 420), lui: g("il_porte", 220), acte: g("acte", 200) };
+        // Le carnet lit toute la scène : sa tenue remplace les vêtements devinés par mots-clés
+        if (e.sc.elle && !duo) { e.tenue_etat = {}; e.retires = (Array.isArray(e.retires) ? e.retires : []).filter((z) => fold1(e.sc.elle + " " + e.sc.lui).indexOf(fold1(String(z).replace(/^lui : /, "")).split(" ")[0]) < 0 || /retir|enlev|au sol|par terre|sans |ote/.test(fold1(e.sc.elle + " " + e.sc.lui))); }
+        try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} }
+    }
+    const sus = Array.isArray(gen.suspens) ? gen.suspens : null; if (sus) { const e = loadEtat(charId); e.suspens = sus.map((z) => clipE(z, 140)).filter((z) => z.length > 5).slice(0, 6); try { localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {} }
+    if (Object.keys(p).length) updateLongTermMemory(p, charId);
+    mirrorEtatToMemory(charId);
+  }
+  function parseCarnet(text) {
+    const t = String(text || "").replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*<\/think>/i, ""), a = t.indexOf("{"); if (a < 0) return null;
+    const g = extractMemoryEnvelope("<LEA_MEMORY>" + t.slice(a).replace(/```[\s\S]*$/, "") + "</LEA_MEMORY>"); if (!g.memoryUpdate) return null;
+    const raw = lenientJson(t.slice(a)) || {}; if (Array.isArray(raw.suspens)) g.suspens = raw.suspens.map(String); else if (typeof raw.suspens === "string" && raw.suspens.trim()) g.suspens = raw.suspens.split(/\s*[;·]\s*/);
+    // Listes rendues à la place d'un texte (« facts »: […])
+    ["facts", "promises", "moments", "intimacy", "relationship"].forEach((k) => { if (Array.isArray(raw[k])) { const v = raw[k].map(String).filter(Boolean).join(" · "); if (v) g.memoryUpdate[k] = v.slice(0, LONG_TERM_MEMORY_FIELDS[k]); } });
+    return g;
+  }
+  function carnetJob(char, messages, st, charId, reply, userText) {
+    const job = (async () => {
+      const MT = window.leaMoteur, duo = !!window.leaIsDuo(char), D = window.leaDuo; let g = null;
+      try {
+        const last = messages.filter((m) => m && /^(?:user|assistant)$/.test(m.role) && String(m.content || "").trim() && !window.leaConv.photo(m)).slice(-4).map((m) => ({ role: m.role, content: stripNotes(m.content) }));
+        let who = ""; try { const x = moteurCtx(char, messages, st, charId, "groq"), caps = (t) => String(t || "").replace(/[A-ZÀ-Ý]{2,}/g, (w) => w.toLowerCase()); who = x.members ? [x.members.map((p) => p.first + ", " + p.c.age + " ans" + (p.job ? ", " + p.job : "")).join(" ; "), x.between, x.link].filter(Boolean).join(". ") : [x.name + (x.age ? ", " + x.age + " ans" : ""), MT.she(caps(x.kin)), caps(x.spouse).replace(/ton mari/g, "son mari"), caps(x.link)].filter(Boolean).join(". "); } catch (_) {}
+        const q = MT.archive({ who, user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), first: String((char && char.name) || "Elle").split(" ")[0], names: duo ? D.members(char).map((p) => String(p.name || "").split(" ")[0]) : null, etat: loadEtat(charId), mem: loadLongTermMemory(charId), last, wear: duo ? "" : window.leaConv.startWear(char).join(", "), frank: duo ? !MT.kinDuo(char) && D.grown(char) : window.leaConv.grown(char) });
+        g = parseCarnet(await callNvidia(splitKeys(st.nvidiaKeys), q.system, q.messages, { plain: true, temperature: 0.4, maxTokens: 1100, label: "carnet" }));
+      } catch (_) { g = null; }
+      // La réponse a été remplacée ou supprimée entre-temps : ce carnet ne vaut plus rien
+      const key = "lea.chat." + charId, chat = load(key, { messages: [] }), at = (chat.messages || []).map((m) => m && m.role === "assistant" && MT.mark(m.content)).lastIndexOf(MT.mark(reply)); if (at < 0) return;
+      if (userText) updateBond(charId, userText, g && g.affinity, char);
+      if (g) {
+        const e0 = loadEtat(charId), m0 = loadLongTermMemory(charId), corpus = [JSON.stringify([char && char.name, char && char.greeting, char && char.scenario, char && char.personality, char && char.system_extra, char && char.spouse_name, char && char.age, char && (char.duo || []).concat(char.autres || []).map((q) => [q.name, q.age, q.role]), st && st.userName, st && st.userBio, st && st.profil, e0.personnes]), m0.facts, m0.story, e0.elle_porte, e0.il_porte, duo ? "" : window.leaConv.startWear(char).join(" ")].concat((chat.messages || []).map((m) => m && m.content)).join(" ");
+        applyCarnet(charId, char, g, reply, at === chat.messages.length - 1 || !chat.messages.slice(at + 1).some((m) => m && m.role === "assistant"), corpus);
+        // Arrivé après le début du message suivant : la copie « avant ce tour » reçoit aussi ce carnet
+        try { const s = JSON.parse(localStorage.getItem(snapKey(charId)) || "null"); if (s && String(s.k).endsWith("|" + MT.mark(reply))) { s.e = localStorage.getItem(etatKey(charId)); s.m = localStorage.getItem(memoryKey(charId)); localStorage.setItem(snapKey(charId), JSON.stringify(s)); } } catch (_) {}
+        const m = chat.messages[at], res = MT.grounded(String(g.memoryUpdate.resume || ""), corpus).replace(/ · /g, " "); if (res && window.leaLong) window.leaLong.tag(m, res); if (g.suggestions && g.suggestions.length) m.suggest = g.suggestions; save(key, chat);
+        try { if (typeof CustomEvent === "function" && window.dispatchEvent) window.dispatchEvent(new CustomEvent("lea:carnet", { detail: { charId, mark: MT.mark(reply), resume: res, suggest: m.suggest || null } })); } catch (_) {}
+      }
+    })().catch(() => {}).then(() => { if (CARNET[charId] === job) delete CARNET[charId]; });
+    CARNET[charId] = job; return job;
+  }
+
   window.leaNativeApi = async function (path, opts) {
     const method = ((opts && opts.method) || "GET").toUpperCase();
     let body = {};
@@ -9677,10 +9895,8 @@
       const genMessages = body.surprise ? messages.concat([{ role: "user", content:
         "(Hors scène — consigne de mise en scène, ne pas y répondre ni la citer : introduis maintenant un rebondissement inattendu mais cohérent avec ton scénario, ton tempérament et votre relation — un imprévu, un appel, un bruit, une proposition audacieuse, une confidence, un changement de lieu ou de tenue. Fais-le vivre en 3 à 6 phrases, puis laisse le joueur réagir.)" }]) : messages;
       const generated = await generateReply(char, genMessages, st, charId);
-      if (!body.surprise) {
-        const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user");
-        updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity, char);
-      }
+      const lastUserMsg = [...messages].reverse().find((m) => m && m.role === "user"), apart = generated.carnet === "separe";
+      if (!body.surprise && !apart) updateBond(charId, lastUserMsg && lastUserMsg.content, generated.affinity, char);
       // Correcteur français local (Grammalecte) : accords et conjugaisons corrigés sur place, sans jeton
       const reply = grammaFix(generated.reply);
       loadGramma();
@@ -9711,6 +9927,8 @@
       if (generated.suggestions && generated.suggestions.length) asst.suggest = generated.suggestions;
       if (resumeTxt && window.leaLong) window.leaLong.tag(asst, resumeTxt);
       messages.push(asst);
+      // Demande séparée, une fois la réponse affichée : la scène, les faits, les promesses, le résumé
+      if (apart) setTimeout(() => carnetJob(char, messages, st, charId, reply, body.surprise ? "" : lastUserMsg && lastUserMsg.content), 60);
       // On garde les repères de l'histoire (storyId, localOnly…) ; avant, ils étaient effacés à chaque réponse
       { const prev = load(key, { messages: [] }); save(key, Object.assign({}, prev && typeof prev === "object" ? prev : {}, { messages })); }
       // Journal local : plus d'appel d'IA toutes les 4 réponses pour résumer ni pour condenser les listes. Un seul appel

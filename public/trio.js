@@ -424,5 +424,5 @@
     return out.trim();
   }
 
-  window.leaDuo = { lastMan, WORLD, names, others, members, cast, parse, mine, opening, view, hisPart, addressee, solo, kinTalk, grown, phase, posture, bodies, bodyLine, bodyFix, placeFix, sayTu, askFix, settled, inconnu, lead, note, system, writing, memoryRule, clean, joinTags };
+  window.leaDuo = { famille, lastMan, WORLD, names, others, members, cast, parse, mine, opening, view, hisPart, addressee, solo, kinTalk, grown, phase, posture, bodies, bodyLine, bodyFix, placeFix, sayTu, askFix, settled, inconnu, lead, note, system, writing, memoryRule, clean, joinTags };
 })();
