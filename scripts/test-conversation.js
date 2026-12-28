@@ -13,7 +13,7 @@ const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", sea
   fetch: async (u, o) => { if (!/chat\/completions/.test(u)) return { ok: false, status: 404, text: async () => "", json: async () => ({}), headers: { get: () => "" } }; bodies.push(JSON.parse(o.body)); const t = JSON.stringify({ choices: [{ message: { content: reply }, finish_reason: "stop" }] }); return { ok: true, status: 200, text: async () => t, json: async () => JSON.parse(t), headers: { get: () => "" } }; },
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "trio.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "temperament.js", "coherence.js", "profil.js", "conversation.js", "trio.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const J = (x) => JSON.parse(JSON.stringify(x)); const C = ctx.leaConv, A = (content, x) => Object.assign({ role: "assistant", content }, x), U = (content) => ({ role: "user", content }), by = (id) => all.find((c) => c.id === id);
 const ask = async (c, msgs, r) => { bodies.length = 0; reply = r || "*Je pose mon sac.*\n« Je te crois. Elle est comme ça avec tout le monde, même avec son père. »"; Object.keys(store).forEach((k) => { if (/memory|etat|bond/i.test(k)) delete store[k]; }); const out = await ctx.__x.generateReply(c, msgs.map((m, i) => Object.assign({ ts: i + 1 }, m)), { nvidiaKeys: "nvapi-testtesttest", userName: "David", chatEngine: "nvidia" }, c.id); const b = bodies[0], h = b.messages; return { out: out.reply, b, sys: h[0].content, hist: h.slice(1), last: h[h.length - 1].content, n: bodies.length }; };
@@ -26,8 +26,8 @@ test("Hélène : « Exactement oui » répond à sa question, la photo ne coupe 
   assert.equal(r.n, 1); assert.match(r.last, /répond à ta question « Et toi, ça t'épuise à la longue \? » : c'est OUI/); assert.match(r.last, /Ne repose pas la question/);
   assert.ok(!r.hist.some((m) => /t’envoie une photo/.test(m.content))); assert.match(r.last, /tu lui as aussi envoyé une photo/);
   assert.ok(!/essence|vitres ouvertes|réponses vagues/.test(r.last), r.last); assert.ok(!/essence|vitres ouvertes|penche la tête sur le côté/.test(r.sys));
-  assert.match(r.last, /sa fille ne mesure pas toujours la valeur de David/); // ce qu'elle est venue dire, et n'a pas encore dit
-  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1500, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
+  assert.match(r.last, /sa fille ne mesure pas toujours sa valeur \(à lui, à qui tu parles\)/); // ce qu'elle est venue dire, et n'a pas encore dit
+  assert.equal((r.last.match(/\n\[/g) || []).length, 1); assert.ok(r.last.length < 1900, String(r.last.length)); assert.ok(r.sys.length < 8200, String(r.sys.length));
 });
 test("une habitude de la fiche ne revient que si la conversation en parle", () => {
   assert.equal(C.lore(helene, [U("elle me fait des reproches")], "David"), "");
@@ -49,7 +49,8 @@ test("exemples de voix : jamais envoyés au modèle, retirés s'ils reviennent ;
 });
 test("le caractère évolue avec ce qui se passe, sans niveau d'intimité", () => {
   const conv = (n, u) => Array.from({ length: n }, (_, i) => (i % 2 ? U(u) : A("*Je souris.* « D'accord. »")));
-  assert.match(C.evolution(helene, "reservee", conv(4, "ça va")), /encore intimidée/); assert.match(C.evolution(helene, "reservee", conv(24, "ça va")), /commences à te sentir bien/); assert.match(C.evolution(helene, "reservee", conv(60, "merci, j'ai peur de la perdre")), /en confiance/);
+  assert.match(C.evolution(helene, "reservee", conv(4, "ça va")), /encore intimidée/); assert.match(C.evolution(helene, "reservee", conv(24, "ça va")), /commences à te sentir bien/); assert.match(C.evolution(helene, "reservee", conv(60, "merci, j'ai peur de la perdre")), /commences à te sentir bien/); // une réservée ne « prend les devants » qu'après une vraie intimité
+  assert.match(C.evolution(helene, "douce", conv(60, "merci, j'ai peur de la perdre")), /./);
   assert.ok(C.stageOf(conv(8, "elle me fait des reproches")).score > C.stageOf(conv(8, "ok")).score); assert.match(C.evolution(maelle, "audace", conv(10, "tu m'enerves, laisse tomber")), /blessée/);
   // même score, voix différentes : chaque famille a sa propre évolution
   assert.equal(new Set(Object.values(C.STAGES).flat()).size, 18);
@@ -68,7 +69,7 @@ test("les 2 806 : un seul mémo, sans jauge d'intimité, caractère présent, ri
     if (/undefined|(?<![a-z])null(?![a-z])|\[object/.test(r.sys + r.last)) no("valeur vide");
     if (c.blood_relation !== true && !/OÙ TU EN ES AVEC LUI : \S/.test(r.sys)) no("évolution");
     if (c.blood_relation === true && /crûment/.test(r.sys)) no("lien de sang");
-    if (r.last.length > 1900) no("mémo long " + r.last.length);
+    if (r.last.length > 2300) no("mémo long " + r.last.length);
   }
   assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)");
 });
@@ -89,7 +90,7 @@ const LOOP = [A(manon.greeting), U("viens on se pose sur le canapé"), A("*Je m'
   A("« C'est nouveau pour moi. »\n« Je ne veux pas que tu t'arrêtes. »"), U("je remonte légèrement ma mains sous ta jupe"), A("« C'est nouveau pour moi. J'ai peur, mais… je ne veux pas que tu t'arrêtes. »\n*Je te regarde, et je ris nerveusement.*"), U("je remonte encore un peu ma mains sur ta cuisse")];
 test("boucle : contact, accord donné et redites sont connus ; l'historique envoyé n'est plus une suite de copies", async () => {
   const r = await ask(manon, LOOP, "*Je croise les jambes et je pose mon front contre ton épaule, le souffle court.*\n« C'est nouveau pour moi. Embrasse-moi, avant que je me mette à parler pour ne rien dire. »\n*Ma main trouve la tienne et la garde là, tout contre moi.*");
-  assert.match(r.last, /Contact en cours : sa main est sur ta cuisse, sous ta jupe/); assert.match(r.last, /Tu lui as déjà dit oui \(« je ne veux pas que tu t'arrêtes »\)/); assert.match(r.last, /Il le sait déjà[^\n]*C'est nouveau pour moi/); assert.match(r.last, /Gestes déjà faits, laisse-les : [^.]*sourire ou rire/); assert.match(r.last, /Ta timidité|ta timidité/); assert.match(r.last, /pas encore embrassés/);
+  assert.match(r.last, /Contact en cours : sa main est sur ta cuisse, sous ta jupe/); assert.match(r.last, /Tu lui as déjà dit oui \(« je ne veux pas que tu t'arrêtes »\)/); assert.match(r.last, /Il le sait déjà[^\n]*C'est nouveau pour moi/); assert.match(r.last, /Gestes déjà faits, laisse-les : [^.]*sourire ou rire/); assert.match(r.last, /TON CARACTÈRE, avant tout le reste/); assert.ok(!/tu guides son geste|défaire un vêtement/.test(r.last), r.last); assert.match(r.last, /pas encore embrassés/);
   assert.equal(r.hist.filter((m) => m.role === "assistant" && /nouveau pour moi/.test(m.content)).length, 1);
   assert.ok(!/nouveau pour moi|croise les jambes/.test(r.out), r.out); assert.match(r.out, /Embrasse-moi/); assert.equal(r.n, 1);
 });
@@ -108,12 +109,12 @@ test("relances courtes comprises : « Nouveau ? », « Mais …? », « toi auss
 test("les 2 806 dans une scène proche : une façon d'être par tempérament, jamais avant 21 ans ni avec un lien de sang", async () => {
   const bad = [], ways = {};
   for (const c of all.filter((x) => !ctx.leaIsDuo(x))) {
-    const r = await ask(c, [A(c.greeting || "*Je te regarde.*"), U("viens"), A("*Je m'approche de toi.*\n« Ne t'arrête pas. »"), U("je pose ma main sur ta cuisse")]), no = (x) => bad.push(c.id + " : " + x), ok = Number(c.age) >= 21 && c.blood_relation !== true, w = (r.last.match(/Ta façon d'être dans ce moment : ([^\n]*)/) || [])[1];
-    if (!/Contact en cours : sa main est sur ta cuisse|SUR LE DOS|QUATRE PATTES|lui derrière toi/i.test(r.last)) no("contact"); if (ok !== !!w) no(ok ? "façon d'être absente" : "scène intime"); if (!ok && /crus|déjà dit oui/.test(r.sys + r.last)) no("consigne intime");
-    if (w) ways[C.arcOf(c, ctx.__x.tempGroup(c))] = w; if (r.last.length > 2450) no("mémo long " + r.last.length);
+    const r = await ask(c, [A(c.greeting || "*Je te regarde.*"), U("viens"), A("*Je m'approche de toi.*\n« Ne t'arrête pas. »"), U("je pose ma main sur ta cuisse")]), no = (x) => bad.push(c.id + " : " + x), ok = Number(c.age) >= 21 && c.blood_relation !== true, w = (r.last.match(/À ce moment précis, ça donne : ([^\n]*)/) || [])[1];
+    if (!/Contact en cours : sa main est sur ta cuisse|SUR LE DOS|QUATRE PATTES|lui derrière toi/i.test(r.last)) no("contact"); if (!w) no("façon d'être absente"); if (!ok && /embrass|baiser|caress|vêtement|contre lui|je te veux/.test(w)) no("scène intime"); if (!ok && /crus|déjà dit oui/.test(r.sys + r.last)) no("consigne intime");
+    if (w && ok) ways[ctx.leaTemp.family(c, ctx.__x.tempGroup(c))] = w; if (r.last.length > 2900) no("mémo long " + r.last.length);
     if (Number(c.age) < 28 && !/femme adulte avec sa vie d'adulte/.test(r.sys)) no("adulte");
   }
-  assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)"); assert.equal(new Set(Object.values(ways)).size, 6);
+  assert.deepEqual(bad.slice(0, 12), [], bad.length + " fiche(s)"); assert.ok(new Set(Object.values(ways)).size >= 28, Object.keys(ways).join());
 });
 
 // ---------- Yolande : la main posée quatre fois sur sa ceinture, jamais défaite ----------

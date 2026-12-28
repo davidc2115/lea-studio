@@ -13,7 +13,7 @@ const ctx = { localStorage: ls, addEventListener() {}, location: { href: "", sea
   fetch: async (u, o) => { if (!/chat\/completions/.test(u)) return { ok: false, status: 404, text: async () => "", json: async () => ({}), headers: { get: () => "" } }; bodies.push(JSON.parse(o.body)); const t = JSON.stringify({ choices: [{ message: { content: reply }, finish_reason: "stop" }] }); return { ok: true, status: 200, text: async () => t, json: async () => JSON.parse(t), headers: { get: () => "" } }; },
   document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
 ctx.window = ctx; vm.createContext(ctx);
-for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "conversation.js", "trio.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "temperament.js", "coherence.js", "profil.js", "conversation.js", "trio.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
 vm.runInContext(src, ctx);
 const D = ctx.leaDuo, V = ctx.leaVoix, A = (content) => ({ role: "assistant", content }), U = (content) => ({ role: "user", content }), J = (x) => JSON.parse(JSON.stringify(x));
 const femmes = (c) => (c.duo ? c.duo.concat(c.autres || []) : [c]), none = (bad) => assert.deepEqual(bad.slice(0, 10), [], bad.length + " fiche(s)");

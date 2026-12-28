@@ -177,6 +177,9 @@
     // « Je tire ma robe par-dessus mes épaules… jusqu'à tomber au sol »
     const p3 = new RegExp(B + "(?:tire|passe|soulève|remonte|fais passer)\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,90}?(?:par-dessus (?:ma|ta|mes|tes)|au sol|par terre|à (?:mes|tes) pieds)", "gi");
     while ((m = p3.exec(sent))) push("retiré", m[1], m[2], mode(sent, m.index, said, role), m.index, m[0].length);
+    // « pour que tu puisses glisser ma jupe sur mes cuisses, et je laisse tomber le tissu au sol »
+    const p6 = new RegExp(B + "(?:glisser|glisse|passer|descendre)\\s+(ma|mon)\\s+(" + OBJ + ")" + E + "[^.!?]{0,60}?(?:laisse|fais) tomber (?:le tissu|l'étoffe)", "gi");
+    if (role !== "user") while ((m = p6.exec(sent))) push("retiré", m[1], m[2], "fait", m.index, m[0].length);
     const s = new RegExp(STATE.source, "gi"); while ((m = s.exec(sent))) if (!NEG.test(sent.slice(0, m.index)) && !/\?\s*$/.test(sent.trim())) push(/^(?:défai|ouver|détach|débout|dégraf|cède|s'ouvre)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], "fait", m.index, m[0].length);
     // « Je fais descendre mon chemisier le long de mes bras jusqu'à le laisser tomber à mes pieds » : il est retiré, pas baissé
     out.forEach((x) => { if (x.st === "baissé" && /(?:tomb\w*|gliss\w*)[^.!?]{0,14}(?:au sol|par terre|aux pieds|à (?:mes|tes|vos|nos) pieds)|par-dessus (?:ma|ta) tête/i.test(sent.slice(x.at))) x.st = "retiré"; });
@@ -198,6 +201,8 @@
       // Demande acceptée sans être décrite (« ok », « voilà ») : elle est faite
       if (m.role === "user" && CONSENT.test(t) && !/(?<![\wÀ-ÿ])(?:non|pas|attends)(?![\wÀ-ÿ])/i.test(t)) Object.keys(R.demande).forEach((k) => { if (k.indexOf("lui|") === 0 && R.demande[k].i === i - 1 && R.demande[k].by === "assistant") put(R, k, R.demande[k].st, i); });
       { let z; SEE.lastIndex = 0; while ((z = SEE.exec(t))) R.vu[owner(z[1], z[2].toLowerCase(), m.role) + "|" + norm(z[2].toLowerCase())] = 1; }
+      // Il écrit « ma main sous ta jupe » : elle la porte encore, c'est lui qui a raison
+      if (m.role === "user") { let z; const on = new RegExp(B + "(?:sous|dans|à travers|soul[eè]v\\w*|rel[eè]v\\w*|remont\\w*|retrouss\\w*)\\s+(?:ta|ton)\\s+(" + OBJ + ")" + E, "gi"); while ((z = on.exec(t))) { const k = "elle|" + norm(z[1].toLowerCase()); if (R.fait[k] && R.fait[k].st === "retiré") delete R.fait[k]; } }
       parts(t).forEach((p) => {
         if (p.th) return;
         let b; const bk = new RegExp(BACK.source, "gi"); while ((b = bk.exec(p.s))) { const w = owner(b[1], b[2].toLowerCase(), m.role) || (m.role === "user" ? "lui" : "elle"); delete R.fait[w + "|" + norm(b[2].toLowerCase())]; }

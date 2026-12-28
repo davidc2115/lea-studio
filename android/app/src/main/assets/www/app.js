@@ -3331,37 +3331,23 @@ function renderSettings() {
   root.innerHTML = `
     <div class="set-status" id="set-status-cards">${statusCards(s)}</div>
     <div class="prof-tabs set-tabs" role="tablist">
-      ${[["general", "Général"], ["ia", "Clés IA"], ["images", "Images"], ["realisme", "Réalisme"], ["memoire", "Mémoire"], ["donnees", "Données"]]
+      ${[["general", "Général"], ["profil", "Mon profil"], ["ia", "Clés IA"], ["images", "Images"], ["realisme", "Réalisme"], ["memoire", "Mémoire"], ["donnees", "Données"]]
         .map(([k, l]) => `<button type="button" role="tab" class="prof-tab${tab === k ? " is-active" : ""}" data-tab="${k}">${l}</button>`).join("")}
     </div>
 
+    ${P("profil", window.leaProfil ? window.leaProfil.html(s) : "")}
     ${P("realisme", window.leaRealism ? window.leaRealism.html() : "")}
     ${P("general", `
       ${typeof privacyHtml === "function" ? privacyHtml() : ""}
+      <button type="button" class="section pf-link" id="pf-open"><span>👤</span><span><strong>Mon profil</strong><small>${escapeHtml(s.userName || "Prénom, âge, physique, situation…")}</small></span><span aria-hidden="true">›</span></button>
       <div class="section">
-        <h2>👤 Toi</h2>
-        <p class="hint">Ce que les personnages savent de toi.</p>
-        <div class="settings-block">
-          <label for="set-username">Prénom affiché</label>
-          <input class="edit-input" id="set-username" value="${escapeHtml(s.userName || "")}" placeholder="Alex" />
-        </div>
-        <div class="settings-block">
-          <label>Je suis</label>
-          <div class="set-seg" id="set-gender-seg">
-            ${[["homme", "👨 Un homme"], ["femme", "👩 Une femme"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.userGender || "homme") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
-          </div>
-          <p class="hint">Les personnages s'adressent à toi au masculin ou au féminin.</p>
-        </div>
+        <h2>✍️ Écriture</h2>
         <div class="settings-block">
           <label>Style de dialogue</label>
           <div class="set-seg" id="set-dstyle-seg">
             ${[["actuel", "✨ Actuel"], ["classique", "📜 Classique (avant NVIDIA)"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.promptV1 ? "classique" : "actuel") === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
           </div>
           <p class="hint">Classique : l'ancienne consigne complète du personnage (celle d'avant l'arrivée de NVIDIA), avec la mémoire actuelle. À comparer sur une nouvelle conversation.</p>
-        </div>
-        <div class="settings-block">
-          <label for="set-bio">Biographie</label>
-          <textarea class="edit-area" id="set-bio" rows="3" placeholder="Homme, 38 ans, …">${escapeHtml(s.userBio || "")}</textarea>
         </div>
       </div>
       <div class="section">
@@ -3612,6 +3598,7 @@ function renderSettings() {
         hordeApiKey: hordeApiKey,
         userName: ($("set-username") && $("set-username").value.trim()) || "",
         userBio: ($("set-bio") && $("set-bio").value.trim()) || "",
+        profil: (loadSettings() || {}).profil,
         userGender: (() => { const b = document.querySelector("#set-gender-seg .set-seg-btn.is-on"); return b ? b.dataset.value : (s.userGender || "homme"); })(),
         chatEngine: ($("set-model") && $("set-model").value) || "gemini",
         promptV1: (() => { const b = document.querySelector("#set-dstyle-seg .set-seg-btn.is-on"); return b ? b.dataset.value === "classique" : !!s.promptV1; })(),
@@ -3650,7 +3637,7 @@ function renderSettings() {
   // placeholder to replace start of old handler
   // save handlers bound via doSaveSettings
   // Sauvegarde auto des clés quand on quitte un champ
-  ["set-gemini", "set-openai", "set-groq", "set-cf-account", "set-cf-keys", "set-cf-model", "set-horde-key", "set-username", "set-bio", "set-model"].forEach((id) => {
+  ["set-gemini", "set-openai", "set-groq", "set-cf-account", "set-cf-keys", "set-cf-model", "set-horde-key", "set-model"].forEach((id) => {
     const el = $(id);
     if (!el) return;
     el.addEventListener("change", () => {
@@ -3672,13 +3659,22 @@ function renderSettings() {
   });
   // Moteur de dialogue (boutons segmentés → select caché)
   // Genre du joueur : enregistré tout de suite (pas besoin du bouton Enregistrer)
-  root.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((b) => {
-    b.onclick = () => {
-      root.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
-      try { saveSettings(Object.assign({}, loadSettings(), { userGender: b.dataset.value })); } catch (_) {}
-      try { toast(b.dataset.value === "femme" ? "👩 Les personnages s'adresseront à toi au féminin." : "👨 Les personnages s'adresseront à toi au masculin."); } catch (_) {}
-    };
-  });
+  // Onglet « Mon profil » : redessiné quand le genre change (les choix ne sont pas les mêmes)
+  const bindProfil = () => {
+    const panel = root.querySelector('[data-panel="profil"]'); if (!panel || !window.leaProfil) return;
+    window.leaProfil.bind(root, { load: loadSettings, save: saveSettings });
+    ["set-username", "set-bio"].forEach((id) => { const el = $(id); if (el) el.addEventListener("change", doSaveSettings); });
+    panel.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((b) => {
+      b.onclick = () => {
+        panel.querySelectorAll("#set-gender-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));
+        doSaveSettings();
+        panel.innerHTML = window.leaProfil.html(loadSettings()); bindProfil();
+        try { toast(b.dataset.value === "femme" ? "👩 Les personnages s'adresseront à toi au féminin." : "👨 Les personnages s'adresseront à toi au masculin."); } catch (_) {}
+      };
+    });
+  };
+  bindProfil();
+  if ($("pf-open")) $("pf-open").onclick = () => { const t = root.querySelector('.set-tabs [data-tab="profil"]'); if (t) { t.click(); try { t.scrollIntoView({ inline: "center", block: "nearest" }); } catch (_) {} } };
   root.querySelectorAll("#set-dstyle-seg .set-seg-btn").forEach((b) => {
     b.onclick = () => {
       root.querySelectorAll("#set-dstyle-seg .set-seg-btn").forEach((x) => x.classList.toggle("is-on", x === b));

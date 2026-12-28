@@ -45,7 +45,7 @@ const ctx = {
 ctx.window = ctx;
 ctx.globalThis = ctx;
 vm.runInNewContext(duosCode, ctx, { filename: "characters-duos.js" });
-for (const f of ["caractere.js", "conversation.js", "trio.js"]) vm.runInNewContext(fs.readFileSync(path.join(root, "public", f), "utf8"), ctx, { filename: f });
+for (const f of ["caractere.js", "temperament.js", "coherence.js", "profil.js", "conversation.js", "trio.js"]) vm.runInNewContext(fs.readFileSync(path.join(root, "public", f), "utf8"), ctx, { filename: f });
 vm.runInNewContext(nativeCode, ctx, { filename: "native-api.js" });
 
 const duos = ctx.LEA_CAST_DUOS || [];

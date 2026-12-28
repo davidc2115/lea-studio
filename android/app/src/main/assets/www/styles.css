@@ -1449,3 +1449,28 @@ button:disabled { opacity: .6; cursor: wait; }
 /* Photos en portrait dans un cadre plus bas ou rond : le visage reste dans le cadre (le milieu de l'image coupait la tête) */
 .hero-card img.cover { object-position: center 5%; }
 .discover-image, .dsc-media img, .gal-item img, .chat-header-avatar img, .chat-history-item img, .dsc-resume-av img, .import-library-card img { object-position: center 8%; }
+
+/* Mon profil */
+.pf-head > .hint { margin-bottom: 14px; }
+.pf-link { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.pf-link > span:first-child { font-size: 1.5rem; }
+.pf-link > span:nth-child(2) { flex: 1; min-width: 0; }
+.pf-link strong { display: block; }
+.pf-link small { color: var(--muted); }
+.pf-link > span:last-child { font-size: 1.6rem; color: var(--muted); }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pf-chip { border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: inherit; border-radius: 999px; padding: 10px 14px; min-height: 42px; font: inherit; font-size: .9rem; cursor: pointer; }
+.pf-chip.is-on { background: linear-gradient(135deg, var(--pink), var(--violet2)); border-color: transparent; color: #fff; font-weight: 600; }
+.pf-range { display: grid; grid-template-columns: 1fr auto 32px; align-items: center; gap: 10px; min-height: 44px; }
+.pf-range input { width: 100%; accent-color: var(--pink); }
+.pf-range input.is-off { opacity: .45; }
+.pf-range output { min-width: 86px; text-align: right; font-weight: 600; }
+.pf-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: inherit; cursor: pointer; }
+.pf-x[hidden] { display: block; visibility: hidden; }
+.pf-step { display: inline-flex; align-items: center; gap: 16px; }
+.pf-step button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.06); color: inherit; font-size: 1.3rem; cursor: pointer; }
+.pf-step output { min-width: 20px; text-align: center; font-size: 1.15rem; font-weight: 700; }
+.pf-num { max-width: 190px; }
+.pf-preview { line-height: 1.55; }
+[data-theme="light"] .pf-chip, [data-theme="light"] .pf-step button, [data-theme="light"] .pf-x { background: #f1e7f8; border-color: rgba(90,40,130,.15); }
+[data-theme="light"] .pf-chip.is-on { background: linear-gradient(135deg, var(--pink), var(--violet2)); }
