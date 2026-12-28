@@ -141,12 +141,35 @@ test("elle ne tourne plus en rond : traits non récités, surplace détecté, re
   for (const f of Object.keys(ctx.leaTemp.FAM)) if (f !== "lea") { assert.equal((M.MAN[f] || []).length, 2, f); for (const t of M.MAN[f]) assert.doesNotMatch(M.she(t).replace(/«[^»]*»/g, ""), /(?<![\wÀ-ÿ'-])(?:tu|toi|ta|tes|te)(?![\wÀ-ÿ'-])/, f); }
 });
 
+test("les pensées reviennent : demandées tant qu'elles manquent, plus changées en gestes (28/12, 20:18)", () => {
+  const c = by("married_mere_de_ma_compagne_11"), end = (l) => { const q = build(c, l.map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t }))); return q.messages[q.messages.length - 1].content; }, R = "*Je pose mon sac.*\n« Merci. »", P = R + "\n(Il a repeint. C'est mieux qu'avant.)";
+  assert.match(end([c.greeting, "Entre"]), /avec une de tes pensées, courte, entre \(parenthèses\)/); assert.match(end([c.greeting, "Entre", P, "Oui", R, "Ah"]), /une de tes pensées/); assert.doesNotMatch(end([c.greeting, "Entre", P, "Oui", P.replace("repeint", "tout rangé"), "Ah"]), /une de tes pensées/);
+  const d = by("duo_jumelles_02"), q = build(d, ["Oh, quel est votre pari ?"]); assert.match(q.messages[q.messages.length - 1].content, /une vraie pensée de l'une d'elles, entre \(parenthèses\), que David n'entend pas/);
+  const cl = (t) => M.clean(t, { first: "Hélène", name: "Hélène Robert", user: "David", names: [], past: [], said: null, fmt: (k) => k });
+  assert.match(cl("*Je ris.*\n« T'as faim ? »\n(Je regarde sa bouche et je me dis que j'aurais dû venir plus tôt.)"), /\(Je regarde sa bouche/); assert.match(cl("*Je ris.* « Bon. » (Je souris malgré moi : il ne sait pas ce qu'il me fait.)"), /\(Je souris malgré moi/); assert.match(cl("*Je ris.*\n« Bon. »\n(Il a l'air fatigué."), /\(Il a l'air fatigué\.\)$/); assert.match(cl("*Je ris.*\n« Bon. »\n*Je pense : pourvu qu'il dise oui.*"), /\(Pourvu qu'il dise oui\.\)$/); assert.match(cl("*Je ris.*\n« Bon. »\n(Je pose mon sac.)"), /\*Je pose mon sac\.\*/);
+});
+
+test("après un moment intime, la vie revient : scène repliée, plus de relance, fiche apaisée (extrait du 28/12, 20:06)", () => {
+  const c = by("au_af_04"), T = [c.greeting, "je t'embrasse et je te plaque contre le mur", "*Je t'attire contre moi, une jambe autour de ta hanche.*\nPlus près.", "je te pénètre lentement, debout contre le mur", "*Je gémis contre ton cou, la chatte serrée autour de ta queue.*\nContinue.", "je jouis en toi, ho putain Maëlle", "*Je sens ton sperme chaud me remplir, et je serre mes muscles autour de ta bite.*\nOh oui, David. Tu viens de remplir ma promesse. Et je crois que je n'ai pas fini avec toi.", "Oh Maëlle putain wow", "*Je reste appuyée contre le mur, ton sperme coule entre mes cuisses, et je laisse échapper un petit rire essoufflé.*\nT'as pas fini de me surprendre, David. J'ai encore plein d'idées pour toi.", "Oh mais j'espère bien Maëlle"];
+  const at = (n) => { const l = T.slice(0, n).map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t, ts: i + 1 })); ctx.leaLong.tag(l[4] || {}, "David et Maëlle ont fait l'amour debout dans l'entrée, contre le mur."); return M.build(ctx.__x.moteurCtx(c, l, ST, c.id, "nvidia")); }, end = (q) => q.messages[q.messages.length - 1].content;
+  // Pendant : rien ne change ; à la fin : tout retombe, sans suite annoncée
+  assert.match(at(4).system, /Tu mènes/); assert.match(end(at(6)), /Le plaisir passe dans cette réponse, puis tout retombe.*Tu ne relances rien/); assert.match(at(6).messages.map((m) => m.content).join("\n"), /une jambe autour/, "la scène en cours reste entière");
+  // Après : le moment est replié en une ligne, le reste de la vie revient
+  for (const n of [8, 10]) { const q = at(n), all1 = q.messages.map((m) => m.content).join("\n"); assert.match(end(q), /Le moment intime est fini.*le reste de la vie revient, par exemple/); assert.match(all1, /\[Ici, un moment intime entre vous, vécu en entier et terminé : David et Maëlle ont fait l'amour debout/); assert.doesNotMatch(all1, /chatte|sperme|pas fini avec toi|plein d'idées/); assert.doesNotMatch(q.system, /Tu mènes : |Dans l'intimité : |mots francs|geste après geste|n'est pas un refus/); assert.match(q.system, /Ton allant ne change pas, mais il va ailleurs/); }
+  // Il relance pour de vrai : la scène repart
+  const again = T.concat(["*Je ris.*\nT'as faim ?", "je te retourne contre le mur et je te pénètre encore"]), q2 = M.build(ctx.__x.moteurCtx(c, again.map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t, ts: i + 1 })), ST, c.id, "nvidia")); assert.match(q2.system, /Tu mènes/); assert.doesNotMatch(end(q2), /moment intime est fini/);
+  assert.equal(M.clean("*Je ramasse ma robe et je la secoue en riant, les cheveux en bataille.*\n« Tu as une tête à faire peur, David. Je n'ai pas fini avec toi. »", { first: "Maëlle", name: "Maëlle Guérin", user: "David", names: [], past: [], said: "", last: "Oh", after: 2, fmt: (t) => t }), "*Je ramasse ma robe et je la secoue en riant, les cheveux en bataille.*\n« Tu as une tête à faire peur, David. »");
+  // Aucune fiche ne dit plus de rester dans la scène
+  for (const k of all) { if (ctx.leaIsDuo(k)) continue; const s = M.build(ctx.__x.moteurCtx(k, [{ role: "assistant", content: k.greeting, ts: 1 }, { role: "user", content: "Oui", ts: 2 }], ST, k.id, "nvidia")).system; assert.doesNotMatch(s, /reste dans la scène engagée|n'est pas un refus ; un non clair/, k.id); }
+});
+
 test("tutoiement tenu, fautes du modèle, guillemets", () => {
   const o = { first: "Hélène", name: "Hélène Robert", user: "David", names: [], past: [], said: null, fmt: (t) => t, tu: true }, cl = (t, p) => M.clean(t, Object.assign({}, o, p));
   assert.equal(cl("« Ne dites pas ça. »\n*Je ne vous enlève pas votre main de la table, même si votre pouce me fait frissonner.*"), "« Ne dis pas ça. »\n*Je ne t'enlève pas ta main de la table, même si ton pouce me fait frissonner.*");
   assert.equal(cl("« Je sais que tu comptes pour elle, même quand vous vous disputez. »"), "« Je sais que tu comptes pour elle, même quand vous vous disputez. »"); assert.match(cl("« Vous êtes sûr ? »", { tu: false }), /Vous êtes sûr/);
   assert.ok(M.tutoie([{ role: "assistant", content: "« Tu veux un café ? »" }, { role: "user", content: "oui" }])); assert.ok(!M.tutoie([{ role: "assistant", content: "« Vous désirez, monsieur ? »" }, { role: "user", content: "un café" }]));
   assert.equal(cl("*Je détourne les yeux, puis je les reviens vers toi.*\n« Oui. »"), "*Je détourne les yeux, puis je les ramène vers toi.*\n« Oui. »");
+  assert.equal(M.clean("*Je ris.* « Pas une question de « promesse », non : je veux te voir à *ton* rythme. » *Je file à la cuisine.*", Object.assign({}, o, { fmt: ctx.leaNormalizeRp })), "*Je ris.* « Pas une question de “promesse”, non : je veux te voir à ton rythme. » *Je file à la cuisine.*");
   assert.equal(cl("*Je relève le menton vers toi.*\nTu vas me laisser comme ça longtemps ?"), "*Je relève le menton vers toi.*\n« Tu vas me laisser comme ça longtemps ? »");
 });
 
