@@ -385,6 +385,7 @@
       .replace(/(coup(?:e|ait|er)|manque|reprends?|reprendre|retiens|perds?) (la|ma|ta) ressource/g, (m, v, d) => v + " " + d + " respiration").replace(/(?<![\wÀ-ÿ])([Qq]uand tu m)(?:e )?(?:'auras?|e?s?er+as|auras?|seras) eue?(?![\wÀ-ÿ])/g, "$1'auras eue")
       .replace(/(?<![\wÀ-ÿ])([Dd]is|[Dd]onne|[Mm]ontre|[Ff]ais|[Pp]rends|[Rr]ends)-(le|la|les) (moi|lui|nous)(?![\wÀ-ÿ])/g, "$1-$2-$3")
       .replace(/(?<![\wÀ-ÿ])([Jj]e (?:(?:ne|lui|te|me|le|la|les|y|en|nous|vous) |[tml]')*[a-zà-ÿ]+)ait(?![\wÀ-ÿ])/g, "$1ais")
+      .replace(/(?<![\wÀ-ÿ])gagne toi(?![\wÀ-ÿ])/g, "te gagne").replace(/(?<![\wÀ-ÿ])(me [a-zà-ÿ]+ )tout entier(?![a-zà-ÿ])/g, "$1tout entière")
       // « tu répare », « tu range » : il manque le s
       .replace(/(?<![\wÀ-ÿ-])([Tt]u (?:(?:ne|me|le|la|les|lui|y|en|nous) |[mtln]')*)(?!elle|comme|même|entre |une |quelque|chaque|autre|encore|seule)([a-zà-ÿ]{3,}[bcdfghjklmnpqrstvxzuiy]e)(?![\wÀ-ÿ'-])/g, "$1$2s")
       // « Je l'ai remarquée, moi, quand tu es venu » : c'est lui
@@ -783,9 +784,10 @@
   const INF = /^\s?[a-zà-ÿ]+(?:er|ir|oir|re)(?![\wÀ-ÿ])/;
   function thinkTu(text, o) {
     if (!o || o.man !== true) return text; const user = String(o.user || ""), mate = String(o.mate || ""), t2 = (s) => (/^[aàâeéèêiîoôuûyhœ]/i.test(s) ? "t'" : "te ");
-    return String(text || "").replace(/\(([^()]{6,})\)/g, (m, a0) => {
+    // « (Sa chemise est très bien repassée, ça m'énerve.) » : la sienne, à lui
+    return String(text || "").replace(/\(\s*(Sa (?=(?:chemise|cravate|barbe|ceinture|voix)(?![\wÀ-ÿ]))|Son (?=(?:torse|costume|parfum|pantalon|sourire)(?![\wÀ-ÿ])))([^()]*)\)/g, (m, d, r) => (FEMME.test(r) || HOMME.test(r) || /(?<![\wÀ-ÿ])(?:il|lui|son|sa|ses)(?![\wÀ-ÿ])/i.test(r) ? m : "(" + (d === "Sa " ? "Ta " : "Ton ") + r + ")")).replace(/\(([^()]{6,})\)/g, (m, a0) => {
       const a = a0.replace(/[’‘]/g, "'").replace(IMP, "$1\u0001l "); if (!/(?<![\wÀ-ÿ])(?:il|lui)(?![\wÀ-ÿ-])/i.test(a)) return m;
-      if (HOMME.test(a) || mate && a.includes(mate) || /-il(?![\wÀ-ÿ])|(?<![\wÀ-ÿ])ils(?![\wÀ-ÿ])/i.test(a)) return m;
+      if (HOMME.test(a) || mate && a.includes(mate) || /-(?:il|lui)(?![\wÀ-ÿ])|(?<![\wÀ-ÿ])ils(?![\wÀ-ÿ])/i.test(a)) return m;
       if ((a.match(/(?<=[a-zà-ÿ,;'] ?)[A-ZÀ-Ý][a-zà-ÿ]{2,}/g) || []).some((n) => !/^(?:Noël|Pâques|Toussaint|Nouvel|Paris|Lyon|Dijon|Dieu)$/.test(n) && n !== user && !(o.names || []).includes(n))) return m;
       if (/(?:^|[.!?…]\s*)(?:mon|ton|son|le|ce|cet|un|l')\s?[a-zà-ÿ-]+(?:[,…]+\s*il(?![\wÀ-ÿ])|(?! (?:où|que|quand)) [^.!?…]*[.!?…]+\s*il(?![\wÀ-ÿ]))/i.test(a)) return m;
       if (/(?<![\wÀ-ÿ])il [^.!?…,]*(?<![\wÀ-ÿ])(?:et|puis|mais) (?!il|je|j'|moi|que|qu'|quand|pas|si|tu|c'|ça|cela|le |la |les |l'|un|une|mon|ma|mes|son|sa|ses|ce|cette|à|de|d'|en|pour|sans|avec|tout|rien|plus|maintenant|alors|après|peut-être|surtout)[a-zà-ÿ]/i.test(a)) return m;
@@ -796,6 +798,7 @@
         const w = verb2(v); if (!w) { ok = false; return z; }
         const pre = !p ? (/^I/.test(z) ? "Tu " : "tu ") : p.replace(/qu'$/i, (q) => (q[0] === "Q" ? "Que " : "que ")).replace(/^s'$/i, (q) => (q[0] === "S" ? "Si " : "si ")) + "tu ";
         return pre + cl.replace(/se /g, "te ").replace(/s'/g, "t'") + w; });
+      b = b.replace(/((?<![\wÀ-ÿ])tu (?:ne |n')?(?:vas|veux|peux|dois|sais|oses|voudrais|pourrais|viens de|commences à|essaies de|finis par)(?: pas| plus| jamais| bientôt| enfin)? )(s'|se )/gi, (z, h, r) => h + (r === "se " ? "te " : "t'"));
       b = b.replace(new RegExp("(?<![\\wÀ-ÿ])lui qui (" + CLI + ")([a-zà-ÿ]+)", "g"), (z, cl, v) => { const w = verb2(v); if (!w) { ok = false; return z; } return "toi qui " + cl.replace(/se /g, "te ").replace(/s'/g, "t'") + w; });
       b = b.replace(/(?<![\wÀ-ÿ])(?:([Jj]e|ne|on|tu|[Çç]a) )?([Ll])ui(-même)?(?![\wÀ-ÿ])(\s?)/g, (z, sub, L, me, sp, at, all) => {
         if (me) return (sub ? sub + " " : "") + "toi-même" + sp; const rest = all.slice(at + z.length), clit = !!sub || INF.test(rest); if (clit && other) { ok = false; return z; }
@@ -805,7 +808,7 @@
         .replace(/((?:qui|ça|cela|rien ne) )l'(?=(?:attend|attendait|arrête|amuse|inquiète|excite|empêche|intéresse|agace)(?![\wÀ-ÿ]))/g, "$1t'")
         .replace(/(?<![\wÀ-ÿ])([Jj]e (?:ne )?)(?:le |l')(?=(?:regarde|vois|veux|désire|aime|touche|connais|trouve|déteste|embrasse|garde|suis|écoute|attends|suce|lèche|prends|serre|caresse|retiens|chevauche|guide|laisse|quitte|cherche|rejoins|adore)(?![\wÀ-ÿ]))/g, (z, j, at, all) => j + t2(all.slice(at + z.length)));
       // « je l'ai… », « je le <verbe inconnu> » : lui ou une chose ? Dans le doute, la pensée reste entière
-      if (/(?<![\wÀ-ÿ])[Jj]e (?:ne )?(?:le |l')(?!(?:sais|savais|dis|dirai|pense|pensais|regrette|jure|fais|ferai|ferais|refais|admets|avoue|cache|nie)(?![\wÀ-ÿ]))[a-zà-ÿ]/.test(b)) ok = false;
+      if (/(?<![\wÀ-ÿ])[Jj]e (?:ne )?(?:le |l')(?!(?:sais|savais|dis|dirai|pense|pensais|regrette|jure|fais|ferai|ferais|refais|admets|avoue|cache|nie)(?![\wÀ-ÿ])|ai pas (?:oublié|cru|dit|inventé|rêvé|vu venir)(?![\wÀ-ÿ]))[a-zà-ÿ]/.test(b)) ok = false;
       return ok ? "(" + b.replace(/\u0001/g, "").replace(/(^|[.!?…]\s*)il /g, "$1Il ") + ")" : m;
     });
   }
@@ -848,7 +851,7 @@
   const stemImp = (v) => fold(v).replace(/(.)\1/g, "$1").replace(/(?:ez|er|es|e|s)$/, "");
   // « Tu nous regardes. » après « je vous regarde », « Tu me fais gémir. » après « vous faisant gémir » : elle décrit au lieu de répondre
   const PARROT = /^(?:oui[ ,]+)?(?:tu (?:me|nous|m'|la|le|les|te|ne|n')|je (?:te |le |la |les |l')?(?:regarde|prends?|continue|remplace)(?![a-z]))/;
-  const TELLS = /^(?:(?:oui|moi|moi aussi|et|ah|oh)[ ,!]+)*(?:tu (?:me |la |le |nous |l'|m')?(?:penetres?|prends|touches?|baises?|caresses?|doigtes?|embrasses?|alternes?|fais (?:jouir|venir)|la fais (?:jouir|venir))(?![a-z])|j'ai (?:tes doigts|ta (?:queue|bite|main))(?![a-z])|je regarde [a-z]+ (?:se faire|jouir)|je (?:sens )?tes doigts)/;
+  const TELLS = /^(?:(?:oui|moi|moi aussi|et|ah|oh)[ ,!]+)*(?:tu (?:me |la |le |nous |l'|m')?(?:penetres?|prends|touches?|baises?|caresses?|doigtes?|embrasses?|alternes?|fais (?:jouir|venir)|la fais (?:jouir|venir))(?![a-z])|j'ai (?:tes doigts|ta (?:queue|bite|main))(?![a-z])|(?:tu|il) (?:changes? de|passes? de (?:moi|l'une|[a-z]+ a)|es[t]? (?:entre nous|en [a-z]+(?= *[.!…,]|$)|(?:tout |bien |si )?(?:profond\w* )?en moi)|serres? (?:ma|mon|mes)|me (?:serres?|possedes?|tiens?|remplis)|nous (?:tiens?|touches?|serres?))|tes doigts sont partout|elle (?:regarde|sent nos)|je regarde [a-z]+ (?:se faire|jouir)|je (?:sens )?tes doigts)/;
   function polish(text, messages, o) {
     const l = talk(messages), hers = l.filter((m) => m.role === "assistant").slice(-14).map((m) => bare(m.content)), his = fold(bare((l.filter((m) => m.role === "user").pop() || {}).content || "").replace(/\([^()]*\)|\[[^\]]*\]/g, " ")).replace(/[\u2019]/g, "'");
     const keep = (o && o.keep) || 18, user = String((o && o.user) || "").trim(), nm = user && !/^le joueur$/i.test(user) ? user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";

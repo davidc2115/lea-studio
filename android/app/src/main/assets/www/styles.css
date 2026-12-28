@@ -1445,3 +1445,7 @@ button:disabled { opacity: .6; cursor: wait; }
 .real-fine summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 .real-look-row { display: flex; align-items: center; gap: 12px; }
 .real-look-row img { width: 72px; height: 72px; object-fit: cover; border-radius: 12px; }
+
+/* Photos en portrait dans un cadre plus bas ou rond : le visage reste dans le cadre (le milieu de l'image coupait la tête) */
+.hero-card img.cover { object-position: center 5%; }
+.discover-image, .dsc-media img, .gal-item img, .chat-header-avatar img, .chat-history-item img, .dsc-resume-av img, .import-library-card img { object-position: center 8%; }
