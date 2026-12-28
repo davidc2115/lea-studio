@@ -104,8 +104,9 @@
 
   /** Bloc envoyé au modèle : chapitres + journal des échanges sortis de la fenêtre + passages rappelés. */
   const BUDGET = { nvidia: 13000, gemini: 9000, openai: 6000, cloudflare: 4000, groq: 2600 };
-  function block(id, messages, before, query, eng) {
-    const cap = BUDGET[eng] || 4000, parts = [];
+  /** o : { cap, recall, size } — place accordée par le moteur de dialogue (les grands modèles reçoivent tout le journal). */
+  function block(id, messages, before, query, eng, o) {
+    o = o || {}; const cap = o.cap || BUDGET[eng] || 4000, parts = [];
     const ch = chapters(id, messages), from = ch.length ? ch[ch.length - 1].to + 1 : 0;
     let lines = journal(messages).filter((x) => x.i < before);
     let head = ch.map((c, k) => "Chapitre " + (k + 1) + " : " + c.t);
@@ -124,7 +125,7 @@
       lines = lines.filter((x) => keep.has(x));
     }
     if (head.length || lines.length) parts.push("JOURNAL DE TOUTE L'HISTOIRE (du début jusqu'aux messages ci-dessous ; faits établis, dans l'ordre : ne les contredis pas, ne refais pas une scène déjà vécue, fais-y allusion naturellement)\n" + head.concat(lines.map((x) => "- " + x.t)).join("\n"));
-    const rc = recall(messages, before, query, eng === "groq" ? 2 : 4, eng === "groq" ? 180 : 280);
+    const rc = recall(messages, before, query, o.recall || (eng === "groq" ? 2 : 4), o.size || (eng === "groq" ? 180 : 280));
     if (rc.length) parts.push("PASSAGES ANCIENS LIÉS À CE QU'IL DIT (extraits exacts ; appuie-toi dessus pour répondre juste)\n" + rc.map((r) => "- " + (r.role === "user" ? "Lui" : "Toi") + " : « " + r.t.replace(/[«»]/g, "") + " »").join("\n"));
     return parts.join("\n");
   }

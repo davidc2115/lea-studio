@@ -421,6 +421,9 @@ main {
   border: 0;
 }
 .bubble .speaker::before { content: none; }
+/* Narration d'une scène à plusieurs : entre les bulles, sans prénom */
+.scene-line { margin: 2px 6px 10px; padding: 2px 0 2px 12px; border-left: 2px solid rgba(255,143,184,.35); color: var(--action); font-style: italic; line-height: 1.5; font-size: .97em; }
+.scene-line .speech { color: inherit; } .scene-line .thought { color: var(--thought); }
 .bubble.speaker-turn { margin: 0 0 8px; }
 .bubble.speaker-main {
   box-shadow: 0 3px 14px rgba(0, 0, 0, .14);
