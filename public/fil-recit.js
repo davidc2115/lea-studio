@@ -308,7 +308,7 @@
         return x;
       }).join("");
       if (!said && !th) return res;
-      if (res === body) return seg;
+      if (res.replace(/\s+/g, " ").trim() === String(body).replace(/\s+/g, " ").trim()) return seg; // « surprise », « là » : un mot cité garde sa minuscule
       const b = res.replace(/\s+/g, " ").trim(); return words(b) >= (th ? 5 : 1) ? (th ? "(" + cap(b) + ")" : "« " + cap(b) + " »") : "";
     }).join("");
     const fin = out.replace(/([.!?…]) »[ \t]*« /g, "$1 ").replace(/»(?=[A-ZÀ-Ý(])/g, "» ").split("\n").map((ln) => { let x = ln.replace(/\*\s*\*/g, " ").replace(/[ \t]+/g, " ").trim(); if ((x.match(/\*/g) || []).length % 2) x = /^\*/.test(x) ? x + "*" : /\*$/.test(x) ? "*" + x : x.replace(/\*/g, ""); return x; }).filter((x) => words(x) || !x).join("\n").replace(/\n{3,}/g, "\n\n").trim();

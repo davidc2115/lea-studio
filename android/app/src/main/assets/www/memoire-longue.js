@@ -131,7 +131,7 @@
   }
 
   // ---------- 4. Registre des gestes ----------
-  const OBJ = "jogging|survêtement|legging|sweat|gilet|cardigan|ceinture|braguette|fermeture éclair|pantalon|jean|short|chemise|t-shirt|tee-shirt|pull|veste|blazer|manteau|cravate|boxer|caleçon|slip|chaussures|chaussettes|robe|jupe|culotte|string|tanga|shorty|soutien-gorge|chemisier|blouse|nuisette|collants|bas(?! d[eu'’]| ventre)|talons|escarpins|top|haut(?! d[eu'’])|débardeur|tailleur|peignoir|serviette";
+  const OBJ = "jogging|survêtement|legging|sweat|gilet|cardigan|ceinture|braguette|fermeture éclair|pantalon|jean|short|chemise|t-shirt|tee-shirt|pull|veste|blazer|manteau|cravate|boxer|caleçon|slip|chaussures|chaussettes|robe|jupe|culotte|string|tanga|shorty|soutien-gorge|chemisier|blouse|nuisette|collants|bas(?! d[eu'’]|[- ]ventre)|talons|escarpins|top|haut(?! d[eu'’])|débardeur|tailleur|peignoir|serviette";
   const HIS = /^(?:ceinture|braguette|boxer|caleçon|slip|cravate|chaussettes)$/, HERS = /^(?:robe|jupe|culotte|string|tanga|shorty|soutien-gorge|chemisier|blouse|nuisette|collants|bas|talons|escarpins|tailleur)$/;
   const OPEN = "déf(?:ai[st]|aire|aisant|asse|ont)|détach(?:e|es|er|ant|ent)|débouton(?:ne|nes|ner|nant|nent)|dégraf(?:e|es|er|ant|ent)|ouvr(?:e|es|ir|ant|ent)|dézipp(?:e|es|er|ant)|dessér?r(?:e|es|er|ant)|desserr(?:e|es|er|ant)|débouc?l(?:e|es|er|ant)|dénou(?:e|es|er|ant)";
   const OFF = "enl[eè]v(?:e|es|er|ant)|retir(?:e|es|er|ant)|ôt(?:e|es|er|ant)|arrach(?:e|es|er|ant)|(?:fai[st]|laiss(?:e|es)) (?:tomber|glisser)|(?:faire|laisser|faisant|laissant) (?:tomber|glisser)|débarrass(?:e|es|er|ant)";
@@ -170,11 +170,15 @@
     const p2 = new RegExp(B + "(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,30}?(?:je |et |puis |pour )(?:je )?(la |le |les |l')(fai[st] (?:glisser|passer|tomber)|faire (?:glisser|passer|tomber)|pass\\w*|retir\\w*|enl[eè]v\\w*|ôt\\w*|arrach\\w*)([^.!?]*)", "gi");
     while ((m = p2.exec(sent))) { const o = norm(m[2].toLowerCase()), d = m[3].trim().toLowerCase(), off = /par-dessus|au sol|sur le sol|par terre|à (?:mes|tes) pieds|tomb/i.test(m[4] + m[5]); if (d === "les" ? !PLUR.test(o) : d !== "l'" && (d === "la") !== FEM.test(o)) continue; if (/^(?:fai|pass)/i.test(m[4]) && !off) continue; push("retiré", m[1], m[2], mode(sent, m.index + m[0].length - m[4].length - m[5].length, said, role), m.index, -m[0].length); }
     // « … les bretelles de ton haut et le faisant descendre sur tes hanches »
-    const p4 = new RegExp(B + "(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,30}?(?:et |en |, ?)(?:le|la|les|l') ?(faisant (?:descendre|glisser|tomber)|baissant|descendant|retirant|enlevant)([^.!?]*)", "gi");
+    const p4 = new RegExp(B + "(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,30}?(?:et |en |, ?| )(?:le|la|les|l') ?(faisant (?:descendre|glisser|tomber)|baissant|descendant|retirant|enlevant)([^.!?]*)", "gi");
     while ((m = p4.exec(sent))) push(/retir|enlev|tomb/i.test(m[3]) || /au sol|par terre|à (?:mes|tes|vos) pieds/i.test(m[4]) ? "retiré" : "baissé", m[1], m[2], "fait", m.index, m[0].length);
     // « Je glisse ma main dans ton boxer et le fais glisser le long de tes cuisses jusqu'à tes chevilles »
     const p5 = new RegExp(B + "(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,30}?(?:je |et |puis )(?:je )?(?:le|la|les) (?:fais|laisse) (?:glisser|descendre|tomber)[^.!?]{0,60}?(chevilles|genoux|cuisses|jambes|hanches|bras|mollets)" + E + "([^.!?]*)", "gi");
     while ((m = p5.exec(sent))) push(/cheville|mollet/i.test(m[3] + m[4]) ? "retiré" : "baissé", m[1], m[2], mode(sent, m.index + m[0].length - 1, said, role), m.index, m[0].length);
+    // « Je pousse ton pantalon jusqu'à tes chevilles », « le descendant sur mes cuisses avec mon boxer »
+    const p7 = new RegExp(B + "(?:pouss|repouss|tir|roul|fai[st] rouler)\\w*\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,30}?(?:jusqu'(?:à|aux)|sur|à|aux) (?:mes |tes |le |la )?(?:mi-)?(?:chevilles|genoux|cuisses|bas des)", "gi");
+    while ((m = p7.exec(sent))) push("baissé", m[1], m[2], mode(sent, m.index, said, role), m.index, m[0].length);
+    { const z = sent.match(new RegExp(B + "(?:baiss|descend|retir|enl[eè]v|ôt|gliss)\\w*[^.!?,]{0,40}? avec (ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E, "i")); if (z) push(/^(?:retir|enl|ôt)/i.test(z[0]) ? "retiré" : "baissé", z[1], z[2], mode(sent, z.index, said, role), z.index, z[0].length); }
     // « Je tire ma robe par-dessus mes épaules… jusqu'à tomber au sol »
     const p3 = new RegExp(B + "(?:tire|passe|soulève|remonte|fais passer)\\s+(ma|mon|mes|ta|ton|tes)\\s+(" + OBJ + ")" + E + "[^.!?]{0,90}?(?:par-dessus (?:ma|ta|mes|tes)|au sol|par terre|à (?:mes|tes) pieds)", "gi");
     while ((m = p3.exec(sent))) push("retiré", m[1], m[2], mode(sent, m.index, said, role), m.index, m[0].length);
@@ -183,7 +187,7 @@
     if (role !== "user") while ((m = p6.exec(sent))) push("retiré", m[1], m[2], "fait", m.index, m[0].length);
     const s = new RegExp(STATE.source, "gi"); while ((m = s.exec(sent))) if (!NEG.test(sent.slice(0, m.index)) && !/\?\s*$/.test(sent.trim())) push(/^(?:défai|ouver|détach|débout|dégraf|cède|s'ouvre)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], "fait", m.index, m[0].length);
     // « je retire lentement ton pantalon et ta culotte », « je retire mon pantalon et mon boxer » : tous les vêtements de la liste
-    out.slice().forEach((x) => { if (x.len < 0) return; let k = sent.slice(x.at + x.len); const more = new RegExp("^\\s*(?:,|et|puis|, et|ainsi que)\\s*(ma|mon|mes|ta|ton|tes)\\s+(?:petite?s?\\s+)?(" + OBJ + ")" + E, "i"); for (let z, n = 0; n < 4 && (z = k.match(more)); n++) { push(x.st, z[1], z[2], x.md, x.at, z[0].length); k = k.slice(z[0].length); } });
+    out.slice().forEach((x) => { if (x.len < 0) return; let k = sent.slice(x.at + x.len); const more = new RegExp("^\\s*(?:,|et|puis|, et|ainsi que|avec|en même temps que)\\s*(ma|mon|mes|ta|ton|tes)\\s+(?:petite?s?\\s+)?(" + OBJ + ")" + E, "i"); for (let z, n = 0; n < 4 && (z = k.match(more)); n++) { push(x.st, z[1], z[2], x.md, x.at, z[0].length); k = k.slice(z[0].length); } });
     // « Je fais descendre mon chemisier le long de mes bras jusqu'à le laisser tomber à mes pieds » : il est retiré, pas baissé
     out.forEach((x) => { if (x.st === "baissé" && /(?:tomb\w*|gliss\w*)[^.!?]{0,14}(?:au sol|par terre|aux pieds|à (?:mes|tes|vos|nos) pieds)|par-dessus (?:ma|ta) tête/i.test(sent.slice(x.at))) x.st = "retiré"; });
     // « J'ôte mon soutien-gorge et le laisse glisser le long de mes bras, pour le déposer sur le fauteuil » : retiré aussi
