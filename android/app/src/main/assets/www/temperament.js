@@ -143,13 +143,13 @@
   }
 
   /** Il / lui → elle, quand le joueur est une femme. */
-  const forHer = (t) => t.replace(/(?<![\wÀ-ÿ])(contre|avec|sur|vers|pour|chez|de|à|puis|après|avant|que|sans|est|veille sur) lui(?![\wÀ-ÿ])/g, "$1 elle").replace(/c'est lui/g, "c'est elle").replace(/(?<![\wÀ-ÿ])qu'il(?![\wÀ-ÿ])/g, "qu'elle").replace(/s'il(?![\wÀ-ÿ])/g, "si elle").replace(/(?<![\wÀ-ÿ])il(?![\wÀ-ÿ])(?! (?:n'y|faut|te faut|y ))/g, "elle").replace(/(?<![\wÀ-ÿ])tu le (?=(?:laisses|suis|prends|bouscules|fais|menaces|regardes))/g, "tu la ").replace(/bien, tu le/g, "bien, tu la");
+  const forHer = (t) => t.replace(/(?<![\wÀ-ÿ])([Ii])l (?=(?:a|est|compte|t'|te |peut|doit|sait|veut|n'a|n'est)(?! (?:tard|tôt|temps)))/g, (m, i) => (i === "I" ? "Elle " : "elle ")).replace(/(?<![\wÀ-ÿ])est cher(?![\wÀ-ÿ])/g, "est chère").replace(/(?<![\wÀ-ÿ])(contre|avec|sur|vers|pour|chez|de|à|puis|après|avant|que|sans|est|veille sur) lui(?![\wÀ-ÿ])/g, "$1 elle").replace(/c'est lui/g, "c'est elle").replace(/(?<![\wÀ-ÿ])qu'il(?![\wÀ-ÿ])/g, "qu'elle").replace(/s'il(?![\wÀ-ÿ])/g, "si elle").replace(/(?<![\wÀ-ÿ])il(?![\wÀ-ÿ])(?! (?:n'y|faut|te faut|y ))/g, "elle").replace(/(?<![\wÀ-ÿ])tu le (?=(?:laisses|suis|prends|bouscules|fais|menaces|regardes))/g, "tu la ").replace(/bien, tu le/g, "bien, tu la").replace(/(?<![\wÀ-ÿ])([Dd])e elle(?![\wÀ-ÿ])/g, "$1'elle").replace(/(?<![\wÀ-ÿ])([Qq])ue elle(?![\wÀ-ÿ])/g, "$1u'elle");
   const low = (t) => String(t || "").trim().replace(/^([A-ZÀ-Ý])(?=[a-zà-ÿ])/, (m) => m.toLowerCase()).replace(/\.+$/, "");
   const at = (n) => (n >= 6 ? 4 : n >= 4 ? 3 : n === 3 ? 2 : n >= 1 ? 1 : 0);
 
   /** x : { c, group, messages, user, woman, turn, act (scène intime en cours), past (intimes avant), grown } */
   function lines(x) {
-    const f = family(x.c, x.group), F = FAM[f], t = tier(x.c, x.group, x.past), r = read(x.messages), V = window.leaVoix, tr = V ? V.traits(x.c, x.user) : {}, H = (s) => (x.woman ? forHer(s) : s);
+    const f = family(x.c, x.group), F = FAM[f], t = tier(x.c, x.group, x.past), r = read(x.messages), V = window.leaVoix, tr = V ? V.traits(x.c, x.user, x.woman) : {}, H = (s) => (x.woman ? forHer(s) : s);
     let i = x.act ? 4 : at(r.cur); if (x.blood) i = 0; else if (x.grown === false) i = Math.min(i, 1); // moins de 21 ans : le trouble, pas la suite ; lien de sang : rien de tout ça
     const c = x.act ? 6 : cap(t, r), out = { tier: t, cap: c, read: r, temper: "", limits: "", ideas: [], word: "" };
     const nat = low(tr.nature);

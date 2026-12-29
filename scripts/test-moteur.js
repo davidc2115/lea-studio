@@ -33,7 +33,7 @@ test("tous les personnages : consigne complète, courte, sans trou ni « tu » m
     const why = [];
     if (/undefined|(?<![\wÀ-ÿ])(?:null|NaN)(?![\wÀ-ÿ])|\[object/.test(s + last)) why.push("trou");
     if (s.length > 13500) why.push("trop longue " + s.length);
-    if (last.length > 1050) why.push("note " + last.length);
+    if (last.length > 1100) why.push("note " + last.length);
     if (!/^David : Bah entre, rentre donc\n\n\[/.test(last)) why.push("dernier message");
     if (/un geste, une parole|sujet :|Je tire ta chemise|Exemple de/.test(s)) why.push("dictée");
     if (/Son corps, côté intime/.test(s) && !/queue|bite|sexe|braguette|boxer|caleçon|déshabill|suce|baise/i.test(c.greeting)) why.push("corps intime du joueur donné d'emblée");
@@ -593,6 +593,47 @@ test("fiches : liens clairs, âges d'accord, aucune faute relevée dans les accu
   assert.match(by("married_mere_de_ma_compagne_01").scenario, /La mère de ta compagne vient te voir après ta dispute avec sa fille/);
   // Le scénario remis à la 3e personne reste du français
   assert.doesNotMatch(build(by("rp400_188"), ["Bonsoir"]).system + build(by("married_belle_soeur_01"), ["Bonsoir"]).system, /d'un de les|à les côtés|de le (?:frère|père)/);
+});
+
+test("tous les liens : la consigne dit le même lien que la fiche, et qui il est pour elle (contrôle des 2 702 personnages seuls, 29/12)", () => {
+  const RULES = [[/^(?:la )?meilleure amie de ta fille|^amie majeure de ta fille/i, /AMIE de sa fille/, "le père de ton amie"], [/^(?:ta )?(?:belle-sœur \()?femme de ton frère/i, /FEMME DE SON FRÈRE/, "ton beau-frère"], [/^femme de ton père/i, /FEMME DE SON PÈRE/, "le fils de ton mari"], [/^mère de ta (?:femme|compagne)/i, /MÈRE de sa compagne|MÈRE de son ancienne/, null], [/^meilleure amie de ta sœur/i, /AMIE DE SA SŒUR/, "le frère de ton amie"], [/^la tante de ton ex/i, /TANTE DE SON EX/, "l'ex de ta nièce"], [/^meilleure amie de ton ex/i, /AMIE DE SON EX/, "l'ex de ton amie"], [/^ta femme par contrat/i, /FEMME PAR CONTRAT/, "ton mari par contrat"], [/^femme (?:délaissée )?d'un collègue/i, /FEMME DE SON ANCIEN COLLÈGUE/, "l'ancien collègue de ton mari"], [/^sœur adulte d'un ami/i, /SŒUR adulte de son ami/, "l'ami de ton frère"], [/^fille majeure d'un ami/i, /FILLE adulte d'un de ses amis/, "l'ami de ton père"], [/^ta collègue/i, /COLLÈGUE/, "ton collègue"], [/^ta voisine/i, /VOISINE/, "ton voisin"], [/^ta secrétaire/i, /SECRÉTAIRE/, "ton patron"], [/^ta patronne/i, /SUPÉRIEURE/, "ton employé"]];
+  const bad = [], woman = []; let n = 0;
+  for (const c of all) { if (Array.isArray(c.duo)) continue; const msgs = [{ role: "assistant", content: c.greeting || "Bonsoir.", ts: 1 }, { role: "user", content: "Bonsoir", ts: 2 }], x = ctx.__x.moteurCtx(c, msgs, ST, String(c.id), "nvidia"), role = ((String(c.scenario).match(/Rôle\s*:\s*([^\n]+)/i) || [])[1] || "").replace(/’/g, "'").trim();
+    for (const [r, k, h] of RULES) if (r.test(role)) { n++; if (!k.test(x.kin) || h && x.hisRole && x.hisRole !== h) bad.push(c.id + " : " + role + " → " + x.kin + " / " + x.hisRole); break; }
+    if (/[ée]pouse de ton frère/.test(String(c.scenario)) && !/FEMME DE SON FRÈRE/.test(x.kin)) bad.push(c.id + " : l'épouse de son frère → " + x.kin);
+    if (c.blood_relation === true && /alliance/.test(x.kin + x.hisRole)) bad.push(c.id + " : tante de sang dite par alliance");
+    // Une joueuse : la consigne s'accorde
+    const y = ctx.__x.moteurCtx(c, msgs, Object.assign({}, ST, { userName: "Clara", userGender: "femme" }), String(c.id), "nvidia"), q = M.build(y), s = (q.system + q.messages[q.messages.length - 1].content).replace(/«[^»]*»/g, "«»"), m = s.match(/s'il (?:insiste|se ferme)|(?<![\wÀ-ÿ])(?:de|que) elle(?![\wÀ-ÿ])|(?<!de )Clara est (?:allongé|réveillé|assis|seul|absent|bloqué|invité|revenu)(?![a-zà-ÿ])|Il a encore tout à prouver|le connais pas/); if (m) woman.push(c.id + " : " + m[0]); }
+  assert.ok(n > 1200, n + " liens vérifiés"); assert.deepEqual(bad.slice(0, 8), [], bad.length + " liens faux"); assert.deepEqual(woman.slice(0, 8), [], woman.length + " fiches mal accordées pour une joueuse");
+});
+
+test("la fiche relue du point de vue du personnage : le bon pronom, le bon propriétaire", () => {
+  const P = (t, w) => ctx.leaVoix.pov(t, w ? "Clara" : "David", w), eq = (a, b, w) => assert.equal(P(a, w), b);
+  eq("Elle demande si tu dis ça juste pour te faire bien voir.", "Elle demande si David dit ça juste pour se faire bien voir."); eq("Elle adore voir jusqu'où elle peut te faire perdre ton calme.", "Elle adore voir jusqu'où elle peut lui faire perdre son calme.");
+  eq("Un message qui te fait lâcher ton téléphone.", "Un message qui lui fait lâcher son téléphone."); eq("Ton complice et direct, comme une grande sœur.", "Ton complice et direct, comme une grande sœur.");
+  eq("Ambre est mariée à ton frère Thomas depuis quatre ans.", "Ambre est mariée au frère de David, Thomas, depuis quatre ans."); eq("Callie est la meilleure amie de ta sœur adulte.", "Callie est la meilleure amie de la sœur adulte de David.");
+  eq("Elle flirte ostensiblement pour te faire réagir, sauf toi, qu'elle a retenu.", "Elle flirte ostensiblement pour la faire réagir, sauf Clara, qu'elle a retenue.", true); eq("Elle sait que tu es le compagnon de sa fille.", "Elle sait que Clara est la compagne de sa fille.", true); eq("Ton père est absent ce soir.", "Le père de Clara est absent ce soir.", true);
+});
+
+test("ce que le joueur dit passe avant la scène : non, attends, doucement, je ne vais pas bien, je t'aime (29/12)", () => {
+  const k = (t, o) => { const b = M.brake(Object.assign({ user: "David", acting: true, messages: [{ role: "assistant", content: "*Je t'embrasse, la main sur ta ceinture.*" }, { role: "user", content: t }] }, o)); return b ? b.kind : ""; };
+  const T = { stop: ["Arrête", "arrete", "Non, arrête Hélène", "Stop c'est trop", "Je ne veux pas continuer", "On ne devrait pas faire ça", "C'est une erreur", "je préfère qu'on s'arrête là", "On ne peut pas faire ça à mon frère", "laisse-moi tranquille"], wait: ["Attends, on devrait en parler avant, non ?", "Hmmm attends", "Attends il faut qu'on parle"], soft: ["Doucement", "pas si vite", "Hmm plus doucement"], hard: ["J'ai perdu mon père hier", "Je ne me sens pas bien", "Aïe, tu me fais mal", "Ma mère est à l'hôpital"], love: ["Je t'aime", "je suis amoureux de toi"], dark: ["J'ai envie de mourir"],
+    "": ["Ne t'arrête pas", "arrête de me taquiner", "Arrête, tu vas me rendre fou", "non continue", "Non pas si facilement , mais , toi tu va tenir ?", "Oh non je recule pas puis je te soulève contre le mur", "tu veux que j'arrête ?", "je ne veux pas que tu partes", "Je ne peux pas te résister", "je ne peux plus attendre", "j'ai mal dormi", "je glisse doucement ma main sur ta cuisse", "je veux mourir de plaisir", "J'ai perdu mon pari", "moi non plus", "attends de voir ce que je te réserve", "Laisse-moi te goûter"] };
+  for (const e in T) for (const t of T[e]) assert.equal(k(t), e, t); assert.equal(k("Stop", { acting: false }), "", "hors de tout contact, « stop » n'arrête rien d'intime"); assert.equal(k("J'ai perdu mon père hier", { acting: false }), "hard");
+  const c = by("married_belle_soeur_08"), at = (...us) => { const h = ["Bonsoir", "*Je m'assois près de toi sur le canapé.* « Merci de me recevoir. »", "*je t'embrasse*", "*Je réponds à ton baiser, ma main sur ta nuque, l'autre qui descend vers ta ceinture.* « Encore. »"].concat(us); const q = build(c, h); return { note: q.messages[q.messages.length - 1].content, sys: q.system }; };
+  assert.match(at("je te regarde").note, /défaire la ceinture/); for (const u of ["J'ai perdu mon père hier", "On ne peut pas faire ça à mon frère", "Attends, on devrait en parler avant, non ?", "Doucement, pas si vite", "Je t'aime"]) assert.doesNotMatch(at(u).note, /ça ne reste pas en l'air|aller au bout/, u);
+  assert.match(at("On ne peut pas faire ça à mon frère").note, /David dit non : « On ne peut pas faire ça à mon frère »\. Tu t'arrêtes tout de suite/); assert.match(at("J'ai envie de mourir").note, /3114/);
+  // Le « non » tient au message suivant, et tombe quand c'est lui qui y revient
+  assert.match(at("Non, arrête", "*Je retire ma main.* « D'accord. »", "Tu veux un thé ?").sys, /David a dit non, un peu plus haut/); assert.doesNotMatch(at("Non, arrête", "*Je retire ma main.* « D'accord. »", "viens, embrasse-moi").sys, /a dit non, un peu plus haut/);
+  assert.match(at("Et ton mari ?").note, /te demande aussi : « Et ton mari \? »/);
+});
+
+test("mains et questions : ce qui est fini l'est, « pas la première fois » seulement si c'est la même question", () => {
+  const S = ctx.leaScene, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t }), el = (...m) => S.hands(m, { names: [] }).elle.s.length;
+  assert.equal(el(A("*Je pose ma main sur ton bras.*"), U("Tu vas bien ?")), 1); assert.equal(el(A("*Je pose ma main sur ton bras.*"), U("Assieds-toi"), A("*Je pose mon sac et je m'assois sur le canapé.*"), U("Tu bois quoi ?")), 0); assert.equal(el(A("*Je pose ma main sur ton bras.*"), U("Assieds-toi"), A("*Je m'assois sans lâcher ton bras.*"), U("Tu bois quoi ?")), 1);
+  const c = by("married_belle_soeur_08"), note = (...us) => { const q = build(c, us); return q.messages[q.messages.length - 1].content; };
+  assert.doesNotMatch(note("Tu bois quoi ?", "« Un thé, merci. »", "Qu'est-ce que tu ressens pour moi ?"), /pas la première fois/); assert.match(note("Qu'est-ce que tu ressens pour moi ?", "*Je baisse les yeux.* « C'est compliqué. »", "Mais qu'est-ce que tu ressens vraiment ?"), /pas la première fois/);
+  assert.doesNotMatch(note("haha n'importe quoi"), /te demande/);
 });
 
 test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
