@@ -3416,7 +3416,7 @@ function renderSettings() {
           <div class="set-seg" id="set-nvthink-seg" data-key="nvReflexion">
             ${[["auto", "✨ Auto"], ["low", "🧠 Toujours"], ["off", "⚡ Jamais"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.nvReflexion || (s.nvThink === "low" ? "low" : "auto")) === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
           </div>
-          <p class="hint">Le modèle relit la scène avant d'écrire : à qui tu parles, qui est où, ce qui a déjà été dit. Quelques secondes de plus. « Auto » : oui dans les conversations et les scènes à plusieurs, non pendant une scène intime à deux.</p>
+          <p class="hint">Le modèle relit la scène avant d'écrire : à qui tu parles, qui est où, ce qui a déjà été dit. Quelques secondes de plus à chaque fois. « Auto », le plus rapide sans perdre le fil : seulement quand tu changes la position, ou avec trois femmes et plus.</p>
         </div>
       </div>
       <div class="section">
