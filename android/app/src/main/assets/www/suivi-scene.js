@@ -470,7 +470,7 @@
         if (!subj || subj === "autre personne" || subj === "corps") continue;
         if (/(?<![a-z])(?:ne |n')[^,]{0,24}(?:pas|plus|jamais|rien)(?![a-z])/.test(c)) { if (!/(?:retir|lach|arret|quitt|enlev)/.test(c)) continue; H.s.forEach((z) => { z.i = i; }); if (H.s.length) hit = true; const z = zonesIn(c).filter((k) => k.k)[0]; if (z && subj === "main" && /(?:retir|enlev)/.test(c) && !H.s.some((k) => k.fam === z.fam)) { H.s.push(Object.assign({ under: "", pre: "", i }, z)); while (H.s.length > 2) H.s.shift(); hit = true; } continue; }
         if (/(?<![a-z])je (?:veux|voudrais|aimerais|pense|reve|pourrais|sais|crois)(?![a-z])/.test(c)) continue;
-        other = new RegExp("m(?:a|on|es) autre").test(c) || lautre; const Z = zonesIn(c), q = c.search(/(?<![a-z])(?:quitt|lach|abandonn|s'ecart|s'echapp|se detach)\w*/), pulls = /(?<![a-z])retir\w* m(?:a|es|on) /.test(c);
+        other = new RegExp("m(?:a|on|es) autre").test(c) || lautre; const Z = zonesIn(c), q = c.search(/(?<![a-z])(?<!sans )(?<!sans (?:te|la|le|les|jamais) )(?:quitt|lach|abandonn|s'ecart|s'echapp|se detach)\w*/), pulls = /(?<![a-z])retir\w* m(?:a|es|on) /.test(c);
         if (pulls) { const z = Z[0], cl = c.match(new RegExp("(?:de|du|hors de|de sous) t(?:a|on|es) (" + LOW + "|" + SKIRT + "|" + TOP + ")(?![a-z])")); if (!z && cl && H.s.some((k) => k.under === cl[1])) { H.s = H.s.filter((k) => k.under !== cl[1]); hit = true; continue; } H.s = z && !/m(?:es) /.test(c) ? H.s.filter((k) => k.fam !== z.fam) : /m(?:es) /.test(c) ? [] : H.s.slice(0, -1); hit = true; continue; }
         if (q >= 0) { const z = Z.filter((k) => k.at > q)[0]; moved = z ? H.s.filter((k) => k.k === z.k)[0] || null : H.s[H.s.length - 1] || null; if (moved) H.s = H.s.filter((k) => k !== moved); hit = true; const rest = z ? Z.filter((k) => k !== z) : Z; if (!rest.length) continue; Z.length = 0; rest.forEach((k) => Z.push(k)); }
         // Un vêtement qu'on défait
@@ -508,6 +508,7 @@
    * { [prénom ou "elle"]: mains, "lui": mains } après tous les messages. Une main dont personne n'a parlé depuis trois échanges
    * n'est plus nulle part.
    */
+  const OFFHAND = /(?<![a-z])je (?:me (?:leve|dirige|precipite)|m'(?:assois|assieds|eloigne)|recule|traverse|vais (?:dans|vers|a la|au|chercher|ouvrir|preparer|servir)|(?:pose|prends|attrape|saisis|ramasse|range|ouvre|sers|remplis|porte|repose|enfile) (?:mon|ma|mes|le|la|les|un|une|deux|nos) (?:sacs?|verres?|tasses?|telephone|manteau|veste|the|cafe|bouteille|porte|livre|carnet|cles|assiettes?|frigo|placard|fenetre|plats?|couverture|plaid|dossiers?))(?![a-z])/;
   function hands(messages, o) {
     const N = (o && o.names) || [], out = { lui: { s: [], open: null, at: -1 } }, keys = N.length ? N : ["elle"]; keys.forEach((n) => { out[n] = { s: [], open: null, at: -1 }; });
     const list = (Array.isArray(messages) ? messages : []).filter(talk).slice(-16); let to = "";
@@ -521,7 +522,10 @@
       const parts = N.length ? t.split(/\n+/).map((l) => { const h = l.match(/^\s*\[([^\]\n]+)\]\s*:?\s*/); return h && N.indexOf(h[1]) >= 0 ? [h[1], l.slice(h[0].length)] : null; }).filter(Boolean) : [["elle", t]];
       parts.forEach(([n, x]) => { grip(out[n], x.replace(/\([^()]*\)|\[[^\]]*\]|«[^»]*»/g, ". "), i, true); if (out[n].apart === i && !N.length) { out.lui.s = []; } if (out[n].shift === i && !N.length) out.lui.s = out.lui.s.filter((z) => z.fam !== "tete"); });
     });
-    const last = list.length - 1; Object.keys(out).forEach((k) => { const H = out[k]; H.s = H.s.filter((z) => last - z.i <= 6); if (H.open && last - H.open.i > (H.open.done ? 1 : 3)) H.open = null; H.n = last; }); return out;
+    const last = list.length - 1; list.forEach((m, i) => { if (N.length) return; const f = fold(clean(m.content)).replace(/«[^»]*»|\([^()]*\)/g, " "), H = m.role === "user" ? out.lui : out.elle;
+      // « Je pose mon sac et je m'assois » : la main qui tenait la sienne trois messages plus tôt n'y est plus (contrôle du 29/12)
+      if (OFFHAND.test(f) && !/sans (?:te |le |la )?(?:lach|quitt)|(?:toujours|encore) (?:sur|dans|contre|pos)|(?:garde|laisse) (?:ma|mes|la|les) main|(?:reste(?:nt)?|demeure) (?:pos|sur|contre|dans)/.test(f)) H.s = H.s.filter((z) => z.i >= i || z.hot); });
+    Object.keys(out).forEach((k) => { const H = out[k]; H.s = H.s.filter((z) => last - z.i <= 6); if (H.open && last - H.open.i > (H.open.done ? 1 : 3)) H.open = null; H.n = last; }); return out;
   }
   const FEMW = /^(?:nuque|hanche|cuisses?|joues?|epaules?|taille|machoire|main|bouche|levre|poitrine|jupe|robe|nuisette|serviette|chemise|veste|culotte|braguette|ceinture|cravate|echarpe|queue|bite|verge|chatte|fente|intimite|vulve|fermeture|boucle|criniere|erection)$/, PLUR = /^(?:cheveux|hanches|levres|fesses|seins|cuisses|epaules|joues|mains|doigts|genoux|poignets|reins|boutons|tetons|mamelons|pectoraux|bras)$/;
   const ACC = { echarpe: "écharpe", machoire: "mâchoire", levres: "lèvres", levre: "lèvre", epaule: "épaule", epaules: "épaules", tetons: "tétons", debardeur: "débardeur", calecon: "caleçon", criniere: "crinière", vetement: "vêtement", vetements: "vêtements", erection: "érection", intimite: "intimité", noeud: "nœud" };
