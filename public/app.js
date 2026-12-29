@@ -3416,7 +3416,7 @@ function renderSettings() {
           <div class="set-seg" id="set-nvthink-seg" data-key="nvReflexion">
             ${[["auto", "✨ Auto"], ["low", "🧠 Toujours"], ["off", "⚡ Jamais"]].map(([k, l]) => `<button type="button" class="set-seg-btn${(s.nvReflexion || (s.nvThink === "low" ? "low" : "auto")) === k ? " is-on" : ""}" data-value="${k}">${l}</button>`).join("")}
           </div>
-          <p class="hint">Le modèle relit la scène avant d'écrire : à qui tu parles, qui est où, ce qui a déjà été dit. Quelques secondes de plus à chaque fois. « Auto », le plus rapide sans perdre le fil : seulement quand tu changes la position, ou avec trois femmes et plus.</p>
+          <p class="hint">Avant chaque réponse, le modèle note pour lui où en est la scène : ce que tu viens de faire, qui est où, ce qui change maintenant. « Auto » : une note de quelques mots, environ une seconde. « Toujours » : une longue relecture, plusieurs secondes de plus. « Jamais » : il répond directement, avec plus de risques d'incohérence.</p>
         </div>
       </div>
       <div class="section">

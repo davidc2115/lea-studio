@@ -4960,7 +4960,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
         if (n === "portée") {
           const mb = txt.match(/(?:contre|sur) (?:le |la |l'|un |une )?(lavabo|mur|porte|comptoir|plan de travail|bureau|meuble|carrelage|vitre|paroi de (?:la )?douche)/i);
           n = "debout, portée par toi, jambes autour de ta taille" + (mb ? ", dos contre " + (/^(porte|vitre|paroi)/.test(mb[1].toLowerCase()) ? "la " : "le ") + mb[1].toLowerCase() : ""); }
-        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; if (!/^à genoux|^portée|^assise sur tes cuisses/.test(String(p[0]))) e.acte = "pénétration"; }
+        if (!(e.positions || []).includes(n)) { e.positions = (e.positions || []).concat([n]).slice(-12); ev.push(n); } e.position = n; { const sc = sceneNow((Array.isArray(messages) && messages.length ? messages : [{ role: "user", content: userText }]).concat([{ role: "assistant", content: reply }])); if (sc && sc.act === "penetration") e.acte = "pénétration"; } }
       else {
         // Posture sans acte (« paumes sur le bureau, penchée en avant, tes mains sur mes hanches ») : notée comme position du moment
         const lean = txt.match(/(?:penchée?|courbée?|cambrée?|(?:paumes|mains) (?:à plat )?(?:sur|contre) (?:le |la |son |mon |ton )?)(?:[^.!?]{0,40}?)(bureau|comptoir|table|plan de travail|lavabo|mur|porte)/i);
@@ -9717,7 +9717,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Où l'on était, d'après les suivis du téléphone, quand le carnet n'a pas (encore) noté ce dernier message
     // (son message change la position : c'est lui qui fait foi. « Vous n'avez pas bougé » contredisait « puis je remonte pour capturer tes lèvres »)
     const moved = /(?<![\wÀ-ÿ])(?:remont\w+|relèv\w+|relev\w+|soul[èe]v\w+(?! (?:l'une? de |une de )?(?:ta |tes |la )(?:deuxième |seconde |autre |deux )?(?:jambes?|cuisses?|robe|jupe))|retourn\w+|plaqu\w+|port\w+ (?:jusqu|vers|sur)|allong\w+|couch\w+|assois|assied\w*|assis\w*|pench\w+|bascul\w+|à genoux|a genoux|quatre pattes|califourchon|lev(?:e|er)|debout(?! contre)|t'emmène|t'entraîne|change de position)(?![\wÀ-ÿ])/i.test(said);
-    if (acting && !over && !pw) { try { const p = positionNow(msgs); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {}
+    if (acting && !over && !pw) { try { const p = window.leaScene.position(sn); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {}
       if (moved && /^Vous n'avez pas bougé/.test(x.position || "")) x.position = "";
       // « Tu es assise » alors qu'elle est debout, dos au mur, depuis le début
       if (x.position) { const at = (re) => { for (let i = msgs.length - 1; i >= 0; i--) if (re.test(msgs[i].content)) return i; return -1; }, up = at(/contre (?:le|un|ce) mur|contre la porte|(?<![\wÀ-ÿ])debout(?![\wÀ-ÿ])/i), low = at(/(?<![\wÀ-ÿ])(?:lit|matelas|canapé|chaise|fauteuil|table|bureau|tapis|sol|assise|allongée|plan de travail)(?![\wÀ-ÿ])/i); if (up > low) x.position = x.position.replace(/Tu es assise, jambes ouvertes/, "Tu es debout").replace(/Tu es (?:assise|allongée)(?=[,.])/, "Tu es debout"); }
@@ -9808,6 +9808,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
   }
 
   /** Une réponse : consigne construite pour chaque moteur, le premier qui répond est gardé, texte à peine nettoyé. */
+  /** Un modèle qui ne sait pas écrire le point puis la réponse (trois fois de suite) : on s'en passe pendant un jour, plutôt que de demander deux fois. */
+  function ptBad(d) { let b = { n: 0, t: 0 }; try { b = JSON.parse(localStorage.getItem("lea.pointBad") || "null") || b; if (d) { b = { n: d > 0 ? b.n + 1 : 0, t: Date.now() }; localStorage.setItem("lea.pointBad", JSON.stringify(b)); } } catch (_) {} return b; }
   async function moteurReply(char, messages, st, charId) {
     const MT = window.leaMoteur, QQ = window.leaQui, duo = !!window.leaIsDuo(char), keys = { nvidia: splitKeys(st.nvidiaKeys), groq: splitKeys(st.groqKeys), gemini: splitKeys(st.geminiKeys || st.GEMINI_API_KEYS), openai: splitKeys(st.openaiKeys) };
     const chosen = (st && st.chatEngine) || "gemini", rest = keys.openai.some(isMistralKey) ? ["groq", "openai", "gemini"] : ["groq", "gemini", "openai"];
@@ -9816,18 +9818,21 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     const errors = []; let weak = null;
     for (const eng of order) {
       try {
-        const x = moteurCtx(char, messages, st, charId, eng); x.think = eng === "nvidia" && !x.cue && (nvPref().think === "low" || nvPref().think === "auto" && (x.moved || !!(x.members && x.members.length > 2)));
-        // « Auto » : la relecture (3 à 15 s de plus) ne sert que quand il vient de changer la position, ou à trois femmes et plus ; le reste
-        // du temps, ce qu'elle doit savoir est déjà écrit dans la note de fin
+        const x = moteurCtx(char, messages, st, charId, eng); x.think = eng === "nvidia" && !x.cue && nvPref().think === "low";
+        // « Auto » : le point de scène (moteur.js), une cinquantaine de mots écrits juste avant la réponse, dans la même demande. Il remplace la longue
+        // relecture (3 à 15 s de plus), et il sert à chaque message, pas seulement quand la position change. Groq gratuit : trop peu de place.
+        x.point = !x.think && !x.cue && !x.sms && !x.away && eng !== "groq" && nvPref().think !== "off" && !(ptBad().n >= 3 && Date.now() - ptBad().t < 24 * 3600e3);
         const t0 = Date.now();
-        const q = MT.build(x), names = x.members ? x.members.map((p) => p.first) : [];
+        let q = MT.build(x); const names = x.members ? x.members.map((p) => p.first) : [];
         // Sans clé NVIDIA (moteurs à quota) : le carnet reste écrit à la suite de la réponse, une seule demande par message
-        const inline = !keys.nvidia.length && !x.cue, sys = q.system + (inline ? "\n\n" + (duo ? window.leaDuo.memoryRule(window.leaDuo.names(char)) : window.leaConv.memoryRule()) : "");
-        const ask = (skip, quick) => eng === "nvidia" ? nvidiaFast(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 750, temperature: 0.8, think: !quick && !skip.length && x.think, skip })
+        const inline = !keys.nvidia.length && !x.cue, sysOf = () => q.system + (inline ? "\n\n" + (duo ? window.leaDuo.memoryRule(window.leaDuo.names(char)) : window.leaConv.memoryRule()) : ""); let sys = sysOf();
+        const ask = (skip, quick) => eng === "nvidia" ? nvidiaFast(keys.nvidia, sys, q.messages, { plain: true, maxTokens: (inline ? 1500 : 750) + (x.point ? 200 : 0), temperature: 0.8, think: !quick && !skip.length && x.think, skip })
           : eng === "groq" ? callGroq(keys.groq, sys, q.messages, { maxTokens: 950, skipOss: true }) : eng === "gemini" ? callGemini(keys.gemini, sys, q.messages) : callOpenAI(keys.openai, sys, q.messages);
         // « Josiane : » en tête (chaque message porte le nom de qui parle) : retiré avant tout contrôle
-        const got = (t) => { const g = extractMemoryEnvelope(t); if (!duo && g && g.reply) g.reply = String(g.reply).replace(new RegExp("^\\s*\\**\\[?" + String(x.first).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?: [A-ZÀ-Ý][\\wÀ-ÿ-]+)?\\]?\\**\\s*:\\**\\s*"), ""); return g; };
+        const got = (t0) => { const u = MT.unpoint(t0), g = extractMemoryEnvelope(u.text); g.point = u.point; if (!duo && g && g.reply) g.reply = String(g.reply).replace(new RegExp("^\\s*\\**\\[?" + String(x.first).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?: [A-ZÀ-Ý][\\wÀ-ÿ-]+)?\\]?\\**\\s*:\\**\\s*"), ""); return g; };
         let out = got(await ask([]));
+        // Il n'a écrit que le point, ou s'est perdu dedans : la réponse est redemandée sans lui
+        if (x.point && out.point && replyWordCount(String(out.reply || "")) < 8) { x.point = false; ptBad(1); q = MT.build(x); sys = sysOf(); out = got(await ask([], true)); } else if (x.point && out.point) ptBad(-1);
         if (isRefusalReply(out.reply) && eng === "nvidia") { const used = String(window.__leaLastModel || ""); try { out = got(await ask([used])); } catch (_) {} }
         if (isRefusalReply(out.reply)) { errors.push(eng + ": refus du modèle"); continue; }
         const past = x.messages.filter((m) => m.role === "assistant").map((m) => m.content), qo = MT.quiOf(x);
@@ -9836,8 +9841,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
         // La réponse recopie la précédente (« Ma main se glisse dans tes cheveux, je tire un tout petit peu… », deux fois de suite) : c'est une
         // réponse ratée, redemandée une seule fois
         // … ou elle oublie le geste que le personnage avait lui-même commencé (« ma main descend vers ta ceinture », puis plus rien)
-        if (eng === "nvidia" && !x.cue && past.length > 1) { const bad = (t) => MT.echo(t, past) + (MT.dropped(t, x.hold, names) ? 0.6 : 0) + (MT.unreach(t, x) ? 0.8 : 0) + (mixed(t) ? 0.6 : 0) + (MT.waver(t, x) ? 0.6 : 0), e1 = bad(out.reply); if (e1 >= 0.5 && Date.now() - t0 < 15000) { const m = q.messages[q.messages.length - 1], keep = m.content, lost = MT.dropped(out.reply, x.hold, names);
-          m.content += "\n[" + (MT.unreach(out.reply, x) ? "Tu n'es plus à genoux : ta bouche n'est pas sur son sexe. Écris la scène depuis la position notée plus haut. " : "") + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + (MT.waver(out.reply, x) ? "Tu dis à voix haute ce que tu veux, sans te dédire : si c'est non, tu le dis et ça s'arrête ; si c'est oui, tes gestes et tes paroles vont dans le même sens. S'il t'a proposé quelque chose, tu acceptes ou tu refuses. " : "") + (mixed(out.reply) ? "Tu racontes à la première personne et tu lui dis « tu » : ni ton prénom ni le sien dans la narration. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = got(await ask([], true)); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
+        if (eng === "nvidia" && !x.cue && past.length > 1) { const bad = (t) => MT.echo(t, past) + (MT.dropped(t, x.hold, names) ? 0.6 : 0) + (MT.unreach(t, x) ? 0.8 : 0) + (mixed(t) ? 0.6 : 0) + (MT.waver(t, x) ? 0.6 : 0) + (MT.stalled(t, x) ? 0.6 : 0), e1 = bad(out.reply); if (e1 >= 0.5 && Date.now() - t0 < 15000) { const m = q.messages[q.messages.length - 1], keep = m.content, lost = MT.dropped(out.reply, x.hold, names);
+          m.content += "\n[" + (MT.stalled(out.reply, x) ? "Tu l'annonces encore : cette fois on te voit le faire, dès la première ligne. " : "") + (MT.unreach(out.reply, x) ? "Tu n'es plus à genoux : ta bouche n'est pas sur son sexe. Écris la scène depuis la position notée plus haut. " : "") + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + (MT.waver(out.reply, x) ? "Tu dis à voix haute ce que tu veux, sans te dédire : si c'est non, tu le dis et ça s'arrête ; si c'est oui, tes gestes et tes paroles vont dans le même sens. S'il t'a proposé quelque chose, tu acceptes ou tu refuses. " : "") + (mixed(out.reply) ? "Tu racontes à la première personne et tu lui dis « tu » : ni ton prénom ni le sien dans la narration. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = got(await ask([], true)); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
         const raw = trimToLastSentence(String(out.reply || "")), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
         const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), act: x.act || "", pose: x.pose || "", ghosts: x.ghosts || [], qui: qo, after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
@@ -10021,6 +10026,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       if (resumeTxt && window.leaLong) window.leaLong.tag(asst, resumeTxt);
       messages.push(asst);
       // Demande séparée, une fois la réponse affichée : la scène, les faits, les promesses, le résumé
+      // Où ils étaient d'après le point de cette réponse : sert au message suivant tant que le carnet n'est pas arrivé
+      try { const e = loadEtat(charId); if (generated.point && generated.point.place) e.point = { at: window.leaMoteur.mark(reply), place: generated.point.place }; else delete e.point; localStorage.setItem(etatKey(charId), JSON.stringify(e)); } catch (_) {}
       if (apart) setTimeout(() => carnetJob(char, messages, st, charId, reply, body.surprise ? "" : lastUserMsg && lastUserMsg.content), 60);
       // On garde les repères de l'histoire (storyId, localOnly…) ; avant, ils étaient effacés à chaque réponse
       { const prev = load(key, { messages: [] }); save(key, Object.assign({}, prev && typeof prev === "object" ? prev : {}, { messages })); }
