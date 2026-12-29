@@ -37,7 +37,7 @@
     ["bouge", /on se (?:releve|leve)|je me (?:retire|releve|leve)/], // un changement de place, pas une fin
   ];
   const A = [ // ce qu'ELLE écrit (je = elle, te = lui) : vrais mouvements seulement
-    ["dessus", /je (?:m'empale|te chevauche|monte sur toi|grimpe sur toi|reprends le dessus|passe au-dessus|m'(?:assois|assieds|installe) (?:a califourchon )?sur (?:toi|ton (?:ventre|torse|bassin)|tes (?:cuisses|genoux)|ta queue))|m'asseyant sur (?:ton torse|ton ventre|toi)/],
+    ["dessus", /je me (?:glisse|hisse|place|mets|pose|laisse glisser) (?:a califourchon )?(?:sur|au-dessus de) (?:toi|ton (?:visage|ventre|torse))(?![a-z])|je descends sur ton visage|je (?:m'empale|te chevauche|monte sur toi|grimpe sur toi|reprends le dessus|passe au-dessus|m'(?:assois|assieds|installe) (?:a califourchon )?sur (?:toi|ton (?:ventre|torse|bassin)|tes (?:cuisses|genoux)|ta queue))|m'asseyant sur (?:ton torse|ton ventre|toi)/],
     ["derriere", /je me (?:mets|place) a quatre pattes|je me retourne(?![^.!?]{0,40}(?:face|vers toi))|je te tourne le dos|je me penche (?:en avant )?sur l[ae'] ?(?:table|bureau|dossier|accoudoir|comptoir)/],
     ["libre", /je me retourne[^.!?]{0,40}(?:face|vers toi)/],
     ["face", /je m'(?:allonge|etends)(?![^.!?]{0,25}(?:ventre|a cote|contre toi|pres))|je me (?:laisse tomber|couche|rallonge)[^.!?]{0,20}sur le dos/],
@@ -57,7 +57,7 @@
   // un cunnilingus, puis « AUCUN nouveau geste sexuel » alors que le joueur continuait)
   const WANT = /(?:veux|voudrais|envie de|vais|vas|avant (?:de|que)|pas encore|retiens|retenir|sans|presque|pour que|jusqu'a ce que|donne[- ]moi|attends?|imagine|fais[- ]moi|faire)[^.!?]{0,24}$/;
   const HISEND = { user: /(?:jusqu'a|dans) (?:mon|notre) orgasme|(?:je|on) jouit?s?(?![a-z])|nous jouissons|j'ai joui|mon orgasme|nos orgasmes|j'ejacule|mon sperme|(?:me|m'y) (?:vide|repands?|deverse) (?:en|dans|sur|au fond)|je (?:decharge|gicle)|je finis (?:en toi|dans ta|sur (?:tes|ton))|explos\w*[^.!?]{0,20}(?:en toi|au fond|ensemble|dans ta)|jouissant (?:en toi|dans|avec toi|au fond|ensemble|a mon tour)|(?:nous|me) faisant (?:jouir|explos\w*)|orgasmes? (?:simultanee?s?|commun)|je viens (?:en toi|dans ta (?:chatte|bouche)|sur (?:tes seins|ton ventre|ton visage))/g,
-    assistant: /(?:jusqu'a|dans) (?:ton|notre) orgasme|(?:tu|on) jouis?t?(?![a-z])|nous jouissons|ton orgasme|nos orgasmes|tu ejacules|ton sperme|tu te (?:vides|repands|deverses)/g };
+    assistant: /je te laisse jouir|j'avale (?:tout|chaque goutte|jusqu'a la derniere)|(?:jusqu'a|dans) (?:ton|notre) orgasme|(?:tu|on) jouis?t?(?![a-z])|nous jouissons|ton orgasme|nos orgasmes|tu ejacules|ton sperme|tu te (?:vides|repands|deverses)/g };
   const CLIMAX2 = { user: /mes spasmes|viens de finir|on a bien merite une pause/, assistant: /tes spasmes|viens de finir|on a bien merite une pause/ }; // seulement si la scène était déjà intime
   // « Ta queue pulse dans ma main » : il est excité, il n'a pas fini
   const PULSE = /(?:queue|bite)[^.!?]{0,15}puls(?:ant|e) (?:au fond de toi|en toi)/;
@@ -96,7 +96,7 @@
       if (e.k === "genoux") { if (n.phase !== "acte") continue; e.k = "fellation"; } // s'agenouiller près du feu n'est pas un acte
       if (e.k === "libre") { if (n.pos === "derriere") { n.pos = ""; n.by = role; n.i = i; } continue; }
       // Sa langue ne change pas où elle est installée
-      if (e.k === "cunni") { n.act = "cunni"; if (!/^(?:assise|face|debout|mur)$/.test(n.pos)) n.pos = n.pos === "derriere" ? n.pos : "assise"; n.by = role; n.i = i; if (n.phase !== "apres" || role === "user") n.phase = "acte"; continue; }
+      if (e.k === "cunni") { n.act = "cunni"; const over = /(?:sur|devant|au-dessus de) (?:mon|ton) visage|(?<![a-z])(?:69|soixante-neuf|tete-beche)(?![a-z0-9])/.test(narr); n.tb = /(?<![a-z])(?:69|soixante-neuf|tete-beche)(?![a-z0-9])/.test(narr); if (over) n.pos = "dessus"; else if (!/^(?:assise|face|debout|mur|dessus)$/.test(n.pos)) n.pos = n.pos === "derriere" ? n.pos : "assise"; n.by = role; n.i = i; if (n.phase !== "apres" || role === "user") n.phase = "acte"; continue; }
       if (role === "assistant" && n.phase === "apres") { if (e.k === "assise" || e.k === "face") continue; if (e.k !== "derriere") continue; }
       if (e.k === "derriere" && role === "assistant" && n.phase === "") continue;
       n.lift = e.k === "portee" || (e.k === "mur" && n.lift && /^(?:portee|mur)$/.test(n.pos)); // soulevée PUIS plaquée au mur
@@ -104,6 +104,8 @@
       n.pos = e.k; n.by = role; n.i = i;
       if (e.k === "fellation") { n.act = "fellation"; n.phase = "acte"; } else if (/^(?:cunni|fellation)$/.test(n.act)) n.act = "";
     }
+    // Elle se redresse : elle n'est plus à genoux, la bouche sur lui (la note le répétait encore deux messages plus tard)
+    if (role === "assistant" && n.act === "fellation" && /je (?:me redresse|remonte (?:sur|contre|vers) toi)/.test(narr) && !/(?:repren|replong|recommenc|redescend)/.test(narr)) { n.act = ""; if (n.pos === "fellation") n.pos = ""; n.by = role; n.i = i; }
     if (role === "assistant" && HIMDOWN.test(narr) && n.phase === "acte" && n.pos !== "dessus") { n.pos = "dessus"; n.by = role; n.i = i; }
     if ((PEN.test(narr) || (n.phase === "acte" && PEN2.test(narr))) && !(role === "assistant" && n.phase === "apres")) { if (!(role === "user" && n.phase === "apres" && !relaunch(t) && !PEN.test(narr))) { n.act = "penetration"; n.phase = "acte"; } }
     // Meuble : le joueur fait foi ; elle peut en nommer un premier, ou s'y déplacer s'il existe déjà dans l'histoire
@@ -114,7 +116,7 @@
     else if (n.phase === "climax") { n.phase = "apres"; n.since = i; }
     // Son plaisir à elle : la scène est bien intime, et elle continue
     else if (n.phase === "" && (role === "assistant" ? /(?:je jouis|mon orgasme)(?![a-z])/ : /(?:tu jouis|(?:ton|vos) orgasmes?)(?![a-z])/).test(t)) n.phase = "acte";
-    if (role === "user" && n.phase === "apres" && (relaunch(t) || AGAIN.test(t) || UPON.test(t)) && n.since !== i) { n.phase = "acte"; n.since = -1; }
+    if (role === "user" && n.phase === "apres" && (relaunch(t) || AGAIN.test(t) || UPON.test(t)) && n.since !== i) { n.phase = "acte"; n.since = -1; if (n.pos === "fellation" && !/suce[- ]moi|repren|remets|dans ta bouche|de me suc|continue de suc/.test(t)) n.pos = ""; }
     if (role === "user" && UPON.test(t) && n.phase === "acte") { n.pos = "dessus"; n.by = role; n.i = i; }
     // Elle dit que c'est fini, ou l'un des deux dit au revoir, sans acte en cours : retour au calme
     if (n.phase === "acte" && !n.act && (BYE.test(t) || role === "assistant" && STOPHER.test(t) && !/je veux que tu|prends-moi/.test(t))) { n.phase = ""; n.pos = ""; n.since = -1; n.climax = -1; }
@@ -196,6 +198,7 @@
     if (s.phase === "" && /^(?:assise|fellation|derriere|cunni|cuillere)$/.test(s.pos)) return null;
     if (s.phase === "" && s.pos === "face") return ["allongée sur le dos", null, "Tu es allongée sur le dos" + (where(s) ? ", " + where(s) : "") + ", lui tout près de toi, face à toi ; rien de plus pour l'instant."];
     let t = s.phase === "" && s.pos === "dessus" ? "tu es assise sur lui, face à lui ; vos visages sont proches, rien de plus pour l'instant" : TXT[s.pos]; const w = where(s);
+    if (s.act === "cunni" && s.pos === "dessus") return [s.tb ? "tête-bêche" : "cunnilingus", null, (w ? "Vous êtes " + w + ". " : "") + (s.tb ? "Vous êtes tête-bêche, toi au-dessus : sa bouche est sur toi, la tienne sur lui." : "Il est allongé sur le dos, tu es à genoux au-dessus de son visage, sa bouche sur toi : pas de baiser sur sa bouche en même temps. C'est LUI qui te lèche, toi tu reçois : tu ne le lèches pas, et tes mains sont dans ses cheveux ou devant toi, son sexe est derrière toi, hors de portée.")];
     if (s.act === "cunni") t = (s.pos === "face" ? "tu es allongée sur le dos" : s.pos === "debout" || s.pos === "mur" ? "tu es DEBOUT, lui à genoux devant toi" : "tu es assise, jambes ouvertes") + ", sa tête est entre tes cuisses, sa bouche sur toi : pas de baiser sur sa bouche en même temps";
     // Qui fait quoi : le modèle renvoyait au joueur ses propres gestes
     const who = { cunni: "C'est LUI qui te lèche, toi tu reçois : tu ne le suces pas et tu ne descends pas au sol", fellation: "C'est TOI qui le suces, lui reçoit", penetration: s.pos === "dessus" ? "C'est TOI qui bouges sur lui" : "C'est LUI qui bouge en toi, toi tu reçois ses coups" }[s.act];
@@ -341,6 +344,8 @@
   const START = /(?<![a-z])(?:vers|cherch\w*|commenc\w*|essa(?:ie|y)\w*|tent\w*|s'attaqu\w*|jou\w* avec|accroch\w*|s'arret\w* (?:sur|a)|trouv\w*|se pos\w*|frol\w*|effleur\w*|atteint|atteign\w*|tir\w*)(?![a-z])/;
   const TOUCH = /(?<![a-z])(?:gliss|pos|remont|descend|caress|serr|resserr|agripp|effleur|touch|enserr|saisi|prend|prenn|attrap|tiens|tien[ts]|gard|laiss|rest|repos|cherch|mass|press|plaqu|accroch|enroul|entour|trouv|s'aventur|s'attard|plong|port|pass|court|frol|parcour|explor|referm|empoign|branl|masturb|doigt|soulev|appui|appuy|enfonc|rentr|petri|malax|tir)\w*/;
   const APART = /(?<![a-z])(?:je (?:me (?:leve|releve|rhabille|recule|degage|detache)|recule|m'ecarte|m'eloigne|te (?:lache|repousse)|sors de|quitte la|pars|vais (?:a la|dans|chercher|vers|ouvrir))|on (?:se rhabille|s'arrete)|je mets fin)(?![a-z])/;
+  // Elle change de place (elle se redresse, se glisse sur lui) : ses mains ne sont plus où elles étaient
+  const SHIFT = /(?<![a-z])je (?:me (?:redresse|retourne|glisse (?:sur|contre|derriere) toi|hisse|allonge|installe|mets|place|laisse tomber)|m'(?:allonge|assois|assieds|installe|agenouille)|te chevauche|grimpe|monte sur toi|descends sur ton visage|remonte (?:sur|contre) toi)(?![a-z])/;
   const zonesIn = (c) => { const out = []; for (const [k, fam, w, prep, hot] of ZONES) { const r = new RegExp("(?<![a-z])(?:(sous|dans|sur|contre|entre|autour de|le long de) )?(?:la peau (?:nue? )?de )?(t(?:a|on|es) )(?:propre |autre |deux )?(?:" + w + ")(?![a-z-])", "g"); let m; while ((m = r.exec(c))) out.push({ k, fam, prep, hot: !!hot, at: m.index, pr: m[1] || "", w: c.slice(m.index + m[0].lastIndexOf(m[2]) + m[2].length, m.index + m[0].length).replace(/^(?:propre|autre|deux) /, "") }); }
     let m; const r2 = new RegExp("(?<![a-z])(sous|dans) (?:le tissu de |l'elastique de |la dentelle de )?t(?:a|on|es) (" + LOW + "|" + SKIRT + "|" + TOP + "|vetements?)(?![a-z])", "g"); while ((m = r2.exec(c))) out.push({ under: m[2].replace(/^vetements$/, "vetement"), pre: m[1], fam: new RegExp("^(?:" + TOP + ")$").test(m[2]) ? "haut" : "bas", hot: new RegExp("^(?:" + LOW + "|" + SKIRT + ")$").test(m[2]), at: m.index });
     if (/(?<![a-z])(?:en|dans|au fond de|a l'interieur de) toi(?![a-z])/.test(c) && /doigts?|pouce|phalange/.test(c)) out.push({ k: "dedans", fam: "bas", prep: "", hot: true, at: c.search(/(?:en|dans|au fond de|interieur de) toi/) });
@@ -353,6 +358,7 @@
     for (const sen of src.split(/[.!?…;:\n*]+/)) {
       let subj = "", other = false, moved = null, own = false;
       if (APART.test(sen) && !/(?<![a-z])(?:ne|n')[^,]{0,20}(?:pas|plus)(?![a-z])/.test(sen)) { H.s = []; H.open = null; H.apart = i; continue; }
+      if (SHIFT.test(sen)) { H.s = H.s.filter((z) => z.fam !== "bas" && z.k !== "levres" || z.i === i && sen.search(SHIFT) < 0); H.shift = i; }
       if (/(?<![a-z])je (?:continue|poursuis|garde|n'arrete pas|ne m'arrete pas|ralentis|accelere|recommence)(?![a-z])/.test(sen)) { H.s.forEach((z) => { z.i = i; }); if (H.s.length) hit = true; }
       for (const c0 of sen.split(/,| puis | et (?=(?:je|j'|ma|mon|mes|m'|ta|ton|tes|tu|t'|[a-z]+(?:er|ir|re|ant)(?![a-z])))| pour (?=(?:te |t'|le |la |les |l'|me |m'|y )?[a-z]+(?:er|ir|re)(?![a-z]))/)) {
         const c = " " + c0.trim() + " "; if (c.length < 4) continue;
@@ -375,6 +381,8 @@
         if (!Z.length) { if (subj === "je" && H.s.length && /(?<![a-z])(?:serr|caress|mass|accelere|ralenti|branl|masturb|remu|boug)\w*/.test(c)) { const k = H.s[H.s.length - 1]; k.i = i; if (k.hot && /(?<![a-z])dure?(?![a-z])|gonfl|raide|palpit/.test(sen)) { k.k = "sexe"; k.prep = "sur"; k.fam = "bas"; } hit = true; } continue; }
         if (subj === "je" && (!TOUCH.test(c) || /(?<![a-z])(?:remont|descend|parcour|explor|court|embrass|lech|suc)/.test(c) || Z.every((k) => k.k === "levres"))) continue;
         if (subj === "main" && /(?<![a-z])(?:prends?|attrape|saisis) m(?:a|es) /.test(c)) continue;
+        // « ma main suit le rythme de ta bouche » : elle n'est pas posée dessus
+        for (let k = Z.length - 1; k >= 0; k--) if (Z[k].k === "levres" && !/^(?:sur|contre|entre|dans)$/.test(Z[k].pr) && !/(?:effleur|touch|caress|frol)/.test(c)) Z.splice(k, 1); if (!Z.length) continue;
         const under = Z.filter((k) => k.under).pop(), part = Z.filter((k) => k.k).pop(); if (part && part.k === "main" && new RegExp("m(?:a|on|es) (?:autre )?" + HAND + "[^,]{0,20}t(?:a|es) (?:mains?|doigts)").test(c) === false && subj === "main" && !/(?:sur|dans|contre|entre) t(?:a|es) (?:mains?|doigts)|(?:serr|prend|prenn|cherch|trouv)\w* t(?:a|es) /.test(c)) continue;
         if (under && under.under === "vetement") { const o = H.open && H.open.i === i ? H.open.of || H.open.what : ""; if (new RegExp("^(?:" + LOW + "|" + TOP + "|" + SKIRT + ")$").test(o)) { under.under = o; under.fam = new RegExp("^(?:" + TOP + ")$").test(o) ? "haut" : "bas"; under.hot = under.fam === "bas"; under.pre = under.fam === "bas" ? "dans" : "sous"; } else under.fam = "bas"; }
         if (part && part.k === "sexe" && part.pr === "dans" && !mine) { part.k = "dedans"; part.prep = ""; }
@@ -399,7 +407,7 @@
       if (m.role === "user" && new RegExp("(?<![a-z])(?:" + OPENV + "|descend\\w*) (?:m(?:a|on)|l[ae]) (?:" + LOW + "|" + FAST + "|" + TOP + ")(?![a-z])").test(fold(t))) keys.forEach((n) => { out[n].open = null; });
       if (m.role === "user") { const nm = N.filter((n) => fold(t).indexOf(fold(n)) >= 0); if (nm.length) to = nm[0]; const b = out.lui.s.length; const ok = grip(out.lui, t.replace(/\([^()]*\)|\[[^\]]*\]|«[^»]*»/g, ". "), i, false); if (ok) out.lui.s.forEach((z) => { if (z.i === i && (!z.to || nm.length)) z.to = to; }); if (out.lui.apart === i && b >= 0) keys.forEach((n) => { out[n].s = []; out[n].open = null; }); return; }
       const parts = N.length ? t.split(/\n+/).map((l) => { const h = l.match(/^\s*\[([^\]\n]+)\]\s*:?\s*/); return h && N.indexOf(h[1]) >= 0 ? [h[1], l.slice(h[0].length)] : null; }).filter(Boolean) : [["elle", t]];
-      parts.forEach(([n, x]) => { grip(out[n], x.replace(/\([^()]*\)|\[[^\]]*\]|«[^»]*»/g, ". "), i, true); if (out[n].apart === i && !N.length) { out.lui.s = []; } });
+      parts.forEach(([n, x]) => { grip(out[n], x.replace(/\([^()]*\)|\[[^\]]*\]|«[^»]*»/g, ". "), i, true); if (out[n].apart === i && !N.length) { out.lui.s = []; } if (out[n].shift === i && !N.length) out.lui.s = out.lui.s.filter((z) => z.fam !== "tete"); });
     });
     const last = list.length - 1; Object.keys(out).forEach((k) => { const H = out[k]; H.s = H.s.filter((z) => last - z.i <= 6); if (H.open && last - H.open.i > (H.open.done ? 1 : 3)) H.open = null; H.n = last; }); return out;
   }

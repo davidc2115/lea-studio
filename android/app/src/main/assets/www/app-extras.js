@@ -850,11 +850,30 @@ function imageErrorText(e, max) {
   return m.slice(0, max || 200);
 }
 /**
- * Correction des couleurs d'une illustration manga, dans l'app (testable ici, contrairement au code Android) :
- * la peau (zones claires et colorées, sans blancs/gris/vert) est ramenée vers une teinte de peau manga rosée
- * (Cb 117 / Cr 144) et une image sombre est éclaircie. Partant d'une cible, elle ne refait presque rien si l'image
- * est déjà juste. Renvoie { key, note } — la nouvelle clé remplace l'ancienne (fiche « Scène comprise » recopiée).
+ * Couleurs d'une illustration manga, dans l'app (testable ici, contrairement au code Android). Une image dont la peau a déjà une
+ * teinte naturelle n'est PAS touchée : l'ancienne version ramenait toutes les peaux vers la même teinte rosée, pixel par pixel ;
+ * elle refroidissait des images justes et transformait une image brûlée en peau lilas à liserés jaunes. Une vraie teinte est
+ * corrigée d'un seul décalage pour toute l'image. Une image brûlée par le serveur est laissée telle quelle, et c'est dit.
+ * Renvoie { key, note } — la nouvelle clé remplace l'ancienne (fiche « Scène comprise » recopiée).
  */
+/** Mesure et décision, sur des pixels RGBA : { note, dcb, dcr, gamma, lum } ; dcb = dcr = 0 et gamma = 1 : rien à faire. */
+function mangaColorPlan(px) {
+  let scb = 0, scr = 0, n = 0, sl = 0, nl = 0, colored = 0, green = 0, hot = 0, lilac = 0;
+  for (let i = 0; i < px.length; i += 8) {
+    const r = px[i], g = px[i + 1], b = px[i + 2], y = 0.299 * r + 0.587 * g + 0.114 * b; sl += y; nl++;
+    const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b, ch = Math.hypot(cb - 128, cr - 128);
+    if (ch > 60) hot++; if (y < 50 || y > 240 || ch <= 10) continue;
+    colored++; if (g > r + 12 && g > b + 12) { green++; continue; }
+    if (y > 95) { scb += cb; scr += cr; n++; if (cb > 130 && cr > 130) lilac++; }
+  }
+  const lum = sl / Math.max(1, nl), L = Math.round(lum), none = { dcb: 0, dcr: 0, gamma: 1, lum: L }; if (n < 1000) return Object.assign(none, { note: "🎨 couleurs d'origine" });
+  // Peau manga naturelle, claire ou foncée, au soleil ou à l'ombre : autour de Cb 110 / Cr 147
+  const mcb = scb / n - 110, mcr = scr / n - 147, d = Math.hypot(mcb, mcr), burnt = hot / Math.max(1, nl) > 0.3 || green / Math.max(1, colored) > 0.35 && (d > 14 || lilac / n > 0.25); // un jardin est vert sans être faux
+  if (burnt) return Object.assign(none, { note: "⚠️ couleurs brûlées par le serveur : touche 🔁 Refaire" });
+  const k = d > 18 ? (d - 9) / d * 0.85 : 0, c = (v) => Math.max(-30, Math.min(30, v)), dark = lum < 65;
+  if (!k && !dark) return Object.assign(none, { note: "🎨 couleurs d'origine" });
+  return { dcb: c(mcb * k), dcr: c(mcr * k), gamma: dark ? Math.max(0.65, Math.log(85 / 255) / Math.log(Math.max(8, lum) / 255)) : 1, lum: L, note: (k ? "🎨 teinte corrigée" : "🎨 image éclaircie") + " (lum. " + L + ")" };
+}
 async function leaFixMangaColors(key, charId) {
   const A = window.LeaAndroid;
   if (!key || String(key).indexOf("gallery:") !== 0 || !A || !A.loadGalleryImage || !A.saveGalleryImage) return { key, note: "" };
@@ -865,53 +884,19 @@ async function leaFixMangaColors(key, charId) {
     const w = img.naturalWidth, h = img.naturalHeight;
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
     const cx = cv.getContext("2d"); cx.drawImage(img, 0, 0);
-    const id = cx.getImageData(0, 0, w, h), px = id.data;
-    let scb = 0, scr = 0, n = 0, sl = 0, nl = 0;
-    for (let i = 0; i < px.length; i += 8) {
-      const r = px[i], g = px[i + 1], b = px[i + 2], y = 0.299 * r + 0.587 * g + 0.114 * b;
-      sl += y; nl++;
-      if (y <= 95 || y >= 235 || (g > r + 8 && g > b + 8)) continue;
-      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-      if (Math.hypot(cb - 128, cr - 128) <= 6) continue;
-      scb += cb; scr += cr; n++;
-    }
-    const lum = sl / Math.max(1, nl);
-    let dcb = 0, dcr = 0, mcb = 128, mcr = 128;
-    if (n >= 1000) {
-      mcb = scb / n; mcr = scr / n;
-      const k = lum < 100 ? 0.5 : 0.8; // image sombre : décalage plus doux (sinon elle virait au brun-orangé)
-      if (Math.hypot(mcb - 117, mcr - 144) >= 7) {
-        dcb = Math.max(-40, Math.min(40, (mcb - 117) * k));
-        dcr = Math.max(-40, Math.min(40, (mcr - 144) * k));
-      }
-    }
-    const dark = lum < 100;
-    if (!dcb && !dcr && !dark) return { key, note: "🎨 couleurs déjà justes" };
-    const gamma = dark ? Math.max(0.55, Math.min(1, Math.log(110 / 255) / Math.log(Math.max(5, lum) / 255))) : 1;
-    const lut = new Float32Array(256);
-    for (let v = 0; v < 256; v++) lut[v] = 255 * Math.pow(v / 255, gamma);
+    const id = cx.getImageData(0, 0, w, h), px = id.data, P = mangaColorPlan(px), note = P.note;
+    if (!P.dcb && !P.dcr && P.gamma === 1) return { key, note };
     for (let i = 0; i < px.length; i += 4) {
-      const r = px[i], g = px[i + 1], b = px[i + 2];
-      const y = lut[Math.max(0, Math.min(255, Math.round(0.299 * r + 0.587 * g + 0.114 * b)))];
-      const y0 = 0.299 * r + 0.587 * g + 0.114 * b;
-      const cb0 = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr0 = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-      // Décalage dosé pixel par pixel : plein sur la peau, nul sur les blancs, gris et noirs (un t-shirt blanc virait
-      // au gris-cyan, les tétons au bleu) et sur les couleurs éloignées de la peau (jean, plantes, murs)
-      let w = 0;
-      if (dcb || dcr) {
-        const ch = Math.hypot(cb0 - 128, cr0 - 128), ds = Math.hypot(cb0 - mcb, cr0 - mcr);
-        w = Math.max(0, Math.min(1, (ch - 5) / 10)) * Math.max(0, Math.min(1, 1 - (ds - 10) / 22)) *
-          Math.max(0, Math.min(1, (240 - y0) / 25)) * Math.max(0, Math.min(1, (y0 - 30) / 30));
-      }
-      const cb = cb0 - dcb * w - 128;
-      const cr = cr0 - dcr * w - 128;
+      const r = px[i], g = px[i + 1], b = px[i + 2], y0 = 0.299 * r + 0.587 * g + 0.114 * b, y = 255 * Math.pow(y0 / 255, P.gamma);
+      // Le même décalage partout (pas de liseré), adouci vers le blanc et le noir purs
+      const e = Math.max(0, Math.min(1, (250 - y0) / 40)) * Math.max(0, Math.min(1, y0 / 40));
+      const cb = -0.168736 * r - 0.331264 * g + 0.5 * b - P.dcb * e, cr = 0.5 * r - 0.418688 * g - 0.081312 * b - P.dcr * e;
       px[i] = y + 1.402 * cr; px[i + 1] = y - 0.344136 * cb - 0.714136 * cr; px[i + 2] = y + 1.772 * cb;
     }
     cx.putImageData(id, 0, 0);
     const out = cv.toDataURL("image/jpeg", 0.93);
     const nk = A.saveGalleryImage(charId, out);
     if (!nk || String(nk).indexOf("gallery:") !== 0) return { key, note: "🎨 correction non enregistrée" };
-    const note = (dcb || dcr ? "🎨 couleurs corrigées" : "🎨 image éclaircie") + " (lum. " + Math.round(lum) + ")";
     try { window.leaSaveImgMeta(nk, Object.assign({}, imgMeta(key) || {}, { wb: note })); } catch (_) {}
     try { if (A.deleteGalleryImage) A.deleteGalleryImage(key); } catch (_) {}
     return { key: nk, note };

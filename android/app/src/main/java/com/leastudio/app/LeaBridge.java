@@ -1394,8 +1394,7 @@ public class LeaBridge {
                     } else {
                         inboxAdd(id, charId, kind, key, faceFixed, metaOut);
                         // Duo manga : nombre de femmes retouchées d'après leur fiche, visible dans la notification
-                        String wbNote = anime ? " · " + (LAST_WB.get() != null ? LAST_WB.get() : "🎨 non appliquée") + (usedModel.isEmpty() ? "" : " · " + usedModel) : "";
-                        LAST_WB.set(null);
+                        String wbNote = anime && !usedModel.isEmpty() ? " · " + usedModel : "";
                         GenService.notifyFinished(ctx, id, charId, (duoTried[0] ? label + " · retouche " + duoDone[0] + "/2" : label) + wbNote, kind, galleryFile(key), null);
                     }
                     if (later) faceLater(key, cover, prompt2, charId, label, hordeKey, registered, strength2, faceXl);
@@ -2516,8 +2515,7 @@ public class LeaBridge {
     /** Une génération AI Horde complète (soumission, file, téléchargement) ; renvoie la clé gallery:… */
     /** Worker dont la liste de mots a censuré (« nsfw ») la dernière image manga ; vide pour toute autre raison (csam compris). */
     private static final ThreadLocal<String> LAST_NSFW_CENSOR_WORKER = new ThreadLocal<>();
-    /** Résultat de la dernière balance des blancs (affiché dans la notification « Image prête »). */
-    private static final ThreadLocal<String> LAST_WB = new ThreadLocal<>();
+    /** Worker qui a fait la dernière image (pour l'éviter quand ses couleurs sont faussées). */
     private static final ThreadLocal<String> LAST_WORKER = new ThreadLocal<>();
 
     /**
@@ -2538,7 +2536,7 @@ public class LeaBridge {
             int[] px = new int[w * h];
             bmp.getPixels(px, 0, w, 0, 0, w, h);
             bmp.recycle();
-            long colored = 0, green = 0, n = 0; double scb = 0, scr = 0;
+            long colored = 0, green = 0, n = 0, lilac = 0; double scb = 0, scr = 0;
             for (int c : px) {
                 int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
@@ -2547,12 +2545,13 @@ public class LeaBridge {
                 if (Math.hypot(cb - 128, cr - 128) <= 10) continue;
                 colored++;
                 if (g > r + 12 && g > b + 12) { green++; continue; }
-                if (y > 95) { scb += cb; scr += cr; n++; }
+                if (y > 95) { scb += cb; scr += cr; n++; if (cb > 130 && cr > 130) lilac++; }
             }
             if (colored < 2000) return "";
             double gf = green / (double) colored;
-            double dist = n > 500 ? Math.hypot(scb / n - 117, scr / n - 144) : 0;
-            if (gf > 0.25) return "teinte verte " + Math.round(gf * 100) + " %";
+            double dist = n > 500 ? Math.hypot(scb / n - 110, scr / n - 147) : 0;
+            // Un jardin est vert sans que l'image soit fausse : il faut aussi que la peau ne soit pas naturelle, ou à moitié lilas
+            if (gf > 0.25 && (dist > 14 || n > 500 && lilac / (double) n > 0.25)) return "teinte verte " + Math.round(gf * 100) + " %";
             if (dist > 26) return "peau teintée (écart " + Math.round(dist) + ")";
             return "";
         } catch (Throwable t) { return ""; }
@@ -2563,87 +2562,6 @@ public class LeaBridge {
      * On redemande la même image en évitant ce worker, deux fois au plus, comme le conseille la FAQ d'AI Horde.
      * Le prompt n'est jamais modifié, et une censure « csam » (anti-mineurs) n'est jamais retentée.
      */
-    /**
-     * Balance des blancs automatique des illustrations manga : le modèle baignait souvent les scènes (surtout de nuit)
-     * dans une teinte bleue, violette ou jaune-verte, malgré le prompt. Repère : la PEAU (zones claires), pas la moyenne
-     * de l'image — un fond vert et une peau mauve s'équilibraient en moyenne et l'image passait pour neutre. Si la teinte
-     * des zones claires (chrominance Cb/Cr) sort de la plage d'une peau naturelle, toute l'image est décalée juste assez
-     * pour l'y ramener (40 au plus) ; une image très sombre est un peu éclaircie. Peau déjà naturelle : image inchangée.
-     * Testé sur des scènes bleue, violette, jaune-verte, mauve et neutre. En cas d'erreur, l'image reste telle quelle.
-     */
-    private void neutralizeColorCast(String key) {
-        // Version 3 (testée hors ligne sur 8 scènes réelles) : la peau (zones claires et colorées, sans blancs, gris ni
-        // vert) est ramenée vers une teinte de peau manga rosée (Cb 117 / Cr 144) — l'ancienne plage acceptait une peau
-        // gris lavande ; plus de réduction de saturation (elle grisait la peau) ; image sombre éclaircie.
-        try {
-            LAST_WB.set(null);
-            File f = galleryFile(key);
-            if (f == null || !f.exists()) { LAST_WB.set("🎨 fichier introuvable"); return; }
-            android.graphics.BitmapFactory.Options op = new android.graphics.BitmapFactory.Options();
-            op.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
-            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), op);
-            if (bmp == null) { LAST_WB.set("🎨 image illisible"); return; }
-            int w = bmp.getWidth(), h = bmp.getHeight();
-            int[] px = new int[w * h];
-            bmp.getPixels(px, 0, w, 0, 0, w, h);
-            bmp.recycle();
-            double scb = 0, scr = 0, sl = 0; long n = 0, nl = 0;
-            for (int i = 0; i < px.length; i += 2) {
-                int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-                double y = 0.299 * r + 0.587 * g + 0.114 * b;
-                sl += y; nl++;
-                if (y <= 95 || y >= 235) continue;
-                if (g > r + 8 && g > b + 8) continue; // vert dominant : jamais de la peau
-                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
-                if (Math.hypot(cb - 128, cr - 128) <= 6) continue; // blancs et gris (draps, murs, vêtements)
-                scb += cb; scr += cr; n++;
-            }
-            double lum = sl / Math.max(1, nl);
-            double dcb = 0, dcr = 0;
-            if (n >= 1000) {
-                double mcb = scb / n, mcr = scr / n;
-                double k = lum < 100 ? 0.5 : 0.8;
-                if (Math.hypot(mcb - 117, mcr - 144) >= 7) { dcb = clampD((mcb - 117) * k, -40, 40); dcr = clampD((mcr - 144) * k, -40, 40); }
-            }
-            boolean dark = lum < 100;
-            if (dcb == 0 && dcr == 0 && !dark) { LAST_WB.set("🎨 couleurs déjà justes"); return; }
-            double gamma = dark ? clampD(Math.log(110 / 255.0) / Math.log(Math.max(5, lum) / 255.0), 0.55, 1.0) : 1.0;
-            int[] ylut = new int[256];
-            for (int v = 0; v < 256; v++) ylut[v] = (int) Math.round(255 * Math.pow(v / 255.0, gamma));
-            for (int i = 0; i < px.length; i++) {
-                int c = px[i], r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
-                double y = 0.299 * r + 0.587 * g + 0.114 * b;
-                double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b - dcb;
-                double cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b - dcr;
-                double yy = ylut[(int) Math.max(0, Math.min(255, Math.round(y)))];
-                int R = (int) Math.round(yy + 1.402 * (cr - 128));
-                int G = (int) Math.round(yy - 0.344136 * (cb - 128) - 0.714136 * (cr - 128));
-                int B = (int) Math.round(yy + 1.772 * (cb - 128));
-                px[i] = (c & 0xff000000) | (Math.max(0, Math.min(255, R)) << 16) | (Math.max(0, Math.min(255, G)) << 8) | Math.max(0, Math.min(255, B));
-            }
-            android.graphics.Bitmap outBmp = android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888);
-            File tmp = new File(f.getAbsolutePath() + ".tmp");
-            FileOutputStream fos = new FileOutputStream(tmp);
-            outBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 93, fos);
-            fos.close();
-            outBmp.recycle();
-            boolean ok = false;
-            if (tmp.length() > 1000) {
-                ok = tmp.renameTo(f);
-                if (!ok) {
-                    try (FileInputStream in = new FileInputStream(tmp); FileOutputStream o2 = new FileOutputStream(f)) {
-                        byte[] buf = new byte[65536]; int rd; while ((rd = in.read(buf)) > 0) o2.write(buf, 0, rd);
-                        ok = true;
-                    } catch (Exception copyErr) { ok = false; }
-                    tmp.delete();
-                }
-            }
-            LAST_WB.set(ok ? (dcb != 0 || dcr != 0 ? "🎨 couleurs corrigées" : "🎨 image éclaircie") : "🎨 correction non enregistrée");
-        } catch (Throwable t) {
-            LAST_WB.set("🎨 correction impossible : " + String.valueOf(t.getClass().getSimpleName()));
-        }
-    }
-    private static double clampD(double v, double lo, double hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
     private String hordeAnimeBlocking(String prompt, String charId, String cid, String ref, String hordeKey, boolean registered, double strength, HordeProgress prog) throws Exception {
         StringBuilder skip = new StringBuilder();
@@ -2654,7 +2572,7 @@ public class LeaBridge {
             try {
                 String key = hordeGenerateBlocking((skip.length() > 0 ? "[[skipworker:" + skip + "]] " : "") + (noWai ? "[[nowai]] " : "") + prompt, charId, cid, ref, hordeKey, registered, strength, prog);
                 // Teinte trop forte pour être corrigée : une seule nouvelle image, sur un autre serveur (et sans WAI si possible)
-                // (une nouvelle image = une nouvelle attente : seulement s'il reste assez de temps, sinon les couleurs sont corrigées ici)
+                // (une nouvelle image = une nouvelle attente : seulement s'il reste assez de temps)
                 String cast = colorRetried || hordeLeft() < 8 * 60 * 1000L ? "" : colorCastProblem(key);
                 if (!cast.isEmpty()) {
                     colorRetried = true;
@@ -2666,7 +2584,8 @@ public class LeaBridge {
                     attempt--;
                     continue;
                 }
-                neutralizeColorCast(key);
+                // La correction des couleurs se fait une seule fois, dans l'application (leaFixMangaColors) : appliquée ici aussi,
+                // elle refroidissait des images justes et abîmait celles qui étaient déjà teintées.
                 return key;
             } catch (Exception e) {
                 String w = LAST_NSFW_CENSOR_WORKER.get();
@@ -2889,6 +2808,8 @@ public class LeaBridge {
                 // 24 pas (dpmpp_2m karras converge avant) : travail plus court pour le worker, coût en kudos plus bas
                 params.put("steps", fastMode ? 18 : 24); params.put("cfg_scale", animeMode ? 5.0 : 5.5); // manga : 6 « brûlait » les couleurs
                 params.put("clip_skip", animeMode ? 2 : 1);
+                // Manga : réglages donnés par l'auteur de WAI (Euler a, 15 à 30 pas, CFG 5 à 7)
+                if (animeMode) { params.put("sampler_name", "k_euler_a"); params.put("karras", false); if (!fastMode) params.put("steps", 26); }
                 // Jamais de retouche CodeFormers en HD : la machine la plus rapide du réseau (près de la moitié des images) refuse
                 // toute demande avec retouche. Le visage est refait ensuite en gros plan.
                 params.remove("post_processing"); params.remove("facefixer_strength");
