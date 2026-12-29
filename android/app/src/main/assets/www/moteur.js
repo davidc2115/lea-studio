@@ -271,7 +271,7 @@
   /** Note de fin : dit où on en est après la fin, et par quoi la vie revient. */
   function afterglow(x) {
     const n = x.after ? x.after.n : -1, G = !!x.members, lui = x.woman ? "elle" : "il"; if (n < 0 || n > 8) return "";
-    if (n === 0) return G ? "Le plaisir passe dans cette réponse, puis tout retombe : les corps se relâchent, les souffles reviennent. Aucune ne relance ni n'annonce une suite." : "Le plaisir passe dans cette réponse, puis tout retombe : ton corps se relâche, ton souffle revient. Tu ne relances rien et tu n'annonces pas de suite.";
+    if (n === 0) return G ? "Le plaisir passe dans cette réponse, puis tout retombe : les corps se relâchent, les souffles reviennent. Aucune ne relance ni n'annonce une suite." : (x.after.both ? "Vous jouissez tous les deux, il vient de l'écrire. Ta réponse s'ouvre sur ce moment, vécu dans ton corps à toi" : "Le plaisir passe dans cette réponse, et elle s'ouvre là-dessus : ce que tu sens au moment où ça lui arrive") + ", avant la moindre parole. Puis tout retombe : ton corps se relâche, ton souffle revient, et tu restes un instant contre " + (x.woman ? "elle" : "lui") + ". Tu ne relances rien et tu n'annonces pas de suite.";
     if (n > 5) return "";
     const e = x.etat || {}, S = (Array.isArray(e.suspens) ? e.suspens : []).filter((k) => !CRU.test(fold(k)) && !RELANCE.test(fold(k))), k = (x.turns.length + n) % OUT.length, sujet = S.length && n % 2 === 0 ? "ce qui restait en suspens entre vous (" + one(S[S.length - 1]) + ")" : OUT[k].replace("sur lui", x.woman ? "sur elle" : "sur lui");
     return "Le moment intime est fini" + (n === 1 ? ", vous venez à peine de reprendre votre souffle" : "") + ". Cette réponse se passe après, et " + (G ? "elles restent elles-mêmes" : "tu restes toi-même") + " : " + (n === 1 ? "un mot vrai sur ce qui vient de se passer, puis " : "") + "le reste de la vie revient, par exemple " + sujet + ". S" + (x.woman ? "i elle" : "'il") + " plaisante sur une suite, " + (G ? "elles en rient" : "tu en ris") + " et " + (G ? "elles passent" : "tu passes") + " à autre chose : pas d'avance, pas de promesse, rien de cru. S" + (x.woman ? "i elle" : "'il") + " en a vraiment envie à nouveau, " + lui + " le montrera.";
@@ -362,7 +362,7 @@
     let H; try { H = S.hands(x.messages, { names: N }); } catch (_) { return null; }
     const ok = (z) => x.frank || !z.hot, two = (l) => l.map((z, i) => (l.length === 2 ? (i ? "l'autre " : "l'une ") : "") + S.place(z, z._w)).join(", "), de = (n) => (/^[AEIOUYHÀ-Ý]/.test(n) ? "d'" : "de ") + n, last = String((x.messages.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "");
     // Retournée, ou soulevée : les mains d'avant ne sont plus où elles étaient
-    if (!G && x.poseAge < 90) { const old = (k) => (z) => H[k].n - z.i <= x.poseAge; if (/^(?:derriere|cuillere)$/.test(x.pose)) H.elle.s = H.elle.s.filter(old("elle")).filter((z) => !/dos|torse|epaule|ventre|pector|poitrine/.test(z.w || z.k)); if (/^(?:portee|mur)$/.test(x.pose)) { H.elle.s = H.elle.s.filter(old("elle")); H.lui.s = H.lui.s.filter(old("lui")); } }
+    if (!G && x.poseAge < 90) { const old = (k) => (z) => H[k].n - z.i <= x.poseAge; if (/^(?:derriere|cuillere)$/.test(x.pose)) H.elle.s = H.elle.s.filter(old("elle")).filter((z) => !/dos|torse|epaule|ventre|pector|poitrine|cuisse|taille|visage|joue/.test(z.w || z.k)); if (/^(?:portee|mur)$/.test(x.pose)) { H.elle.s = H.elle.s.filter(old("elle")); H.lui.s = H.lui.s.filter(old("lui")); } }
     // En elle, ce n'est plus la main du personnage qui le tient
     if (!G && x.act === "pénétration") { H.elle.s = H.elle.s.filter((z) => z.k !== "sexe"); if (H.elle.open && H.elle.open.i < H.elle.n) H.elle.open = null; }
     const his = H.lui.s.filter(ok).map((z) => Object.assign({}, z, { _w: G ? z.to || "" : "" })).filter((z) => !G || z._w), out = [], go = []; let hot = false;
@@ -492,7 +492,10 @@
   // « Quel est ce pari ? », « Le nom ? » : « tu l'auras quand tu auras fini », puis « le vrai nom… », et on ne le savait jamais (Kenza Guillot, 29/12)
   const ASKW = /(?<![a-z])(?:quel(?:le)?s?|quoi|pourquoi|comment|qui (?:est|c'est|t|a|etait)|quand (?:est|tu|on)|ou (?:est|tu|on|ca|c'est)|combien|lequel|laquelle|lesquel(?:le)?s|qu'est[- ]ce|c'est[- ]?a[- ]?dire|raconte|explique|dis[- ]moi)(?![a-z])/;
   function question(text, prev) {
-    const raw = bare(text).replace(/\*[^*]*\*|\([^()]*\)|\[[^\]]*\]/g, " . ").replace(/[’‘]/g, "'"), S = (raw.match(/[^.!?…\n]+[.!?…]*/g) || []).map((z) => one(z)).filter((z) => words(z));
+    const raw = bare(text).replace(/\*[^*]*\*|\([^()]*\)|\[[^\]]*\]/g, " . ").replace(/[’‘]/g, "'").replace(/\s+/g, " ");
+    // « … tu as aimé ça n'est ce pas » : une question sans point d'interrogation, au bout d'une longue phrase
+    { const m = raw.match(/(?<![\wÀ-ÿ])((?:tu|t'as|t'es|ça|c'est|on)(?![\wÀ-ÿ])[^,.!?]{3,60}?)[ ,]+(?:n'est[- ]ce pas|hein|pas vrai|non|tu ne trouves pas)\s*[?.!]*\s*$/i); if (m && words(m[1]) >= 2) { const k = m[1].split(/ (?=(?:tu|t'as|t'es|ça|c'est|on) )/i).pop(); return one(k) + " ?"; } }
+    const S = (raw.match(/[^.!?…\n]+[.!?…]*/g) || []).map((z) => one(z)).filter((z) => words(z));
     const own = new Set((fold((bare(prev || "").match(/«[^»]*»/g) || []).join(" ")).match(/[a-z]{3,}/g) || []).filter((w) => !SW.test(w)));
     const q = S.filter((z) => { const f = fold(z); if (!/\?/.test(z) && /^(?:[a-z']+ )?(?:je (?:ne |n')?(?:sais|vois|comprends|me demande|t'explique|te raconte)|comment tu es)(?![a-z])/.test(f)) return false; if (/^(?:et )?si je (?:ne |n')?/.test(f.replace(/^et /, "et ")) && words(z) >= 4) return true; if (ASKW.test(f)) return /\?/.test(z) || /^(?:[a-z']+ ){0,4}(?:quel|quoi|pourquoi|comment|raconte|explique|dis[- ]moi|qu'est)/.test(f); return /\?/.test(z) && words(z) <= 4 && (f.match(/[a-z]{3,}/g) || []).some((w) => own.has(w)); }).pop();
     return q ? q.replace(/^(?:(?:ah|oh|eh|et|bah|ben|bon|oui|ouais|alors|mais|donc|hmm+)[ ,!]+)+/i, "").replace(/[ ,]*(?:dis|raconte|explique)[- ]moi(?=\s*\??\s*$)/i, "").replace(/\s+,/g, ",").replace(/\s*\?/g, " ?").replace(/[\s,.]+$/, "") : "";
@@ -599,7 +602,7 @@
     const l = []; out.forEach((m) => { const p = l[l.length - 1]; if (p && p.role === m.role) p.content += "\n" + m.content; else l.push(Object.assign({}, m)); });
     // Ses propres rappels de posture sortent de ce qu'il relit : il les imitait, et chaque réponse s'allongeait
     const full = l.map((m) => m.content), G = !!x.members, big = G && x.members.length > 2;
-    l.forEach((m) => { if (m.role === "assistant") { m.content = quoted(m.content); if (!x.members && !x.woman) m.content = herName(m.content); if (!x.members) m.content = third2(accords(slips(ownName(m.content, x.first, x.user, x.woman))), { first: x.first, others: x.absents || [] }); } });
+    l.forEach((m) => { if (m.role === "assistant") { m.content = quoted(m.content); if (!x.members && !x.woman) m.content = herName(m.content); if (m.ix) m.content = qui(m.content, Object.assign(quiOf(x), { pose: "" })); if (!x.members) m.content = third2(accords(slips(ownName(m.content, x.first, x.user, x.woman))), { first: x.first, others: x.absents || [] }); } });
     if (G) { const N = x.members.map((p) => p.first); l.forEach((m, i) => { if (m.role === "assistant") { try { m.content = layout(m.content, N, i === 0 && m.ix === 0) || m.content; } catch (_) {} } }); }
     if (!G) { let k = 0, quiet = false; l.forEach((m, i) => { if (m.role !== "assistant" || i < 2 || !DARE.test(fold(speech(m.content)))) { if (m.role === "assistant") quiet = false; return; } if (k++ < 1) return; const o = undare(m.content, 18, !quiet); quiet = !/«/.test(o); m.content = o; }); }
     l.forEach((m, i) => { if (m.role !== "assistant" || i < 2) return; const past = full.slice(0, i).filter((t, k) => l[k].role === "assistant"); try { m.content = tighten(m.content, { past, said: full[i - 1] || "", max: G ? (big ? 170 : 135) : 115, group: G }) || m.content; m.content = lean(m.content, past) || m.content; } catch (_) {} });
@@ -611,10 +614,16 @@
    *       start, startAt, place, etat, mem, memFor, refus[], messages, lastMark, position, act, wearHer, wearHim, away, sms, stage,
    *       tender, frank, kinDuo, tipsy, adult, members[], between, story, long(before) }
    */
+  /** Ce que « qui est qui » doit savoir de cette conversation (qui-est-qui.js). */
+  function quiOf(x) {
+    return { role: x.role || "", first: x.first || "", user: x.user || "", woman: !!x.woman, group: !!x.members, sheet: x.sheet || "", said: (x.messages || []).filter((m) => m.role === "user").slice(-6).map((m) => bare(m.content)).join(" . "), pose: x.pose || "", others: x.absents || [], tu: !x.members && tutoie(x.messages || []) };
+  }
+  const qui = (t, o) => { try { return window.leaQui && o ? window.leaQui.fix(t, o) : t; } catch (_) { return t; } };
   function build(x) {
     const r = room(x.eng), L = [], G = !!x.members, him = x.user, il = x.woman ? "elle" : "il"; x.lite = r.lite; try { x.ghosts = ghosts(x); } catch (_) { x.ghosts = []; } x.turns = turns(x);
     L.push(G ? "Tu écris avec " + him + " une fiction interactive en français, réservée aux adultes. " + him + " joue son propre personnage. Toi, tu fais vivre " + et(x.members.map((p) => p.first)) + " : " + NB[x.members.length] + " femmes bien différentes, qu'on reconnaît à leur voix. Chacune raconte ce qu'elle fait et ce qu'elle dit, à la première personne, dans son propre passage."
       : "Tu écris avec " + him + " une fiction interactive en français, réservée aux adultes. " + him + " joue son propre personnage. Toi, tu es " + x.name + " : tu parles et tu agis à la première personne, tu t'adresses à " + him + " en « tu », et tu fais vivre tout ce qui vous entoure.");
+    if (!x.cue) L[0] += " Chaque message porte le nom de celui qui parle : après « " + him + " : », « je » c'est " + him + (G ? "." : " ; après « " + x.first + " : », « je » c'est toi, et ta réponse commence ainsi.");
     L.push(G ? cast(x) : sheet(x));
     L.push("# " + him + "\n" + ((x.woman ? "C'est une femme" : "C'est un homme") + (x.woman ? " : tout s'accorde au féminin." : " : tout s'accorde au masculin.")) + (x.profile && x.profile.length ? "\n" + x.profile.join("\n") : ""));
     // Groupes : le scénario de départ EST le premier message ; donné deux fois, ses répliques revenaient dans les réponses
@@ -647,6 +656,9 @@
       N.push("[" + (G ? "La suite, à partir de ce que " + him + " vient d'écrire : " + turnOrder(x) : "À toi, " + x.first + (who ? " (" + who + ")" : "") + " : ta réponse à ce que " + him + " vient d'écrire, en lui disant « tu »") + " ; " + len + (th ? " ; " + th : "") + (v ? " ; " + v : "") + ".]");
       end.content += "\n\n" + N.join("\n");
     }
+    // Chaque message porte le nom de qui parle : sans lui, « je » change de propriétaire d'un message à l'autre, et au bout de quelques tours
+    // le modèle finit par parler avec les mots du joueur
+    if (!x.cue) T.forEach((m) => { if (m.role === "user") m.content = him + " : " + m.content; else if (!G) m.content = x.first + " : " + m.content; });
     return { system: L.filter(Boolean).join("\n\n"), messages: T };
   }
 
@@ -880,7 +892,7 @@
     if (o.after > 0 && o.after <= 8 && RELANCE.test(fold(t))) { let said = (t.match(/«[^»]*»/g) || []).join(" ").split(/[.!?…]+/).filter((z) => words(z)).length, left = words(t);
       t = t.replace(/«[^»]*»|[^.!?…*«»()\[\]\n]+[.!?…]*/g, (g) => (/^«/.test(g) ? "« " + g.slice(1, -1).replace(/[^.!?…]+[.!?…]*/g, (z) => { if (!RELANCE.test(fold(z)) || said < 2 || left - words(z) < 14) return z; said--; left -= words(z); return ""; }).trim() + " »" : RELANCE.test(fold(g)) && left - words(g) >= 14 ? (left -= words(g), "") : g)); }
     if (!G) t = ownName(t, o.first, o.user, o.woman); else t = t.split("\n").map((l) => { const w = (l.match(/^\s*\[([^\]\n]+)\]/) || [])[1]; return w && o.names.includes(w) ? ownName(l, w, "", o.woman) : l; }).join("\n");
-    if (!G) t = third2(t, o); if (!G && !o.woman) t = herName(t); if (!G) t = named(t, o.past, o.user); if (!G && o.last) t = mirror(parrot(t, o.last), o.last);
+    if (!G && !o.woman) t = herName(t); t = qui(t, o.qui); if (!G) t = third2(t, o); if (!G) t = named(t, o.past, o.user); if (!G && o.last) t = mirror(parrot(t, o.last), o.last);
     if (!G && !o.woman) t = hisPart2(t, (o.others || []).concat(o.first || "", o.name || ""));
     if (!G && o.last) t = swapBody(t, o.last); if (!G && o.act) t = whose(t, o.act); if (!G && o.pose) t = reach(t, o.pose, o.last);
     t = felt(accords(slips(t))); if (!G && o.tu) t = toTu(t);
@@ -888,6 +900,10 @@
     if (G) { t = spoken(t, o.names); try { t = layout(t, o.names) || t; } catch (_) {} }
     if (!G) t = t.replace(/([^\s«])[ \t]*»[ \t]*«[ \t]*(?=[^»\n]*»)/g, "$1 ");
     if (o.said != null) t = hisOwn(t, o.said);
+    // La même phrase, en plus court, deux réponses de suite (« Mon peignoir s'ouvre, et je retiens un grognement. « Doucement, mon neveu. » »)
+    if (!G && (o.past || []).length) { const P = o.past.slice(-2).map((k) => bare(k)), B = P.flatMap((k) => sents(k.replace(/[«»*()]/g, "\n")).map((z) => new Set(keyOf(z).split(" ").filter(Boolean)))), said = new Set(P.flatMap((k) => sents((k.match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).map(keyOf))); let left = words(t), sp = sents((t.match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).filter((z) => words(z)).length;
+      t = t.replace(/«[^»]*»|[^.!?…\n*«»()\[\]]+[.!?…]*/g, (s) => { const n = words(s); if (/^«/.test(s)) { const k = s.slice(1, -1).replace(/[^.!?…]+[.!?…]*/g, (z) => { const w = words(z); if (w < 2 || !said.has(keyOf(z)) || sp < 2 || left - w < 16) return z; sp--; left -= w; return ""; }).trim(); return k ? "« " + k + " »" : ""; }
+        const w = keyOf(s).split(" ").filter(Boolean); if (w.length < 6 || left - n < 16 || !B.some((b) => w.filter((z) => b.has(z)).length / w.length >= 0.9)) return s; left -= n; return ""; }).replace(/\*\s*\*/g, "").replace(/ {2,}/g, " ").replace(/^[ \t]+/gm, ""); }
     // Phrases déjà servies
     const dup = repeats(o.past), total = words(t); let left = total;
     t = t.replace(/[^.!?…\n*«»()\[\]]+[.!?…]+/g, (s) => { if (!dup(s) || left - words(s) < Math.max(25, total * 0.5)) return s; left -= words(s); return ""; });
@@ -902,6 +918,8 @@
     if (G) { const l = t.split("\n"), big = o.names.length > 2, max = big ? 150 : 120, w = (k) => (k.match(/^\s*\[([^\]\n]+)\]/) || [])[1]; while (l.length > 2 && words(l.join(" ")) > max && w(l[l.length - 1]) && l.slice(0, -1).some((k) => w(k) === w(l[l.length - 1])) && new Set(l.slice(0, -1).map(w).filter(Boolean)).size > 1) l.pop(); t = l.join("\n"); }
     // Réplique annoncée puis coupée (« Estelle ricane, pour marquer le rythme : »)
     t = t.replace(/\s*:(\s*\*?)\s*$/, ".$1");
+    // « sur la tienne.La chambre est calme » : l'espace perdu en recollant deux morceaux
+    t = t.replace(/([a-zà-ÿ][.!?…])(?=[A-ZÀ-Ý][a-zà-ÿ' ])/g, "$1 ");
     t = t.replace(/\*([^*]*)\*/g, (m, i) => (/[A-Za-zÀ-ÿ0-9]/.test(i) ? m : /\n/.test(i) ? "\n" : "")).replace(/«[\s,.!?…]*»|\([\s,.!?…]*\)/g, "").replace(/^\s*\[[^\]\n]+\] :\s*$/gm, "").replace(/[ \t]+([.,…)])/g, "$1").replace(/([«(])[ \t]{2,}/g, "$1 ").replace(/[ \t]{2,}/g, " ").replace(/^[ \t]*[—–-][ \t]*$/gm, "").replace(/([*»)])[ \t]+[—–][ \t]*$/gm, "$1").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     return t;
   }
@@ -989,5 +1007,5 @@
   /** Qui a ouvert les dernières réponses, pour que ce ne soit pas toujours la même. */
   const opener = (t) => (String(t || "").match(/^\s*(?:\*[^*]*\*\s*)?\[([^\]\n]+)\]/) || [])[1] || "";
 
-  window.leaMoteur = { herName, named, mirror, climb, dares, undare, ghosts, unghost, stranger, owed, typed2: typed, unreach, reach, third2, parrot, question, answer, whose, hold, dropped, granted, undoubt, swapBody, seenBy, typed, echo, ownName, nearer, target, clauses, resaid, pets, accords, afterglow, calm, loops, move, lean, quoted, toTu, tutoie, MAN, passages, layout, tighten, size, tics, asked, grounded, realWear, build, archive, clean, mark, she, room, ROOM, kinDuo, rules, memory, scene, variety, turns, labels };
+  window.leaMoteur = { quiOf, bare, herName, named, mirror, climb, dares, undare, ghosts, unghost, stranger, owed, typed2: typed, unreach, reach, third2, parrot, question, answer, whose, hold, dropped, granted, undoubt, swapBody, seenBy, typed, echo, ownName, nearer, target, clauses, resaid, pets, accords, afterglow, calm, loops, move, lean, quoted, toTu, tutoie, MAN, passages, layout, tighten, size, tics, asked, grounded, realWear, build, archive, clean, mark, she, room, ROOM, kinDuo, rules, memory, scene, variety, turns, labels };
 })();
