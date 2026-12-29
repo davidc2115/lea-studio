@@ -336,6 +336,32 @@ test("« Nina perdre » (ni à perdre) : personne n'en fait un personnage ; il a
   assert.doesNotMatch(n1("non", "« Dis oui d'abord. »").note, /condition/); assert.doesNotMatch(n1("oui je veux bien un café", "« Si tu dis à quelqu'un que je suis là, je te tue. »").note, /condition/);
 });
 
+test("une scène intime avance : montée, sommet, suite ; le défi ne revient pas à chaque réponse (Josiane Michaud, 29/12, 10:07)", () => {
+  const c = by("au_ta_09"), { ctx } = world(() => "x"), M = ctx.leaMoteur, Z = ctx.leaScene, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t });
+  const go = (h, ch) => { const x = ctx.__x.moteurCtx(ch || c, h, ST, (ch || c).id, "nvidia"), q = M.build(x); return { x, q, note: q.messages[q.messages.length - 1].content }; };
+  const D = ["« Tu crois que ça va m'arrêter ? »", "« Tu penses vraiment que je vais me laisser faire ? »", "« Montre-moi ce que tu vaux vraiment. »", "« Je veux voir qui craque le premier. »", "« Tiens ta promesse jusqu'au bout. »", "« Tu crois que ta vitesse va m'avoir ? »"];
+  const H = [A(c.greeting), U("Oh oui Josiane"), A("*Je ris contre ta peau.* « Bonjour, toi. »"), U("puis je te soulève et te plaque alcontre le mur , ma queue en toi"), A("*Mon dos contre le mur, je m'accroche à tes épaules et je serre les jambes autour de ta taille.* " + D[0])];
+  const at = []; D.forEach((d, i) => { H.push(U("je continue , plus fort")); at.push(go(H)); H.push(A("*Je m'accroche à toi, le souffle court, et je bouge avec toi, les yeux fermés, le front posé contre ta tempe humide, pour la fois numéro " + i + ".* " + d)); });
+  // « Mon dos contre le mur » : toujours portée, pas « debout face à face »
+  at.forEach((k) => { assert.match(k.note, /il te porte|te portent/); assert.match(k.note, /En cours : pénétration/); assert.doesNotMatch(k.note, /debout tous les deux|ta bouche n'atteint pas/); });
+  // La montée, puis le sommet une seule fois, puis on repart
+  assert.match(at[1].note, /Ça monte en toi/); const top = at.map((k, i) => (/tu jouis dans cette réponse/.test(k.note) ? i : -1)).filter((i) => i >= 0); assert.equal(top.length, 1, "sommet demandé une fois : " + top); assert.ok(top[0] >= 2 && top[0] <= 5);
+  // Il l'écrit : elle ne passe plus à côté ; il en parle ou l'espère : non
+  const now = (u) => /vient d'écrire que tu jouis/.test(go(H.concat(U(u))).note);
+  for (const u of ["puis je reprends , te faisant hurler mon nom , sous ton orgasme", "je te sens jouir autour de moi", "je continue jusqu'à ton orgasme"]) assert.equal(now(u), true, u);
+  for (const u of ["je veux te faire jouir", "tu vas jouir ?", "je crois que tu es très proche de jouir", "pas avant que tu jouis", "je continue"]) assert.equal(now(u), false, u);
+  const after = go(H.concat(U("je continue , sous ton orgasme"), A("*Je crie ton nom, le front contre ton épaule.* « David… »"), U("je ralentis et je t'embrasse"))); assert.match(after.note, /Tu viens de jouir/); assert.equal(Z.state(H.concat(U("je jouis au fond de toi"))).phase, "climax");
+  // Le défi : signalé, allégé dans la réponse et dans ce que le modèle relit
+  assert.match(at[3].note, /mettent toutes au défi|tu jouis dans cette réponse/); assert.ok((JSON.stringify(go(H.concat(U("je continue"))).q.messages.slice(0, -1)).match(/Tu crois que|Tu penses|Montre-moi|qui craque/g) || []).length <= 4, "défis relus");
+  const past = H.filter((m) => m.role === "assistant").map((m) => m.content), cl = (t, p) => M.clean(t, { past: p, names: [], first: "Josiane", user: "David", fmt: (k) => k });
+  const r = "*Je me cambre contre toi, une main dans tes cheveux, et je laisse échapper un rire qui se brise avant la fin.* « Tu crois que tu vas gagner ? J'aime quand tu me regardes comme ça. » *Mes doigts serrent ton épaule plus fort que je ne le voulais.*";
+  assert.doesNotMatch(cl(r, past), /Tu crois que/); assert.match(cl(r, past), /J'aime quand tu me regardes comme ça/); assert.match(cl(r, past.slice(0, 2)), /Tu crois que/);
+  // Retournée : ses mains ne sont plus dans son dos à lui ; culotte écartée, pas remise
+  const t = go(H.concat(U("j'écarte ta culotte , puis je te retourne face au mur , et te prends par derrière"))); assert.match(t.note, /DERRIÈRE toi/); assert.doesNotMatch(t.note, /les tiennes : sur (?:le dos|les épaules) de David/); assert.match(t.note, /culotte \(écartée\)|^(?![\s\S]*culotte,)/);
+  // Moins de 21 ans ou lien du sang : rien de tout cela
+  for (const z of all.filter((k) => !(k.duo || []).length && (Number(k.age) < 21 || k.blood_relation === true)).slice(0, 60)) assert.doesNotMatch(go([A(z.greeting)].concat(H.slice(1), U("je continue , sous ton orgasme")), z).note, /tu jouis|Ça monte en toi|viens de jouir/, z.id);
+});
+
 test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
   const c = by("married_mere_de_ma_compagne_11"), ok = "*Je passe le seuil derrière toi et je pose mon manteau sur la chaise de l'entrée.*\n« Merci. Je n'en avais pas pour longtemps, enfin, je crois. »";
   const { ctx } = world(() => ok), real = ctx.fetch, seen = []; ctx.setTimeout = (f, ms) => setTimeout(f, ms >= 9000 && ms <= 9001 ? 60 : ms);

@@ -9698,7 +9698,9 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Journal de toute l'histoire, passages anciens dont il reparle : calculés sur le téléphone, aucun appel en plus
     x.long = (before, room) => { if (!window.leaLong) return ""; const q = said + " " + String((lastA && lastA.content) || "").replace(/\*[^*]*\*/g, " ").slice(0, 400);
       return window.leaLong.block(charId, rawMsgs, before, q, eng, { cap: room.long, recall: room.recall, size: room.size }).replace(/^JOURNAL DE TOUTE L'HISTOIRE \([^)]*\)\n/, duo ? "" : "(« Toi » = " + first + ", « Lui » = " + user + ")\n").replace(/PASSAGES ANCIENS LIÉS À CE QU'IL DIT \([^)]*\)/, "Mot pour mot, les passages dont " + (pw ? "elle" : "il") + " reparle :").replace(/(^|→ |- )Toi : /gm, duo ? "$1Elles : " : "$1Toi : "); };
-    x.acting = acting; x.pose = acting && sn ? sn.act === "cunni" ? "cunni" : sn.pos || "" : ""; x.moved = !!(sn && sn.fresh);
+    x.acting = acting; x.pose = acting && sn ? sn.act === "cunni" ? "cunni" : sn.pos || "" : ""; x.moved = !!(sn && sn.fresh); x.poseAge = sn && sn.i >= 0 ? sn.n - 1 - sn.i : 99;
+    // Où en est son plaisir à elle (moteur.js, climb)
+    x.heat = acting && sn && !pw ? { r: sn.r || 0, g: sn.g || 0, h: sn.h || 0, recv: !!sn.recv, now: sn.her >= 0 && sn.her === sn.n - 1, after: sn.her >= 0 && sn.her < sn.n - 1 && (sn.since2 || 0) <= 1 } : null;
     // Après : combien de réponses depuis la fin (0 : c'est maintenant que tout retombe)
     { let k = -1; for (let i = PH.length - 1; i >= 0 && /^(?:apres|climax)$/.test(PH[i]); i--) k = i; if (k >= 0) { x.after = { n: msgs.slice(k).filter((m) => m.role === "assistant").length }; } }
     // Son corps intime n'est donné qu'une fois la scène devenue intime : avant, le modèle trouvait moyen d'en parler
@@ -9714,7 +9716,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     x.sized = hot || /(?<![\wÀ-ÿ])(?:bonnet|soutien-gorge|poitrine|seins|quelle taille)(?![\wÀ-ÿ])/i.test(said);
     // Où l'on était, d'après les suivis du téléphone, quand le carnet n'a pas (encore) noté ce dernier message
     // (son message change la position : c'est lui qui fait foi. « Vous n'avez pas bougé » contredisait « puis je remonte pour capturer tes lèvres »)
-    const moved = /(?<![\wÀ-ÿ])(?:remont\w+|relèv\w+|relev\w+|soulèv\w+|soulev\w+|retourn\w+|plaqu\w+|port\w+ (?:jusqu|vers|sur)|allong\w+|couch\w+|assois|assied\w*|assis\w*|pench\w+|bascul\w+|à genoux|a genoux|quatre pattes|califourchon|lev(?:e|er)|debout|t'emmène|t'entraîne|change de position)(?![\wÀ-ÿ])/i.test(said);
+    const moved = /(?<![\wÀ-ÿ])(?:remont\w+|relèv\w+|relev\w+|soul[èe]v\w+(?! (?:l'une? de |une de )?(?:ta |tes |la )(?:jambes?|cuisses?|robe|jupe))|retourn\w+|plaqu\w+|port\w+ (?:jusqu|vers|sur)|allong\w+|couch\w+|assois|assied\w*|assis\w*|pench\w+|bascul\w+|à genoux|a genoux|quatre pattes|califourchon|lev(?:e|er)|debout(?! contre)|t'emmène|t'entraîne|change de position)(?![\wÀ-ÿ])/i.test(said);
     if (acting && !over && !pw) { try { const p = positionNow(msgs); if (p && p[2]) x.position = (window.leaScene.brief(sn) || String(p[2])).slice(0, 420); } catch (_) {}
       if (moved && /^Vous n'avez pas bougé/.test(x.position || "")) x.position = "";
       // « Tu es assise » alors qu'elle est debout, dos au mur, depuis le début
@@ -9777,6 +9779,9 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       // « ma jupe » relevé dans une réplique ne remplace pas la tenue entière (chemisier crème, jupe bleu marine)
       const base = dressed ? [] : K.startWear(c), seen = wr.elle.filter((z) => !base.some((b) => fold1(b).indexOf(fold1(z).split(" ")[0]) >= 0) && !(/^(?:haut|top)$/.test(fold1(z)) && base.concat(wr.elle).some((b) => /chemis|pull|t-shirt|tee-shirt|robe|debardeur|blouse|sweat|corsage/.test(fold1(b)))));
       const her = on(e.elle_porte, base.concat(seen), off), his = on(e.il_porte, wr.lui, hisOff), te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      // Écarté ou baissé sans être retiré : « j'écarte ta culotte », « je tire ton décolleté pour libérer tes seins »
+      if (acting) { const near = fold1(msgs.slice(-40).filter((m) => m.role === "user").map((m) => m.content).join(" . ")), put = (re, w) => { const k = her.findIndex((z) => re.test(fold1(z)) && !/\(/.test(z)); if (k >= 0) her[k] += " (" + w + ")"; };
+        if (/(?:ecart|pouss)\w* (?:ta |ton |la )(?:petite )?(?:culotte|string|tanga)/.test(near)) put(/culotte|string|tanga/, "écartée"); if (/(?:tir|baiss|ouvr|ecart|descend)\w* (?:ton |le )decollete|(?:liber|denud|sor[st])\w* tes seins/.test(near)) put(/robe|chemis|corsage|debardeur|nuisette|top|haut|blouse|t-shirt/, "ouverte en haut, seins nus"); }
       x.wearHer = [her.concat(te).join(", "), uniq(off).length ? "retiré : " + uniq(off).join(", ") : ""].filter(Boolean).join(" ; "); x.wearHim = [his.join(", "), uniq(hisOff).length ? "retiré : " + uniq(hisOff).join(", ") : ""].filter(Boolean).join(" ; ");
     } catch (_) {}
     return x;
