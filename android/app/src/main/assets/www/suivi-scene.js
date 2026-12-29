@@ -342,7 +342,7 @@
   const LOW = "pantalon|jean|short|jogging|calecon|boxer|slip|culotte|string|tanga|shorty|braguette", SKIRT = "jupe|robe|nuisette|peignoir|serviette", TOP = "haut|chemisier|chemise|t-shirt|tee-shirt|pull|top|debardeur|sweat|soutien-gorge|gilet|veste|manteau|blouson|caraco|body";
   const FAST = "cravate|echarpe|ceinture|bouton|boutons|braguette|fermeture|boucle|zip|lacet|noeud", OPENV = "defai\\w*|defer\\w*|debouton\\w*|degraf\\w*|desserr\\w*|denou\\w*|ouvr\\w*|baiss\\w*|debarrass\\w*|retir\\w*|enlev\\w*|ote\\w*|fai\\w* (?:glisser|tomber|descendre)";
   const START = /(?<![a-z])(?:vers|cherch\w*|commenc\w*|essa(?:ie|y)\w*|tent\w*|s'attaqu\w*|jou\w* avec|accroch\w*|s'arret\w* (?:sur|a)|trouv\w*|se pos\w*|frol\w*|effleur\w*|atteint|atteign\w*|tir\w*)(?![a-z])/;
-  const TOUCH = /(?<![a-z])(?:gliss|pos|remont|descend|caress|serr|resserr|agripp|effleur|touch|enserr|saisi|prend|prenn|attrap|tiens|tien[ts]|gard|laiss|rest|repos|cherch|mass|press|plaqu|accroch|enroul|entour|trouv|s'aventur|s'attard|plong|port|pass|court|frol|parcour|explor|referm|empoign|branl|masturb|doigt|soulev|appui|appuy|enfonc|rentr|petri|malax|tir)\w*/;
+  const TOUCH = /(?<![a-z])(?:gliss|pos|remont|descend|caress|serr|resserr|agripp|effleur|touch|enserr|saisi|prend|prenn|attrap|tiens|tien[ts]|gard|laiss|rest|repos|cherch|mass|press|plaqu|accroch|enroul|entour|trouv|s'aventur|s'attard|plong|port|pass|court|frol|parcour|explor|referm|empoign|branl|masturb|doigt|couvr|recouvr|soulev|appui|appuy|enfonc|rentr|petri|malax|tir)\w*/;
   const APART = /(?<![a-z])(?:je (?:me (?:leve|releve|rhabille|recule|degage|detache)|recule|m'ecarte|m'eloigne|te (?:lache|repousse)|sors de|quitte la|pars|vais (?:a la|dans|chercher|vers|ouvrir))|on (?:se rhabille|s'arrete)|je mets fin)(?![a-z])/;
   // Elle change de place (elle se redresse, se glisse sur lui) : ses mains ne sont plus où elles étaient
   const SHIFT = /(?<![a-z])je (?:me (?:redresse|retourne|glisse (?:sur|contre|derriere) toi|hisse|allonge|installe|mets|place|laisse tomber)|m'(?:allonge|assois|assieds|installe|agenouille)|te chevauche|grimpe|monte sur toi|descends sur ton visage|remonte (?:sur|contre) toi)(?![a-z])/;
@@ -389,6 +389,9 @@
         const z = { k: part ? part.k : "", w: part ? part.w : "", prep: part ? part.prep : "", under: under ? under.under : "", pre: under ? under.pre : "", fam: part && part.fam !== "taille" ? part.fam : under ? under.fam : part.fam, hot: !!(part && part.hot || under && under.hot), i, both: /(?<![a-z])mes (?:deux )?(?:mains|paumes)(?![a-z])/.test(c) };
         // La même main avance : ce qu'on savait de l'endroit reste vrai (« sous ta jupe », puis « ton clito »)
         const same = other ? null : H.s.filter((k) => k.fam === z.fam)[0]; if (same) { if (!z.under && same.under && z.fam === same.fam && (z.hot || same.k === z.k)) { z.under = same.under; z.pre = same.pre; } if (!z.k && same.k && z.under === same.under) { z.k = same.k; z.prep = same.prep; z.w = same.w; } H.s = H.s.filter((k) => k !== same); }
+        // « mes mains sous ta robe, lentement autour de ta taille » : les deux mains, et la suite de la phrase dit où
+        const pair = !z.both && !other && handAt < 0 && H.s.length === 1 && H.s[0].both && H.s[0].i === i && H.s[0].sen === sen ? H.s[0] : null; z.sen = sen;
+        if (pair) { if (!z.k) { z.k = pair.k; z.prep = pair.prep; z.w = pair.w; } if (!z.under && pair.under) { z.under = pair.under; z.pre = pair.pre; z.hot = z.hot || pair.hot; } z.both = true; }
         if (z.both) H.s = []; H.s.push(z); while (H.s.length > 2) H.s.shift(); if (z.under && H.open && new RegExp("^(?:" + LOW + ")$").test(z.under)) H.open = null; hit = true; moved = null;
       }
     }
