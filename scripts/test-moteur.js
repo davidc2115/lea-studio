@@ -422,6 +422,43 @@ test("extrait Josiane Michaud, 29/12, 11:57 : son corps à lui, son nom à elle,
   assert.match(await show("*Il me regarde, ses mains sur mes hanches, et je ne bouge pas du tout, la tasse encore pleine.* « Bois, il va refroidir, et raconte-moi ta nuit. »"), /^\*Tu me regardes, tes mains sur mes hanches/);
 });
 
+test("elle décide et s'y tient : oui, non, et le secret proposé (Jade Bernard, 29/12, 14:48)", async () => {
+  const { ctx } = world(() => "x"), M = ctx.leaMoteur, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t }), c = by("married_belle_soeur_01");
+  const go = (h, ch) => { const x = ctx.__x.moteurCtx(ch || c, h, ST, (ch || c).id, "nvidia"), q = M.build(x); return { x, q, note: q.messages[q.messages.length - 1].content }; }, g = A(c.greeting);
+  // Deux doutes de suite : elle tranche, dans un sens ou dans l'autre ; rien ne la pousse plus loin en attendant
+  const B = [g, U("je t'embrasse"), A("*Je recule un peu.* « Tu ne devrais pas faire ça. »"), U("je caresse ta joue"), A("*Je baisse les yeux.* « Je ne sais pas si je suis prête. »"), U("je t'embrasse , ma main dans ta culotte")];
+  let k = go(B); assert.equal(k.x.acting, true, "sa main dans ta culotte : la scène est intime"); assert.match(k.note, /tu doutes sans trancher.*Ou tu n'en as pas envie : tu dis non/); assert.doesNotMatch(k.note, /monte en toi|tu jouis/);
+  // Oui : il tient, et la réserve de la fiche n'est plus rappelée
+  const Y = B.slice(0, 5).concat(U("dis-moi"), A("*Je t'embrasse.* « Je veux toi, David. »"), U("je t'embrasse"), A("*Je m'écarte à peine.* « Tu ne devrais pas faire ça. »"), U("je t'embrasse"));
+  k = go(Y); assert.match(k.note, /Tu as choisi, tu le lui as dit : « Je te veux, toi, David »\..*Si l'envie s'en va pour de bon, tu le dis à voix haute et tout s'arrête/); assert.doesNotMatch(k.q.system, /Où tu en es : La réserve/);
+  // Non : il tient aussi, même s'il insiste
+  k = go(B.slice(0, 5).concat(U("je t'embrasse"), A("*Je pose la main sur ton torse.* « Non. Arrête. »"), U("je t'embrasse encore"))); assert.match(k.note, /Tu viens de dire non, et ta réponse s'y tient/); assert.doesNotMatch(k.note, /Tu as choisi|monte en toi/);
+  const no = (z) => go([g, U("je t'embrasse"), A("*Je te regarde.* « " + z + " »"), U("je t'embrasse")]).x.choice.no;
+  for (const z of ["Non.", "Arrête, s'il te plaît.", "Stop.", "Pas ce soir.", "Je ne veux pas.", "Je ne peux pas lui faire ça.", "Il faut qu'on arrête.", "Laisse-moi.", "Je veux que tu t'arrêtes.", "Non, je ne veux pas que tu continues."]) assert.equal(no(z), true, z);
+  for (const z of ["Moi non plus.", "Tu n'as pas dit non.", "Arrête de faire l'enfant.", "Non, continue.", "Je ne veux pas que tu partes.", "Ne t'arrête pas.", "Je ne veux pas de café.", "Tu veux que j'arrête ?"]) assert.equal(no(z), false, z);
+  // Vouloir l'arrêter et ne pas oser le dire : elle le dit, ou elle n'a pas peur
+  k = go(B.slice(0, 3).concat(U("je t'embrasse"), A("*Je ne bouge pas.* (Tu me fais peur, et je n'ose plus te demander d'arrêter.)"), U("je t'embrasse"))); assert.match(k.note, /tu as pensé l'arrêter sans oser le lui dire.*tu le dis maintenant, à voix haute, et ça s'arrête/);
+  // Le secret : une réponse, pas une question en retour ; puis c'est acquis
+  const S = Y.concat(A("*Je souris.* « Hm. »"), U("Laisse toi aller , notre secret")); k = go(S); assert.match(k.note, /te propose que ce qui se passe reste entre vous.*vis-à-vis de Marc ; ou tu refuses/);
+  assert.match(go(S.concat(A("*Je te serre la main.* « Notre secret, c'est ça que tu veux ? »"), U("Je te veux toi"))).note, /te propose que ce qui se passe reste entre vous/);
+  k = go(S.concat(A("*Je te serre la main.* « D'accord. Ça reste entre nous. »"), U("bien"))); assert.match(k.q.system, /Convenu entre vous : ce qui se passe entre David et toi reste secret, Marc n'en sait rien/); assert.doesNotMatch(k.note, /te propose que/);
+  assert.match(go(S.concat(A("*Je secoue la tête.* « Je ne peux pas lui mentir. »"), U("d'accord"))).q.system, /Tu as refusé de garder secret/);
+  // Se dédire : redemandé ; un vrai « non » : jamais
+  const y = go(Y).x; assert.equal(M.waver("*Je souris.* « Tu ne devrais pas faire ça, David. »", y), true); assert.equal(M.waver("*Je me redresse.* « Non. On ne devrait pas, je veux arrêter. »", y), false); assert.equal(M.waver("*Je t'attire contre moi.* « Viens. »", y), false);
+  // « Je ne sais pas où poser mes mains » s'use ; ce qui touche à son accord ne sort jamais
+  const cl = (t, past) => M.clean(t, { past, names: [], first: "Jade", user: "David", tu: true, fmt: (z) => z, last: "oui", said: "oui" }), P = ["*Je ris.* « Je ne sais pas quoi dire. »", "*Je ris encore.* (Je ne sais plus où regarder.)", "*Ta main sur ma joue, et je ferme les yeux.* « Reste. »"];
+  const r = cl("*Ta main sur ma nuque, et je me penche vers toi, le souffle court, une mèche dans les yeux.* « Je ne sais pas quoi faire. Mais je reste là, avec toi, et tant pis pour le dîner qui brûle. »\n(Je ne sais pas si je suis prête.)", P);
+  assert.doesNotMatch(r, /quoi faire|Ta main sur ma nuque/); assert.match(r, /\*Je me penche vers toi/); assert.match(r, /Je ne sais pas si je suis prête/); assert.match(cl("« Tu ne devrais pas faire ça. » *Je recule d'un pas et je croise les bras, le regard sur la porte entrouverte.*", P), /Tu ne devrais pas faire ça/);
+  assert.match(cl("*Ta main glisse à ma taille, et je ne sais plus quoi faire de mes lèvres, alors je les ouvre sous les tiennes, dans ce baiser que j'attendais depuis des semaines sans me l'avouer.* « Encore. »", P), /j'ouvre mes lèvres/);
+  // Les vêtements d'une liste, tous retirés
+  k = go([g, U("je t'embrasse"), A("*Je porte mon chemisier, mon pantalon et ma culotte.* « Viens. »"), U("je t'allonge sur le canapé , et retire lentement ton pantalon et ta culotte"), A("*Je me laisse faire, allongée.* « Oui. »"), U("je retire désormais mon pantalon et mon boxer")]);
+  assert.match(k.x.wearHer, /retiré : [^;]*pantalon[^;]*culotte/); assert.match(k.x.wearHim, /retiré : [^;]*pantalon[^;]*boxer/);
+  assert.doesNotMatch(go([g, U("je t'allonge sur le canapé , et retire lentement ton pantalon")]).note, /te demande : « retire/);
+  // Toutes les fiches : le doute se tranche, le non tient ; moins de 21 ans ou lien du sang, rien de tout cela
+  const off = []; for (const z of all.filter((z) => !(z.duo || []).length)) { const h = [A(z.greeting)].concat(B.slice(1)), a = go(h, z), ok = a.x.frank && a.x.tender; if (ok !== /doutes sans trancher/.test(a.note) || /monte en toi|tu jouis/.test(a.note)) off.push(z.id + " doute"); const b = go(h.slice(0, 5).concat(U("je t'embrasse"), A("« Non. Arrête. »"), U("je t'embrasse encore")), z).note; if (/Tu as choisi|sans trancher|monte en toi/.test(b) || ok && !/ta réponse s'y tient/.test(b)) off.push(z.id + " non"); }
+  assert.deepEqual(off.slice(0, 5), [], off.length + " fiches");
+});
+
 test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
   const c = by("married_mere_de_ma_compagne_11"), ok = "*Je passe le seuil derrière toi et je pose mon manteau sur la chaise de l'entrée.*\n« Merci. Je n'en avais pas pour longtemps, enfin, je crois. »";
   const { ctx } = world(() => ok), real = ctx.fetch, seen = []; ctx.setTimeout = (f, ms) => setTimeout(f, ms >= 9000 && ms <= 9001 ? 60 : ms);

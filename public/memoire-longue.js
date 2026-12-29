@@ -182,6 +182,8 @@
     const p6 = new RegExp(B + "(?:glisser|glisse|passer|descendre)\\s+(ma|mon)\\s+(" + OBJ + ")" + E + "[^.!?]{0,60}?(?:laisse|fais) tomber (?:le tissu|l'étoffe)", "gi");
     if (role !== "user") while ((m = p6.exec(sent))) push("retiré", m[1], m[2], "fait", m.index, m[0].length);
     const s = new RegExp(STATE.source, "gi"); while ((m = s.exec(sent))) if (!NEG.test(sent.slice(0, m.index)) && !/\?\s*$/.test(sent.trim())) push(/^(?:défai|ouver|détach|débout|dégraf|cède|s'ouvre)/i.test(m[3]) ? "ouvert" : /^(?:baiss|descend)/i.test(m[3]) ? "baissé" : "retiré", m[1], m[2], "fait", m.index, m[0].length);
+    // « je retire lentement ton pantalon et ta culotte », « je retire mon pantalon et mon boxer » : tous les vêtements de la liste
+    out.slice().forEach((x) => { if (x.len < 0) return; let k = sent.slice(x.at + x.len); const more = new RegExp("^\\s*(?:,|et|puis|, et|ainsi que)\\s*(ma|mon|mes|ta|ton|tes)\\s+(?:petite?s?\\s+)?(" + OBJ + ")" + E, "i"); for (let z, n = 0; n < 4 && (z = k.match(more)); n++) { push(x.st, z[1], z[2], x.md, x.at, z[0].length); k = k.slice(z[0].length); } });
     // « Je fais descendre mon chemisier le long de mes bras jusqu'à le laisser tomber à mes pieds » : il est retiré, pas baissé
     out.forEach((x) => { if (x.st === "baissé" && /(?:tomb\w*|gliss\w*)[^.!?]{0,14}(?:au sol|par terre|aux pieds|à (?:mes|tes|vos|nos) pieds)|par-dessus (?:ma|ta) tête/i.test(sent.slice(x.at))) x.st = "retiré"; });
     // « J'ôte mon soutien-gorge et le laisse glisser le long de mes bras, pour le déposer sur le fauteuil » : retiré aussi
@@ -189,7 +191,7 @@
     return out;
   }
   // Le joueur écrit souvent sans accents (« deboutonne mon pantalon », « j'enleve ») : le geste n'était pas suivi
-  const accents = (t) => t.replace(/(?<![\wÀ-ÿ])([Dd])e(bouton|graf|tach|fai|zipp|bouc|nou|sserr)(?=[a-zà-ÿ])/g, "$1é$2").replace(/(?<![\wÀ-ÿ])([Ee])nleve/g, "$1nlève").replace(/déssé?rr/g, "desserr").replace(/(?<![\wÀ-ÿ])soutien gorge/gi, "soutien-gorge");
+  const accents = (t) => t.replace(/(?<=(?:retir|enl[eè]v|[oô]t|baiss|défai|débouton|deboutonn|ouvr)[a-zà-ÿ]*) (?:désormais|maintenant|ensuite|enfin|alors|aussi|également|à mon tour)(?= (?:mon|ma|mes|ton|ta|tes) )/gi, "").replace(/(?<![\wÀ-ÿ])([Dd])e(bouton|graf|tach|fai|zipp|bouc|nou|sserr)(?=[a-zà-ÿ])/g, "$1é$2").replace(/(?<![\wÀ-ÿ])([Ee])nleve/g, "$1nlève").replace(/déssé?rr/g, "desserr").replace(/(?<![\wÀ-ÿ])soutien gorge/gi, "soutien-gorge");
   const CONSENT = /(?<![\wÀ-ÿ])(?:voilà|c'est fait|je le fais|ok|oui|d'accord|comme tu veux|avec plaisir|je m'exécute|j'obéis|je t'obéis|tout de suite)(?![\wÀ-ÿ])/i;
   /** Registre à jour : { fait: {"lui|ceinture": {st, i}}, demande: {"lui|ceinture": {n, i}} }. */
   function register(messages) {
