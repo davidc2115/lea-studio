@@ -2435,15 +2435,36 @@
       }
       return strong(buildAnimePrompt(w, stage));
     });
-    return out.every((x) => x && x.length > 40) ? out.map((x) => x.slice(0, 2048)) : null;
+    return out.every((x) => x && x.length > 40) ? out.map((x) => softAnimeColors(x).slice(0, 2048)) : null;
   }
 
+  /**
+   * Couleurs des illustrations manga. AI Horde calcule avec ComfyUI, qui applique les poids tels quels (sans les rééquilibrer comme
+   * Automatic1111). Essais du 29/12, même scène habillée, même graine, même serveur : le négatif d'avant (« yellow tint, orange tint,
+   * sepia… :1.3 », cheveux roux, blonds, roses… :1.3, « flat colors, dull colors ») chassait toutes les couleurs chaudes, l'image virait
+   * au vert-bleu ; « (pale skin:1.3) » donnait une peau blanc-lilas ; sans eux, couleurs naturelles, quel que soit l'échantillonneur.
+   * Négatif court, comme le demande l'auteur de WAI ; aucune couleur n'y figure. Les protections (âge, uniforme) ne sont jamais touchées.
+   */
+  function softAnimeColors(prompt) {
+    const at = String(prompt || "").indexOf("###"); if (at < 0) return prompt; let pos = prompt.slice(0, at).trim(), neg = prompt.slice(at + 3).trim();
+    const cap = (t, max) => t.replace(/:([\d.]+)\)/g, (m, w) => ":" + Math.min(Number(w), max) + ")");
+    const parts = (t) => t.split(/,\s*(?![^()]*\))/).map((k) => k.trim()).filter(Boolean);
+    pos = pos.replace(/\((?:very )?(?:pale|porcelain|light) skin:[\d.]+\)/gi, "fair skin").replace(/(?<![\w-])(?:very )?(?:pale|porcelain|light) skin(?![\w-])/gi, "fair skin").replace(/\((brown skin, dark skin|dark skin, dark-skinned female|tan skin):[\d.]+\)/g, "($1:1.1)").replace(/vibrant natural colors, /g, "");
+    pos = cap(pos, 1.3);
+    const COLOR = /(?:^|[( ])(?:oversaturated|neon colors?|burnt colors|color bleeding|muddy colors|sepia|(?:yellow|green|blue|orange) tint|color cast|monochromatic palette|washed out|flat colors|low contrast|dull colors|grayish skin|jpeg artifacts|blurry|3d|photo|realistic)(?![a-z])/i;
+    const HAIR = /\b(?:orange|red|ginger|blonde|brown|black|dark brown|highlighted|pink|purple|blue|green|multicolored|gradient) hair\b/i, SKIN = /\b(?:pale|fair|dark|tan) skin\b/i, seen = new Set();
+const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
+    neg = parts(neg).map((k) => { const g = k.match(/^\(([^()]*)(:[\d.]+)\)$/); if (!g) return off(k) ? "" : k; const l = g[1].split(/,\s*/).filter((z) => z && !off(z)); return l.length ? "(" + l.join(", ") + g[2] + ")" : ""; })
+      .filter((k) => { const f = k.replace(/[()]|:[\d.]+/g, "").toLowerCase(); if (!f || seen.has(f)) return false; seen.add(f); return true; }).join(", ");
+    neg = cap(neg, 1.2).replace(/worst quality/, "bad quality, worst quality, worst detail") + ", multicolored hair";
+    return pos + " ### " + neg;
+  }
   async function startAnimeJob(char, stage, kind, promptOverride, extra) {
     if (!hordePipelineAvailable()) throw new Error("Illustrations manga : appli Android requise.");
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
-      prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + (promptOverride || buildAnimePrompt(char, stage))).slice(0, 2400),
+      prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + softAnimeColors(promptOverride || buildAnimePrompt(char, stage))).slice(0, 2400),
       meta: JSON.stringify(Object.assign({ style: "manga", stage: stage, ts: Date.now() }, extra && extra.src ? {
         // Ce que le générateur a compris de la scène (visible dans la visionneuse : ℹ️ Scène)
         scene: { src: String(extra.src).slice(0, 200), action: String(extra.action || "").slice(0, 260), outfit: String(extra.outfit || "").slice(0, 200),
@@ -5667,7 +5688,7 @@
           const af = Number(parsed.affinite != null ? parsed.affinite : parsed.affinity);
           if (Number.isFinite(af)) lastAffinity = { delta: Math.max(-10, Math.min(5, Math.round(af))), reaction: String(parsed.reaction || ""), why: String(parsed.raison || parsed.reason || "").replace(/\s+/g, " ").trim().slice(0, 80) };
           if (parsed.defi === true || parsed.defi === "true") lastAffinity = Object.assign(lastAffinity || { delta: 0, reaction: "" }, { defi: true });
-          if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120).slice(0, 3);
+          if (Array.isArray(parsed.suggestions)) lastSuggestions = parsed.suggestions.map((x) => String(x || "").trim()).filter((x) => x && x.length < 120 && !/(?<![\wÀ-ÿ])(?:que|qu|de|du|des|le|la|les|un|une|et|ou|mais|pour|avant|sans|avec|dans|sur|à|je|tu|te|me|ne|ma|mon|mes|ta|ton|tes|si|quand)$/i.test(x)).slice(0, 3);
           memoryUpdate = {};
           if (parsed.etat && typeof parsed.etat === "object") memoryUpdate.etat = parsed.etat;
           if (typeof parsed.humeur === "string" && parsed.humeur.trim()) memoryUpdate.etat = Object.assign({}, memoryUpdate.etat, { humeur: parsed.humeur.trim().slice(0, 160) });
@@ -7875,6 +7896,8 @@
     if (sc && sc.phase === "apres") return null;
     const sp = sc && window.leaScene.position(sc);
     if (sp) { const base = POS_LIST.find((x) => x[0] === sp[0]); return [sp[0], base ? base[1] : /$^/, sp[2], base ? base[3] : /$^/]; }
+    // Elle s'est redressée ou relevée depuis : l'ancienne position ne se retrouve pas par mots-clés dans les messages d'avant
+    if (sc && sc.phase === "acte" && !sc.pos && sc.i >= 0 && sc.climax >= 0) return null;
     const arr = (Array.isArray(messages) ? messages : []).slice(-6).reverse();
     for (const m of arr) {
       const t = String(m && m.content || "");
@@ -9785,7 +9808,7 @@
           m.content += "\n[" + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = extractMemoryEnvelope(await ask([])); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
         const raw = trimToLastSentence(String(out.reply || "")), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), act: x.act || "", after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
