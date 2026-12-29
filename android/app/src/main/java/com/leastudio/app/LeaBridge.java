@@ -336,7 +336,7 @@ public class LeaBridge {
                 int code = conn.getResponseCode();
                 InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                 if (in == null) return "{\"error\":\"http " + code + " empty\"}";
-                tmp = new File(ctx.getCacheDir(), "http_" + System.currentTimeMillis() + ".bin");
+                tmp = File.createTempFile("http_", ".bin", ctx.getCacheDir()); // deux demandes en même temps : jamais le même fichier
                 FileOutputStream fos = new FileOutputStream(tmp);
                 byte[] buf = new byte[65536];
                 int n;

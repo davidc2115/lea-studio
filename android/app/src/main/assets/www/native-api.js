@@ -153,7 +153,7 @@
           return { ok: false, status: 0, json: null, text: "", error: "httpPostJsonStart failed" };
         }
         const t0 = Date.now();
-        const isTextApi = /generativelanguage\.googleapis|api\.groq\.com|api\.openai\.com|api\.mistral\.ai/i.test(url);
+        const isTextApi = /generativelanguage\.googleapis|api\.groq\.com|api\.openai\.com|api\.mistral\.ai|integrate\.api\.nvidia\.com/i.test(url);
         const pollMs = isTextApi ? 80 : 400;
         const maxWait = (opts && opts.timeout) || (isTextApi ? 40000 : 150000);
         while (Date.now() - t0 < maxWait) {
@@ -6442,6 +6442,18 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     return NV_PREFER.slice(0, 4);
   }
   /** o : { temperature, maxTokens, plain (consigne déjà complète), think (réflexion courte), skip (modèles à passer), label } */
+  /**
+   * File d'attente des modèles gratuits : si rien n'est revenu après 9 s, la même demande part aussi sur la clé suivante, et la première
+   * réponse arrivée est gardée (avant : jusqu'à 30 s d'attente avant tout autre essai).
+   */
+  function nvidiaFast(keys, system, messages, o) {
+    return new Promise((ok, ko) => {
+      let live = 1, done = false, err = null, t = 0;
+      const win = (r) => { if (done) return; done = true; clearTimeout(t); ok(r); }, lose = (e) => { err = err || e; if (--live <= 0 && !done) { done = true; clearTimeout(t); ko(err); } };
+      t = setTimeout(() => { if (done) return; live++; callNvidia(keys, system, messages, Object.assign({}, o, { think: false })).then(win, lose); }, o.think ? 15000 : 9000);
+      callNvidia(keys, system, messages, o).then(win, lose);
+    });
+  }
   async function callNvidia(keys, system, messages, o) {
     o = o || {};
     CUR_REQ_CHARS = reqChars(system, messages);
@@ -8663,7 +8675,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     messages = dedupeConsecutive(messages);
     if (moteurOn(st) && [st.nvidiaKeys, st.groqKeys, st.geminiKeys, st.GEMINI_API_KEYS, st.openaiKeys].some((k) => splitKeys(k).length)) {
       // Le carnet du message précédent finit de s'écrire : on l'attend un peu, il dit où en est la scène
-      if (CARNET[charId]) await Promise.race([CARNET[charId], sleep(3500)]);
+      if (CARNET[charId]) await Promise.race([CARNET[charId], sleep(700)]); // en retard, il complète la mémoire juste après : attendre plus retardait chaque réponse
       turnSnapshot(charId, messages);
       try { return await moteurReply(char, messages, st, charId); }
       catch (e) {
@@ -9795,11 +9807,14 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     const errors = []; let weak = null;
     for (const eng of order) {
       try {
-        const x = moteurCtx(char, messages, st, charId, eng); x.think = eng === "nvidia" && !x.cue && (nvPref().think === "low" || nvPref().think === "auto" && (duo || !x.acting || x.moved)); // il vient de changer la position : elle relit la scène avant d'écrire
+        const x = moteurCtx(char, messages, st, charId, eng); x.think = eng === "nvidia" && !x.cue && (nvPref().think === "low" || nvPref().think === "auto" && (x.moved || !!(x.members && x.members.length > 2)));
+        // « Auto » : la relecture (3 à 15 s de plus) ne sert que quand il vient de changer la position, ou à trois femmes et plus ; le reste
+        // du temps, ce qu'elle doit savoir est déjà écrit dans la note de fin
+        const t0 = Date.now();
         const q = MT.build(x), names = x.members ? x.members.map((p) => p.first) : [];
         // Sans clé NVIDIA (moteurs à quota) : le carnet reste écrit à la suite de la réponse, une seule demande par message
         const inline = !keys.nvidia.length && !x.cue, sys = q.system + (inline ? "\n\n" + (duo ? window.leaDuo.memoryRule(window.leaDuo.names(char)) : window.leaConv.memoryRule()) : "");
-        const ask = (skip) => eng === "nvidia" ? callNvidia(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 750, temperature: 0.8, think: !skip.length && x.think, skip })
+        const ask = (skip, quick) => eng === "nvidia" ? nvidiaFast(keys.nvidia, sys, q.messages, { plain: true, maxTokens: inline ? 1500 : 750, temperature: 0.8, think: !quick && !skip.length && x.think, skip })
           : eng === "groq" ? callGroq(keys.groq, sys, q.messages, { maxTokens: 950, skipOss: true }) : eng === "gemini" ? callGemini(keys.gemini, sys, q.messages) : callOpenAI(keys.openai, sys, q.messages);
         let out = extractMemoryEnvelope(await ask([]));
         if (isRefusalReply(out.reply) && eng === "nvidia") { const used = String(window.__leaLastModel || ""); try { out = extractMemoryEnvelope(await ask([used])); } catch (_) {} }
@@ -9808,11 +9823,11 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
         // La réponse recopie la précédente (« Ma main se glisse dans tes cheveux, je tire un tout petit peu… », deux fois de suite) : c'est une
         // réponse ratée, redemandée une seule fois
         // … ou elle oublie le geste que le personnage avait lui-même commencé (« ma main descend vers ta ceinture », puis plus rien)
-        if (eng === "nvidia" && !x.cue && past.length > 1) { const bad = (t) => MT.echo(t, past) + (MT.dropped(t, x.hold, names) ? 0.6 : 0) + (MT.unreach(t, x) ? 0.8 : 0), e1 = bad(out.reply); if (e1 >= 0.5) { const m = q.messages[q.messages.length - 1], keep = m.content, lost = MT.dropped(out.reply, x.hold, names);
-          m.content += "\n[" + (MT.unreach(out.reply, x) ? "Tu n'es plus à genoux : ta bouche n'est pas sur son sexe. Écris la scène depuis la position notée plus haut. " : "") + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = extractMemoryEnvelope(await ask([])); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
+        if (eng === "nvidia" && !x.cue && past.length > 1) { const bad = (t) => MT.echo(t, past) + (MT.dropped(t, x.hold, names) ? 0.6 : 0) + (MT.unreach(t, x) ? 0.8 : 0), e1 = bad(out.reply); if (e1 >= 0.5 && Date.now() - t0 < 15000) { const m = q.messages[q.messages.length - 1], keep = m.content, lost = MT.dropped(out.reply, x.hold, names);
+          m.content += "\n[" + (MT.unreach(out.reply, x) ? "Tu n'es plus à genoux : ta bouche n'est pas sur son sexe. Écris la scène depuis la position notée plus haut. " : "") + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = extractMemoryEnvelope(await ask([], true)); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
         const raw = trimToLastSentence(String(out.reply || "")), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), act: x.act || "", pose: x.pose || "", after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
+        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), act: x.act || "", pose: x.pose || "", ghosts: x.ghosts || [], after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
@@ -9856,16 +9871,19 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
   }
   function carnetJob(char, messages, st, charId, reply, userText) {
     const job = (async () => {
-      const MT = window.leaMoteur, duo = !!window.leaIsDuo(char), D = window.leaDuo; let g = null;
+      const MT = window.leaMoteur, duo = !!window.leaIsDuo(char), D = window.leaDuo; let g = null, GH = [];
       try {
         const last = messages.filter((m) => m && /^(?:user|assistant)$/.test(m.role) && String(m.content || "").trim() && !window.leaConv.photo(m)).slice(-4).map((m) => ({ role: m.role, content: stripNotes(m.content) }));
-        let who = ""; try { const x = moteurCtx(char, messages, st, charId, "groq"), caps = (t) => String(t || "").replace(/[A-ZÀ-Ý]{2,}/g, (w) => w.toLowerCase()); who = x.members ? [x.members.map((p) => p.first + ", " + p.c.age + " ans" + (p.job ? ", " + p.job : "")).join(" ; "), x.between, x.link].filter(Boolean).join(". ") : [x.name + (x.age ? ", " + x.age + " ans" : ""), MT.she(caps(x.kin)), caps(x.spouse).replace(/ton mari/g, "son mari"), caps(x.link)].filter(Boolean).join(". "); } catch (_) {}
+        let who = ""; try { const x = moteurCtx(char, messages, st, charId, "groq"); GH = MT.ghosts(x); const caps = (t) => String(t || "").replace(/[A-ZÀ-Ý]{2,}/g, (w) => w.toLowerCase()); who = x.members ? [x.members.map((p) => p.first + ", " + p.c.age + " ans" + (p.job ? ", " + p.job : "")).join(" ; "), x.between, x.link].filter(Boolean).join(". ") : [x.name + (x.age ? ", " + x.age + " ans" : ""), MT.she(caps(x.kin)), caps(x.spouse).replace(/ton mari/g, "son mari"), caps(x.link)].filter(Boolean).join(". "); } catch (_) {}
+        // Une personne née d'une faute de frappe n'entre pas dans la mémoire
+        last.forEach((m) => { m.content = m.role === "user" ? MT.typed(m.content, []) : MT.unghost(m.content, GH); });
         const q = MT.archive({ who, user: String((st && st.userName) || "").trim() || "le joueur", woman: playerIsWoman(st), first: String((char && char.name) || "Elle").split(" ")[0], names: duo ? D.members(char).map((p) => String(p.name || "").split(" ")[0]) : null, etat: loadEtat(charId), mem: loadLongTermMemory(charId), last, wear: duo ? "" : window.leaConv.startWear(char).join(", "), frank: duo ? !MT.kinDuo(char) && D.grown(char) : window.leaConv.grown(char) });
         g = parseCarnet(await callNvidia(splitKeys(st.nvidiaKeys), q.system, q.messages, { plain: true, temperature: 0.4, maxTokens: 1100, label: "carnet" }));
       } catch (_) { g = null; }
       // La réponse a été remplacée ou supprimée entre-temps : ce carnet ne vaut plus rien
       const key = "lea.chat." + charId, chat = load(key, { messages: [] }), at = (chat.messages || []).map((m) => m && m.role === "assistant" && MT.mark(m.content)).lastIndexOf(MT.mark(reply)); if (at < 0) return;
       if (userText) updateBond(charId, userText, g && g.affinity, char);
+      if (g && GH.length) { const wipe = (o) => { Object.keys(o || {}).forEach((k) => { if (typeof o[k] === "string") o[k] = MT.unghost(o[k], GH); else if (Array.isArray(o[k])) o[k] = o[k].map((z) => (typeof z === "string" ? MT.unghost(z, GH) : z)).filter(Boolean); else if (o[k] && typeof o[k] === "object") { GH.forEach((n) => delete o[k][n]); wipe(o[k]); } }); }; wipe(g); }
       if (g) {
         const e0 = loadEtat(charId), m0 = loadLongTermMemory(charId), corpus = [JSON.stringify([char && char.name, char && char.greeting, char && char.scenario, char && char.personality, char && char.system_extra, char && char.spouse_name, char && char.age, char && (char.duo || []).concat(char.autres || []).map((q) => [q.name, q.age, q.role]), st && st.userName, st && st.userBio, st && st.profil, e0.personnes]), m0.facts, m0.story, e0.elle_porte, e0.il_porte, duo ? "" : window.leaConv.startWear(char).join(" ")].concat((chat.messages || []).map((m) => m && m.content)).join(" ");
         applyCarnet(charId, char, g, reply, at === chat.messages.length - 1 || !chat.messages.slice(at + 1).some((m) => m && m.role === "assistant"), corpus);

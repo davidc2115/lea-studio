@@ -318,13 +318,39 @@ test("il la relève : debout face à face, sa bouche n'est plus sur lui (Josiane
   const bad = all.filter((z) => /sans attendre (?:de |ta |sa |la )?permission/i.test(M.build(ctx.__x.moteurCtx(z, [{ role: "assistant", content: z.greeting }, { role: "user", content: "Bonjour" }], ST, z.id, "nvidia")).system)).map((z) => z.id); assert.deepEqual(bad.slice(0, 5), [], bad.length + " fiches");
 });
 
+test("« Nina perdre » (ni à perdre) : personne n'en fait un personnage ; il a dit oui, elle tient parole (Kenza Guillot, 29/12)", () => {
+  const c = by("sty_ultra_sexy_secretaire_01"), { ctx } = world(() => "x"), M = ctx.leaMoteur, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t });
+  const H = [A(c.greeting), U("je glisse mes mains lentement sur tes hanches"), A("*Je pose mes doigts sur les tiens.* « Le pari porte sur ta patience. Et tu viens de perdre une manche. »"),
+    U("Je n'es rien a gagné , moi , Nina perdre, c'est toi qui a fais ce pari"), A("*Je me retourne enfin et je pose un doigt sur tes lèvres.* « Le pari, c'était pour toi. Pas pour Nina. »"), U("Ah oui pour moi ? , dis moi tout kenza"),
+    A("*Je recule d'un pas.* « Tout ? Tu veux savoir ce que Nina a perdu ? Elle a perdu parce qu'elle a parié sur ton refus. Alors dis oui. À voix haute. Et je te dirai le prix du pari. »"), U("Oh alors c'est un grand oui kenza")];
+  const go = (h, e) => { const x = ctx.__x.moteurCtx(c, h, ST, c.id, "nvidia"); if (e) Object.assign(x, e); const q = M.build(x); return { x, q, note: q.messages[q.messages.length - 1].content }; };
+  const r = go(H, { mem: { facts: "Kenza est sa secrétaire. Nina a perdu le pari.", relationship: "" }, etat: { personnes: { Nina: "une amie de Kenza" }, suspens: ["le prix du pari de Nina"] } });
+  assert.deepEqual(Array.from(r.x.ghosts), ["Nina"]); assert.doesNotMatch(JSON.stringify(r.q), /Nina/); assert.match(JSON.stringify(r.q), /ni à perdre/); assert.match(JSON.stringify(r.q), /Le pari, c'était pour toi\. »/);
+  assert.match(r.note, /Tu avais posé une condition : « Alors dis oui\. »\. David vient de la remplir/); assert.match(go(H.slice(0, 6)).note, /te demande : « dis moi tout Kenza », et|te demande : « dis moi tout kenza »/i);
+  assert.match(go(H.slice(0, 5).concat(U("mais c'est qui Nina ?"))).note, /Nina n'existe pas : c'était une faute de frappe/);
+  assert.doesNotMatch(M.clean("*Je pose ma main sur ta joue et je souris, le regard dans le tien, sans me presser du tout ce soir.* « Le pari est simple. Nina a perdu. Tu restes ? »", { ghosts: ["Nina"], past: [], names: [], fmt: (k) => k, last: "oui" }), /Nina/);
+  // Une vraie Nina, un prénom inconnu, un mot en majuscule, un refus : rien à voir
+  const n1 = (u, her) => go([A(c.greeting), U("Bonsoir"), A(her || "*Je souris.* « Bonsoir. »"), U(u)]);
+  for (const u of ["J'ai vu Nina partir hier soir", "Je ne veux pas laisser Nina partir seule", "je n'ai pas à voir Nina partir"]) { const k = n1(u); assert.equal(k.x.ghosts.length, 0, u); assert.match(k.note, /Nina/); assert.match(k.note, /tu ne connais personne de ce nom/); }
+  for (const u of ["je Mets ma Main sur ta Taille", "C'est Julie, ma collègue, qui m'a appelé", "Oh oui Kenza"]) assert.doesNotMatch(n1(u).note, /tu ne connais personne/, u);
+  assert.doesNotMatch(n1("non", "« Dis oui d'abord. »").note, /condition/); assert.doesNotMatch(n1("oui je veux bien un café", "« Si tu dis à quelqu'un que je suis là, je te tue. »").note, /condition/);
+});
+
+test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
+  const c = by("married_mere_de_ma_compagne_11"), ok = "*Je passe le seuil derrière toi et je pose mon manteau sur la chaise de l'entrée.*\n« Merci. Je n'en avais pas pour longtemps, enfin, je crois. »";
+  const { ctx } = world(() => ok), real = ctx.fetch, seen = []; ctx.setTimeout = (f, ms) => setTimeout(f, ms >= 9000 && ms <= 9001 ? 60 : ms);
+  ctx.fetch = async (u, o) => { seen.push({ key: String((o.headers || {}).Authorization || ""), carnet: isCarnet(JSON.parse(o.body)) }); if (seen.length === 1) await wait(1500); return real(u, o); };
+  const t0 = Date.now(), st = Object.assign({}, ST, { nvidiaKeys: "nvapi-aaaaaaaa1\nnvapi-bbbbbbbb2" }); const r = await ctx.__x.generateReply(c, [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: "Entre", ts: 2 }], st, c.id);
+  assert.match(r.reply, /passe le seuil/); assert.ok(Date.now() - t0 < 1300, "n'attend pas la première"); assert.notEqual(seen[0].key, seen[1].key);
+});
+
 test("réponse puis carnet séparé : la scène notée sert au message suivant, et disparaît avec la réponse remplacée", async () => {
   const c = by("married_mere_de_ma_compagne_11"); let k = 0;
   const w = world((b) => (isCarnet(b) ? "```json\n" + JSON.stringify({ resume: "Hélène est entrée et a accepté un café, son sac sur les genoux.", etat: { lieu: "salon de David", position: { elle: "assise au bord du canapé", lui: "debout devant elle" }, elle_porte: "chemisier crème, jupe bleu marine", il_porte: "", acte: "", personnes: { Camille: "la fille d'Hélène", Julien: "l'ex de Camille", "leur nièce": "17 ans, en conflit avec lui" } }, suspens: ["pourquoi il a dormi au bureau"], facts: k > 1 ? "" : "David boit son café sans sucre · David a deux chats, Pixel et Moka, depuis 2019", affinite: 2, reaction: "accepte", raison: "il l'a fait entrer", suggestions: ["Tu veux du sucre ?", "Elle t'a parlé ?", "*Je m'assois près de toi*"] }) + "\n```" : (k++, "*Je passe le seuil derrière toi et je m'assois au bord du canapé, mon sac sur les genoux.*\n« Un café, oui, je veux bien. Tu le prends toujours sans sucre ? »\n(Il a l'air fatigué, version " + k + ".)")));
   const key = "lea.chat." + c.id, post = async (messages) => { w.ctx.localStorage.setItem(key, JSON.stringify({ messages })); return w.ctx.leaNativeApi("/api/chat/" + c.id, { method: "POST", body: JSON.stringify({ message: messages[messages.length - 1].content, messages, character: c, settings: ST }) }); };
   const start = [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: "Bah entre, tu veux un café ? Camille dort encore", ts: 2 }];
   const r = await post(start.slice()); assert.match(r.reply, /Un café, oui/);
-  assert.equal(w.bodies.length, 1, "la réponse s'affiche sans attendre le carnet"); assert.equal(w.bodies[0].model, "nvidia/nemotron-3.5-super-vl-120b-a12b"); assert.equal(w.bodies[0].reasoning_effort, "low", "réflexion courte en conversation"); assert.equal(w.bodies[0].temperature, 0.8); assert.doesNotMatch(JSON.stringify(w.bodies[0]), /LEA_MEMORY/);
+  assert.equal(w.bodies.length, 1, "la réponse s'affiche sans attendre le carnet"); assert.equal(w.bodies[0].model, "nvidia/nemotron-3.5-super-vl-120b-a12b"); assert.equal(w.bodies[0].reasoning_effort, undefined, "réponse directe : la relecture ne sert que quand il change la position"); assert.equal(w.bodies[0].temperature, 0.8); assert.doesNotMatch(JSON.stringify(w.bodies[0]), /LEA_MEMORY/);
   await wait(200); assert.equal(w.bodies.length, 2); assert.ok(isCarnet(w.bodies[1]));
   let chat = JSON.parse(w.store[key]).messages, last = chat[chat.length - 1]; assert.match(last.resume, /accepté un café/); assert.equal(last.suggest.length, 3);
   let e = w.ctx.__x.loadEtat(c.id); assert.equal(e.sc.lieu, "salon de David"); assert.match(e.sc.position, /assise au bord du canapé/); assert.equal(e.personnes.Camille, "la fille d'Hélène");
