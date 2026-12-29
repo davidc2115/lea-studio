@@ -16,7 +16,7 @@ function world(answer) {
     fetch: async (u, o) => { if (!/chat\/completions/.test(u)) return { ok: false, status: 404, text: async () => "", json: async () => ({}), headers: { get: () => "" } }; const b = JSON.parse(o.body); bodies.push(b); const t = JSON.stringify({ choices: [{ message: { content: answer(b, bodies.length) }, finish_reason: "stop" }] }); return { ok: true, status: 200, text: async () => t, json: async () => JSON.parse(t), headers: { get: () => "" } }; },
     document: { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: el, head: el(), body: el(), documentElement: {} } };
   ctx.window = ctx; vm.createContext(ctx);
-  for (const f of ["memoire-longue.js", "suivi-scene.js", "fil-recit.js", "caractere.js", "temperament.js", "coherence.js", "profil.js", "conversation.js", "moteur.js", "trio.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
+  for (const f of ["memoire-longue.js", "suivi-scene.js", "qui-est-qui.js", "fil-recit.js", "caractere.js", "temperament.js", "coherence.js", "profil.js", "conversation.js", "moteur.js", "trio.js", "decor.js"]) vm.runInContext(fs.readFileSync(W + f, "utf8"), ctx);
   vm.runInContext(src, ctx); return { ctx, bodies, store };
 }
 const all = loadCatalogue(W), by = (id) => all.find((c) => c.id === id);
@@ -34,7 +34,7 @@ test("tous les personnages : consigne complète, courte, sans trou ni « tu » m
     if (/undefined|(?<![\wÀ-ÿ])(?:null|NaN)(?![\wÀ-ÿ])|\[object/.test(s + last)) why.push("trou");
     if (s.length > 13500) why.push("trop longue " + s.length);
     if (last.length > 1050) why.push("note " + last.length);
-    if (!/^Bah entre, rentre donc\n\n\[/.test(last)) why.push("dernier message");
+    if (!/^David : Bah entre, rentre donc\n\n\[/.test(last)) why.push("dernier message");
     if (/un geste, une parole|sujet :|Je tire ta chemise|Exemple de/.test(s)) why.push("dictée");
     if (/Son corps, côté intime/.test(s) && !/queue|bite|sexe|braguette|boxer|caleçon|déshabill|suce|baise/i.test(c.greeting)) why.push("corps intime du joueur donné d'emblée");
     if (Array.isArray(c.duo)) {
@@ -154,7 +154,7 @@ test("après un moment intime, la vie revient : scène repliée, plus de relance
   const c = by("au_af_04"), T = [c.greeting, "je t'embrasse et je te plaque contre le mur", "*Je t'attire contre moi, une jambe autour de ta hanche.*\nPlus près.", "je te pénètre lentement, debout contre le mur", "*Je gémis contre ton cou, la chatte serrée autour de ta queue.*\nContinue.", "je jouis en toi, ho putain Maëlle", "*Je sens ton sperme chaud me remplir, et je serre mes muscles autour de ta bite.*\nOh oui, David. Tu viens de remplir ma promesse. Et je crois que je n'ai pas fini avec toi.", "Oh Maëlle putain wow", "*Je reste appuyée contre le mur, ton sperme coule entre mes cuisses, et je laisse échapper un petit rire essoufflé.*\nT'as pas fini de me surprendre, David. J'ai encore plein d'idées pour toi.", "Oh mais j'espère bien Maëlle"];
   const at = (n) => { const l = T.slice(0, n).map((t, i) => ({ role: i % 2 ? "user" : "assistant", content: t, ts: i + 1 })); ctx.leaLong.tag(l[4] || {}, "David et Maëlle ont fait l'amour debout dans l'entrée, contre le mur."); return M.build(ctx.__x.moteurCtx(c, l, ST, c.id, "nvidia")); }, end = (q) => q.messages[q.messages.length - 1].content;
   // Pendant : rien ne change ; à la fin : tout retombe, sans suite annoncée
-  assert.match(at(4).system, /Tu mènes/); assert.match(end(at(6)), /Le plaisir passe dans cette réponse, puis tout retombe.*Tu ne relances rien/); assert.match(at(6).messages.map((m) => m.content).join("\n"), /une jambe autour/, "la scène en cours reste entière");
+  assert.match(at(4).system, /Tu mènes/); assert.match(end(at(6)), /Le plaisir passe dans cette réponse.*Puis tout retombe.*Tu ne relances rien/); assert.match(at(6).messages.map((m) => m.content).join("\n"), /une jambe autour/, "la scène en cours reste entière");
   // Après : le moment est replié en une ligne, le reste de la vie revient
   for (const n of [8, 10]) { const q = at(n), all1 = q.messages.map((m) => m.content).join("\n"); assert.match(end(q), /Le moment intime est fini.*le reste de la vie revient, par exemple/); assert.match(all1, /\[Ici, un moment intime entre vous, vécu en entier et terminé : David et Maëlle ont fait l'amour debout/); assert.doesNotMatch(all1, /chatte|sperme|pas fini avec toi|plein d'idées/); assert.doesNotMatch(q.system, /Tu mènes : |Dans l'intimité : |mots francs|geste après geste|n'est pas un refus/); assert.match(q.system, /Ton allant ne change pas, mais il va ailleurs/); }
   // Il relance pour de vrai : la scène repart
@@ -380,6 +380,46 @@ test("elle est la tante, il est le neveu : elle ne lui dit plus « ma tante », 
   assert.match(go(H).note, /c'est David, ton neveu par alliance, et lui seul ; « je », « moi », c'est Josiane, sa tante par alliance \(« tante », quand il le dit, c'est toi\)/); assert.match(go(H).note, /dans ta culotte \(à Josiane\)/); assert.doesNotMatch(go(H).note.split("\n").find((l) => /^\[Ce que David/.test(l)), /t'as culotte|que moi|,,/); assert.match(go(H).note, /celles de David : [^.]*dans ta culotte/);
   H.push(A("*Ma main reste sur ta queue.* « C'est ça que tu voulais, ma tante ? »"), U("je glisse ma bite dans ta chatte , en te collant contre le mur"), A("*Je serre autour de toi, le dos collé au mur.* « Oui. »"), U("je glisse plus profondément dans ta chatte , soulevant ta deuxième jambe sur la taille"));
   const k = go(H); assert.match(k.note, /te portent sous les fesses/); assert.match(k.note, /« ma deuxième jambe »/); assert.doesNotMatch(k.note, /les tiennes : sur le sexe/); assert.doesNotMatch(k.q.messages.filter((m) => m.role === "assistant").map((m) => m.content).join(" "), /voulais, ma tante/);
+});
+
+test("qui est qui, sur toutes les fiches : chaque confusion est corrigée, aucune phrase juste n'est touchée (29/12, 11:57)", () => {
+  const { ctx } = world(() => "x"), M = ctx.leaMoteur, Q = ctx.leaQui, miss = [], hurt = []; let n = 0;
+  const GOOD = ["« Laisse ta tante tranquille. »", "*Ta main remonte sur ma cuisse et ma main serre ta queue.* « Viens. »", "*Je sens ta queue au fond de moi.* « Oui. »", "*Je refais ma queue de cheval.* « Tu veux un café ? »", "« Mon mari rentre demain. »", "*Je pose ta tasse et je prends la mienne.* « Bois. »", "*Je te chevauche, les mains sur ton torse.* « Regarde-moi. »", "« Tu me prends pour qui ? »", "*J'entre dans la cuisine, prête à partir.* « Tu es prêt ? »", "« Ton père t'a appelé ? »", "*Je suis fatiguée, contente et un peu perdue.* « Tu es sérieux ? »", "*Je suis au café, côté rue.* « Tu as ta veste ? »"];
+  for (const c of all) {
+    const duo = (c.duo || []).length > 0, x = ctx.__x.moteurCtx(c, [{ role: "assistant", content: c.greeting }, { role: "user", content: "Bonjour" }], ST, c.id, "nvidia"), o = M.quiOf(x), g = String(c.greeting || "").replace(/’/g, "'");
+    if (Q.fix(duo ? g : String(x.messages[0].content).replace(/’/g, "'"), o) !== (duo ? g : String(x.messages[0].content).replace(/’/g, "'"))) hurt.push(c.id + " : accueil");
+    if (duo) { const r = Q.fix("[" + x.members[0].first + "] : *Ma main serre ma queue, tes seins contre les miens.*", o); if (/ma queue/.test(r) || !/tes seins/.test(r)) miss.push(c.id + " : " + r); n++; continue; }
+    const k = Q.kinOf(o), F = x.first, det = (w, a, b) => (/^(?:oncle|tonton|neveu|gendre|patron|directeur|employé|assistant|mari|fils|beau-.*|demi-frère|épouse|amie)$/.test(w) ? b : a);
+    const T = ["« Ma bite ? C'est toi qui l'as voulue. »", "*Ta chatte se serre autour de ma grosse queue.* « Oui. »", "*Je glisse lentement en toi.* « Oui. »", "*Je sens ta queue au fond de toi.* « Oui. »", "*Je suis trempé.* « Oui. »", "« Tu es toute mouillée. »", "*" + F + " rit et pose sa tasse.* « Viens. »", "*" + o.user + " me prend par la taille, et la main de " + o.user + " remonte.* « Viens. »"]
+      .concat(k.his.map((w) => "« Tu as déçu " + det(w, "ma", "mon") + " " + w + ". »"), k.hers.map((w) => "« Je le dirai à " + det(w, "ta", "ton") + " " + w + " demain. »"));
+    for (const t of T) { n++; const r = Q.fix(t, o); if (r === t || Q.check(r, o).length) miss.push(c.id + " : " + t + " → " + r); }
+    for (const t of GOOD) { const r = Q.fix(t, o); if (r !== t) hurt.push(c.id + " : " + t + " → " + r); }
+  }
+  assert.ok(n > 35000, "confusions essayées : " + n); assert.deepEqual(miss.slice(0, 5), [], miss.length + " confusions restantes"); assert.deepEqual(hurt.slice(0, 5), [], hurt.length + " phrases justes touchées");
+});
+
+test("extrait Josiane Michaud, 29/12, 11:57 : son corps à lui, son nom à elle, le côté du comptoir, la fin et l'après", async () => {
+  const c = by("au_ta_09"), { ctx } = world(() => "x"), M = ctx.leaMoteur, Z = ctx.leaScene, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t });
+  const H = [A(c.greeting), U("je jouis dans ta bouche ma tante"), A("*Je me redresse et je ris.* « Voilà, tu es réveillé. »"), U("on se rhabille et on va dans la cuisine"), A("*Je te tends la tasse, en peignoir.* « Bois-le noir. »"), U("je bois le café"),
+    A("*Ma main glisse sur ta nuque.* « Tu as fini ? »"), U("je me place derrière toi , je relève ton peignoir , la queue durcissant a saligne devant ton anus avant de glisser lentement a l'intérieur"), A("*Mon peignoir s'ouvre, ta queue glisse en moi sans préparation, et je retiens un grognement.* « Doucement, mon neveu. »"),
+    U("je caresse ton cul glissant m queue , de plus en plus profondément dans ton cul"), A("*Je me penche sur le comptoir, les mains sur le marbre froid.* « C'est bon. »"), U("je glisse plus rapidement au fond de ton cul serré")];
+  const at = (h) => { const x = ctx.__x.moteurCtx(c, h, ST, c.id, "nvidia"), q = M.build(x); return { x, q, note: q.messages[q.messages.length - 1].content }; };
+  assert.equal(at(H.slice(0, 6)).x.acting, false); for (const i of [8, 10, 12]) { const k = at(H.slice(0, i)); assert.equal(k.x.act, "pénétration", "message " + i); assert.match(k.note, /derrière toi|DERRIÈRE toi/); }
+  const end = H.concat(A("*Je m'accroche au comptoir.* « Oui. »"), U("je continue , ton orgasme explose , je continue encore jusqu'à ce que je jouis à mon tour et remplissant ton cul de mon sperme")), e = at(end); assert.equal(e.x.after.n, 0); assert.match(e.note, /Vous jouissez tous les deux/);
+  const cl = (t, k, last) => M.clean(t, { past: [], names: [], first: "Josiane", name: c.name, user: "David", tu: true, fmt: (z) => z, last, said: last, qui: M.quiOf(k.x) });
+  assert.equal(cl("*Mon souffle revient par saccades, le dos encore appuyé au marbre froid.* « Tu as rempli ma tante comme si c'était une dette. »", e, "oui"), "*Mon souffle revient par saccades, le ventre encore appuyé au marbre froid.* « Tu as rempli ta tante comme si c'était une dette. »");
+  // Il en reparle : ce n'est pas reparti, et sa question (sans point d'interrogation) attend une réponse
+  const re = "Hmmm oui tata , tu cul endolorie par le plaisir , et ma grosse bite dans ton cul , te donnant du mal a marché normalement tu as aimé ça n'est ce pas", p = at(end.concat(A("*Je reste contre toi, le souffle court.* « Oh, David. »"), U(re)));
+  assert.equal(p.x.acting, false); assert.match(p.note, /te demande : « tu as aimé ça \? »/); assert.match(cl("« Ma bite ? C'est toi qui l'as voulue. »", p, re), /^« Ta bite \? C'est toi qui l'as voulue\. »$/);
+  assert.equal(Z.state(end.concat(A("*Je ris.* « Oui. »"), U("j'ai encore envie de toi , je te retourne et je glisse ma queue dans ta chatte"))).phase, "acte");
+  // La même phrase, en plus court, deux réponses de suite
+  const again = M.clean("*Mon peignoir s'ouvre, et je retiens un grognement.* « Doucement, mon neveu. »\n*Je me penche en avant, les mains sur le comptoir, et je sens chaque centimètre de toi.* « Tu es vraiment pressé. »", { past: ["« Tu bois ? »", H[8].content], names: [], first: "Josiane", user: "David", tu: true, fmt: (z) => z, last: "oui", said: "oui" });
+  assert.doesNotMatch(again, /peignoir s'ouvre|Doucement/); assert.match(again, /chaque centimètre/);
+  // Chaque message porte le nom de qui parle ; « Josiane : » n'arrive jamais à l'écran ; sa réponse au nom du joueur non plus
+  const q = at(H.slice(0, 6)).q; assert.ok(q.messages.every((m) => (m.role === "user" ? /^David : / : /^Josiane : /).test(m.content))); assert.match(q.system, /après « Josiane : », « je » c'est toi, et ta réponse commence ainsi/);
+  const show = async (raw) => { const w = world((b) => (isCarnet(b) ? "{}" : raw)); return (await w.ctx.__x.generateReply(c, H.slice(0, 6).map((m, i) => Object.assign({ ts: i + 1 }, m)), ST, c.id)).reply; };
+  assert.match(await show("Josiane : *Je hausse un sourcil et je tire la chaise vers toi, sans me presser.* « Assieds-toi, il est encore chaud. »"), /^\*Je hausse un sourcil/);
+  assert.match(await show("*Il me regarde, ses mains sur mes hanches, et je ne bouge pas du tout, la tasse encore pleine.* « Bois, il va refroidir, et raconte-moi ta nuit. »"), /^\*Tu me regardes, tes mains sur mes hanches/);
 });
 
 test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
