@@ -101,7 +101,9 @@
   function pov(text, user) {
     const U = String(user || "").trim() || "le joueur", de = /^[AEIOUYHÉÈÊÂÎ]/i.test(U) ? "d'" + U : U === "le joueur" ? "du joueur" : "de " + U;
     // « ta femme ou compagne » donnait « la femme du joueur ou compagne »
-    const out = String(text || "").replace(/’/g, "'").replace(/(?<![\wÀ-ÿ])([Tt])a (femme|copine|fille) ou ((?:petite )?[a-zà-ÿ]+)/g, (m, t, a, b) => (t === "T" ? "L" : "l") + "a " + a + " ou " + b + " " + de).split(/(«[^»]*»|"[^"]*")/).map((g) => (/^[«"]/.test(g) ? g : g.split(/(?<=[.!?…\n]\s*)(?=[^\s])/).map((q) => (/(?<![\wÀ-ÿ])(?:je(?![\wÀ-ÿ])|j')/i.test(q) ? q : pov1(q, U, de))).join(""))).join("");
+    const out0 = String(text || "").replace(/’/g, "'").replace(/(?<![\wÀ-ÿ])([Tt])a (femme|copine|fille) ou ((?:petite )?[a-zà-ÿ]+)/g, (m, t, a, b) => (t === "T" ? "L" : "l") + "a " + a + " ou " + b + " " + de).split(/(«[^»]*»|"[^"]*")/).map((g) => (/^[«"]/.test(g) ? g : g.split(/(?<=[.!?…\n]\s*)(?=[^\s])/).map((q) => (/(?<![\wÀ-ÿ])(?:je(?![\wÀ-ÿ])|j')/i.test(q) ? q : pov1(q, U, de))).join(""))).join("");
+    // « La mère d'un de tes amis » donnait « d'un de les amis de David », « travaille à tes côtés » « à les côtés de David » (164 fiches)
+    const out = out0.replace(new RegExp("(?<![\\wÀ-ÿ])([Dd]e|[Àà]) (les|le) (?=[a-zà-ÿœ' -]{2,40}? " + de.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")(?![a-zà-ÿ]+(?:er|ir|oir|re) )", "g"), (m, p, a) => { const d = /^d/i.test(p), w = d ? (a === "les" ? "des " : "du ") : a === "les" ? "aux " : "au "; return /^[DÀ]/.test(p) ? w.charAt(0).toUpperCase() + w.slice(1) : w; });
     return U === "le joueur" ? out.replace(/(?<![\wÀ-ÿ])de le joueur/g, "du joueur").replace(/(?<![\wÀ-ÿ])à le joueur/g, "au joueur").replace(/(^|[.!?…:]\s+)le joueur/g, "$1Le joueur") : out;
   }
   function pov1(g, U, de) {

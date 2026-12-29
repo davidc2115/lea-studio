@@ -4972,8 +4972,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     } catch (_) {}
     // Refus / frein de sa part (réplique)
     const said = (String(reply || "").match(/«[^»]*»/g) || []).join(" ");
-    const rf = said.match(/(?:pas si vite|non[,!.]? (?:pas (?:ça|ici|maintenant|comme ça)|arrête)|je ne veux pas[^.!?»]{0,40}|pas (?:ici|maintenant|ce soir)[,!.]|on ne peut pas[^.!?»]{0,30}|arrête[,!.])/i);
-    if (rf && !NOT_REFUSAL.test(rf[0] + said.slice(said.indexOf(rf[0]) + rf[0].length, said.indexOf(rf[0]) + rf[0].length + 24))) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 60); const known = (Array.isArray(e.refus) ? e.refus : []).some((x) => String(x).toLowerCase() === r0.toLowerCase());
+    const rf = (said.match(/(?:(?:je ne (?:veux|peux) (?:pas|plus)|on ne (?:peut|doit|va) (?:pas|plus)|je refuse|hors de question|il n'est pas question)[^.!?»]{0,60})/gi) || []).concat((said.match(/(?:^|[.!?…«]\s*)(?:non[,!.]? )?(?:pas (?:ça|ici|maintenant|ce soir|comme ça)|plus jamais(?: ça)?|arrête)(?=\s*[,!.])/gi) || []).map((z) => z.replace(/^[.!?…«\s]+/, ""))).filter((z) => realRefusal(z)).slice(-1).map((z) => [z])[0] || null;
+    if (rf && !NOT_REFUSAL.test(rf[0] + said.slice(said.indexOf(rf[0]) + rf[0].length, said.indexOf(rf[0]) + rf[0].length + 24))) { const r0 = rf[0].replace(/\s+/g, " ").trim().slice(0, 90); const known = (Array.isArray(e.refus) ? e.refus : []).some((x) => String(x).toLowerCase() === r0.toLowerCase());
       if (!known) { e.refus = (Array.isArray(e.refus) ? e.refus : []).concat([r0]).slice(-6); ev.push("refus : " + r0); } }
     // Elle est PARTIE (« je sors sans me retourner », « je ferme la porte derrière elle ») : avant, elle continuait de
     // répondre comme si elle était encore là pendant que le joueur pensait seul
@@ -5150,7 +5150,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Chez qui l'histoire commence, seulement si la fiche le dit clairement (elle accueillait le joueur chez lui)
     {
       const sc1 = String(c.scenario || "").replace(/[’‘]/g, "'"), PN = playerName === "le joueur" ? "le joueur" : playerName;
-      if (/(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi|vient te voir (?:après une dispute|pour vider son sac|en secret)/i.test(sc1)) L.push("- Au départ, vous êtes chez LUI (" + PN + ") : c'est TOI qui arrives, tu es l'invitée ; sa porte, son salon, ses affaires ne sont pas à toi.");
+      if (/(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi|vient te voir (?:après (?:une|ta|votre) dispute|pour vider son sac|en secret)/i.test(sc1)) L.push("- Au départ, vous êtes chez LUI (" + PN + ") : c'est TOI qui arrives, tu es l'invitée ; sa porte, son salon, ses affaires ne sont pas à toi.");
       else if (/tu (?:viens|passes|arrives|montes|sonnes|frappes|débarques)[^.!?]{0,25} (?:chez elle|à sa porte)|t'(?:invite|a invitée?|ouvre|reçoit|accueille)[^.!?]{0,12} (?:chez elle|sa porte)/i.test(sc1)) L.push("- Au départ, vous êtes chez TOI : c'est LUI (" + PN + ") l'invité.");
     }
     L.push("- Toi = « je, mon, ma, mes » ; lui = « tu, ton, ta, tes » (jamais « il / ses mains / son sexe » pour lui). Ce qu'il écrit faire, c'est LUI qui le fait ; ce qu'il te demande de faire, c'est TOI qui le fais. Ses pensées entre crochets, tu ne les entends pas.");
@@ -5340,7 +5340,14 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
   // « Je ne veux pas que tu t'arrêtes » était noté comme un refus ; « pas maintenant », « pas si vite » ne valent plus une fois
   // qu'elle a dit oui. Un refus précis (« pas de photo », « pas par là ») reste, toujours.
   const NOT_REFUSAL = /(?:que (?:tu|ca|ça|on) (?:t'|s'|m')?(?:arr[êe]te|parte|s[ée]pare|l[âa]che)|m'arr[êe]ter|te (?:perdre|l[âa]cher|quitter|laisser partir)|attendre|choisir)/i, FOR_NOW = /^(?:elle a refus[ée] )?(?:pas si vite|pas (?:ici|maintenant|ce soir|encore|tout de suite)|arr[êe]te|non,? pas (?:ici|maintenant)|(?:de )?(?:continuer|aller plus loin|poursuivre)|[çc]a suffi\w*(?: pour (?:aujourd'hui|ce soir))?|s'arr[êe]ter(?: l[àa])?)[\s,.!…]*$/i;
-  function keptRefusals(list, agreed) { return (Array.isArray(list) ? list : []).map(String).filter((x) => !NOT_REFUSAL.test(x) && !(agreed && FOR_NOW.test(x.trim()))); }
+  // « Je ne veux pas tout tremper chez toi », « je ne veux pas juger », « je ne veux pas qu'il s'arrête », « arrête. » (dans « ne t'arrête. ») étaient
+  // rangés dans « ce que tu as refusé, toujours valable », et relus à chaque message (16 faux refus sur 16 dans 45 conversations, 29/12). Un refus
+  // durable dit ce qu'elle refuse entre eux deux. Un « non », un « arrête » du moment sont traités tout de suite, au message suivant (moteur.js, decide).
+  const REFUSE_WHAT = /touch|embrass|baiser|coucher|(?:aller |va |ira )?plus loin|recommenc|continu|d[ée]shabill|(?:retir|enlev|[ôo]t)\w* (?:ma|mon|mes|sa|son|ses)|faire (?:[çc]a|l'amour|du mal [àa])|lui faire [çc]a|tromp|sodom|par (?:l[àa]|derri[èe]re)|nue?s?(?![a-zà-ÿ])|photo|sexe|fellation|p[ée]n[ée]tr|attach|film|laisser [çc]a arriver|ma[îi]tresse|relation|ensemble|quitter (?:marc|mon mari|[A-ZÀ-Ý])|te revoir|en parler|sache|apprenne|porter|boire|que tu (?:me |m'|viennes|restes|reviennes|dises|parles|fumes)/i;
+  // Un refus noté par le carnet est gardé tel quel ; une phrase relevée dans ses répliques doit dire ce qu'elle refuse. « Pas maintenant » vaut
+  // jusqu'à ce qu'elle ait dit oui.
+  const realRefusal = (x) => { const t = String(x || "").trim(); if (!t || NOT_REFUSAL.test(t) || /^pas si vite/i.test(t) || /(?:qu'il|qu'elle|que [çc]a|qu'on) (?:s'|t'|se |te )?(?:arr[êe]te|parte|s[ée]pare)/i.test(t)) return false; return FOR_NOW.test(t) || !/^(?:je |j'|on )/i.test(t) || REFUSE_WHAT.test(t); };
+  function keptRefusals(list, agreed) { return (Array.isArray(list) ? list : []).map(String).filter((x) => realRefusal(x) && !(agreed && FOR_NOW.test(x.trim()))); }
   function initiativeNote(msgs) {
     const arr = (Array.isArray(msgs) ? msgs : []).filter((m) => m && m.content);
     const lastU = stripNotes(String((arr.filter((m) => m.role === "user").slice(-1)[0] || {}).content || "")).trim();
@@ -5497,7 +5504,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       const lui = wd.match(/(?:^|·)\s*Lui\s*:\s*([^·]+)/i);
       if (lui) e.il_porte = lui[1].trim();
       const her = wd.replace(/(?:^|·)\s*Lui\s*:[^·]*/i, "").replace(/^\s*·\s*|\s*·\s*$/g, "").trim();
-      if (her && !/^sans /.test(her)) { e.elle_porte = her; e.tenue_etat = {}; }
+      if (her && !/^sans /.test(her)) { e.elle_porte = her; e.tenue_etat = {}; e.wearOk = 1; }
       if (e.sc) Object.assign(e.sc, { lieu: e.lieu || "", position: e.position || "", elle: e.elle_porte || "", lui: e.il_porte || "" });
       e.maj = Date.now();
       localStorage.setItem(etatKey(String(charId)), JSON.stringify(e));
@@ -5715,30 +5722,14 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
 
   /** Filet de sécurité: extrait intime / promesses / faits du tour si le modèle omet LEA_MEMORY */
   function extractMemoryHintsFromTurn(userText, replyText) {
-    const blob = (String(userText || "") + "\n" + String(replyText || "")).replace(/\s+/g, " ").trim();
-    if (blob.length < 20) return null;
-    const patch = {};
-    const intimateRe = /\b(suce|fellation|branle|p[ée]n[ée]tr|baise|baiser|orgasme|jouissance|missionnaire|doggy|levrette|cowgirl|anal|chatte|cul|fesses|seins|caresse|doigte|l[eè]che|nude|nue|culotte|lingerie|mouill)/i;
-    if (intimateRe.test(blob)) {
-      const cleanNote = (s) => String(s || "").replace(/\([^()]{0,180}\)/g, " ").replace(/[*<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 220).replace(/\s+\S*$/, "").trim();
-      const u = cleanNote(userText);
-      const note = intimateRe.test(u) && u.length > 15 ? u : cleanNote(blob);
-      if (note) patch.intimacy = note;
-    }
-    const promRe = /\b(je (te )?promet|promis|on se revoit|ne (le )?dis (pas|à)|je (ne )?dirai pas|engagement|d'?accord pour|je reviendrai|on garde (ça )?secret)/i;
-    if (promRe.test(blob)) {
-      // Seulement une promesse DITE (entre « »), nettoyée ; avant, un bout de narration brut était stocké
-      // (« poitrine, sentant battre mon cœur contre ta paume.* « Mais promis… »)
-      const said = (String(replyText || "").match(/«[^»]{4,200}»/g) || []).concat((String(userText || "").match(/«[^»]{4,200}»/g) || []));
-      const pq = said.map((q) => q.replace(/[«»*]/g, "").trim()).find((q) => /(?:je (?:te )?promets|promis|je reviendrai|on garde (?:ça )?secret|je ne dirai rien)/i.test(q));
-      if (pq) patch.promises = pq.slice(0, 160); else delete patch.promises;
-    }
-    const factRe = /\b(je m'?appelle|mon prénom|j'?ai \d{2} ans|je travaille|mon métier|je suis (mariée|divorcée|veuve|célibataire)|j'?habite|ma fille|mon mari|mon frère)/i;
-    if (factRe.test(blob)) {
-      const m = blob.match(/.{0,40}(?:je m'?appelle|prénom|travaille|métier|mariée|divorcée|veuve|célibataire|j'?habite|ma fille|mon mari).{0,60}/i);
-      patch.facts = m && !/[*«»]/.test(m[0]) ? m[0].trim().slice(0, 180) : "";
-      if (!patch.facts) delete patch.facts;
-    }
+    // Un morceau de conversation brut (« je continue , les baisers sur tes épaules… », « ard lorsque la réalité nous rattrapera. Ma fille est de
+    // l'autre côté… ») était rangé dans « déjà vécu ensemble » et « faits établis », puis renvoyé au modèle à chaque message : il reprenait les phrases
+    // du joueur et confondait qui les avait dites. Ne sont gardées que des phrases entières, dites à voix haute, avec qui les a dites. Les actes sont
+    // suivis à part (localEtatPatch), et toute l'histoire reste dans le journal du téléphone (memoire-longue.js).
+    const patch = {}, speech = (t, his) => { const q = String(t || "").match(/«[^»]{4,240}»/g); return (q ? q.join(" ") : his ? String(t || "").replace(/\*[^*]*\*|\([^()]*\)/g, " ") : "").replace(/[«»*]/g, " "); };
+    const pick = (re) => { const out = []; [["Lui", speech(userText, true)], ["Elle", speech(replyText)]].forEach(([w, t]) => (t.match(/[^.!?…\n]+[.!?…]*/g) || []).forEach((z) => { const k = z.replace(/\s+/g, " ").trim(); if (k.length > 8 && k.length < 170 && re.test(k) && !/\?/.test(k)) out.push(w + " a dit : « " + k + " »"); })); return out.slice(0, 2).join(" · "); };
+    const p = pick(/(?<![\wÀ-ÿ])(?:je (?:te )?(?:le )?promets|c'est promis|je reviendrai|on garde (?:ça )?secret|je ne dirai rien|ça reste entre nous)(?![\wÀ-ÿ])/i); if (p) patch.promises = p;
+    const f = pick(/(?<![\wÀ-ÿ])(?:je m'appelle [A-ZÀ-Ý]|mon prénom est|j'ai \d{2} ans|je travaille (?:comme|dans|à|au|chez|pour)|mon métier|je suis (?:mariée?|divorcée?|veuve|veuf|célibataire|allergique)|j'habite|(?:ma fille|mon fils|mon mari|ma femme|mon frère|ma sœur) (?:s'appelle|a \d+ ans|vit|habite|travaille))(?![\wÀ-ÿ])/i); if (f) patch.facts = f;
     return Object.keys(patch).length ? patch : null;
   }
 
@@ -9681,6 +9672,11 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     let msgs = list.filter((m) => m.content.trim() && !K.photo(m) && !(m.role === "assistant" && m.content.length < 400 && (isRefusalReply(m.content) || /^Je n'arrive pas à répondre pour le moment/.test(m.content))));
     // Accueil du catalogue à la 3e personne (« *Maëlle te tend le dos* ») : au « je », comme tout ce qu'elle écrira
     if (!duo && msgs[0] && msgs[0].role === "assistant") { try { msgs[0].content = V.self1(msgs[0].content, first); } catch (_) {} }
+    // Mémoires déjà enregistrées avant cette version : les morceaux recopiés de la conversation, et les lignes du suivi (« [Suivi] Lieux : … · Refus : … »),
+    // ne sont pas des souvenirs. Ce que le carnet ou le joueur a écrit est gardé tel quel.
+    const plainT = (t) => fold1(String(t || "")).replace(/[^a-z0-9]+/g, " ").trim(); let RAW = null;
+    const unraw = (t, k) => { if (!t) return t; t = t.replace(/\[Suivi\][^\n]*(?:\n|$)/g, "").trim(); if (!/^(?:facts|intimacy|moments|promises)$/.test(k)) return t; if (RAW == null) RAW = plainT(list.map((m) => m.content).join(" "));
+      return t.split(/\s*·\s*|\n+/).filter((z) => { const w = plainT(z.replace(/^(?:Lui|Elle) a dit : /, "")); return z && (/ a dit : «/.test(z) || w.length < 24 || RAW.indexOf(w.slice(0, 60)) < 0 && RAW.indexOf(w.slice(Math.max(0, w.length - 45))) < 0); }).join(" · "); };
     const lastSeen = [...msgs].reverse().find((m) => m.role === "assistant"), lastMark = lastSeen ? MT.mark((list.find((m) => m._ix === lastSeen._ix) || lastSeen).content) : "";
     // (l'allègement de ses redites se fait dans moteur.js : l'ancien coupait au milieu des phrases, « « mais j'ai peur… » », et perdait ses raisons)
     const lastU = [...msgs].reverse().find((m) => m.role === "user"), lastA = [...msgs].reverse().find((m) => m.role === "assistant"), said = String((lastU && lastU.content) || "");
@@ -9692,7 +9688,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     msgs.forEach((m, i) => { m._ph = PH[i] || ""; });
     const section = (re) => { const p = sc.split(re)[1]; return p ? p.split(/\n\s*\n(?=\S{1,3} )|🔗|🏠|💬|👗|📖|🤫|🎭/)[0].replace(/\s+/g, " ").trim() : ""; };
     const x = { c, name: String(c.name || "elle"), first, user, woman: pw, eng, etat: e, mem, messages: msgs, lastMark, kinDuo: kin,
-      memFor: (k, n) => memoryForPrompt(String(mem[k] || "").trim(), n), refus: keptRefusals(e.refus, !!(acting && !duo && K.given(msgs))),
+      memFor: (k, n) => memoryForPrompt(unraw(String(mem[k] || "").trim(), k), n), refus: keptRefusals(e.refus, !!(acting && !duo && K.given(msgs))),
       tipsy: c.blood_relation !== true && /(?:ivres?|pompettes?|éméchées?|punch|un peu gaies)[^.\n]{0,80}(?:lucide|tête claire)/i.test([c.greeting, c.scenario, c.personality].join("\n")),
       cue: /Hors scène — consigne/.test(said), sms: /Hors scène — consigne/.test(said) && /texte du SMS/.test(said), world: D.lastMan(c) ? D.WORLD.replace(/^- /, "") : "" };
     // Journal de toute l'histoire, passages anciens dont il reparle : calculés sur le téléphone, aucun appel en plus
@@ -9767,8 +9763,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // dit par la fiche, d'après son caractère ; ce qu'un « non » arrête est dit par les règles.
     const nReplies = msgs.filter((m) => m.role === "assistant").length;
     const story = (t0) => t0.replace(/(?:^|\s)Style\s*:\s*[^.!?]{2,40}?\s*(?=[\u{1F300}-\u{1FAFF}\u2600-\u27BF])/gu, " ").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\u200D]+\s*(?:Son style(?![\wÀ-ÿ])\s*:?)?/gu, " ").replace(/\s+/g, " ").trim().split(/(?<=[.!?…])\s+/).filter((q) => !/garde l'initiative et reste dans la scène|n'est pas un refus ; un non clair|prend des initiatives concrètes liées|peu[tx] lui parler, (?:la|le|te|se) rapprocher|prend l'initiative de la conversation et peut flirter/i.test(q) && !META.test(q) && !(nReplies > 4 && /prend immédiatement l'initiative/i.test(q))).join(" ");
-    x.start = pov(story(tidy(scen))).slice(0, 1100) + tail; x.startSeen = pov(story(once)).slice(0, 1100) + tail;
-    x.startAt = /(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi|vient te voir (?:après une dispute|pour vider son sac|en secret)/i.test(sc) ? "La scène s'ouvre chez " + user + " : c'est toi qui arrives chez " + (pw ? "elle" : "lui") + ", tu es son invitée."
+    const neat = (t) => t.replace(/ +\.(?!\.)/g, ".").trim(); x.start = neat(pov(story(tidy(scen)))).slice(0, 1100) + tail; x.startSeen = neat(pov(story(once))).slice(0, 1100) + tail;
+    x.startAt = /(?:frappe|sonne|toque|tambourine|débarque|se réfugie|se présente)[^.!?]{0,25} (?:à ta porte|chez toi)|elle qui est chez toi|vient te voir (?:après (?:une|ta|votre) dispute|pour vider son sac|en secret)/i.test(sc) ? "La scène s'ouvre chez " + user + " : c'est toi qui arrives chez " + (pw ? "elle" : "lui") + ", tu es son invitée."
       : /tu (?:viens|passes|arrives|montes|sonnes|frappes|débarques)[^.!?]{0,25} (?:chez elle|à sa porte)|t'(?:invite|a invitée?|ouvre|reçoit|accueille)[^.!?]{0,12} (?:chez elle|sa porte)/i.test(sc) ? "La scène s'ouvre chez toi : " + user + " est ton invité" + (pw ? "e" : "") + "." : "";
     try { x.lore = K.lore(c, msgs, user); } catch (_) {}
     // Elle est partie dans l'histoire (« je claque la porte ») : elle ne lui parle plus en face
@@ -9776,11 +9772,23 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Tenue : ce que l'histoire en a dit, sinon la sienne au départ ; ce qui est retiré le reste
     try {
       const dressed = new RegExp("(?<![a-zà-ÿ])(?:" + window.leaLong.OBJ + "|maillot|bikini|pyjama|kimono|déshabillé|combinaison|uniforme|tenue|nue)(?![a-zà-ÿ])", "i").test(String(c.greeting || "") + " " + scen);
-      const wr = K.wear(msgs), offAll = (Array.isArray(e.retires) ? e.retires : []).map(String), off = offAll.filter((z) => !/^lui : /.test(z)).concat(wr.off.elle), hisOff = offAll.filter((z) => /^lui : /.test(z)).map((z) => z.slice(6)).concat(wr.off.lui), uniq = (a) => Array.from(new Set(a.filter(Boolean)));
+      const wr = K.wear(msgs), offAll = (Array.isArray(e.retires) && (e.wearOk || e.sc && e.sc.elle) ? e.retires : []).map(String), off = offAll.filter((z) => !/^lui : /.test(z)).concat(wr.off.elle), hisOff = offAll.filter((z) => /^lui : /.test(z)).map((z) => z.slice(6)).concat(wr.off.lui), uniq = (a) => Array.from(new Set(a.filter(Boolean)));
       const gone = (w, o) => o.some((z) => fold1(w).indexOf(fold1(z).split(" ")[0]) >= 0), on = (txt, l, o) => (txt ? String(txt).split(/\s*[,;·]\s*/) : l).filter((z) => z && !gone(z, o));
       // « ma jupe » relevé dans une réplique ne remplace pas la tenue entière (chemisier crème, jupe bleu marine)
       const base = dressed ? [] : K.startWear(c), seen = wr.elle.filter((z) => !base.some((b) => fold1(b).indexOf(fold1(z).split(" ")[0]) >= 0) && !(/^(?:haut|top)$/.test(fold1(z)) && base.concat(wr.elle).some((b) => /chemis|pull|t-shirt|tee-shirt|robe|debardeur|blouse|sweat|corsage/.test(fold1(b)))));
-      const her = on(e.elle_porte, base.concat(seen), off), his = on(e.il_porte, wr.lui, hisOff), te = e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      // La tenue devinée par mots-clés (« jupe » seul, « sans pantalon ») remplaçait la tenue entière tant que le carnet n'avait rien noté
+      const sure = !!(e.wearOk || e.sc && (e.sc.elle || e.sc.lui)), her = on(sure ? e.elle_porte : "", base.concat(seen), off), his = on(sure ? e.il_porte : "", wr.lui, hisOff), te = !sure ? [] : e.tenue_etat && typeof e.tenue_etat === "object" ? Object.keys(e.tenue_etat).filter((k) => k !== "braguette").map((k) => e.tenue_etat[k]) : [];
+      // Une robe, OU un chemisier et une jupe ; un pantalon, OU un short : « Tu portes : chemisier crème, jupe bleu marine, robe » (14 fois dans 45
+      // conversations) laissait le modèle passer de l'un à l'autre. Le dernier nommé dans l'histoire reste, la tenue supposée au départ s'efface.
+      const settle = (l, w) => {
+        const ONE = /^(?:robe|nuisette|combinaison)/, TOP = /^(?:chemis|haut|top|blouse|corsage|debardeur|t-shirt|tee-shirt|tunique|caraco)/, BOT = /^(?:jupe|pantalon|jean|short|legging|jogging)/, key = (z) => fold1(z).split(/[ (]/)[0], T = msgs.slice(-60).map((m) => fold1(String(m.content || "").replace(/\([^()]*\)/g, " ")));
+        const at = (z) => { const k = key(z), re = new RegExp("(?<![a-z])(?:m(?:a|on|es)|t(?:a|on|es)) (?:[a-z]+ )?" + k + "(?![a-z])", "g"); for (let i = T.length - 1; i >= 0; i--) { const mine = msgs[msgs.length - T.length + i].role === "assistant", q = T[i].match(re); if (q && q.some((g) => (/^m/.test(g) === mine) === (w === "elle"))) return i; } return -1; };
+        const cut = (a, b) => { const A = l.filter((z) => a.test(fold1(z))), Z = l.filter((z) => b.test(fold1(z))); if (!A.length || !Z.length) return; const la = Math.max(...A.map(at)), lb = Math.max(...Z.map(at)), out = la >= lb ? Z : A; for (let k = l.length - 1; k >= 0; k--) if (out.includes(l[k])) l.splice(k, 1); };
+        cut(ONE, BOT); cut(ONE, TOP); const B = l.filter((z) => BOT.test(fold1(z))); if (B.length > 1) { const best = B.slice().sort((p, q) => at(q) - at(p) || B.indexOf(q) - B.indexOf(p))[0]; for (let k = l.length - 1; k >= 0; k--) if (B.includes(l[k]) && l[k] !== best) l.splice(k, 1); }
+        // « ton haut » : le chemisier déjà connu ; son état (baissé, ouvert) passe sur lui
+        const h = l.findIndex((z) => /^(?:haut|top)(?: \(|$)/.test(fold1(z))), c0 = l.findIndex((z) => /^(?:chemis|pull|t-shirt|tee-shirt|debardeur|blouse|robe)/.test(fold1(z))); if (h >= 0 && c0 >= 0) { const st = (l[h].match(/\([^()]*\)/) || [""])[0]; if (st && !/\(/.test(l[c0])) l[c0] += " " + st; l.splice(h, 1); }
+      };
+      settle(her, "elle"); settle(his, "lui");
       // Plus de pantalon : plus de ceinture ni de braguette
       [[her, off], [his, hisOff]].forEach(([l, o]) => { if (o.some((z) => /pantalon|jean/i.test(z)) && !l.some((z) => /pantalon|jean/i.test(z))) for (let k = l.length - 1; k >= 0; k--) if (/^(?:ceinture|braguette)/i.test(l[k])) l.splice(k, 1); });
       // Écarté ou baissé sans être retiré : « j'écarte ta culotte », « je tire ton décolleté pour libérer tes seins »

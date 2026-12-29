@@ -84,13 +84,14 @@
   }
 
   // ---------- 3. Habitudes : seulement si la conversation y mène ----------
-  const LSTOP = new Set("adore aime deteste toujours jamais meme chaque tous toute toutes quand avec sans dans pour cette comme elle fait faire garde porte change week-end semaine matin soir nuit petite petit grand pourquoi sait supporte rien plus fois jour jours honte aucune depuis".split(" "));
+  const LSTOP = new Set("adore aime deteste toujours jamais meme chaque tous toute toutes quand avec sans dans pour cette comme elle fait faire garde porte change week-end semaine matin soir nuit petite petit grand pourquoi sait supporte rien plus fois jour jours honte aucune depuis regarde regarder regard prend prendre prends prendra fait faites met mettre mets voit voir voix parle parler dit dire mange manger boit boire rit rire sourit sourire dort dormir lit lire joue jouer danse ecrit ecrire ecoute ecouter cherche trouver trouve laisse laisser revient vient venir part partir sort sortir entre entrer tient tenir reste rester passe passer tombe tomber leve lever court courir reve rever vivre refait refaire cheveux yeux main mains bouche corps peau porte table lit place monde chose choses gens moment instant minutes heure heures temps vite bien beaucoup peu trop tres assez encore souvent parfois ouvert ouverte ouvertes ouvre premier premiere derniere cinq deux trois leur leurs elle elles autre autres sous chez vers comme sont etre avoir ceux celui celle bord".split(" ").map((w) => w));
   const stem = (w) => w.slice(0, Math.min(w.length, 6)).replace(/[aeiours]+$/, "");
+  const LSTEM = new Set([...LSTOP].map(stem));
   function lore(c, messages, user) {
     const p = String((c && c.personality) || "").replace(/[’‘]/g, "'"), l = talk(messages).slice(-3).map((m) => " " + fold(bare(m.content)) + " ").join(" ");
     const heard = new Set((l.match(/[a-z]{4,}/g) || []).map(stem));
     const bits = (p.match(/^- [^\n]+/gm) || []).map((x) => x.slice(2)).slice(1).filter((x) => !/^(?:Face à|Si |Jalouse|Tic|Ce qui|Explose|Rend la|Elle ne reste)/i.test(x)).join(" ").split(/(?<=[.!?])\s+/).map((x) => x.trim()).filter((x) => x.length > 8);
-    const hit = bits.filter((b) => (fold(b).match(/[a-z]{4,}/g) || []).some((w) => !LSTOP.has(w) && stem(w).length >= 4 && heard.has(stem(w))));
+    const hit = bits.filter((b) => (fold(b).match(/[a-z]{4,}/g) || []).some((w) => !LSTOP.has(w) && !LSTEM.has(stem(w)) && stem(w).length >= 4 && heard.has(stem(w))));
     return hit.slice(0, 1).map((b) => { const t = b.replace(/\.$/, ""); try { return V() ? V().pov(t, user) : t; } catch (_) { return t; } })[0] || "";
   }
 

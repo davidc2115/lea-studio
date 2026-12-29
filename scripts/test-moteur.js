@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { loadCatalogue } from "./lib/catalogue.mjs";
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), ".."), W = path.join(root, "android/app/src/main/assets/www/");
-const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.leaIsDuo = (c) =>", "window.__x = { generateReply, moteurCtx, loadEtat, mergeEtat, parseCarnet, loadLongTermMemory }; window.leaIsDuo = (c) =>");
+const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.leaIsDuo = (c) =>", "window.__x = { generateReply, moteurCtx, loadEtat, mergeEtat, parseCarnet, loadLongTermMemory, extractMemoryHintsFromTurn, keptRefusals, localEtatPatch }; window.leaIsDuo = (c) =>");
 function world(answer) {
   const store = {}, bodies = [];
   const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: (i) => Object.keys(store)[i], get length() { return Object.keys(store).length; } };
@@ -523,6 +523,76 @@ test("annoncé, puis fait ; ses mots ne lui sont pas relus ; son geste à lui n'
   // Tous les personnages : la note tient, le point est demandé, et rien n'est affirmé sur une scène où rien n'est écrit
   const off = []; for (const z of all) { const x = ctx.__x.moteurCtx(z, [{ role: "assistant", content: z.greeting || "Bonsoir.", ts: 1 }, { role: "user", content: "Je te suis.", ts: 2 }], ST, String(z.id), "nvidia"); x.point = true; const q = M.build(x), n = q.messages[q.messages.length - 1].content; if (!/le point entre <scene>/.test(n) || !/# D'abord, le point de scène/.test(q.system) || /undefined|au bord du meuble/.test(q.system + n)) off.push(z.id); }
   assert.deepEqual(off.slice(0, 5), [], off.length + " fiches");
+});
+
+test("la mémoire ne garde que de vrais souvenirs : ni morceaux de conversation, ni faux refus, ni sujets hors de propos (relecture du 29/12)", () => {
+  const w = world(() => "x"), X = w.ctx.__x, W2 = w.ctx.leaMoteur, c = by("married_mere_de_ma_compagne_11");
+  // Rien de recopié ; une promesse ou un fait, entier, avec qui l'a dit
+  assert.equal(X.extractMemoryHintsFromTurn("je continue , les baisers sur tes épaules , ma queue contre toi", "*Je m'allonge à tes côtés sur le carrelage, et je t'embrasse.* « Oui, comme ça. »"), null);
+  const h = X.extractMemoryHintsFromTurn("Ma femme travaille à Dijon. Je te promets de revenir.", "*Je baisse les yeux.* « Je suis mariée. Ça reste entre nous. »");
+  assert.match(h.facts, /Lui a dit : « Ma femme travaille à Dijon\. »/); assert.match(h.facts, /Elle a dit : « Je suis mariée\. »/); assert.match(h.promises, /Lui a dit : « Je te promets de revenir\. »/); assert.match(h.promises, /Elle a dit : « Ça reste entre nous\. »/);
+  // Refus durables gardés, faux refus écartés
+  const LIST = ["Je ne veux pas coucher avec toi", "on ne peut pas recommencer", "Je ne veux pas que tu me touches", "Je ne veux pas que Marc l'apprenne", "Elle refuse de porter la robe rouge", "pas maintenant", "Je ne veux pas tout tremper chez toi", "je ne veux pas qu'il s'arrête", "Pas si vite", "Je ne veux pas juger", "Je ne veux pas ton camp", "Je ne veux pas que tu sois celui qui répare tout"];
+  assert.deepEqual([...X.keptRefusals(LIST, false)], LIST.slice(0, 6)); assert.deepEqual([...X.keptRefusals(LIST, true)], LIST.slice(0, 5), "« pas maintenant » ne vaut plus quand elle a dit oui");
+  const noted = (t) => { const z = world(() => "x").ctx; z.__x.localEtatPatch("etat-test", "Viens", t); return [...(z.__x.loadEtat("etat-test").refus || [])]; };
+  assert.deepEqual(noted("*Je recule.* « Non, arrête. Je ne veux pas que tu me touches. »").length, 1); assert.deepEqual(noted("*Je recule.* « Pas maintenant. »"), ["Pas maintenant"]);
+  for (const t of ["*Je gémis.* « Ne t'arrête pas… ne t'arrête. »", "« Je ne veux pas tout tremper chez toi. »", "« Elle n'a plus jamais dansé depuis. »"]) assert.deepEqual(noted(t), [], t);
+  // Une mémoire déjà salie par les versions d'avant est nettoyée à la lecture ; ce que le joueur a écrit lui-même reste
+  w.ctx.localStorage.setItem("lea.memory." + c.id, JSON.stringify({ facts: "David boit son café sans sucre · je m'allonge à tes côtés sur le carrelage froid de la cuisine", intimacy: "[Suivi] Lieux : salon · Refus : arrête." }));
+  const msgs = [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: "Viens", ts: 2 }, { role: "assistant", content: "*Je m'allonge à tes côtés sur le carrelage froid de la cuisine.* « Reste. »", ts: 3 }, { role: "user", content: "Je reste", ts: 4 }];
+  const s = W2.build(X.moteurCtx(c, msgs, ST, c.id, "nvidia")).system; assert.doesNotMatch(s, /\[Suivi\]|carrelage/); if (/sans sucre/.test(s) === false) assert.match(JSON.stringify(X.loadLongTermMemory(c.id)), /sans sucre/);
+  // Un verbe courant ne fait pas ressortir un détail de sa fiche
+  const cc = Object.assign({}, c, { personality: "- Hélène, 50 ans.\n- Regarde des séries policières en boucle.\n- Prend des bains interminables.\n- Adore conduire la nuit, vitres ouvertes." }), K = w.ctx.leaConv, L = (t) => String(K.lore(cc, [{ role: "user", content: t }], "David") || "");
+  assert.equal(L("regarde-moi, prends ma main"), ""); assert.equal(L("je t'ouvre la porte et je prends ton manteau"), ""); assert.match(L("Un bain, ça te dirait ?"), /bains interminables/); assert.match(L("On pourrait conduire jusqu'à la mer"), /conduire la nuit/);
+});
+
+test("tenue d'après le suivi du téléphone : une tenue entière, sans doublon ni pièce impossible", () => {
+  const c = by("married_mere_de_ma_compagne_11"), t = (us) => { const w = world(() => "x"), X = w.ctx.__x; const M0 = [{ role: "assistant", content: c.greeting, ts: 1 }].concat(us.map((m, i) => ({ role: i % 2 ? "assistant" : "user", content: m, ts: i + 2 }))); X.mergeEtat(c.id, { elle_porte: "jupe" }); return X.moteurCtx(c, M0, ST, c.id, "nvidia").wearHer; };
+  const a = t(["Bah entre", "*Je lisse ma jupe et je m'assois.* « Merci. »", "Tu es belle"]); assert.match(a, /chemisier/); assert.equal((a.match(/jupe/g) || []).length, 1, a);
+});
+
+test("nettoyage : aucun texte abîmé (relecture de 706 réponses, 29/12)", () => {
+  const c = by("married_mere_de_ma_compagne_11"), clean = (raw, past = [], last = "Ah oui ? raconte") => { const x = ctx.__x.moteurCtx(c, [{ role: "assistant", content: c.greeting, ts: 1 }].concat(past.flatMap((p, i) => [{ role: "user", content: "Et alors ?", ts: 2 * i + 2 }, { role: "assistant", content: p, ts: 2 * i + 3 }]), [{ role: "user", content: last, ts: 99 }]), ST, c.id, "nvidia"); M.build(x); return M.clean(raw, { qui: M.quiOf(x), first: x.first, name: x.name, user: "David", names: [], past: x.messages.filter((m) => m.role === "assistant").map((m) => m.content), tu: true, said: last, last, others: x.absents, fmt: ctx.leaNormalizeRp }); };
+  const same = (t) => assert.equal(clean(t).replace(/\s+/g, " ").trim(), t.replace(/\s+/g, " ").trim());
+  // « il » d'une chose ou impersonnel
+  ["*Il fait nuit, tu allumes la lampe et je souris.*", "*Il n'y a plus de retour en arrière, je le vois dans tes yeux.*", "*Le café fume encore, il sent bon, et je t'en verse une tasse.*", "*Mon cœur s'emballe, il tape si fort que tu dois l'entendre.*", "*Il est tard, et je regarde l'heure sur ton téléphone.*"].forEach(same);
+  // « il », c'est lui : toute la phrase, y compris « son temps » ; « Mon Dieu » et « ma chatte » n'y changent rien
+  assert.match(clean("*Je passe la main sur ton torse. Mon Dieu, il prend son temps, et c'est si bon.*"), /Mon Dieu, tu prends ton temps/);
+  assert.match(clean("*Tes doigts trouvent ma chatte déjà trempée.* « Encore. » *Il sait exactement où appuyer, et je me cambre.*"), /Tu sais exactement où appuyer/);
+  // Mots
+  assert.match(clean("« Je me sens mieux. » *Je suis curieuse, et je te regarde.*"), /mieux[\s\S]*curieuse/); assert.doesNotMatch(clean("« Tu vas mieux que moi, je suis curieuse comme tu es curieux. »"), /mieuse/);
+  assert.match(clean("*Je te embrasse, je ne ose pas bouger, et je dis que oui.*"), /Je t'embrasse, je n'ose pas bouger, et je dis que oui/); assert.match(clean("*Je cherche la vérité de ce aveu dans tes yeux.*"), /cet aveu/);
+  // Gestes voisins et mots cités
+  assert.doesNotMatch(clean("*Je m'arrête, le souffle court*\n\n*Tu as franchi la porte et je te regarde.*"), /courtTu|court\s*Tu(?! )/); assert.match(clean("*Cette* « surprise » *m'intrigue plus que je ne le laisse paraître, et je te regarde.*"), /« surprise »/);
+  // Des points de suspension au milieu d'une phrase ne la coupent pas en deux
+  const o = clean("*J'entre chez toi, je pose mon sac sur la table d'entrée et je me tourne vers toi.*\n\n« Merci de m'accueillir. Je voulais savoir ce qui s'est passé entre vous... et te dire que je trouve que ta compagne ne mesure pas toujours ta valeur. »", ["*Je hoche la tête.* « Je voulais savoir ce qui s'est passé entre vous. »"]);
+  assert.doesNotMatch(o, /accueillir\. et|(?:^|« )et te dire/m, o);
+});
+
+test("ce qu'il fait et ce qu'il dit, ses questions, les mains : la note ne se trompe plus", () => {
+  const c = by("married_mere_de_ma_compagne_11"), note = (u) => { const q = build(c, ["Bah entre", "*Je m'assois près de toi.* « Merci. »", u]); return q.messages[q.messages.length - 1].content; };
+  assert.doesNotMatch(note("je t'embrasse dans le cou alors que tu continue tes caresse"), /alors que tu\.|alors que tu »/);
+  const H = (t) => ctx.leaScene.hands([{ role: "assistant", content: c.greeting }, { role: "user", content: "ok" }, { role: "assistant", content: t }], { names: [] });
+  assert.equal(JSON.stringify(H("*Je m'appuie contre le mur et mes jambes se serrent autour de ta taille.*").elle.s), "[]");
+});
+
+test("nouvelle demande : seulement quand la réponse est vraiment ratée", () => {
+  const Q = ctx.leaQui, o = { user: "David", first: "Hélène", said: "", sheet: "" };
+  assert.equal(Q.check("*Il y a quelque chose entre nous, David. Je te regarde.*", o).length, 0, "l'appeler par son prénom dans un geste n'est pas une confusion"); assert.equal(Q.check("*Oh, David... Tu ne sais pas à quoi tu te frottes.*", o).length, 0);
+  assert.ok(Q.check("*David pose sa main sur moi et je souris.*", o).length > 0);
+  // La main du personnage a quitté sa place parce que la scène est passée à la suite
+  const h = { mine: [{ k: "sexe" }], line: "", go: "" }; assert.equal(M.dropped("« Attends de voir. » *Je m'empale sur toi d'un seul mouvement et je me cambre.*", h, []), false);
+});
+
+test("fiches : liens clairs, âges d'accord, aucune faute relevée dans les accueils", () => {
+  const bad = []; for (const c of all) { const t = [c.greeting, c.scenario, c.appearance, c.system_extra].join("\n");
+    const m = t.match(/devant je(?![\wÀ-ÿ])|(?<![\wÀ-ÿ'-])te ouvre|activité de [aeéèio]|pendant que (?:Ingrid|Emma|Eléonore|Émeline|Elsa|Astrid|Albane)|Sa mère vient te voir après une dispute avec ta compagne|, sa femme vient te|Après une dispute avec ta mère, sa fille/); if (m) bad.push(c.id + " : " + m[0]);
+    const a = String(c.system_extra || "").match(new RegExp("Tu es UNIQUEMENT [^,]{3,40}, (\\d\\d) ans")); if (a && !Array.isArray(c.duo) && Number(a[1]) !== Number(c.age)) bad.push(c.id + " : " + a[1] + " ans dans une consigne, " + c.age + " sur la fiche");
+    if (/queue de cheval|tresse(?!s? à| ment)/.test(String(c.greeting)) && /garçonne|très courts|crâne rasé/.test(String(c.appearance))) bad.push(c.id + " : cheveux courts et queue de cheval"); }
+  assert.deepEqual(bad.slice(0, 10), [], bad.length + " fiches");
+  assert.match(by("married_mere_de_ma_compagne_01").scenario, /La mère de ta compagne vient te voir après ta dispute avec sa fille/);
+  // Le scénario remis à la 3e personne reste du français
+  assert.doesNotMatch(build(by("rp400_188"), ["Bonsoir"]).system + build(by("married_belle_soeur_01"), ["Bonsoir"]).system, /d'un de les|à les côtés|de le (?:frère|père)/);
 });
 
 test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
