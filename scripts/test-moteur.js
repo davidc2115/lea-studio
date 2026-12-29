@@ -198,7 +198,7 @@ test("elle ne se prend plus pour le joueur : qui parle à qui (extrait du 28/12,
   assert.match(r, /« Tu sais, David, elle devrait prendre soin de toi comme tu mérites d'être soigné\. »/); assert.doesNotMatch(r, /Hélène|détoure/); assert.match(r, /« Alors je reste\. Reste avec moi, David\. Juste un instant\. »/);
   for (const k of ["« Je m'appelle Hélène, pas “belle-maman”. »", "« Appelle-moi Hélène. »", "« C'est Hélène, ouvre. »", "« Marc m'a dit : Hélène, arrête. »"]) assert.match(M.ownName(k, "Hélène", "David", false), /Hélène/, k);
   const l = [c.greeting, "Entre"].concat(H.slice(0, 7), ["Merci"]).map((k, i) => ({ role: i % 2 ? "user" : "assistant", content: k, ts: i + 1 })), q = M.build(ctx.__x.moteurCtx(c, l, P, c.id, "nvidia")), end = q.messages[q.messages.length - 1].content;
-  assert.match(end, /« tu », « toi », c'est David, et lui seul ; « je », « moi », c'est Hélène, la mère de sa compagne, mariée à Marc ; Angeline et Marc sont d'autres personnes/); assert.doesNotMatch(end, /surplace/, "une conversation tendre n'est pas un surplace");
+  assert.match(end, /« tu », « toi », c'est David, le compagnon de ta fille, et lui seul ; « je », « moi », c'est Hélène, la mère de sa compagne, mariée à Marc ; Angeline et Marc sont d'autres personnes/); assert.doesNotMatch(end, /surplace/, "une conversation tendre n'est pas un surplace");
   assert.doesNotMatch(q.messages.filter((m) => m.role === "assistant").map((m) => m.content).join("\n"), /Tu sais, Hélène|mon jupe/, "l'inversion ne reste pas dans ce qu'elle relit");
 });
 
@@ -360,6 +360,26 @@ test("une scène intime avance : montée, sommet, suite ; le défi ne revient pa
   const t = go(H.concat(U("j'écarte ta culotte , puis je te retourne face au mur , et te prends par derrière"))); assert.match(t.note, /DERRIÈRE toi/); assert.doesNotMatch(t.note, /les tiennes : sur (?:le dos|les épaules) de David/); assert.match(t.note, /culotte \(écartée\)|^(?![\s\S]*culotte,)/);
   // Moins de 21 ans ou lien du sang : rien de tout cela
   for (const z of all.filter((k) => !(k.duo || []).length && (Number(k.age) < 21 || k.blood_relation === true)).slice(0, 60)) assert.doesNotMatch(go([A(z.greeting)].concat(H.slice(1), U("je continue , sous ton orgasme")), z).note, /tu jouis|Ça monte en toi|viens de jouir/, z.id);
+});
+
+test("elle est la tante, il est le neveu : elle ne lui dit plus « ma tante », ne lui retourne plus ses phrases (Josiane Michaud, 29/12, 10:40)", () => {
+  const c = by("au_ta_09"), { ctx } = world(() => "x"), M = ctx.leaMoteur, A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t });
+  const cl = (t, o) => M.clean(t, Object.assign({ past: [], names: [], first: "Josiane", name: c.name, user: "David", tu: true, fmt: (k) => k, last: "" }, o || {}));
+  assert.equal(cl("« C'est ça que tu voulais, ma tante ? » *Je serré autour de toi.* « Alors ne t'arrête pas. »"), "« C'est ça que tu voulais ? » *Je serre autour de toi.* « Alors ne t'arrête pas. »");
+  assert.equal(cl("« Alors, chère tante, on fait quoi ? »"), "« Alors, on fait quoi ? »"); assert.equal(cl("« Ma tante, tu vas me tuer. »"), "« Tu vas me tuer. »");
+  for (const z of ["« Laisse ta tante travailler. »", "« J'aime quand tu m'appelles ma tante. »", "« Tatie ? Tu viens de me promouvoir ? »", "« C'est la voiture de ma voisine. »"]) assert.equal(cl(z), z);
+  assert.equal(cl("« Oui, ma belle. »", { woman: true }), "« Oui, ma belle. »");
+  // « Ton « Hmmmm » me fait rire » perdait le mot cité
+  assert.match(cl("*Ton « Hmmmm » me fait rire, un petit bruit étouffé contre ta peau.* « Tu parles enfin. »", { last: "Hmmm , oui putain , hmmmmm" }), /^\*Ta réponse me fait rire/);
+  // Sa phrase à lui, retournée ; « neveu » et son prénom à chaque réplique
+  assert.doesNotMatch(cl("« Tu sens comme je suis excitée ? C'est ta faute, et je ne te le pardonne pas. »", { last: "je te colle contre le mur , tu sent comme tu as excité ton neveu" }), /Tu sens comme/);
+  const past = ["« Viens là, neveu. »", "« Tais-toi, neveu. »", "« Encore, neveu ? »"]; assert.equal(cl("« Putain, neveu, tu ne perds pas de temps. »", { past }), "« Putain, tu ne perds pas de temps. »"); assert.match(cl("« Putain, neveu, tu ne perds pas de temps. »", { past: past.slice(0, 1).concat("« Bon. »", "« Oui. »") }), /neveu/);
+  // Qui est qui, et la position : soulevée des deux jambes, sa main n'est plus sur lui
+  const go = (h) => { const x = ctx.__x.moteurCtx(c, h, ST, c.id, "nvidia"), q = M.build(x); return { q, note: q.messages[q.messages.length - 1].content }; };
+  const H = [A(c.greeting), U("hmmm ma tante"), A("*Ma main serre ta queue.* « Tu parles enfin. »"), U("puis je te relève , en même temps que moi , et capture tes lèvres , glissant ma mains dans t'as culotte ma tante")];
+  assert.match(go(H).note, /c'est David, ton neveu par alliance, et lui seul ; « je », « moi », c'est Josiane, sa tante par alliance \(« tante », quand il le dit, c'est toi\)/); assert.match(go(H).note, /dans ta culotte \(à Josiane\)/); assert.doesNotMatch(go(H).note.split("\n").find((l) => /^\[Ce que David/.test(l)), /t'as culotte|que moi|,,/); assert.match(go(H).note, /celles de David : [^.]*dans ta culotte/);
+  H.push(A("*Ma main reste sur ta queue.* « C'est ça que tu voulais, ma tante ? »"), U("je glisse ma bite dans ta chatte , en te collant contre le mur"), A("*Je serre autour de toi, le dos collé au mur.* « Oui. »"), U("je glisse plus profondément dans ta chatte , soulevant ta deuxième jambe sur la taille"));
+  const k = go(H); assert.match(k.note, /te portent sous les fesses/); assert.match(k.note, /« ma deuxième jambe »/); assert.doesNotMatch(k.note, /les tiennes : sur le sexe/); assert.doesNotMatch(k.q.messages.filter((m) => m.role === "assistant").map((m) => m.content).join(" "), /voulais, ma tante/);
 });
 
 test("vitesse : sans réponse au bout de 9 s, la demande part aussi sur l'autre clé, et la première arrivée est gardée", async () => {
