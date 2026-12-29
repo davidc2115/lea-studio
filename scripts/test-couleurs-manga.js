@@ -29,7 +29,7 @@ test("tous les personnages : aucune couleur chassée par le négatif, poids mod�
 });
 test("la fiche reste lisible : cheveux, peau et silhouette de chacune", () => {
   const p = (id) => X.softAnimeColors(X.buildAnimeScenePrompt(all.find((c) => c.id === id), scene)).split(" ### ")[0];
-  assert.match(p("married_mere_de_ma_compagne_11"), /\(brown hair:1\.3\)[\s\S]*fair skin[\s\S]*\(small breasts:1\.3\)/); assert.match(p("reveil_21"), /auburn hair[\s\S]*short hair[\s\S]*glasses/);
+  assert.match(p("married_mere_de_ma_compagne_11"), /\(brown hair:1\.1\)[\s\S]*fair skin[\s\S]*\(small breasts:1\.3\)/); assert.match(p("reveil_21"), /auburn hair[\s\S]*short hair[\s\S]*glasses/);
   assert.equal(X.softAnimeColors("sans séparateur"), "sans séparateur");
 });
 test("réglages manga du code Android : Euler a, sans karras ; une seule correction des couleurs", () => {

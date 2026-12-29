@@ -2449,7 +2449,9 @@
     const at = String(prompt || "").indexOf("###"); if (at < 0) return prompt; let pos = prompt.slice(0, at).trim(), neg = prompt.slice(at + 3).trim();
     const cap = (t, max) => t.replace(/:([\d.]+)\)/g, (m, w) => ":" + Math.min(Number(w), max) + ")");
     const parts = (t) => t.split(/,\s*(?![^()]*\))/).map((k) => k.trim()).filter(Boolean);
-    pos = pos.replace(/\((?:very )?(?:pale|porcelain|light) skin:[\d.]+\)/gi, "fair skin").replace(/(?<![\w-])(?:very )?(?:pale|porcelain|light) skin(?![\w-])/gi, "fair skin").replace(/\((brown skin, dark skin|dark skin, dark-skinned female|tan skin):[\d.]+\)/g, "($1:1.1)").replace(/vibrant natural colors, /g, "");
+    pos = pos.replace(/\((?:very )?(?:pale|porcelain|light) skin:[\d.]+\)/gi, "fair skin").replace(/(?<![\w-])(?:very )?(?:pale|porcelain|light) skin(?![\w-])/gi, "fair skin").replace(/\((brown skin, dark skin|dark skin, dark-skinned female|tan skin):[\d.]+\)/g, "($1:1.25)").replace(/vibrant natural colors, /g, "")
+      // « (blonde hair:1.3) » jaunissait toute l'image ; les rondeurs, additionnées, sortaient caricaturales
+      .replace(/\(([^():]*\bhair\b[^():]*):[\d.]+\)/g, "($1:1.1)").replace(/\((plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly):[\d.]+\)/g, "($1:1.15)");
     pos = cap(pos, 1.3);
     const COLOR = /(?:^|[( ])(?:oversaturated|neon colors?|burnt colors|color bleeding|muddy colors|sepia|(?:yellow|green|blue|orange) tint|color cast|monochromatic palette|washed out|flat colors|low contrast|dull colors|grayish skin|jpeg artifacts|blurry|3d|photo|realistic)(?![a-z])/i;
     const HAIR = /\b(?:orange|red|ginger|blonde|brown|black|dark brown|highlighted|pink|purple|blue|green|multicolored|gradient) hair\b/i, SKIN = /\b(?:pale|fair|dark|tan) skin\b/i, seen = new Set();
