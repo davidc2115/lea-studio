@@ -6571,7 +6571,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Modèle choisi dans Réglages : Super 120B par défaut (demande du joueur), Ultra 550B en secours, ou l'inverse
     const ultraFirst = nvPref().model === "ultra", PROVEN = ultraFirst ? ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"] : ["nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3-ultra-550b-a55b"];
     // Toujours 2 candidats : si le test n'en a gardé qu'un (l'autre lent ce jour-là), l'autre Nemotron sert de secours
-    fast = fast.concat(PROVEN.filter((m) => fast.indexOf(m) < 0 && refuse.indexOf(m) < 0));
+    // … et aucun des deux n'est jamais écarté sur un seul essai : une réponse frileuse au test privait d'Ultra pendant sept jours, même choisi dans Réglages
+    fast = fast.concat(PROVEN.filter((m) => fast.indexOf(m) < 0));
     if (!fast.length) fast = PROVEN.slice();
     // Ultra 550B et Super 120B TOUJOURS en premier (dans l'ordre du test : Ultra d'abord s'il répond en moins de 25 s) ;
     // les petits modèles rapides (Lightning 30B…) n'écrivaient que 3 phrases plates : seulement en tout dernier secours
@@ -6598,14 +6599,14 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
   }
   /** o : { temperature, maxTokens, plain (consigne déjà complète), think (réflexion courte), skip (modèles à passer), label } */
   /**
-   * File d'attente des modèles gratuits : si rien n'est revenu après 9 s, la même demande part aussi sur la clé suivante, et la première
+   * File d'attente des modèles gratuits : si rien n'est revenu après 9 s, la même demande part aussi à l'autre Nemotron, et la première
    * réponse arrivée est gardée (avant : jusqu'à 30 s d'attente avant tout autre essai).
    */
   function nvidiaFast(keys, system, messages, o) {
     return new Promise((ok, ko) => {
       let live = 1, done = false, err = null, t = 0;
       const win = (r) => { if (done) return; done = true; clearTimeout(t); ok(r); }, lose = (e) => { err = err || e; if (--live <= 0 && !done) { done = true; clearTimeout(t); ko(err); } };
-      t = setTimeout(() => { if (done) return; live++; callNvidia(keys, system, messages, Object.assign({}, o, { think: false })).then(win, lose); }, o.think ? 15000 : 9000);
+      t = setTimeout(() => { if (done) return; live++; callNvidia(keys, system, messages, Object.assign({}, o, { think: false, other: true })).then(win, lose); }, o.think ? 15000 : 9000);
       callNvidia(keys, system, messages, o).then(win, lose);
     });
   }
@@ -6619,15 +6620,26 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Modèle en délai récent : passé en dernier (pas retiré — sinon il ne restait que des modèles non éprouvés)
     const all = await nvidiaModels(String(keys[0]).trim());
     const models = all.filter((m) => !off("lea.nvBad." + m)).concat(all.filter((m) => off("lea.nvBad." + m))).filter((m) => !(o.skip || []).includes(m.split("/").pop()));
+    // Deuxième essai lancé en parallèle : l'autre gros modèle, pas la même file d'attente
+    if (o.other && models.length > 1) models.push(models.shift());
+    // Carnet et résumé : toujours Super d'abord. Ultra n'accepte que quelques demandes par minute, gardées pour les réponses
+    if (o.label) models.sort((a, b) => /nemotron-3-ultra/.test(a) - /nemotron-3-ultra/.test(b));
+    // Le modèle choisi vient d'échouer : dit dans « Dernières réponses » (on voyait Super répondre sans savoir pourquoi)
+    if (!o.other && all[0] && off("lea.nvBad." + all[0])) tries.push(all[0].split("/").pop() + " en pause encore " + Math.max(1, Math.round((Number(localStorage.getItem("lea.nvBad." + all[0])) - Date.now()) / 1000)) + " s");
     const msgs = [{ role: "system", content: system }].concat(messages.filter((m) => m.role !== "system").map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: String(m.content || "") })));
     let kStart = 0;
     try { kStart = (Number(localStorage.getItem("lea.nvKeyIdx") || 0) || 0) % keys.length; localStorage.setItem("lea.nvKeyIdx", String(kStart + 1)); } catch (_) {}
     const ks = keys.slice(kStart).concat(keys.slice(0, kStart)).filter((k) => !off("lea.nvKeyOff." + String(k).slice(-8)));
     let calls = 0, ki = 0;
     // 2 essais : le meilleur modèle sur la clé suivante (28 s), puis le 2e modèle sur l'AUTRE clé (reste du budget 48 s)
+    // « 429 » : refusé en 0,2 s, et la même demande passe 2 à 6 s plus tard (mesuré sur Ultra le 30/12 : une demande sur trois). Un refus ne compte donc
+    // pas comme un essai, l'autre clé est prise tout de suite, puis Ultra est redemandé deux fois avant de passer à Super. Avant, avec deux clés, deux
+    // refus suffisaient à abandonner NVIDIA sans même essayer Super.
     outer: for (const model of models) {
-      for (const key0 of ks) {
-        const key = ks.length ? ks[(ki++) % ks.length] : key0;
+      let busy = 0; const again = !o.other && !o.label && models.length > 1 ? [1600, 2600] : [];
+      for (let turn = 0; turn < ks.length + again.length; turn++) {
+        if (turn >= ks.length) { if (busy < turn || Date.now() - t0 > 9000) break; await new Promise((z) => setTimeout(z, again[turn - ks.length])); }
+        const key = ks[(ki++) % ks.length];
         if (calls >= 2 || Date.now() - t0 > 54000) break outer;
         calls++;
         const ta = Date.now();
@@ -6651,6 +6663,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
         if (thinker) body.chat_template_kwargs = { thinking: false, enable_thinking: false };
         let r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body,
           { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(think ? 42000 : /nemotron-3-ultra/i.test(model) ? 34000 : 30000, 56000 - (Date.now() - t0))) });
+        // « 502 » rendu en une demi-seconde (vu avec les deux modèles) : la même demande repasse aussitôt, au lieu de changer de modèle
+        if (!r.ok && Date.now() - ta < 4000 && /\b50[0234]\b/.test(String(r.error || "") + " " + String(r.text || "").slice(0, 300))) { tries.push(model.split("/").pop() + " ✗ surchargé, redemandé"); await new Promise((z) => setTimeout(z, 500)); r = await httpPostJson("https://integrate.api.nvidia.com/v1/chat/completions", body, { Authorization: "Bearer " + String(key).trim(), Accept: "application/json" }, { timeout: Math.max(8000, Math.min(30000, 56000 - (Date.now() - t0))) }); }
         let d = r.json || {}, msg = d.choices && d.choices[0] && d.choices[0].message;
         // Réflexion trop longue : le texte revient vide (défaut connu de Nemotron 3.5) ; même modèle, sans réflexion
         if (think && !(msg && String(msg.content || "").trim()) && Date.now() - t0 < 40000) {
@@ -6674,12 +6688,13 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
         }
         const err = String(r.error || "") + " " + String((d.error && (d.error.message || d.error)) || d.detail || d.title || "") + " " + String(r.text || "").slice(0, 300);
         lastErr = short + ": " + err.slice(0, 160);
-        const why = /401|403|unauthori|forbidden|invalid.*key/i.test(err) ? "clé refusée" : /429|rate|too many/i.test(err) ? "quota minute" : /404|not found|no such model|unknown model/i.test(err) ? "retiré" : /timeout/i.test(err) ? "délai" : /50[0-9]/.test(err) ? "surchargé" : "erreur";
+        // Le code seul, pas trois chiffres au milieu d'un identifiant de requête (« …a401-… » mettait la clé de côté six heures)
+        const why = /\b(?:401|403)\b|unauthori|forbidden|invalid.*key/i.test(err) ? "clé refusée" : /\b429\b|rate limit|too many/i.test(err) ? "quota minute" : /\b404\b|not found|no such model|unknown model/i.test(err) ? "retiré" : /timeout/i.test(err) ? "délai" : /\b50[0-9]\b/.test(err) ? "surchargé" : "erreur";
         tries.push(short + " ✗ " + why + " " + Math.round((Date.now() - ta) / 100) / 10 + "s");
         if (why === "clé refusée") { try { localStorage.setItem("lea.nvKeyOff." + String(key).slice(-8), String(Date.now() + 6 * 3600e3)); } catch (_) {} lastErr = "clé NVIDIA refusée — vérifie-la dans Réglages"; continue; }
-        if (why === "quota minute") continue; // clé suivante
-        if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 24 * 3600e3)); localStorage.removeItem("lea.nvModels2"); } catch (_) {} }
-        if (!o.label && (why === "délai" || why === "surchargé")) { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + 3 * 60e3)); } catch (_) {} }
+        if (why === "quota minute") { busy++; calls--; continue; } // clé suivante, puis la même un peu plus tard
+        if (why === "retiré") { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + (nemo ? 10 * 60e3 : 24 * 3600e3))); localStorage.removeItem("lea.nvModels2"); } catch (_) {} }
+        if (!o.label && (why === "délai" || why === "surchargé")) { try { localStorage.setItem("lea.nvBad." + model, String(Date.now() + (why === "surchargé" ? 30e3 : 2 * 60e3))); } catch (_) {} }
         continue outer;
       }
     }

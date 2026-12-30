@@ -18,7 +18,7 @@
   const HIS = "(?:bites?|queue(?! (?:de (?:cheval|poisson|pie|billard|rat|vache)|leu))|verge|gland|prépuce|couilles?|testicules|érections?|sperme|foutre|pénis|bourses(?! d))";
   const HER = "(?:chatte|clito(?:ris)?|vagin|vulve|cyprine|seins|soutien-gorge|soutif|culotte|string|tanga|nuisette|jarretelles|porte-jarretelles|jupe|robe(?! de chambre)|décolleté|corsage|escarpins|talons aiguilles)";
   // Ce qu'on cite n'est pas une confusion : « quand tu dis « ma tante » », « le mot « bite » »
-  const QUOTE = /(?<![a-zà-ÿ])(?:appel\w*|dis(?:ais|ait|ent)?|dit(?:es)?|red[iî]\w*|répèt\w*|mots?|surnom\w*|prénom\w*|prononc\w*|entendre)(?![a-zà-ÿ])/i;
+  const QUOTE = /(?<![a-zà-ÿ])(?!dis-(?:moi|le|nous)(?![a-zà-ÿ]))(?:appel\w*|dis(?:ais|ait|ent)?|dit(?:es)?|red[iî]\w*|répèt\w*|mots?|surnom\w*|prénom\w*|prononc\w*|entendre)(?![a-zà-ÿ])/i;
 
   /**
    * Les liens, vus par elle. his : ce qui est à lui (« ma tante », dans sa bouche à elle, devient « ta tante ») ; hers : ce qui est à
@@ -43,6 +43,9 @@
     professeur: { his: "prof|professeure|" + WIFE, hers: "" },
   };
   KIN["tante-alliance"] = KIN.tante;
+  // Le lien exact (« belle-sœur » dit aussi bien la sœur de sa compagne que la femme de son frère) : « tu te caches derrière ta sœur », dit par la
+  // sœur de sa compagne, c'est la sienne (essai avec le vrai Nemotron, 30/12). [lien, ce qui est à lui, ce qui est à elle]
+  const LINK = [[/SŒUR DE LA COMPAGNE/, "", "sœur"], [/FEMME DU FRÈRE|FIANCÉE DU FRÈRE/, "frère", ""], [/FEMME DU PÈRE/, "père", ""], [/FEMME DU FILS/, "fils", ""], [/AMIE DE LA SŒUR/, "sœur", ""], [/AMIE DE LA MÈRE/, "mère", ""], [/AMIE DE LA COMPAGNE/, "compagne|femme", ""]];
   function kinOf(o) {
     const k = KIN[o.role] || { his: WIFE, hers: "" }, S = low(o.sheet), said = low(o.said), keep = (det) => (w) => w && !new RegExp(L + det + " " + w + R).test(S);
     // Ce que sa fiche dit elle-même (« ma femme », pour une femme mariée à une femme) n'est pas une erreur
@@ -52,6 +55,9 @@
     if (!o.woman && !/(?<![\wÀ-ÿ])mon (?:mari|époux)(?![\wÀ-ÿ])/.test(said)) hers = hers.concat("mari");
     // Un père, un frère, un fils, le joueur peut en avoir aussi : « ton père » ne devient « mon père » que s'il vient de parler du sien à elle
     hers = hers.filter((w) => !/^(?:père|papa|frère)$/.test(w) || new RegExp(L + "ton " + w + R).test(said)).filter((w) => !/^(?:fils|fille)$/.test(w) || !new RegExp(L + "(?:ma|mon) " + w + R).test(said));
+    { const g = LINK.find(([r]) => r.test(String(o.link || ""))), free = (w, det) => !new RegExp(L + det + " " + w + R).test(said) && keep("(?:ma|mon|ta|ton)")(w); if (g) { his = his.concat(g[1].split("|").filter((w) => w && !his.includes(w) && free(w, "(?:ta|ton)"))); hers = hers.concat(g[2].split("|").filter((w) => w && !hers.includes(w) && free(w, "(?:ma|mon)"))); } }
+    // « Depuis bien avant ta rupture » : c'est elle qui débarque « après sa rupture »
+    { const E = low(o.open) + " " + S; hers = hers.concat("rupture|divorce|séparation|veuvage|licenciement|déménagement|entretien|promotion".split("|").filter((w) => new RegExp(L + "(?:sa|son|ma|mon) " + w + R).test(low(o.open)) && !new RegExp(L + "(?:ma|mon) " + w + R).test(said) && !new RegExp(w + " de (?:" + low(esc(o.user || "david")) + ")").test(E))); }
     return { his: his.filter(Boolean), hers: hers.filter(Boolean) };
   }
   const isPart = (g) => /^[«(]/.test(g), split = (t) => String(t || "").split(/(«[^»]*»|\([^()\n]*\))/), sent = /[^.!?…\n]+[.!?…]*/g;

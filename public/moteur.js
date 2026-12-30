@@ -238,8 +238,8 @@
   // ---------- Ce qui revient trop ----------
   // Les petits gestes de remplissage : au bout de cinq messages, chaque réponse d'Hélène reprenait les mêmes
   const TICS = [["les mains sur les genoux", /mains? [^.!?]{0,25}(?:jointes?|croisees?|(?:posees? |a plat )?sur (?:mes|ses|les) (?:genoux|cuisses))|(?:jointes|croisees) sur (?:mes|ses) genoux/], ["le regard qui parcourt ou s'attarde", /(?:yeux|regard) [^.!?]{0,20}(?:parcour|s'attard|glisse|se pose|suit|cherche)|(?:parcour|cherche)\w* (?:ton|son) visage|glisse un regard/], ["les yeux baissés ou détournés", /(?:baiss|detourn|relev)\w* [^.!?]{0,15}(?:yeux|regard)|yeux (?:baisses|vers mes mains)/],
-    ["la main à la gorge, à la bouche ou au cœur", /mains? (?:a|sur) (?:ma|mon|sa|son) (?:gorge|bouche|coeur|poitrine|cou|joue)/], ["les joues qui chauffent", /joues?[^.!?]{0,20}(?:chauff|brul|feu|rose|rouge|empourpr)|(?<![a-z])rougi/], ["la posture (assise, droite, immobile)", /(?<![a-z])(?:reste|demeure|me tiens|se tient) (?:assise|droite|immobile|figee|debout)|ne (?:bouge|recule) pas/], ["les vêtements contre la peau", /tissu|(?:jupe|chemisier|robe|manche|col)[^.!?]{0,25}(?:contre|serre|cuisses|gorge|entre mes doigts)/],
-    ["le silence entre vous", /silence[^.!?]{0,30}(?:entre|install|etire|epais)/], ["la voix qui baisse", /(?:voix|murmur|souffle)[^.!?]{0,20}(?:bass|baiss|sans voix)|baisse la voix|presque sans voix/], ["les soupirs et les souffles retenus", /soupir|reti\w+ (?:mon|son) souffle|souffle (?:court|coupe)/], ["les épaules haussées", /hausse[^.!?]{0,15}epaules/], ["la lèvre mordue", /mord\w*[^.!?]{0,12}levre/], ["le sourire en coin", /sourire en coin/], ["la mèche de cheveux", /meche/], ["la tête penchée", /pench\w* la tete|tete penchee/], ["le cœur qui bat", /coeur[^.!?]{0,15}(?:bat|cogn|rat|embal)/]];
+    ["la main à la gorge, à la bouche ou au cœur", /mains? (?:a|sur) (?:ma|mon|sa|son) (?:gorge|bouche|coeur|poitrine|cou|joue)/], ["les joues qui chauffent", /joues?[^.!?]{0,20}(?:chauff|brul|feu|rose|rouge|empourpr)|(?<![a-z])rougi/], ["la posture (assise, droite, immobile)", /(?<![a-z])(?:reste|demeure|me tiens|se tient) (?:assise|droite|immobile|figee|debout)|ne (?:bouge|recule|cille) (?:pas|plus)|ne (?:(?:me|te|la|le|les|l'|m'|t') ?)?(?:retire|detache|enleve|detourne|quitte|lache|repousse) pas|sans (?:bouger|reculer|ciller)/], ["les vêtements contre la peau", /tissu|(?:jupe|chemisier|robe|manche|col)[^.!?]{0,25}(?:contre|serre|cuisses|gorge|entre mes doigts)/],
+    ["le silence entre vous", /silence[^.!?]{0,30}(?:entre|install|etire|epais)/], ["la voix qui baisse", /(?:voix|murmur|souffle)[^.!?]{0,20}(?:bass|baiss|sans voix)|baisse la voix|presque sans voix/], ["les soupirs et les souffles retenus", /soupir|reti\w+ (?:mon|son) souffle|souffle (?:court|coupe)/], ["les épaules haussées", /hausse[^.!?]{0,15}epaules/], ["la lèvre mordue", /mord\w*[^.!?]{0,12}levre/], ["le sourire en coin", /sourire en coin/], ["la mèche de cheveux", /meche/], ["la tête penchée", /pench\w* la tete|tete penchee/], ["le pas en arrière", /recul\w* d'un (?:pas|pouce|peu|centimetre)|(?:un|d'un) pas en arriere/], ["le regard droit dans ses yeux", /(?:je|et) te (?:regarde|fixe)|te cherche des yeux|(?:dans|droit) (?:dans )?les yeux|(?:soutiens|cherche) ton regard/], ["le cœur qui bat", /coeur[^.!?]{0,15}(?:bat|cogn|rat|embal)/]];
   const narrOf = (t) => bare(t).replace(/«[^»]*»|\([^()]*\)|\[[^\]\n]*\]\s*:?/g, " . ");
   const tics = (t) => { const f = fold(narrOf(t)); return TICS.filter(([, re]) => re.test(f)).map(([k]) => k); };
   const usedTics = (past) => { const n = {}; (past || []).slice(-4).forEach((p) => tics(p).forEach((k) => { n[k] = (n[k] || 0) + 1; })); return Object.keys(n).filter((k) => n[k] >= 2).sort((a, b) => n[b] - n[a]); };
@@ -247,6 +247,37 @@
   // Trois causes au « toujours bloqué » : le modèle relisait vingt messages crus et continuait sur leur ton ; la fiche lui disait
   // encore « tu mènes, tu vas au bout » ; et rien ne lui disait de quoi parler d'autre.
   const CRU = /(?<![a-z])(?:sperme|queue|bite|verge|chatte|clito\w*|cul|fesses?|seins?|penetr\w*|orgasmes?|joui\w*|mouill\w*|humide|gemi\w*|cambre\w*|entre mes cuisses|entre tes cuisses|coule\w*)(?![a-z])/;
+  /**
+   * « Je ne bouge pas. », « Je ne retire pas ma main. », réponse après réponse : ce qui ne se passe pas n'est raconté qu'une fois. Une réplique
+   * (« Je ne bouge pas. » dit à voix haute) reste, et la narration aussi quand il vient justement d'en parler. Même chose pour ce qu'elle explique
+   * d'elle au milieu du geste (« Je veux que tu me boxes comme un adversaire. Pas comme une collègue. »), cinq réponses de suite.
+   */
+  const NOMOVE = /^[\s*]*(?:et |mais )?je (?:ne |n')(?:me |m'|te |t'|la |le |les |l')*(?:bouge|recule|cille|retire|detache|enleve|detourne|quitte|lache|baisse|leve)(?: \w+)? (?:pas|plus)(?![a-z])/, WISH = /^[\s*]*(?:je (?:ne )?veux |je ne suis pas (?:ici|venue|la) |pas (?:comme|sur|pour|de) )/;
+  function unstill(t, past, last) {
+    const P = (past || []).slice(-3).map((p) => narrOf(p).split(/[.!?…\n]+/).map(fold)), still = P.some((l) => l.some((z) => NOMOVE.test(z.trim()))), wish = P.filter((l) => l.some((z) => WISH.test(z.trim()))).length >= 1; if (!still && !wish) return t;
+    const u = fold(last || ""), ask = /recul|boug|retir|lach|part(?:s|ir)|arret|enlev/.test(u); let left = words(t), cut = false;
+    // « …, et je ne la retire pas. », en bout de phrase
+    if (still && !ask) t = t.replace(/([^.!?…*«»()\n]{20,}?),? et je ne (?:(?:la|le|les|te|t'|l') ?)?(?:retire|bouge|recule|lâche|repousse|détache) (?:pas|plus)(?=\s*[.!?…])/g, "$1");
+    return t.split(/(«[^»]*»|\([^()\n]*\))/).map((g) => (/^[«(]/.test(g) ? g : (cut = false, g.replace(/[^.!?…*\n]+[.!?…]*/g, (z) => { const f = fold(z), n = words(z);
+      // « Juste ici. Maintenant. », la fin de ce qui vient de partir
+      if (cut && n && n <= 4 && !/(?<![a-z])(?:je|j|tu|ma|mon|mes|ta|ton|tes)(?![a-z])/.test(f) && left - n >= 20) { left -= n; return ""; } if (n) cut = false;
+      if (still && !ask && NOMOVE.test(f)) { if (n <= 10 && !/, (?:je|puis|et) /.test(z)) { if (left - n >= 24) { left -= n; return ""; } return z; } const k = z.replace(/^(\s*)[^,]{4,60}, (?:et |mais |puis )?(je |j'|puis |ma |mes |mon )/i, (m, a, b) => a + b.charAt(0).toUpperCase() + b.slice(1)); if (k !== z && words(k) >= 4) { left -= n - words(k); return k; } return z; }
+      if (wish && WISH.test(f) && (!NO.test(f) || /ne veux pas (?:en )?(?:parler|discuter)|de legerete/.test(f)) && left - n >= 24) { left -= n; cut = true; return ""; } return z; })))).join("");
+  }
+  /**
+   * Le même morceau de phrase, réponse après réponse : « Je te dévisage, je cherche une blague » (six fois), « …, les lunettes glissant sur mon nez »
+   * (trois fois), « Je ris nerveusement », « (T'es pas mal du tout.) ». Déjà lu dans deux des cinq dernières réponses, il sort ; la phrase reste.
+   */
+  const bits = (p) => { const s = new Set(); narrOf(p).split(/[.!?…;:*\n]+/).forEach((z) => z.split(/,\s*/).forEach((k) => { const w = keyOf(k.replace(/^\s*(?:et|puis|mais) /i, "")).split(" ").filter(Boolean); if (w.length >= 2 && w.length <= 8) s.add(w.join(" ")); })); return s; };
+  function unbit(t, past) {
+    const P = (past || []).slice(-5).map(bits); if (P.length < 2) return t; const near = (a, b) => a === b || a.length > 12 && b.length > 12 && a.split(" ").slice(1).join(" ") === b.split(" ").slice(1).join(" "), worn = (k) => { const w = keyOf(k.replace(/^\s*(?:et|puis|mais) /i, "")); return w.split(" ").length >= 2 && !NO.test(w) && !STAY.test(w) && P.filter((s) => Array.from(s).some((z) => near(z, w))).length >= 2; };
+    let left = words(t); const T4 = (past || []).slice(-4).flatMap((p) => (bare(p).match(/\([^()\n]{6,}\)/g) || []).map((z) => keyOf(z)));
+    t = t.split(/(«[^»]*»|\([^()\n]*\))/).map((g) => { if (/^«/.test(g)) return g;
+      if (/^\(/.test(g)) { const k = keyOf(g), n = words(g); if (n <= 7 && T4.filter((z) => z === k || z.length > 8 && k.length > 8 && (z.endsWith(k) || k.endsWith(z))).length >= 1 && left - n >= 24) { left -= n; return ""; } return g; }
+      return g.replace(/[^.!?…*\n]+[.!?…]*/g, (z) => { const m = z.match(/^(\s*)([\s\S]*?)([.!?…]*)$/), C = m[2].split(/, /); let K = C.filter((k, i) => { if (!worn(k) || left - words(k) < 24) return true; if (i === 0 && C.length > 1 && !/^(?:puis |et )?(?:je |j'|ma |mon |mes |le |la |les |ta |ton |tes )/i.test(C[1])) return true; left -= words(k); return false; });
+        if (K.length === C.length) return z; if (!K.length) return ""; let y = K.join(", "); if (K[0] !== C[0]) y = y.replace(/^(?:puis|et) /i, ""); return m[1] + y.charAt(0).toUpperCase() + y.slice(1) + m[3]; }); }).join("");
+    return t;
+  }
   /** Paroles déjà dites, par elle ou par une autre (« Panne de scooter, panne de culotte, moi je dis que… », deux réponses de suite). */
   // « Pas encore, ta main ne monte pas plus haut » : une limite, redite autant de fois qu'il le faut
   const STAY = /(?<![a-z])pas (?:encore|plus (?:haut|loin|bas))(?![a-z])|(?:ta main|tes mains|tes doigts) (?:ne |n'|rest)/;
@@ -384,7 +415,7 @@
   }
   // « Tu crois que ça va m'arrêter ? », « Montre-moi ce que tu vaux », « je veux voir qui craque le premier », « tiens ta promesse » : le même défi
   // dans dix-sept réponses sur vingt-quatre (Josiane Michaud, 29/12)
-  const DARE = /(?<![a-z])(?:tu (?:me |t')?(?:crois|penses|croyais|pensais|imagines|oublies)(?![a-z])(?! (?:a|au|encore a)(?![a-z]))|(?:montre|prouve)[- ]moi (?:ce que|de quoi|que)|on (?:va|verra) (?:bien )?(?:voir )?(?:qui|si|combien)|je veux voir (?:qui|jusqu'ou|si|combien)|tiens(?:[- ]la|[- ]le)? (?:ta (?:promesse|parole)|jusqu'au bout)|tu tiens (?:toujours|encore)|tu as interet|qui (?:mene|commande|decide|craque|dirige|gagne|a (?:commence|lance))|(?:je )?change les regles|pas faite? (?:de|en) |ne te lacherai pas|plus (?:endurante|tetue|maline|maligne|forte) que|n'as (?:encore |toujours )?rien prouve|(?<![a-z])prouve-le(?![a-z])|(?:vas|va) devoir (?:en |le |me |faire)|en faire (?:bien |beaucoup )?plus pour|(?:le |te |la )meriter(?![a-z])|craques? quand|vas (?:craquer|supplier)|te voir (?:supplier|craquer)|que (?:ca (?:te |me )?suffi|c'est (?:assez|suffisant|si simple|aussi simple))|tu ne m'impressionnes)/;
+  const DARE = /(?<![a-z])(?:tu (?:me |t')?(?:crois|penses|croyais|pensais|imagines|oublies)(?![a-z])(?! (?:a|au|encore a)(?![a-z]))|(?:montre|prouve)[- ]moi (?:ce que|de quoi|que)|on (?:va|verra) (?:bien )?(?:voir )?(?:qui|si|combien)|je veux voir (?:qui|jusqu'ou|si|combien)|tiens(?:[- ]la|[- ]le)? (?:ta (?:promesse|parole)|jusqu'au bout)|tu tiens (?:toujours|encore)|tu as interet|qui (?:mene|commande|decide|craque|dirige|gagne|a (?:commence|lance))|(?:je )?change les regles|pas faite? (?:de|en) |ne te lacherai pas|plus (?:endurante|tetue|maline|maligne|forte) que|n'as (?:encore |toujours )?rien prouve|(?<![a-z])prouve-le(?![a-z])|(?:vas|va) devoir (?:en |le |me |faire)|en faire (?:bien |beaucoup )?plus pour|meriter(?![a-z])|(?:en |le )?vaux (?:la peine|le coup)|(?:que je|moi qui) decide|tu ne (?:commandes|decides) (?:toujours |encore )?(?:pas|rien)|pas avec des mots|prete? a faire pour|qui decide (?:quand|du rythme)|craques? quand|vas (?:craquer|supplier)|te voir (?:supplier|craquer)|que (?:ca (?:te |me )?suffi|c'est (?:assez|suffisant|si simple|aussi simple))|tu ne m'impressionnes)/;
   // Une limite qu'elle pose n'est jamais retirée, même lancée comme un défi
   const LIMIT = /(?<![a-z])(?:non(?! plus)|stop|arrete|pas encore|ta main|tes mains|tes doigts|te laisse\w*|laisser|toucher|ailleurs|plus (?:loin|haut|bas))(?![a-z])/;
   const speech = (t) => (bare(t).match(/«[^»]*»/g) || []).join(" "), dares = (past) => (past || []).slice(-3).filter((p) => DARE.test(fold(speech(p)))).length;
@@ -537,7 +568,7 @@
   /** Une consigne de variété, seulement si les dernières réponses montrent vraiment une répétition. */
   function variety(x) {
     const A = x.turns.filter((m) => m.role === "assistant").slice(-6).map((m) => bare(m.content)); if (A.length < 3) return "";
-    const last = A.slice(-3), end = (t) => /\?\s*[»)*\s]*$/.test(t), out = [], w = usedTics((x.past || A).slice(-4)).slice(0, 5);
+    const last = A.slice(-3), end = (t) => /\?\s*[»*\s]*(?:\([^()\n]*\)\s*)?$/.test(t), out = [], w = usedTics((x.past || A).slice(-4)).slice(0, 5);
     if (w.length) out.push("déjà décrits plusieurs fois, à laisser de côté : " + w.slice(0, 4).join(", "));
     const lp = loops(x.past || A); if (lp.length) out.push("formules usées, à remplacer par autre chose : " + lp.map((k) => "« " + k + " »").join(", "));
     { const m = motifs(x.past || A, (x.turns.filter((k) => k.role === "user").slice(-1)[0] || {}).content).filter((g) => !lp.some((k) => { const z = stems(k); return g.w.some((w) => z.includes(w)); })).slice(0, 2); if (m.length) out.push("images qui reviennent d'une réponse à l'autre, à laisser de côté cette fois : " + m.map((g) => "« " + g.txt + " »").join(", ")); }
@@ -564,7 +595,7 @@
     const N = x.members.map((p) => p.first), T = target(x), last = (x.past || []).slice(-2).map(opener), big = N.length > 2;
     const first = T.name || (last.length === 2 && last[0] && last[0] === last[1] && N.includes(last[0]) ? N[(N.indexOf(last[0]) + 1) % N.length] : ""), order = first ? [first].concat(N.filter((n) => n !== first)) : N;
     const R = (x.past || []).slice(1).slice(-2), gone = R.length ? N.filter((n) => n !== first && R.every((t) => t.indexOf("[" + n + "]") < 0)) : [];
-    return (big ? (T.all ? "deux ou trois passages, un par femme" : "deux passages, pas plus, pour celles que ce moment concerne ; les autres, on les aperçoit chez elles") : "deux passages, [" + order[0] + "] : … puis, à la ligne, [" + order[1] + "] : …") + " ; « je » = celle dont le prénom ouvre le passage" + (first ? " ; " + first + " commence" + (T.name ? (T.said ? ", c'est à elle qu'il parle" : ", c'est toujours à elle qu'il parle") + " : elle répond à sa phrase et fait ce qu'elle décide d'en faire" : ", cette fois") : "") + (gone.length ? " ; on n'a pas entendu " + gone[0] + " depuis un moment, elle a son passage" : "");
+    return (big ? (T.all ? "deux ou trois passages, un par femme" : "deux passages, pas plus, pour celles que ce moment concerne ; les autres, on les aperçoit chez elles") : "deux passages, [" + order[0] + "] : … puis, à la ligne, [" + order[1] + "] : …") + " ; « je » = celle dont le prénom ouvre le passage, « tu » = " + x.user + ", dans les gestes et les pensées aussi" + (first ? " ; " + first + " commence" + (T.name ? (T.said ? ", c'est à elle qu'il parle" : ", c'est toujours à elle qu'il parle") + " : elle répond à sa phrase et fait ce qu'elle décide d'en faire" : ", cette fois") : "") + (gone.length ? " ; on n'a pas entendu " + gone[0] + " depuis un moment, elle a son passage" : "");
   }
   /** Longueur demandée : la réponse suit le message du joueur et ne grandit plus d'un message à l'autre. */
   function size(x, said) {
@@ -587,11 +618,12 @@
     const drop = (test) => { t = t.split("\n").map((l0) => { const hd = (l0.match(/^\s*\[[^\]\n]+\][ \t]*:[ \t]*/) || [""])[0], l = l0.slice(hd.length); return hd + l.split(/(«[^»]*»|\([^()\n]*\))/).map((g, i) => (i % 2 ? g : g.replace(/[^.!?…*\n]+[.!?…]*/g, (s) => { const n = words(s); return n && words(t) - n >= floor && narr() - n >= 8 && test(s) ? (t = t.replace(s, ""), "") : s; }))).join(""); }).join("\n"); };
     drop((s) => { const k = stems(s); if (k.length < 3 || k.some((w) => his.has(w) && !P.has(w))) return false; return k.filter((w) => P.has(w)).length / k.length >= 0.68; });
     // « Je sens…, et je reste assise, les mains toujours jointes sur mes genoux. » : la fin de phrase seulement
-    if (!o.group && past.some((p) => tics(p).includes(TICS[5][0]) || tics(p).includes(TICS[0][0]))) t = t.replace(/([^.!?…*«»\n]{25,}?)(?:,? et|,) je (?:reste|me tiens|demeure|ne bouge)(?![\wÀ-ÿ])[^.!?…*«»\n]*(?=[.!?…])/g, "$1");
+    if (!o.group && past.some((p) => tics(p).includes(TICS[5][0]) || tics(p).includes(TICS[0][0]))) t = t.replace(/([^.!?…*«»()\n]{25,}?),?(?: et|,) je (?:reste|me tiens|demeure|ne bouge)(?![\wÀ-ÿ])[^.!?…*«»()\n]*(?=[.!?…])/g, "$1");
     // « Depuis si longtemps… » *Je répète presque sans voix.* : son message renvoyé en écho, quand elle dit autre chose ensuite
     if (!o.group && (t.match(/«[^»]+»/g) || []).length > 1) { const said = fold(o.said || "").replace(/[^a-z0-9]+/g, " "); t = t.replace(/^([\s\S]*?)«([^»]*)»/, (m, a, q) => { const k = fold(q).replace(/[^a-z0-9]+/g, " ").trim(); const z = stems(q); return k && words(q) <= 5 && (said.indexOf(k) >= 0 || /(?:…|\.\.\.|\?)\s*$/.test(q) && z.length && z.every((w) => his.has(w))) ? a : m; }); if (!/^[\s\S]*?«/.test(t)) return text; drop((s) => /(?<![a-zà-ÿ])(?:je|j') ?(?:te )?répète/i.test(s)); }
-    { const worn = usedTics(past); if (worn.length) drop((s) => words(s) <= 18 && tics(s).some((k) => worn.includes(k)) && stems(s).filter((w) => his.has(w)).length < 2); }
-    if (words(t) > o.max) { const seen = usedTics(past.concat([narrOf(t)])), one1 = (s) => words(s) <= 16 && tics(s).some((k) => seen.includes(k)); const before = words(t); drop((s) => words(t) > o.max && one1(s)); if (words(t) < before * 0.55) return text; }
+    // (le pas en arrière change la position : signalé dans la note, jamais retiré)
+    { const worn = usedTics(past).filter((k) => k !== "le pas en arrière"); if (worn.length) drop((s) => words(s) <= 18 && tics(s).some((k) => worn.includes(k)) && stems(s).filter((w) => his.has(w)).length < 2); }
+    if (words(t) > o.max) { const seen = usedTics(past.concat([narrOf(t)])).filter((k) => k !== "le pas en arrière"), one1 = (s) => words(s) <= 16 && tics(s).some((k) => seen.includes(k)); const before = words(t); drop((s) => words(t) > o.max && one1(s)); if (words(t) < before * 0.55) return text; }
     if (t !== t0) t = t.replace(/(\*\s*|[.!?…]\s+)(?:Au lieu de cela|À la place|Au contraire),? ([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
     return t.replace(/\*([^*]*)\*/g, (m, i) => (/[A-Za-zÀ-ÿ0-9]/.test(i) ? "*" + i.trim() + "*" : /\n/.test(i) ? "\n" : "")).replace(/\n[ \t]*\n+/g, "\n").replace(/^\s+|\s+$/g, "").replace(/(«[^»\n]*?)[ \t]*»[ \t]*\n[ \t]*«[ \t]*(?=[^»\n]*»)/g, (m, a) => (t0.indexOf(m) >= 0 ? m : a + " "));
   }
@@ -599,6 +631,15 @@
   // Un refus, une limite, une pause demandée ne sortent jamais de ce qui est relu
   const NO = /(?<![a-z])(?:non|stop|arrete|attends|pas (?:ce soir|maintenant|ici|question)|je ne (?:veux|peux|devrais) pas|laisse-moi)(?![a-z])/;
   /** Ce qu'elle relit d'elle-même : sans ce qu'elle avait déjà écrit juste avant. Elle imitait ses propres boucles. */
+  // « je recule d'un pas pour rompre le contact » : l'autre moitié de la boucle. Jamais dans une réponse où elle refuse, ni quand il lui demande de l'espace
+  const BACK = /(?<![a-z])(?:recule|recule encore|fais un pas en arriere|me recule)(?: \w+)? (?:d'un (?:pas|pouce|peu|centimetre)|de quelques)|un pas en arriere|romp\w* le contact/;
+  const backs = (past) => (past || []).slice(-6).filter((p) => BACK.test(fold(narrOf(p)))).length;
+  function unback(t, min) {
+    if (NO.test(fold((bare(t).match(/«[^»]*»/g) || []).join(" "))) || !BACK.test(fold(narrOf(t)))) return t; let left = words(t);
+    return t.split(/(«[^»]*»|\([^()\n]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(/[^.!?…*\n]+[.!?…]*/g, (z) => { if (!BACK.test(fold(z))) return z; const n = words(z);
+      const m = z.match(/^(\s*[\s\S]{12,}?)(?:,? (?:puis|et)|,) (?:je (?:me )?(?:recule|fais un pas en arrière)|avant de reculer|romp\w+ le contact|en reculant)[^.!?…*]*([.!?…]*)$/i); if (m && !BACK.test(fold(m[1])) && left - n + words(m[1]) >= min) { left -= n - words(m[1]); return m[1] + (m[2] || ""); }
+      if (n <= 14 && /^\s*je (?:me )?(?:recule|fais un pas)/i.test(z) && left - n >= min) { left -= n; return ""; } return z; }))).join("");
+  }
   function lean(text, past, floor) {
     const near6 = (past || []).slice(-5), P = new Set(near6.flatMap((p) => stems(narrOf(p)))), said = new Set(near6.flatMap((p) => sents((bare(p).match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).map(keyOf))); let left = words(text);
     // Une vraie boucle (quatre mots de suite déjà lus dans deux réponses) sort toujours ; le reste seulement si la réponse garde sa longueur
@@ -781,6 +822,8 @@
     // Ses trois dernières réponses gardent leur longueur : réduites à vingt mots, elles lui apprenaient à répondre en vingt mots, et chaque réponse
     // raccourcissait (Kira Marchand, 30/12 : de quatre-vingts mots à trente-cinq)
     const recent = l.map((m, i) => i).filter((i) => l[i].role === "assistant").slice(-3), minOf = (i, a, b) => (G || !recent.includes(i) ? a : i === recent[recent.length - 1] ? b : Math.round((a + b) / 2));
+    // La boucle « je t'attire, je recule » sort aussi de ce qu'elle relit (sauf sa toute dernière réponse), avec ses pensées de défi : le modèle la recopiait
+    if (!G && backs(full.filter((t, k) => l[k].role === "assistant")) >= 3) l.forEach((m, i) => { if (m.role !== "assistant" || i < 2 || i === recent[recent.length - 1]) return; m.content = unback(m.content, 22); let left = words(m.content); m.content = m.content.replace(/\([^()\n]*\)/g, (z) => { const n = words(z); if (!DARE.test(fold(z)) || LIMIT.test(fold(z)) || left - n < 22) return z; left -= n; return ""; }).replace(/[ \t]{2,}/g, " ").replace(/\*\s*\*/g, "").replace(/\n{2,}/g, "\n").trim(); });
     if (!G) { let k = 0, quiet = false; l.forEach((m, i) => { if (m.role !== "assistant" || i < 2 || !DARE.test(fold(speech(m.content)))) { if (m.role === "assistant") quiet = false; return; } if (k++ < 1) return; const o = undare(m.content, minOf(i, 18, 38), !quiet); quiet = !/«/.test(o); m.content = o; }); }
     l.forEach((m, i) => { if (m.role !== "assistant" || i < 2) return; const past = full.slice(0, i).filter((t, k) => l[k].role === "assistant"); try { m.content = tighten(m.content, { past, said: full[i - 1] || "", max: G ? (big ? 170 : 135) : 115, group: G }) || m.content; m.content = lean(m.content, past, minOf(i, 22, 40)) || m.content; } catch (_) {} });
     return l;
@@ -793,7 +836,7 @@
    */
   /** Ce que « qui est qui » doit savoir de cette conversation (qui-est-qui.js). */
   function quiOf(x) {
-    return { role: x.role || "", first: x.first || "", user: x.user || "", woman: !!x.woman, group: !!x.members, sheet: x.sheet || "", said: (x.messages || []).filter((m) => m.role === "user").slice(-6).map((m) => bare(m.content)).join(" . "), pose: x.pose || "", others: x.absents || [], tu: !x.members && tutoie(x.messages || []) };
+    return { role: x.role || "", first: x.first || "", user: x.user || "", woman: !!x.woman, group: !!x.members, sheet: x.sheet || "", said: (x.messages || []).filter((m) => m.role === "user").slice(-6).map((m) => bare(m.content)).join(" . "), link: x.kin || "", open: x.members ? "" : narrOf(((x.messages || []).find((m) => m.role === "assistant") || {}).content || ""), pose: x.pose || "", others: x.absents || [], tu: !x.members && tutoie(x.messages || []) };
   }
   const qui = (t, o) => { try { return window.leaQui && o ? window.leaQui.fix(t, o) : t; } catch (_) { return t; } };
   function build(x) {
@@ -984,6 +1027,32 @@
     const used = W.filter((w) => { const r = new RegExp("(?<![\\wÀ-ÿ])" + w + "(?![\\wÀ-ÿ])", "i"); return P.filter((k) => r.test(k)).length >= 2; }); if (!used.length) return t; const X = "(?:" + used.join("|") + ")", ADJ = "(?:mon (?:petit |cher |grand |beau )?|petit |cher |monsieur le )?";
     return t.replace(/«([^»]*)»/g, (m, q) => { const k = q.replace(new RegExp(",\\s*" + ADJ + X + "(?:\\s*,|(?=\\s*(?:[;:?!.…]|$)))", "gi"), (z) => (/,$/.test(z) ? "," : "")).replace(new RegExp("(^\\s*|[.!?…]\\s+)" + ADJ + X + "\\s*,\\s*(?=\\S)", "gi"), "$1"); return k === q || !/[A-Za-zÀ-ÿ]/.test(k) ? m : "« " + cap(k.trim()) + " »"; });
   }
+  /**
+   * Groupes : « je regarde David », « collée à son flanc », « (Il a une poigne ferme.) » dans le passage de l'une d'elles : lui, c'est « tu », comme dans
+   * ce qu'elle dit (essai avec le vrai Nemotron, 30/12). « ses cheveux », quand l'autre femme est nommée dans la même phrase, reste à elle.
+   */
+  function hisTu(t, names, user, who) {
+    const hd = (t.match(/^\s*\[[^\]\n]+\][ \t]*:[ \t]*/) || [""])[0], U = user && user !== "le joueur" && user.length > 1 ? user.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "", oth = names.filter((n) => n !== who), el = (r) => (/^[aeiouyhéèêâà]/i.test(r) ? "t'" : "te "); let b = t.slice(hd.length);
+    if (!/(?<![\wÀ-ÿ])(?:je|j'|j’|me|m'|ma|mon|mes)(?![\wÀ-ÿ])/i.test(narrOf(b))) return t;
+    // Son passage lui dit déjà « tu », ou nomme l'autre femme : « sa nuque », « je lui prends le poignet », c'est à elle
+    const mixed = /(?<![\wÀ-ÿ])(?:tu|te|t'|t’|toi|ton|ta|tes|tiens?|tiennes?)(?![\wÀ-ÿ])/i.test(narrOf(b)) || oth.some((n) => b.indexOf(n) >= 0);
+    if (U) b = b.split(/(«[^»]*»)/).map((g) => (/^«/.test(g) ? g : g
+      .replace(new RegExp("(?<![\\wÀ-ÿ])([Jj]e (?:ne )?)(souris|parle|réponds|murmure|souffle|chuchote|glisse|tends|donne|montre|dis|lance) à " + U + "(?![\\wÀ-ÿ])", "g"), (m, a, v) => a + el(v) + v)
+      .replace(new RegExp("(?<![\\wÀ-ÿ])([Jj]e (?:ne )?|[Jj]')([a-zà-ÿ]+) " + U + "(?![\\wÀ-ÿ])", "g"), (m, a, v) => (/^(?:suis|sens que|sais|pense|crois|et|vers|avec|contre)$/.test(v) ? m : (/'$/.test(a) ? a[0] + "e " : a) + el(v) + v))
+      .replace(new RegExp("(?<![\\wÀ-ÿ])((?!devant|avant|pendant|suivant|autant|durant|maintenant)[a-zà-ÿ]{3,}ant) " + U + "(?![\\wÀ-ÿ])", "g"), (m, v) => el(v) + v)
+      .replace(new RegExp("((?:pour|sans|de|à|va|vais|veux|peux|laisse) )([a-zà-ÿ]+(?:er|ir|re)) " + U + "(?![\\wÀ-ÿ])", "g"), (m, a, v) => a + el(v) + v)
+      .replace(new RegExp("(?<![\\wÀ-ÿ])(la|les?|l') ?([a-zà-ÿœ-]+) (?:de |d')" + U + "(?![\\wÀ-ÿ])", "gi"), (m, d, n) => { const k = { la: "ta", le: "ton", les: "tes", "l'": "ton" }[d.toLowerCase()]; return (/^L/.test(d) ? k[0].toUpperCase() + k.slice(1) : k) + " " + n; })
+      .replace(new RegExp("(?<![\\wÀ-ÿ])(contre|vers|sur|avec|pour|chez|devant|derrière|sous|près de|face à|autour de|à côté de|à|de|entre) " + U + "(?! et )(?![\\wÀ-ÿ])", "g"), "$1 toi"))).join("");
+    // Phrase par phrase : l'autre femme nommée, ou une autre personne, et la phrase reste telle quelle
+    const D = { sa: "ta", son: "ton", ses: "tes" };
+    b = b.split(/(«[^»]*»|\([^()\n]*\))/).map((g) => { if (/^«/.test(g)) return g;
+      if (/^\(/.test(g)) { try { const k = window.leaConv.thinkTu(g, { man: true, user, names }); if (k !== g || THIRD.test(g) || oth.some((n) => g.indexOf(n) >= 0) || /(?<![\wÀ-ÿ])(?:il|lui|tu|te|ton|ta|tes)(?![\wÀ-ÿ])/i.test(g)) return k;
+        return k.replace(new RegExp("(?<![\\wÀ-ÿ])(sa|son|ses) ((?:deux |autre |propre )?(?:" + BODY2 + "|cœur|coeur|prise|flanc|oreille))(?![\\wÀ-ÿ])", "gi"), (m, d, n) => (/^S/.test(d) ? "T" : "t") + D[d.toLowerCase()].slice(1) + " " + n); } catch (_) { return g; } }
+      return mixed ? g : g.replace(/[^.!?…]+[.!?…*]*/g, (z) => { if (THIRD.test(z) || !/(?<![\wÀ-ÿ])(?:je|j'|j’|me|m'|ma|mon|mes)(?![\wÀ-ÿ])/i.test(z)) return z;
+        return z.replace(new RegExp("(?<![\\wÀ-ÿ])(sa|son|ses) ((?:deux |autre |propre )?(?:" + BODY2 + "|cœur|coeur|prise|flanc|oreille|lobe|sternum|plexus|omoplates|clavicule|aine|barbe|tee-shirt|t-shirt|pull|jean|col|chemise|braguette))(?![\\wÀ-ÿ])", "gi"), (m, d, n) => (/^S/.test(d) ? "T" : "t") + D[d.toLowerCase()].slice(1) + " " + n)
+          .replace(/(?<![\wÀ-ÿ])(contre|sur|vers|avec|devant|derrière|près de|face à|autour de|à côté de|collée à|à) lui(?![\wÀ-ÿ-])/g, "$1 toi").replace(/(?<![\wÀ-ÿ])([Jj]e (?:ne )?)(?:lui|le|l'|l’) ?(?=(regarde|souris|murmure|souffle|glisse|mords|mordille|embrasse|serre|attire|pousse|tire|caresse|tends|prends|retiens|guide|laisse|fixe|suis|fais|force|plaque|goûte|entraîne)(?![\wÀ-ÿ])(?! (?:que|qui)))/g, (m, a, v) => a + el(v)); }); }).join("");
+    return hd + b;
+  }
   /** « Tu sens comme je suis excitée ? » juste après « tu sens comme tu as excité ton neveu » : sa phrase à lui, retournée. */
   function mirror(t, last) {
     const N = (z) => keyOf(z).replace(/(?<![a-z])(?:sent|sen)(?![a-z])/g, "sens"), L = " " + N(String(last || "").replace(/[*«»]/g, " . ")) + " "; if (words(last || "") < 6) return t; let left = (t.match(/«[^»]*»/g) || []).reduce((n, q) => n + words(q), 0);
@@ -991,10 +1060,12 @@
   }
   /** « Ma paume reste sur ta cuisse » quand c'est sa main à lui qui vient de se poser sur la sienne : les deux corps sont remis en place. */
   function swapBody(t, said) {
-    const f = String(said || "").replace(/[’‘]/g, "'"); if (!/(?<![\wÀ-ÿ])(?:ma|mes) (?:mains?|doigts|paumes?|bouche|lèvres?|langue|pouce)(?![\wÀ-ÿ])/i.test(f)) return t;
+    const f = String(said || "").replace(/[’‘]/g, "'"); if (!/(?<![\wÀ-ÿ])(?:ma|mon|mes) (?:mains?|doigts|paumes?|bouche|lèvres?|langue|pouce)(?![\wÀ-ÿ])/i.test(f)) return t;
     const P = Array.from(new Set((f.match(/(?<![\wÀ-ÿ])(?:ta|ton|tes) (?:cuisses?|jambes?|hanches?|taille|joues?|nuque|cou|dos|ventre|genoux?|épaules?|bras|poignets?|fesses|poitrine|jupe|robe|chemisier|culotte|visage|cheveux)(?![\wÀ-ÿ])/gi) || []).map((k) => k.replace(/^\S+ /, "").toLowerCase()))); if (!P.length) return t;
     const MY = { ta: "ma", ton: "mon", tes: "mes" }, YO = { ma: "ta", mon: "ton", mes: "tes" }, k1 = (a, b) => (/^[A-Z]/.test(a) ? b.charAt(0).toUpperCase() + b.slice(1) : b);
-    return t.split(/(«[^»]*»|\([^()\n]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(new RegExp("(?<![\\wÀ-ÿ])(ma|mon|mes) (mains?|paumes?|doigts|pouce|bouche|lèvres?) ((?:reste|restent|est|sont|remonte|remontent|glisse|glissent|posée?s?|toujours|encore|repose|reposent|se pose|se posent|s'attarde|chaude|brûlante)(?: [a-zà-ÿ]+){0,2} )(sur|sous|contre|le long de|entre) (ta|ton|tes) (" + P.join("|") + ")(?![\\wÀ-ÿ])", "gi"), (m, a, n, v, pr, d, w) => k1(a, YO[a.toLowerCase()]) + " " + n + " " + v + pr + " " + MY[d.toLowerCase()] + " " + w))).join("");
+    return t.split(/(«[^»]*»|\([^()\n]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(new RegExp("(?<![\\wÀ-ÿ])(ma|mon|mes) (mains?|paumes?|doigts|pouce|bouche|lèvres?) ((?:reste|restent|est|sont|remonte|remontent|glisse|glissent|posée?s?|toujours|encore|repose|reposent|se pose|se posent|s'attarde|chaude|brûlante)(?: [a-zà-ÿ]+){0,2} )(sur|sous|contre|le long de|entre) (ta|ton|tes) (" + P.join("|") + ")(?![\\wÀ-ÿ])", "gi"), (m, a, n, v, pr, d, w) => k1(a, YO[a.toLowerCase()]) + " " + n + " " + v + pr + " " + MY[d.toLowerCase()] + " " + w)
+      // « Mon pouce sur ton bras, je sursaute. » : c'est le sien, sur elle
+      .replace(new RegExp("((?:^|[.!?…*])\\s*)(ma|mon|mes) (mains?|paumes?|doigts|pouce|bouche|lèvres?) (sur|sous|contre|le long de) (ta|ton|tes) (" + P.join("|") + ")(?=[^.!?…*]{0,30}, (?:et )?je (?:sursaute|frissonne|tressaille|tremble|me fige|retiens|ferme|sens|recule))", "gi"), (m, h, a, n, pr, d, w) => h + k1(a, YO[a.toLowerCase()]) + " " + n + " " + pr + " " + MY[d.toLowerCase()] + " " + w))).join("");
   }
   /** « ma main qui suit le rythme de ta bouche », quand c'est la sienne qui est sur lui ; « je te lèche », quand c'est lui qui la lèche. */
   function whose(t, act) {
@@ -1028,7 +1099,7 @@
     const things = /(?<![\wÀ-ÿ])(?:le|un|ce|mon|ton) (?:téléphone|portable|réveil|train|taxi|bus|ascenseur|vent|moteur|bruit|chien|chat)(?![\wÀ-ÿ])/i.test(n1);
     if (IL.test(n1) && things) return t; IL.lastIndex = 0;
     const noun = (z) => (z.match(THING) || []).length > 0;
-    const il2 = (g0) => { let prev = ""; return g0.replace(/’/g, "'").replace(/[^.!?\n]+[.!?\n]*/g, (z) => {
+    const il2 = (g0) => { let prev = ""; return g0.replace(/’/g, "'").replace(/pour qu'il (sente|voie|sache|comprenne) (?=que je |que c'est |ma |mon |mes )/g, "pour que tu $1s ").replace(/[^.!?\n]+[.!?\n]*/g, (z) => {
       const list = []; let m; const R0 = new RegExp(IL.source, "gi"); while ((m = R0.exec(z))) list.push({ at: m.index, w: (m[1] || "").toLowerCase(), cl: m[2].toLowerCase(), v: m[3].toLowerCase(), imp: IMP.test((m[2].replace(/^(?:ne |n')/i, "") + z.slice(m.index + m[0].length - m[3].length)).trim()) });
       const before = prev; prev = z; if (!list.some((k) => !k.imp)) return z;
       const mine = (k) => !k.imp && PERSON.test((/s'$/.test(k.cl) && k.v === "arrête" ? "" : "") + k.v) && (SURE.test(k.v) && !/s['e] ?$/.test(k.cl) || !noun(z.slice(0, k.at)) && !(k.at < 4 && noun(before.slice(-90)) && !/m[e'] ?$/.test(k.cl)));
@@ -1113,7 +1184,21 @@
     .replace(/(?<![\wÀ-ÿ])Tu (m'|me )([a-zà-ÿ]+er)(?= (?:sans |encore|maintenant|ici|comme )[^.!?«»]*\?|\s*\?)/g, (m, c, v) => (c === "m'" ? "T'" : "Te ") + v).replace(/(?<![\wÀ-ÿ])([Tt]u (?:m'|me |t'|te )(?:embrass|touch|caress|regard|serr|attir|demand|laiss|aim|donn|parl))er(?![\wÀ-ÿ])/g, "$1es")
     .replace(/(?<![\wÀ-ÿ])((?:[Mm]on|[Mm]a|[Mm]es) (?:souffle|cœur|coeur|peau|ventre|pouls|respiration|poitrine|seins|hanches?|taille|dos|corps)(?![\wÀ-ÿ])[^.!?*«»,]{0,30} sous )t(on|a|es) (?=(?:pull|chemisier|chemise|robe|jupe|haut|top|t-shirt|débardeur|corsage|soutien-gorge|peignoir|nuisette)(?![\wÀ-ÿ]))/g, "$1m$2 ").replace(/(?<![\wÀ-ÿ])([Jj]e (?:te |le |la |les |lui |vous )?)(serr|resserr|caress|embrass|pouss|repouss|tir|attir|pos|pass|gliss|laiss|accroch|agripp|recul|avanc|bascul|mont|gard|regard|frôl|effleur|murmur|souffl|continu|tourn|retourn|ferm|remont|lâch|cherch)é(?![\wÀ-ÿ])/g, "$1$2e").replace(/(?<![\wÀ-ÿ])(tu (?:me |m'|te |t'|la |le |les |l'|nous )?[a-zà-ÿ]{2,}[a-qs-zà-ÿ])as(?![\wÀ-ÿ'-])/g, "$1es").replace(/(?<![\wÀ-ÿ])((?:m'|t'|l'|lui |nous |vous )?(?:ai|as|a|avais|avait|avez|ont)(?: (?:pas|jamais|déjà|toujours|bien|rien))?) dis(?![\wÀ-ÿ-])/g, "$1 dit").replace(/(?<![\wÀ-ÿ])(m'(?:a|as|avait|avais|ont|aura|auras) (?:(?:jamais|pas|plus|déjà|toujours|encore|vraiment|autant|si bien|tant) )*(?:touché|embrassé|caressé|regardé|désiré|aimé|attiré|troublé|serré|surpris|séduit))(?![\wÀ-ÿ])(?! (?:le|la|les|l'|un|une|mon|ma|mes|au|aux) ?)/g, (m, a) => a + "e");
   // Fautes que le modèle refait (« puis je les reviens vers toi », « je géme »)
-  const slips = (t) => t.replace(/(?<![\wÀ-ÿ])détoure(s?)(?![\wÀ-ÿ])/g, "détourne$1").replace(/(?<![\wÀ-ÿ])([Jj]e) (les|le|la) reviens(?![\wÀ-ÿ])/g, "$1 $2 ramène").replace(/(puis je) relève (?=vers toi)/g, "$1 les relève ").replace(/(?<![\wÀ-ÿ])([Jj]e) géme(?![\wÀ-ÿ])/g, "$1 gémis").replace(/(?<![\wÀ-ÿ])([Jj]e) halte(?![\wÀ-ÿ])/g, "$1 halète").replace(/(?<![\wÀ-ÿ])([Cc])e (?=(?:aveu|homme|instant|air|endroit|élan|ami|amour|oreiller|espoir|appel|effet|état|écart|aspect|acte|accord|abandon|hiver|hôtel|orgasme|orage|objet|oubli|ordre|après-midi|espace|échange|été|événement|idiot|imbécile|appartement|ascenseur|écran|œil|ongle)(?![a-zà-ÿ]))/g, "$1et ").replace(/(que je) rougne(?![\wÀ-ÿ])/g, "$1 rougisse").replace(/(?<![\wÀ-ÿ])([Jj]e) rougne(?![\wÀ-ÿ])/g, "$1 rougis");
+  // « J'encaisss ton crochet », « Je croise les bras, attend ton mouvement », « j'encaisses », « T'asseoir »
+  const IRE = { attend: "attends", prend: "prends", tend: "tends", rend: "rends", entend: "entends", descend: "descends", perd: "perds", mord: "mords", répond: "réponds", tient: "tiens", retient: "retiens", vient: "viens", sent: "sens", met: "mets", sourit: "souris", rit: "ris", finit: "finis", saisit: "saisis", dit: "dis", fait: "fais", voit: "vois", suit: "suis", sort: "sors", ressent: "ressens", sente: "sens" };
+  const typos = (t) => t.replace(/([bcdfglmnprst])\1\1+(?=[ ,.;!?…*])/g, "$1$1e").replace(/([bcdfglmnprst])\1\1+(?=[a-zà-ÿ])/g, "$1$1").replace(/(?<![\wÀ-ÿ])([Jj]')([a-zà-ÿ]{3,})es(?= (?:ton|ta|tes|le|la|les|un|une|mon|ma|mes) )/g, "$1$2e")
+    .split(/(«[^»]*»|\([^()\n]*\))/).map((g) => (/^[«(]/.test(g) ? g : g.replace(/(?<![\wÀ-ÿ])(?:Je |J')[^.!?…*\n]+/g, (z) => z.replace(/(, (?:puis )?|(?<![,\wÀ-ÿ]) et )((?:(?:te|t'|me|m'|le|la|les|l') ?)?)(attend|prend|tend|rend|entend|descend|perd|mord|répond|tient|retient|vient|sente?|met|sourit|rit|finit|saisit|voit|suit|sort|ressent)(?= (?:ton|ta|tes|que tu|le|la|les|un|une|mon|ma|mes|à|dans|sur|vers|contre)(?![\wÀ-ÿ]))/g, (m, a, c, v, at, all) => (/(?:qui|que|quand|où|dont|tandis|pendant|comme|si)(?![\wÀ-ÿ])[^,]*$|(?<![\wÀ-ÿ])(?:ton|ta|il|elle|on|le|la|un|une|mon|ma) [a-zà-ÿ]+ [a-zà-ÿ]+e?$/.test(all.slice(0, at)) && / et /.test(a) ? m : a + c + IRE[v]))))).join("");
+  // « c'est toi qui me tient », « Je ricoche nerveusement » (elle ricane), « une main dans ta nuque, l'autre sur ta nuque », « (Tu as huit ans de plus. Ça ne le protège pas.) »
+  const TOI = Object.assign({ a: "as", est: "es", va: "vas", peut: "peux", veut: "veux", sait: "sais", doit: "dois", croit: "crois" }, IRE);
+  // Nemotron glisse parfois un mot anglais (« tu les opens, ces yeux ? », « je n'ai eyes que pour toi »)
+  const EN = { eyes: "yeux", opens: "ouvres", lips: "lèvres", hands: "mains", hand: "main", smile: "sourire", breath: "souffle", heart: "cœur", skin: "peau", slowly: "lentement", softly: "doucement", really: "vraiment", with: "avec", fingers: "doigts", always: "toujours", never: "jamais", again: "encore" };
+  const quirks = (t) => t.replace(/(?<![\wÀ-ÿ'’-])(eyes|opens|lips|hands?|smile|breath|heart|skin|slowly|softly|really|with|fingers|always|never|again)(?![\wÀ-ÿ'’-])/g, (m) => EN[m] || m).replace(/ n'ai yeux que/g, " n'ai d'yeux que").replace(/([Pp])encch/g, "$1ench")
+    // « mon souffle chaud contre ma peau » : contre la sienne, à lui
+    .replace(/(?<![\wÀ-ÿ])([Mm]on souffle(?: (?:chaud|court|tiède|brûlant|lent|léger))? (?:contre|sur|dans|effleur\w+|frôl\w+|gliss\w+ (?:sur|contre)) )m(a peau|a nuque|a joue|a bouche|on cou|on oreille|es lèvres)(?![\wÀ-ÿ])/g, "$1t$2")
+    .replace(/(?<![\wÀ-ÿ])((?:[Cc]'(?:est|était) (?:bien |encore |toujours |plutôt )?|(?<=^|[.!?…«]\s*))[Tt]oi qui (?:ne |n')?(?:me |m'|te |t'|le |la |les |l'|nous |y |en )?)([a-zà-ÿ]+)(?![\wÀ-ÿ'-])/g, (m, a, v) => a + (TOI[v] || (/(?:[^aeiouyé]|[iuéè][a-z]|gu|qu|ch)e$/.test(v) && !/^(?:me|te|le|ne|se|que|de|je|elle|cette|entre|contre|autre|même|encore|presque|juste)$/.test(v) ? v + "s" : v)))
+    .replace(/(?<![\wÀ-ÿ])([Tt]u (?:te |me |nous )?)ment(?![\wÀ-ÿ])/g, "$1mens").replace(/(que je )m'embrasse(?= (?:sans|encore|maintenant|là)| ?[?.!])/g, "$1t'embrasse").replace(/(?<![\wÀ-ÿ])((?:[Mm]a|[Tt]a) bouche(?: (?:se )?(?:colle|collée|revient|reste|posée|collée à)[a-zà-ÿ ]{0,12}?)?) (aux|sur les) tiennes(?![\wÀ-ÿ])/g, (m, a, p) => a + (p === "aux" ? " à la tienne" : " sur la tienne")).replace(/(?<![\wÀ-ÿ])([Jj]e) ricoche(?=(?: nerveusement| doucement| bas| tout bas)?[,.!…*])/g, "$1 ricane").replace(/(une main (?:dans|sur) (ta nuque|ton cou|ton dos|ton épaule|ta hanche|ta joue|tes cheveux)), (?:et )?l'autre (?:dans|sur) \2(?![\wÀ-ÿ])/g, "$1")
+    .replace(/\(([^()\n]*)\)/g, (m, q) => (/(?<![\wÀ-ÿ])[Tt]u (?!as dit)/.test(q) && !/(?<![\wÀ-ÿ])(?:il|lui|mari|père|frère|fils)(?![\wÀ-ÿ])/i.test(q) ? "(" + q.replace(/(?<![\wÀ-ÿ])([Çç]a|[Cc]ela)( ne)? (?:le |l')(protège|excuse|empêche|arrête|trouble|amuse|sauve)(?![\wÀ-ÿ])/g, (z, a, n, v) => a + (n || "") + (/^[aeiouéè]/.test(v) ? " t'" : " te ") + v) + ")" : m));
+  const slips = (t) => quirks(typos(t)).replace(/(?<![\wÀ-ÿ])détoure(s?)(?![\wÀ-ÿ])/g, "détourne$1").replace(/(?<![\wÀ-ÿ])([Jj]e) (les|le|la) reviens(?![\wÀ-ÿ])/g, "$1 $2 ramène").replace(/(puis je) relève (?=vers toi)/g, "$1 les relève ").replace(/(?<![\wÀ-ÿ])([Jj]e) géme(?![\wÀ-ÿ])/g, "$1 gémis").replace(/(?<![\wÀ-ÿ])([Jj]e) halte(?![\wÀ-ÿ])/g, "$1 halète").replace(/(?<![\wÀ-ÿ])([Cc])e (?=(?:aveu|homme|instant|air|endroit|élan|ami|amour|oreiller|espoir|appel|effet|état|écart|aspect|acte|accord|abandon|hiver|hôtel|orgasme|orage|objet|oubli|ordre|après-midi|espace|échange|été|événement|idiot|imbécile|appartement|ascenseur|écran|œil|ongle)(?![a-zà-ÿ]))/g, "$1et ").replace(/(que je) rougne(?![\wÀ-ÿ])/g, "$1 rougisse").replace(/(?<![\wÀ-ÿ])([Jj]e) rougne(?![\wÀ-ÿ])/g, "$1 rougis");
   // « Je ne vous enlève pas votre main » au milieu d'une conversation où ils se tutoient depuis le début
   const IRR = { êtes: "es", avez: "as", allez: "vas", faites: "fais", dites: "dis", voulez: "veux", pouvez: "peux", savez: "sais", devez: "dois", venez: "viens", tenez: "tiens", prenez: "prends", voyez: "vois", croyez: "crois", mettez: "mets", sentez: "sens", partez: "pars", sortez: "sors", attendez: "attends", entendez: "entends", rendez: "rends", perdez: "perds", buvez: "bois", lisez: "lis", connaissez: "connais", finissez: "finis", choisissez: "choisis", rougissez: "rougis", dormez: "dors", ouvrez: "ouvres", répondez: "réponds", comprenez: "comprends", apprenez: "apprends", revenez: "reviens", permettez: "permets", promettez: "promets" };
   const tuV = (v, imp) => { const k = v.toLowerCase(); let w = IRR[k] || (/iez$/.test(k) ? k.replace(/iez$/, "ais") : !imp && /(?:er|ir|rr|dr|evr|ettr)ez$/.test(k) && !/(?:(?:^|re|at)tir|vir|désir|admir|spir|soupir|serr|préfér|espér|exagér|récupér|libér|entr)ez$/.test(k) ? k.replace(/ez$/, "as") : k.replace(/ez$/, imp ? "e" : "es")); if (imp && k === "ouvrez") w = "ouvre"; return /^[A-ZÀ-Ý]/.test(v) ? w.charAt(0).toUpperCase() + w.slice(1) : w; };
@@ -1167,6 +1252,7 @@
     if (!G && o.last) t = swapBody(t, o.last); if (!G && o.act) t = whose(t, o.act); if (!G && o.pose) t = reach(t, o.pose, o.last);
     t = felt(accords(slips(elide(t)))); if (!G && o.tu) t = toTu(t);
     if (o.fmt) { try { t = G ? t.split("\n").map((l) => { const m = l.match(/^(\[[^\]]+\] : )([\s\S]*)$/); return m ? m[1] + o.fmt(m[2]).replace(/\n+/g, " ") : l.trim() ? o.fmt(l) : l; }).join("\n") : o.fmt(t); } catch (_) {} }
+    if (G && !o.woman) { try { t = t.split("\n").map((l) => { const w = (l.match(/^\s*\[([^\]\n]+)\]/) || [])[1]; return w && o.names.includes(w) ? hisTu(l, o.names, o.user, w) : l; }).join("\n"); } catch (_) {} }
     if (G) { t = spoken(t, o.names); try { t = layout(t, o.names) || t; } catch (_) {} }
     if (!G) t = t.replace(/([^\s«])[ \t]*»[ \t]*«[ \t]*(?=[^»\n]*»)/g, "$1 ");
     // « … ce qui s'est passé entre vous... et te dire que » : des points de suspension au milieu d'une phrase ne la finissent pas. Une moitié était
@@ -1175,7 +1261,7 @@
     if (o.said != null) t = hisOwn(t, o.said);
     if (!G && o.said != null && !/recul|ecart|eloign|retir|lach|part/.test(fold(o.said))) t = t.replace(/,?\s+avant que tu ne (?:recules|t'écartes|t'éloignes|te retires|me lâches|retires [^.,;*«»]{2,24})(?=\s*[.,;*])/g, "");
     // La même phrase, en plus court, deux réponses de suite (« Mon peignoir s'ouvre, et je retiens un grognement. « Doucement, mon neveu. » »)
-    if (!G && (o.past || []).length) { const P = o.past.slice(-2).map((k) => bare(k)), B = P.flatMap((k) => sents(k.replace(/[«»*()]/g, "\n")).map((z) => new Set(keyOf(z).split(" ").filter(Boolean)))), said = new Set(P.flatMap((k) => sents((k.match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).map(keyOf))), all0 = words(t); let left = all0, sp = sents((t.match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).filter((z) => words(z)).length;
+    if (!G && (o.past || []).length) { const P = o.past.slice(-2).map((k) => bare(k)), B = P.flatMap((k) => sents(k.replace(/[«»*()]/g, "\n")).map((z) => new Set(keyOf(z).split(" ").filter(Boolean)))), said = new Set(P.flatMap((k) => sents((k.match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).map(keyOf))), all0 = words(t); { const n = {}; o.past.slice(-5).forEach((k) => new Set(sents((bare(k).match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).map(keyOf)).forEach((z) => { n[z] = (n[z] || 0) + 1; })); Object.keys(n).forEach((z) => { if (n[z] >= 2 && !NO.test(z)) said.add(z); }); } let left = all0, sp = sents((t.match(/«[^»]*»/g) || []).join("\n").replace(/[«»]/g, " ")).filter((z) => words(z)).length;
       t = t.replace(/«[^»]*»|[^.!?…\n*«»()\[\]]+[.!?…]*/g, (s) => { const n = words(s); if (/^«/.test(s)) { const k = s.slice(1, -1).replace(/[^.!?…]+[.!?…]*/g, (z) => { const w = words(z); if (w < 2 || !said.has(keyOf(z)) || STAY.test(fold(z)) || sp < 2 || left - w < Math.max(16, all0 * 0.55)) return z; sp--; left -= w; return ""; }).trim(); return k ? "« " + k + " »" : ""; }
         const w = keyOf(s).split(" ").filter(Boolean); if (w.length < 6 || left - n < 16 || !B.some((b) => w.filter((z) => b.has(z)).length / w.length >= 0.9)) return s; left -= n; return ""; }); t = seam(t).replace(/ {2,}/g, " ").replace(/^[ \t]+/gm, ""); }
     // Phrases déjà servies
@@ -1186,6 +1272,7 @@
       t = t.replace(/«[^»]*»|\([^()\n]*\)/g, (g) => { const l = g.slice(1, -1).match(/[^.!?…]+[.!?…]*/g) || []; const k = l.filter((z, i) => { const n = keyOf(z).split(" ").length; if (!is(z) || keep(z) || !(n >= 6 || is(l[i - 1] || "") || is(l[i + 1] || "")) || left - words(z) < Math.max(24, total * 0.55)) return true; left -= words(z); return false; }); return k.length === l.length ? g : k.some((z) => words(z)) ? g[0] + (g[0] === "«" ? " " : "") + k.join("").trim() + (g[0] === "«" ? " »" : ")") : ""; }); }
     t = t.replace(/[^.!?…\n*«»()\[\]]+[.!?…]+/g, (s) => { if (!dup(s) || STAY.test(fold(s)) && !/sans laisser/.test(fold(s)) || left - words(s) < Math.max(25, total * 0.5)) return s; left -= words(s); return ""; });
     if (o.last != null) { try { t = resaid(t, o.past); } catch (_) {} }
+    if (!G && o.last != null) { t = unbit(unstill(t, o.past, o.last), o.past); if (backs((o.past || []).slice(-4)) >= 2 && !/recul|lach|espace|arret|stop|doucement/.test(fold(o.last))) t = unback(t, 24); }
     if (!G && dares(o.past) >= 2) t = undare(t, 28, false);
     if (!G && o.past) { const P = o.past.slice(-3).map((k) => bare(k)); if (P.filter((k) => FILL1.test(k)).length >= 2) t = unfill(t, 20); if (heads(t)) t = unhead(t, P.slice(-2).some((k) => heads(k)) ? 0 : 1); }
     if (o.ghosts && o.ghosts.length && !o.ghosts.some((n) => has(o.last || "", n))) t = unghost(t, o.ghosts, 18);
@@ -1197,6 +1284,8 @@
     t = t.replace(/\uE010/g, "…").replace(/\uE011/g, "...");
     // Un passage par femme : un retour de plus à la fin ne reste que si la réponse n'est pas déjà longue
     if (G) { const l = t.split("\n"), big = o.names.length > 2, max = big ? 150 : 120, w = (k) => (k.match(/^\s*\[([^\]\n]+)\]/) || [])[1]; while (l.length > 2 && words(l.join(" ")) > max && w(l[l.length - 1]) && l.slice(0, -1).some((k) => w(k) === w(l[l.length - 1])) && new Set(l.slice(0, -1).map(w).filter(Boolean)).size > 1) l.pop(); t = l.join("\n"); }
+    // Deux répliques seules, l'une sous l'autre : une seule prise de parole. « ( Je vais… » : l'espace laissé par la phrase retirée
+    if (!G) t = t.replace(/ ?»[ \t]*\n+[ \t]*«[ \t]*(?=[^»\n]*»)/g, (m, at) => (/\*[ \t]*$/.test(t.slice(0, t.lastIndexOf("«", at))) ? m : " ")); t = t.replace(/\([ \t]+(?=\S)/g, "(");
     // Réplique annoncée puis coupée (« Estelle ricane, pour marquer le rythme : »)
     t = t.replace(/\s*:(\s*\*?)\s*$/, ".$1");
     t = seam(t); if (!G) t = t.replace(/([^\s«])[ \t]*»[ \t]*«[ \t]*(?=[^»\n]*»)/g, "$1 ");
@@ -1289,5 +1378,5 @@
   /** Qui a ouvert les dernières réponses, pour que ce ne soit pas toujours la même. */
   const opener = (t) => (String(t || "").match(/^\s*(?:\*[^*]*\*\s*)?\[([^\]\n]+)\]/) || [])[1] || "";
 
-  window.leaMoteur = { brake, unpoint, pointRule, promised, stalled, unquote1, choice, pact, decide, waver, unfill, unhead, quiOf, bare, herName, named, mirror, climb, dares, undare, ghosts, unghost, stranger, owed, typed2: typed, unreach, reach, third2, parrot, question, answer, whose, hold, dropped, granted, undoubt, swapBody, seenBy, typed, echo, ownName, nearer, target, clauses, resaid, pets, accords, afterglow, calm, loops, move, lean, quoted, toTu, tutoie, MAN, passages, layout, tighten, size, tics, asked, grounded, realWear, build, archive, clean, mark, she, room, ROOM, kinDuo, rules, memory, scene, variety, turns, labels };
+  window.leaMoteur = { unback, backs, hisTu, typos, quirks, unstill, unbit, brake, unpoint, pointRule, promised, stalled, unquote1, choice, pact, decide, waver, unfill, unhead, quiOf, bare, herName, named, mirror, climb, dares, undare, ghosts, unghost, stranger, owed, typed2: typed, unreach, reach, third2, parrot, question, answer, whose, hold, dropped, granted, undoubt, swapBody, seenBy, typed, echo, ownName, nearer, target, clauses, resaid, pets, accords, afterglow, calm, loops, move, lean, quoted, toTu, tutoie, MAN, passages, layout, tighten, size, tics, asked, grounded, realWear, build, archive, clean, mark, she, room, ROOM, kinDuo, rules, memory, scene, variety, turns, labels };
 })();
