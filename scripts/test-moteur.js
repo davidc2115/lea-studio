@@ -706,3 +706,38 @@ test("nettoyage : redites mot pour mot, français cassé, et jamais une limite r
   assert.match(C("« Tu m'embrasser sans m'arrêter ? »"), /T'embrasser sans m'arrêter \?/); assert.match(C("« Dis que tu veux moi. »"), /Dis que tu me veux\./); assert.match(C("« Tu veux vraiment moi ? »"), /Tu me veux vraiment \?/); assert.match(C("« Je veux que tu touches moi. »"), /que tu me touches/);
   assert.match(C("*Mon souffle s'accélère sous ton pull quand tes doigts glissent.*"), /sous mon pull/); assert.match(C("*Ma main glisse sous ton pull à toi, sur ta peau.*", { said: "Je glisse ma main sous ton pull" }), /sous ton pull à toi/); assert.doesNotMatch(C("*Mon souffle s'arrête, avant que tu ne recules.*"), /recules/);
 });
+
+test("essais avec le vrai Nemotron (30/12) : lui reste « tu » dans les duos, liens justes, fautes du modèle", () => {
+  const N = ["Audrey", "Mathilde"], D = (t, who) => M.hisTu("[" + (who || "Audrey") + "] : " + t, N, "David", who || "Audrey").replace(/^\[[^\]]+\] : /, "");
+  assert.equal(D("*je laisse David garder ma main sur son genou et je glisse l'autre sur son épaule* « Ça, c'est dit. » (Il a une poigne ferme.)"), "*je te laisse garder ma main sur ton genou et je glisse l'autre sur ton épaule* « Ça, c'est dit. » (Tu as une poigne ferme.)");
+  assert.equal(D("*je me lève d'un bond, tirant David avec moi*"), "*je me lève d'un bond, te tirant avec moi*"); assert.equal(D("*je ricane, collée à son flanc*"), "*je ricane, collée à ton flanc*");
+  // L'autre femme, ou un passage qui lui dit déjà « tu » : rien ne change
+  for (const t of ["*Ma main quitte tes cheveux pour sa nuque, et je l'attire contre moi.*", "« Mathilde, viens. » *Je lui prends le poignet.*", "*Je caresse les cheveux de Mathilde et j'embrasse sa joue.*"]) assert.equal(D(t), t);
+  const kin = (id, t, us) => { const c = by(id), x = ctx.__x.moteurCtx(c, [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: us || "Bonsoir", ts: 2 }], ST, id, "nvidia"); return ctx.leaQui.fix(t, M.quiOf(x)); };
+  assert.equal(kin("role_belle_soeur_20", "« Je ne te laisse pas te cacher derrière ta sœur. »"), "« Je ne te laisse pas te cacher derrière ma sœur. »"); assert.equal(kin("role_belle_soeur_20", "« Ta sœur à toi va bien ? »", "Ma sœur est malade"), "« Ta sœur à toi va bien ? »");
+  assert.equal(kin("au_am_09", "« Depuis bien avant ta rupture. »"), "« Depuis bien avant ma rupture. »");
+  const q = (a, b) => assert.equal(M.quirks(M.typos(a)), b);
+  q("*J'encaisss ton crochet, attend ton mouvement.*", "*J'encaisse ton crochet, attends ton mouvement.*"); q("« Tu les opens, ces yeux ? »", "« Tu les ouvres, ces yeux ? »"); q("« Je n'ai eyes que pour toi. »", "« Je n'ai d'yeux que pour toi. »"); q("« C'est toi qui me tient. »", "« C'est toi qui me tiens. »"); q("*le goût de toi qui reste*", "*le goût de toi qui reste*"); q("*mon souffle chaud contre ma peau*", "*mon souffle chaud contre ta peau*"); q("(Tu as huit ans de plus. Ça ne le protège de rien.)", "(Tu as huit ans de plus. Ça ne te protège de rien.)");
+});
+
+test("ce qui ne bouge pas n'est raconté qu'une fois, les mêmes morceaux ne reviennent pas, un refus reste entier", () => {
+  const S = ["*Je ne retire pas ma main. Je te dévisage, un verre à la main.*\n« Bon. »", "*Je te dévisage, je pose mon sac.*\n« Et alors ? »"], F = " *Je contourne la table, je prends la bouteille et je te sers un verre de vin rouge, sans me presser, le sourire aux lèvres.*";
+  assert.doesNotMatch(M.unstill("*Je ne bouge pas.* « Reste, alors. »" + F, S, "je m'approche"), /ne bouge pas/); assert.match(M.unstill("*Je ne bouge pas, je pose ma main sur la tienne.* « Reste. »" + F, S, "je m'approche"), /\*Je pose ma main sur la tienne/);
+  assert.match(M.unstill("« Je ne bouge pas. »" + F, S, "je m'approche"), /Je ne bouge pas/); assert.match(M.unstill("*Je ne recule pas.* « Non. »" + F, S, "tu recules ?"), /Je ne recule pas/); assert.match(M.unstill("*Je ne veux pas que tu me touches.* « Arrête. »" + F, S.concat("*Je veux que tu partes.*"), "je m'approche"), /Je ne veux pas que tu me touches/);
+  assert.match(M.unbit("*Je te dévisage, je cherche une blague qui ne vient pas.* « Chez toi ? »" + F, S), /\*Je cherche une blague/);
+  const B = ["*Je t'embrasse, puis je recule d'un pas pour rompre le contact.*", "*Je recule d'un pas.*", "*Je ris, puis je recule d'un pas.*"]; assert.equal(M.backs(B), 3);
+  assert.doesNotMatch(M.unback("*Je colle ma bouche à la tienne un long moment, puis je recule d'un pas pour rompre le contact.* « Encore. »" + F, 20), /recule/); assert.match(M.unback("*Je recule d'un pas.* « Non, arrête. »" + F, 10), /recule d'un pas/, "un refus garde sa distance");
+  // Deux questions de suite, même suivies d'une pensée, se voient
+  const c = by("married_mere_de_ma_compagne_11"), n = build(c, ["Bonsoir", "*Je pose mon sac.*\n« Tu as dîné ? »\n(Je suis nerveuse.)", "Non", "*J'ouvre le frigo.*\n« Des œufs, ça te va ? »\n(Il fait bon ici.)", "Oui"]).messages.pop().content; assert.match(n, /finissaient par une question/);
+});
+
+test("NVIDIA : un refus « trop de demandes » est redemandé avant de changer de modèle, et deux clés refusées n'abandonnent plus NVIDIA (30/12)", async () => {
+  const c = by("married_mere_de_ma_compagne_11"), ok = "*Je passe le seuil derrière toi et je pose mon manteau sur la chaise de l'entrée.*\n« Merci. Je n'en avais pas pour longtemps, enfin, je crois. »";
+  const run = async (keys, set, plan, pre) => { const w = world(() => ok), seen = []; let n = 0; w.ctx.fetch = async (u, o) => { if (!/chat\/completions/.test(u)) return { ok: false, status: 404, text: async () => "", json: async () => ({}), headers: { get: () => "" } }; const m = /ultra/.test(JSON.parse(o.body).model) ? "U" : "S", code = plan(m, n++); seen.push(m + code); const T = code === 200 ? JSON.stringify({ choices: [{ message: { content: ok }, finish_reason: "stop" }] }) : JSON.stringify({ status: code, title: code === 429 ? "Too Many Requests" : "Bad Gateway" }); return { ok: code === 200, status: code, text: async () => T, json: async () => JSON.parse(T), headers: { get: () => "" } }; };
+    const S = Object.assign({}, ST, { nvidiaKeys: keys }, set); w.ctx.localStorage.setItem("lea.settings", JSON.stringify(S)); if (pre) pre(w.ctx.localStorage); const r = await w.ctx.__x.generateReply(c, [{ role: "assistant", content: c.greeting, ts: 1 }, { role: "user", content: "Entre", ts: 2 }], S, c.id); assert.match(r.reply, /passe le seuil/); return seen.join(" "); };
+  const one = "nvapi-aaaaaaaaaaaa1", two = one + ",nvapi-bbbbbbbbbbbb2", U = { nvModel: "ultra" };
+  assert.equal(await run(one, U, (m, n) => (n < 1 ? 429 : 200)), "U429 U200"); assert.equal(await run(two, U, (m, n) => (n < 2 ? 429 : 200)), "U429 U429 U200"); assert.equal(await run(two, U, (m) => (m === "U" ? 429 : 200)), "U429 U429 U429 U429 S200");
+  assert.equal(await run(one, {}, (m, n) => (n < 1 ? 502 : 200)), "S502 S200");
+  // Une réponse frileuse au « Tester mes clés » n'écarte plus le modèle choisi pendant sept jours
+  assert.equal(await run(one, U, () => 200, (ls) => ls.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: ["nvidia/nemotron-3.5-super-vl-120b-a12b"], refuse: ["nvidia/nemotron-3-ultra-550b-a55b"] }))), "U200");
+});

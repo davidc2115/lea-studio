@@ -1812,6 +1812,8 @@ async function runKeyTest() {
         return { id: model, model: model.split("/").pop(), ok, adult, s: Number(((Date.now() - ta) / 1000).toFixed(1)), err: ok ? "" : errText(r).slice(0, 70) };
       }));
       const good = results.filter((x) => x.ok);
+      // Il répond : plus aucune mise à l'écart d'un échec d'avant
+      good.forEach((x) => { try { localStorage.removeItem("lea.nvBad." + x.id); } catch (_) {} });
       set((good.length ? "✅" : "❌") + " NVIDIA " + mask(k) + " · " + ids.length + " modèles · " +
         results.map((x) => escapeHtml(x.model) + (x.ok ? " ✓ " + x.s + " s" + (x.adult === true ? " 🔞✓" : x.adult === false ? " 🔞✗" : "") : " ✗ " + x.err)).join(" · "));
       try { if (good.length) localStorage.removeItem("lea.nvOff"); else localStorage.setItem("lea.nvOff", String(Date.now() + 20 * 60e3)); } catch (_) {}
