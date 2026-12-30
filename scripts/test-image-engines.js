@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 const R = fileURLToPath(new URL("../android/app/src/main/", import.meta.url)), W = R + "assets/www/";
-const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.__leaImg = {", "window.__b = buildPhysicalImagePrompt; window.__m = rewardMorphologyProfile; window.__l = { animeTraitTags, buildAnimeScenePrompt, buildAnimePrompt, buildDuoImagePrompt, duoFocusPrompt, duoFamily, charOneHair, lookNeg, adultSkirt, buildHordePromptFromPhysique }; window.__leaImg = {");
+const src = fs.readFileSync(W + "native-api.js", "utf8").replace("window.__leaImg = {", "window.__b = buildPhysicalImagePrompt; window.__m = rewardMorphologyProfile; window.__l = { animeTraitTags, buildAnimeScenePrompt, buildAnimePrompt, buildDuoImagePrompt, duoFocusPrompt, sceneActTags, sceneRestTags, duoFamily, charOneHair, lookNeg, adultSkirt, buildHordePromptFromPhysique }; window.__leaImg = {");
 const java = fs.readFileSync(R + "java/com/leastudio/app/LeaBridge.java", "utf8");
 const store = {}, el = () => ({ style: {}, setAttribute() {}, appendChild() {} });
 const ls = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: (k) => { delete store[k]; }, key: (i) => Object.keys(store)[i], get length() { return Object.keys(store).length; } };
@@ -296,12 +296,70 @@ test("duos : les deux fiches en entier, avant la pose, avec les couleurs qu'aucu
   assert.ok(n > 250, String(n));
 });
 
-test("duo, scène à deux : la seconde femme est décrite à côté de la première, visages dans l'image", () => {
+test("duo, moment intime : la femme de l'action entière, l'autre au bord de l'image, une seule consigne de cadrage", () => {
   const c = all.find((x) => x.id === "duo_jumelles_02"), msgs = [{ role: "user", content: "*je relève ta jupe doucement*" }];
   const p = L.duoFocusPrompt(c, { nsfw: true, withMan: true, outfit: "", action: "", place: "hotel room", extra: "", tags: "" }, msgs), [pos, neg] = p.split(" ### ");
-  assert.match(pos, /2women/); assert.match(pos, /both faces visible/); assert.match(pos, /another adult woman right next to her on the (?:left|right)/);
-  assert.match(pos, /bob cut/); assert.match(pos, /glasses/); assert.ok(!/smaller in the background|pov hands on her/.test(pos), pos);
-  assert.match(neg, /extra hands, extra arms/); assert.ok(!/2girls, 2women/.test(neg)); assert.ok(p.length <= 2400);
+  assert.match(pos, /multiple women, 2women, solo focus, \(one adult woman as the main subject, her whole head and body in the picture:1\.25\)/);
+  assert.match(pos, /a second adult woman with black hair beside her at the (?:left|right) edge of the picture, seen from the side, cropped by the edge/);
+  // sa coupe, ses lunettes et sa tenue passaient sur la femme principale
+  assert.ok(!/bob cut|glasses/.test(pos) && !/both faces visible|smaller in the background/.test(pos), pos);
+  assert.match(neg, /extra hands, extra arms/); assert.ok(!/2girls, 2women|single woman/.test(neg)); assert.ok(p.length <= 2400);
+  // l'autre derrière le joueur (« une main sur son épaule ») : même cadrage, celle qui est devant lui en entier, sa tenue à elle
+  const calm = { nsfw: false, withMan: true, hands: false, outfit: "LEFT woman: red dress; RIGHT woman: white blouse", action: "LEFT woman: standing behind viewer, hand on his shoulder; RIGHT woman: sitting on a bar stool", place: "bar", extra: "", tags: "" };
+  const q = L.duoFocusPrompt(c, calm, [{ role: "user", content: "je vous regarde" }]);
+  assert.match(q, /solo focus/); assert.match(q, /white blouse/); assert.ok(!/red dress/.test(q));
+  // la dernière nommée est la femme principale ; sans le joueur dans la scène, les deux restent côte à côte
+  assert.match(L.duoFocusPrompt(c, Object.assign({}, calm, { action: "LEFT woman: standing; RIGHT woman: sitting" }), [{ role: "assistant", content: "[Mathilde] : *Je ris.*\n[Audrey] : *Je me lève.*" }]), /red dress/);
+  assert.equal(L.duoFocusPrompt(c, Object.assign({}, calm, { withMan: false }), [{ role: "user", content: "elles discutent" }]), "");
+  // toutes les deux : chacune avec SA tenue et SON geste, écrits à la suite de ses cheveux
+  const both = L.buildAnimeScenePrompt(c, Object.assign({}, calm, { action: "LEFT woman: standing by the window; RIGHT woman: sitting on a bar stool" }));
+  assert.match(both, /on the left has [^#]*wearing red dress[^#]*standing by the window[^#]*on the right has [^#]*wearing white blouse[^#]*sitting on a bar stool/);
+});
+
+test("photo de scène : le dernier geste gagne, une seule personne à l'image, ses deux mains placées", () => {
+  const I = ctx.__leaImg, d = { outfitEn: "grey V-neck sweater, raw denim jeans", placeEn: "room, holding hands on a bow handle", poseEn: "Close embrace, chest pressed against his back, gripping the bow tightly, looking directly into his eyes" };
+  const msgs = [{ role: "user", content: "*mes mains glissent sur tes hanches*" }, { role: "assistant", content: "*Mon souffle s'arrête sous ta paume, avant que tu ne recules.* « Ça me fait quelque chose. » *Je pose mes mains sur mes hanches, et je te regarde.*" }];
+  const f = I.fixSceneDesc(d, msgs, "zz");
+  assert.equal(f.poseEn, "standing, both hands on her own hips, looking directly into his eyes"); assert.equal(f.placeEn, "");
+  const A = ctx.leaPose;
+  assert.equal(A.arms(A.alone(f.poseEn)), "standing, both hands on her own hips, looking straight into the camera");
+  const k = A.arms(A.alone("standing, arms around his neck, kissing him, his hands on her waist"));
+  assert.equal(k, "standing, leaning in toward the camera, lips slightly parted, her two arms relaxed at her sides");
+  assert.match(A.arms("standing with one hand on her hip"), /her other arm relaxed at her side$/); assert.equal(A.arms("sitting, holding a mug"), "sitting, holding a mug");
+  // sans rupture dans le texte, l'étreinte reste
+  assert.match(I.fixSceneDesc({ outfitEn: "red dress", placeEn: "kitchen", poseEn: "standing, arms around his neck, kissing him" }, [{ role: "assistant", content: "*Je t'embrasse.*" }], "zz").poseEn, /kissing him/);
+  assert.ok(!/pov shot:1\.25/.test(src), "plus de mains d'homme demandées dans une photo");
+  assert.match(java, />= 0\.8 && changedShare\(a, b\) <= 0\.2/); assert.match(java, /return "couleurs brûlées"/);
+});
+
+test("manga de scène : cadrages du modèle de texte retirés, scène finie non redessinée, un seul acte, lieu juste", async () => {
+  const c = all.find((x) => x.id === "duo_jumelles_02"), solo = all.find((x) => x.name === "Kira Marchand"); let J = null;
+  const jobs = [], f0 = ctx.fetch, A0 = ctx.LeaAndroid;
+  ctx.fetch = async () => { const t = JSON.stringify({ choices: [{ message: { content: JSON.stringify(J) } }] }); return { ok: true, status: 200, text: async () => t, json: async () => JSON.parse(t), headers: { get: () => "" } }; };
+  ctx.LeaAndroid = Object.assign({}, A0, { hordePipelineStart: (s) => { jobs.push(JSON.parse(s)); return "j" + jobs.length; }, httpPostJsonPoll: () => "missing" });
+  const go = async (ch, msgs, j) => { J = j; jobs.length = 0; await ctx.leaAnimeScene(ch, { wardrobe: "", scene: "" }, msgs, { groqKeys: "gsk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }); return { p: jobs[0].prompt, m: JSON.parse(jobs[0].meta).scene }; };
+  try {
+    const U = (t) => ({ role: "user", content: t }), H = (t) => ({ role: "assistant", content: t });
+    const a = await go(c, [U("je m'accoude au comptoir du bar"), H("[Audrey] : *Je m'assois sur le tabouret.*\n[Mathilde] : *Je ris à côté d'elle.*")], { nsfw: false, withMan: true, outfit: "LEFT woman: red dress; RIGHT woman: black blouse, skirt", action: "LEFT woman: sitting on a bar stool; RIGHT woman: standing next to her, laughing", place: "bar, soft natural light", tags: "first person POV, two women, back to back, clothing focus, hands only, no face, close up, tight space, playful smile" });
+    assert.equal(a.m.extra, "playful smile"); assert.match(a.m.place, /^bar, soft indoor lamp light$/); assert.ok(!/\[\[wide\]\]/.test(a.p)); assert.match(a.p, /rows of bottles/); assert.match(a.p, /black blouse, fitted pencil skirt/); assert.ok(!/pov hands|red dress/.test(a.p));
+    const b = await go(solo, [U("je te regarde cuisiner"), H("*Je m'appuie contre le plan de travail, les bras croisés.*")], { nsfw: false, withMan: true, outfit: "grey sweater, jeans", action: "leaning back against the kitchen counter, arms crossed", place: "kitchen, soft natural light", tags: "smirk, close-up" });
+    assert.ok(!/pov hands? on her|pov hands/.test(b.p), "personne ne la touche : aucune main"); assert.match(b.p, /cupboards/); assert.ok(!/\bcum\b/.test(b.p));
+    const e = await go(solo, [U("*mes mains sur tes hanches, je t'embrasse*"), H("*Je t'embrasse à mon tour.*")], { nsfw: false, withMan: true, outfit: "grey sweater, jeans", action: "standing, kissing him", place: "kitchen", tags: "" });
+    assert.match(e.p, /pov hands?/);
+    const end = [U("*je te pénètre*"), H("« Jusqu'au bout. » *Mon souffle revient, le dos encore appuyé au marbre froid.* « On a fini ici. »")];
+    assert.equal(L.sceneActTags(solo, end), ""); assert.match(L.sceneRestTags(solo, end), /^leaning back against the marble counter, facing viewer, catching her breath/);
+    assert.equal(L.sceneRestTags(solo, [U("je range"), H("*Je pose l'éponge.* « C'est fini. »")]), "");
+  } finally { ctx.fetch = f0; ctx.LeaAndroid = A0; }
+});
+
+test("AI Horde, photo habillée : la taille de poitrine en mots que le modèle connaît, sans rien qui la contredise", () => {
+  for (const [cup, morph, want, no] of [["E", "mince", /\(very busty, very large natural breasts:1\.5\)/, /-cup|\bband\b/], ["F", "sablier", /\(very busty, huge natural breasts:1\.5\)/, /-cup|\bband\b/], ["B", "equilibree", /small natural B-cup breasts/, /busty|fill out her clothes/]]) {
+    const c = all.find((x) => !x.duo && x.age >= 30 && x.age < 40 && x.physique && x.physique.bonnet === cup && x.physique.morph === morph);
+    const [pos, neg] = L.buildHordePromptFromPhysique(c, { plainBust: true, outfit: "grey sweater, jeans", pose: "standing", scene: "kitchen", sceneLong: true }).split(" ### ");
+    assert.match(pos, want, c.name); assert.ok(!no.test(pos), c.name + " " + pos); assert.ok(!/wrinkles|aged face/.test(neg), "30 ans : pas rajeunie");
+    if (cup === "E") assert.match(pos, /slim[^()]*:1\.1\)/);
+    assert.equal(/wearing fitted grey sweater, jeans/.test(pos), cup !== "B");
+  }
 });
 
 test("visage : posé seulement s'il se superpose à celui de l'image (échelle, inclinaison)", () => {

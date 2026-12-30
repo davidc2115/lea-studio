@@ -1632,7 +1632,9 @@ public class LeaBridge {
         return h / (double) hn + v / (double) vn;
     }
 
-    /** Vrai si les deux images ont le même cadrage (corrélation de vignettes grises 24×36). Illisible → vrai. */
+    /** Vrai si la retouche a gardé la photo : même cadrage (vignettes grises 24×36) ET même tenue, même corps (part des cases dont la
+     *  couleur a changé, la tête en représente moins d'une sur cinq). Le cadrage seul laissait passer 7 retouches sur 10 où la tenue
+     *  avait changé : pull gris rendu en dentelle noire, bras et poitrine d'une autre photo. Illisible → vrai. */
     @JavascriptInterface
     public boolean sameComposition(String k1, String k2) {
         android.graphics.Bitmap a = null, b = null;
@@ -1644,13 +1646,41 @@ public class LeaBridge {
             double mx = 0, my = 0, xy = 0, xx = 0, yy = 0;
             for (int i = 0; i < x.length; i++) { mx += x[i] / x.length; my += y[i] / x.length; }
             for (int i = 0; i < x.length; i++) { double p = x[i] - mx, q = y[i] - my; xy += p * q; xx += p * p; yy += q * q; }
-            return xx < 1 || yy < 1 || xy / Math.sqrt(xx * yy) >= 0.7;
+            return xx < 1 || yy < 1 || (xy / Math.sqrt(xx * yy) >= 0.8 && changedShare(a, b) <= 0.2);
         } catch (Throwable t) {
             return true;
         } finally {
             if (a != null) a.recycle();
             if (b != null) b.recycle();
         }
+    }
+
+    /** Part des cases (24×36) dont la couleur a vraiment changé, un décalage général de lumière ou de teinte mis à part. */
+    private static double changedShare(android.graphics.Bitmap a, android.graphics.Bitmap b) {
+        double[][] p = colorThumb(a), q = colorThumb(b);
+        final int n = 24 * 36;
+        double[] sum = new double[n];
+        for (int c = 0; c < 3; c++) {
+            double[] d = new double[n];
+            for (int i = 0; i < n; i++) d[i] = q[c][i] - p[c][i];
+            double[] o = d.clone();
+            java.util.Arrays.sort(o);
+            for (int i = 0; i < n; i++) sum[i] += Math.abs(d[i] - o[n / 2]) / 3;
+        }
+        int k = 0;
+        for (double v : sum) if (v > 24) k++;
+        return k / (double) n;
+    }
+
+    private static double[][] colorThumb(android.graphics.Bitmap src) {
+        android.graphics.Bitmap m = android.graphics.Bitmap.createScaledBitmap(src, 192, 288, true);
+        double[][] out = new double[3][24 * 36];
+        for (int yy = 0; yy < 288; yy++) for (int xx = 0; xx < 192; xx++) {
+            int p = m.getPixel(xx, yy), i = (yy / 8) * 24 + xx / 8;
+            out[0][i] += ((p >> 16) & 255) / 64.0; out[1][i] += ((p >> 8) & 255) / 64.0; out[2][i] += (p & 255) / 64.0;
+        }
+        if (m != src) m.recycle();
+        return out;
     }
 
     private static double[] grayThumb(android.graphics.Bitmap src) {
@@ -2536,17 +2566,20 @@ public class LeaBridge {
             int[] px = new int[w * h];
             bmp.getPixels(px, 0, w, 0, 0, w, h);
             bmp.recycle();
-            long colored = 0, green = 0, n = 0, lilac = 0; double scb = 0, scr = 0;
+            long colored = 0, green = 0, n = 0, lilac = 0, hot = 0; double scb = 0, scr = 0;
             for (int c : px) {
                 int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
                 double y = 0.299 * r + 0.587 * g + 0.114 * b;
-                if (y < 50 || y > 240) continue;
                 double cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b, cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+                if (Math.hypot(cb - 128, cr - 128) > 60) hot++;
+                if (y < 50 || y > 240) continue;
                 if (Math.hypot(cb - 128, cr - 128) <= 10) continue;
                 colored++;
                 if (g > r + 12 && g > b + 12) { green++; continue; }
                 if (y > 95) { scb += cb; scr += cr; n++; if (cb > 130 && cr > 130) lilac++; }
             }
+            // Même mesure que l'appli (« couleurs brûlées par le serveur ») : elle le disait, sans refaire l'image
+            if (hot > 0.3 * px.length) return "couleurs brûlées";
             if (colored < 2000) return "";
             double gf = green / (double) colored;
             double dist = n > 500 ? Math.hypot(scb / n - 110, scr / n - 147) : 0;

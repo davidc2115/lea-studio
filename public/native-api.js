@@ -1410,6 +1410,91 @@
       .map((m) => Object.assign({}, m, { content: String(m.content).replace(/[’‘ʼ]/g, "'") }));
   }
   window.leaSceneMessages = sceneOnlyMessages;
+  /**
+   * Ce que disent VRAIMENT les derniers messages, lu en français : contact rompu, où sont SES mains, sa posture, scène finie.
+   * Le modèle de texte mélangeait un geste d'avant avec le présent : « serrée contre son dos, tenant l'arc » alors qu'il venait de
+   * reculer et qu'elle avait les mains sur ses propres hanches.
+   */
+  const NOW_APART = /(?<![\wÀ-ÿ])(?:recul(?:e|es|ent|ant|é|ée)|(?:m'|t'|s')(?:écarte|éloigne|dégage|détache)s?|un pas en arrière|le vide entre nous|(?:me|te) lâches?|range-toi|pousse-toi|à (?:un|deux|trois) (?:pas|mètres?) de (?:toi|moi))(?![\wÀ-ÿ])/gi;
+  const NOW_TOUCH = /(?<![\wÀ-ÿ])(?:contre (?:moi|toi|lui|ton (?:torse|corps|cou|épaule|dos)|mon (?:torse|corps|cou|épaule|dos))|dans (?:tes|mes|ses) bras|(?:t'|m'|l')?(?:embrass|enla[cç])\w*|sur (?:tes|mes) genoux|à califourchon)(?![\wÀ-ÿ])/gi;
+  // Ses mains à LUI sur elle, dans le texte : sinon, aucune main d'homme n'est dessinée
+  const NOW_HIS = /(?:je (?:te |t')(?:caress|touch|attrap|saisi|tien|serr|prend|soul[èe]v|plaqu|attir)\w*|(?:mes|ma) (?:deux )?(?:mains?|doigts|paumes?|bras)[^.!?*]{0,30}(?:tes|ta|ton|toi)(?![\wÀ-ÿ]))/gi, NOW_HIS2 = /(?:tu (?:me |m')(?:caress|touch|attrap|saisi|tien|serr|prend|soul[èe]v|plaqu|attir)\w*|(?:tes|ta) (?:deux )?(?:mains?|doigts|paumes?|bras)[^.!?*]{0,30}(?:mes|ma|mon|moi)(?![\wÀ-ÿ]))/gi;
+  const NOW_DONE = /(?<![\wÀ-ÿ])(?:on a fini|c'est fini|range-toi|jusqu'au bout|(?:on|je|tu) (?:se |me |te )?rhabill\w*|souffle (?:revient|se calme|redescend|s'apaise)|(?:reprend\w*|retrouve\w*) (?:mon|ton|son|notre) souffle|encore tremblante?|vidée|repue|comblée|après l'amour)(?![\wÀ-ÿ])/i;
+  const NOW_HANDS = [
+    [/(?:mes|les) (?:deux )?mains (?:posées? |calées? |plantées? )?sur (?:mes|les) hanches/gi, "both hands on her own hips"],
+    [/(?:une|la|ma) main (?:posée |calée )?sur (?:ma|la) hanche/gi, "one hand on her own hip"],
+    [/(?:je )?crois(?:e|és|ant)[^.!?*]{0,14}bras|bras croisés/gi, "her arms folded"],
+    [/mains? (?:dans|à travers) (?:mes|les) cheveux/gi, "one hand in her own hair"],
+    [/mains? (?:dans|au fond de) (?:mes|les) poches/gi, "both hands in her own pockets"],
+    [/mains? (?:jointes|croisées|serrées)[^.!?*]{0,12}genoux/gi, "her hands folded on her knees"],
+    [/(?:je tiens|je prends|je serre|je lève|je porte)[^.!?*]{0,18}(tasse|verre|livre|téléphone)/gi, "holding a $1 in one hand"],
+    [/main(?:s)?[^.!?*]{0,12}(?:à plat |posées? )?sur (?:la table|le comptoir|le plan de travail|le bureau|le bar)/gi, "one hand resting on the table"],
+  ], NOW_OBJ = { tasse: "cup", verre: "glass", livre: "book", "téléphone": "phone" };
+  const NOW_ON = { "canapé": "sofa", sofa: "sofa", fauteuil: "armchair", lit: "bed", matelas: "bed", chaise: "chair", tabouret: "bar stool", table: "table", bureau: "desk", comptoir: "counter", bar: "bar counter", marbre: "marble counter", "plan de travail": "kitchen counter", "évier": "kitchen counter", mur: "wall", porte: "door", frigo: "fridge", rambarde: "railing" };
+  const NOW_WHERE = "[^.!?*]{0,28}?(" + Object.keys(NOW_ON).sort((a, b) => b.length - a.length).join("|") + ")(?![\\wÀ-ÿ])";
+  const NOW_POSTURE = [
+    [new RegExp("(?:appuyée?|adossée?|m'appuie|m'adosse|dos (?:encore |toujours )?(?:appuyé|collé|contre))" + NOW_WHERE, "gi"), "leaning back against the "],
+    [new RegExp("(?:assise|m'assois|m'assieds|m'asseyant)" + NOW_WHERE, "gi"), "sitting on the "],
+    [new RegExp("(?:allongée|couchée|étendue|m'allonge)" + NOW_WHERE, "gi"), "lying on the "],
+    [/(?<![\wÀ-ÿ])(?:agenouillée|m'agenouille|je me mets à genoux)(?![\wÀ-ÿ])/gi, "kneeling"],
+    [/(?<![\wÀ-ÿ])(?:debout|je me (?:re)?lève|je me redresse)(?![\wÀ-ÿ])/gi, "standing"],
+  ];
+  function photoNow(messages) {
+    const two = (Array.isArray(messages) ? messages : []).slice(-2).map((m) => ({ me: m && m.role === "user", t: stripNotes(String((m && m.content) || "")).replace(/[’‘ʼ]/g, "'") }));
+    // Ses gestes : le récit, pas ce qui est dit entre guillemets
+    const txt = two.map((m) => m.t.replace(/«[^»]*»/g, " ")).join("\n").toLowerCase(), her = (two.filter((m) => !m.me).pop() || { t: "" }).t.replace(/«[^»]*»/g, " ").toLowerCase();
+    const at = (re, t) => { let a = -1; for (const m of t.matchAll(re)) a = m.index; return a; };
+    const last = (rows, t) => { let b = null; for (const [re, en] of rows) for (const m of t.matchAll(re)) if (!b || m.index > b.at) b = { at: m.index, en, w: m[1] }; return b; };
+    const h = last(NOW_HANDS, her), p = last(NOW_POSTURE, her);
+    const his = two.filter((m) => m.me).map((m) => m.t.toLowerCase()).join("\n"), away = at(NOW_APART, txt), touch = at(NOW_TOUCH, txt);
+    return { apart: away > touch, touch: !(away > touch) && (touch >= 0 || at(NOW_HIS, his) >= 0 || at(NOW_HIS2, her) >= 0), hands: h ? h.en.replace("$1", NOW_OBJ[h.w] || "glass") : "", posture: p ? p.en + (/ $/.test(p.en) ? NOW_ON[p.w] : "") : "",
+      done: two.length > 0 && !two[two.length - 1].me && NOW_DONE.test(two[two.length - 1].t) };
+  }
+  window.leaPhotoNow = photoNow;
+  const POSE_NAMED = /\b(?:sitting|seated|sits|lying|lies|laying|reclin\w*|kneeling|kneels|standing|stands|walking|crouching|straddling|on all fours|leaning (?:back )?(?:against|on))\b/i;
+  const POSE_ARMS = /\b(?:hands?|arms?|fingers?|palms?|fists?|gripping|grips|grabbing|holding|holds|clutching)\b/i;
+  /** Gestes incompatibles avec le moment : contact alors qu'ils se sont écartés, deux positions à la fois, mains ailleurs. */
+  function poseNow(pose, messages) {
+    const now = photoNow(messages), CONTACT = /\b(?:embrac\w*|hug\w*|cuddl\w*|kiss\w*|held close|pinned|straddl\w*|(?:pressed|leaning|chest|body|back)\b[^,]*\bagainst (?:his|him|the viewer|the man)|in his arms|on his lap|his (?:back|neck|chest|shoulders?|waist|hips|hands?|arms?))\b/i;
+    let l = String(pose || "").split(/\s*[,;]\s*/).map((x) => x.replace(/[.\s]+$/, "")).filter(Boolean);
+    if (now.apart) l = l.filter((x) => !CONTACT.test(x));
+    // De dos contre lui ET les yeux dans les yeux : impossible, le regard gagne
+    if (l.some((x) => /\b(?:his eyes|at (?:him|the viewer|the camera)|into the (?:camera|lens)|face to face)\b/i.test(x))) l = l.filter((x) => !/\b(?:his|the viewer's|the man's) back\b/i.test(x));
+    if (now.hands) l = l.filter((x) => !POSE_ARMS.test(x) || /\blying|sitting|kneeling\b/i.test(x));
+    if (!POSE_NAMED.test(l.join(", ")) && (now.posture || now.hands || now.apart)) l.unshift(now.posture || "standing");
+    if (now.hands) l.splice(POSE_NAMED.test(l[0] || "") ? 1 : 0, 0, now.hands);
+    return [...new Set(l)].join(", ");
+  }
+  /**
+   * Photo réaliste : une seule personne à l'image. « Ses mains à lui au premier plan, qui la touchent » (ou « dans ses bras »,
+   * « sur ses genoux ») donnait une main de plus posée sur elle : le générateur ne sait pas à qui elle est. Le contact devient une
+   * position face à l'appareil, et ses deux mains à elle ont chacune une place (une main nommée seule est dessinée deux fois).
+   */
+  function poseAlone(pose) {
+    const l = String(pose || "").split(/\s*[,;]\s*/).filter(Boolean).map((x) => {
+      if (/\b(?:lap|straddl\w*)\b/i.test(x)) return "sitting facing the camera, close to it";
+      if (/\bkiss\w*\b/i.test(x)) return "leaning in toward the camera, lips slightly parted";
+      if (/\b(?:embrac\w*|hug(?:s|ging)?|cuddl\w*|snuggl\w*|held close|in (?:his|the viewer's|the man's) arms)\b|\b(?:press\w*|chest|body|back|breasts|leaning|nestled)\b[^,]*\b(?:against|into|to) (?:him|his|the viewer|the man)\b/i.test(x)) return "close to the camera, leaning in toward it";
+      const him = /\b(?:his|him|he|the viewer(?:'s)?|viewer(?:'s)?|the man(?:'s)?|man's)\b/i;
+      if (him.test(x) && POSE_ARMS.test(x)) return "";
+      if (him.test(x) && /\b(?:eyes?|gaz\w+|look\w*|star\w+|fac\w+)\b/i.test(x)) return "looking straight into the camera";
+      if (him.test(x) && /\b(?:head|cheek|face|shoulders?|chest|neck|torso|legs?|thighs?|knees?|hips|back|waist)\b/i.test(x)) return /\bhead\b/i.test(x) ? "head tilted to one side" : "";
+      return x.replace(/\b(?:the )?(?:viewer|man)\b(?!')/gi, "the camera").replace(/\b(?:his|the viewer's|the man's)\b/gi, "the camera's").replace(/\b(?:at|to|toward|towards) him\b/gi, "at the camera");
+    });
+    return [...new Set(l.join(", ").split(/\s*,\s*/).filter(Boolean))].join(", ");
+  }
+  /** Ses deux mains placées, une fois chacune. */
+  function poseTwoArms(pose) {
+    const p = String(pose || "").replace(/[\s,.;]+$/, ""), n = (p.match(/\b(?:hands?|arms?|fingers|elbows?)\b/gi) || []).length;
+    if (!p) return p;
+    const seat = /\b(?:sit\w*|seated|kneel\w*|straddl\w*|crouch\w*)\b/i.test(p), low = /\b(?:lying|lies|laying|reclin\w*)\b/i.test(p);
+    if (!n && /\b(?:gripp\w*|grips|hold\w*|carry\w*|clutch\w*|taking a mirror selfie)\b/i.test(p)) return p; // l'objet occupe déjà ses mains
+    if (!n) return p + (low ? ", her two hands resting on the sheets beside her" : seat ? ", her two hands resting on her own thighs" : ", her two arms relaxed at her sides");
+    // Une seule main nommée : l'autre a sa place aussi
+    if (n === 1 && /\b(?:one|her(?: left| right)?|a) (?:hand|arm)\b|\bhand (?:on|in)\b|\bholding\b[^,]*\bin (?:one|her) hand\b|\belbow\b/i.test(p) && !/\bhands\b|\barms\b/i.test(p)) return p + (low || seat ? ", her other hand resting beside her" : ", her other arm relaxed at her side");
+    return p;
+  }
+  window.leaPose = { now: poseNow, alone: poseAlone, arms: poseTwoArms };
   /** Description de scène remise d'aplomb avant l'image : posture nommée en premier (« leaning back against sofa cushion »
    *  était dessinée debout), vêtement tombé retiré de la tenue, sous-vêtements quand la robe est enlevée, lieu sans personne. */
   function fixSceneDesc(d, messages, charId) {
@@ -1432,8 +1517,9 @@
     if (wear.length) out.outfitEn = wear.join(", ").slice(0, 180);
     // Lieu : le décor seulement
     const place0 = String(out.placeEn || "");
-    const pl = segs(place0).map((x) => x.replace(/\b(?:seated|sitting|lying|standing|kneeling|leaning)\b[^,]*?\b(?:on|in|against)\b\s*(?:the |a |his |her )?/i, "").replace(/\b(?:sofa|couch|bed) edge\b/i, (m) => m.split(" ")[0]).replace(/\s*\bwith (?:a |the )?man\b.*$/i, "").trim()).filter((x) => x && !/\b(?:man|him|his)\b/i.test(x));
-    if (pl.length) out.placeEn = [...new Set(pl)].join(", ").slice(0, 120);
+    const pl = segs(place0).map((x) => x.replace(/\b(?:seated|sitting|lying|standing|kneeling|leaning)\b[^,]*?\b(?:on|in|against)\b\s*(?:the |a |his |her )?/i, "").replace(/\b(?:sofa|couch|bed) edge\b/i, (m) => m.split(" ")[0]).replace(/\s*\bwith (?:a |the )?man\b.*$/i, "").trim()).filter((x) => x && !/\b(?:man|him|his|hands?|holding|holds|gripping|embrac\w*|together|close to|intimate|tight space)\b/i.test(x));
+    // « room » seul ne dit pas où elle est : le lieu retenu par la conversation, ou celui de sa fiche, prend le relais
+    if (pl.length || place0) out.placeEn = (pl.every((x) => /^(?:an?|the)?\s*(?:room|indoors?|inside|interior|house|home|private (?:room|space)|unknown)?$/i.test(x)) ? "" : [...new Set(pl)].join(", ")).slice(0, 120);
     // Posture
     const pose = String(out.poseEn || "").replace(/[.\s]+$/, ""), ctx = (pose + " " + place0).toLowerCase();
     const seat = /armchair/.test(ctx) ? "armchair" : /sofa|couch/.test(ctx) || /canap[ée]/.test(now) ? "sofa" : /\bbed\b/.test(ctx) ? "bed" : /chair/.test(ctx) ? "chair" : /\bdesk\b/.test(ctx) ? "desk" : "";
@@ -1441,6 +1527,7 @@
     if (!named && seat && (/\b(?:seated|sitting)\b/.test(ctx) || /(?:lean|rest|sink|settl)\w* (?:back |down )?(?:against|into|on)[^,]*(?:sofa|couch|cushion|backrest|armchair|headboard)/.test(ctx) || /(?:assi[se]\w*|m'assois|m'asseyant|canap[ée]|dossier)/.test(now)) && !/debout|me relève|me lève/.test(now))
       out.poseEn = ("sitting on the " + seat + ", " + pose.charAt(0).toLowerCase() + pose.slice(1)).replace(/,\s*$/, "").slice(0, 220);
     else if (pose) out.poseEn = pose;
+    if (out.poseEn) out.poseEn = poseNow(out.poseEn, messages).slice(0, 220);
     return out;
   }
   async function sceneDescribe(mem, messages, stIn) {
@@ -1458,9 +1545,11 @@
           "In the shower, the bath or right after: outfit = \"wrapped in a white bath towel, wet hair, water droplets on her skin\" and place = that shower / bathroom. ") +
       "The French word \"robe\" means DRESS (never a bathrobe or nightwear). outfit lists ONLY what she still has on: never mention a garment already removed or lying on the floor. " +
       "Start pose with her exact posture (sitting on the sofa, lying on the bed, standing, kneeling…). " +
+      "The LAST sentence that describes a movement wins: a gesture from an earlier line is over as soon as he steps back, lets go, or she moves (then nobody is held or embraced any more). Give ONE possible position only, never two at once, and say where each of her two hands is. " +
+      "place names a real location and its furniture only, never a gesture, a person or an object being held. " +
       "The place and the pose must match the CURRENT moment exactly (in the shower → in the shower, sitting on his lap → sitting on his lap); never move her to a bed or another room that is not in the messages. " +
       "Also describe what she is DOING right now as a photo pose (body position, gesture, what she holds or leans on, where she looks), " +
-      "and make that pose sexy, provocative and suggestive in the spirit of the moment, with precise body language (arched back, looking over her shoulder, lying on her stomach with legs up, leaning toward the viewer with cleavage, biting her lip, lifting the hem of her dress, slipping a strap off her shoulder, hand on her thigh…), while staying dressed. " +
+      "and give that same pose the mood of the moment (tender, teasing, proud, sensual…) through her gaze, her lips and how she holds herself, without inventing another gesture or another position, while staying dressed. " +
       "her facial expression, and the lighting / time of day. The pose must stay non-explicit and fully dressed: if the scene is sexual, " +
       "describe a suggestive but clothed pose of that moment (e.g. lying on the bed looking at the viewer, sitting on his lap), never a sexual act. " +
       "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
@@ -1739,12 +1828,17 @@
   /** Duo avec un lien de sang : rien n'y est retouché ici. */
   function duoFamily(c) { return !!(c && (c.duo_blood || /^(?:jumelles?|mere-fille|soeurs|soeurs_amies|tante_et_amie)$/i.test(String(c.duo_type || "")))); }
   function adultSkirt(t) { return String(t || "").replace(/(?<!(?:pencil|maxi|long|leather|denim|pleated|midi|wrap|mini|micro|tight|fitted|flared|tulle)[ -])\bskirt\b(?!\s*(?:suit|lift))/gi, "fitted pencil skirt"); }
-  function duoAnimeTags(c) {
+  /** « LEFT woman: … ; RIGHT woman: … » → la part d'une seule des deux. */
+  function duoSideText(t, side) { return (String(t || "").match(new RegExp("\\b" + side + " woman\\s*:\\s*([^;|]*?)(?=[;|]|,?\\s*\\b(?:left|right) woman\\s*:|$)", "i")) || ["", ""])[1].trim(); }
+  /** per : tenue et geste de chacune, écrits AVEC ses cheveux et sa silhouette. En trois listes séparées (traits, gestes, tenues), le
+   *  modèle mélangeait les deux : les lunettes et le chemisier de l'une sur l'autre. */
+  function duoAnimeTags(c, per) {
     if (!window.leaIsDuo(c)) return null;
+    const own = (i) => per && per[i] ? ", " + per[i] : "";
     const twins = /jumelle/i.test(String(c.duo_type || ""));
     return "(2women:1.3), exactly two women, two adult women together side by side, both fully visible, " +
       (twins ? "(identical twins:1.2), same face, same age, " : duoContrastTags(c.duo[0], c.duo[1])) +
-      duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + ", " + r + duoOlderTags(c, 1));
+      duoBustBalance(duoGirlPhrase(c.duo[0], "left"), duoGirlPhrase(c.duo[1], "right"), twins || !!c.duo_blood, (l, r) => l + duoOlderTags(c, 0) + own(0) + ", " + r + duoOlderTags(c, 1) + own(1));
   }
   /**
    * Poitrines : la taille de la plus forte « déborde » sur l'autre (les deux sortent énormes). Quand l'écart est net
@@ -1950,8 +2044,11 @@
   /** Lieu du moment lu dans les derniers messages (la mémoire gardait souvent un lieu ancien : chambre au lieu de la boutique). */
   const SCENE_PLACES = [
     [/(carrelage|à même le sol|sur le sol|par terre)/i, "on the floor, tiled floor"],
-    [/(cabine d'essayage|cabine)/i, "fitting room, clothing store"],
-    [/(boutique|magasin|vitrine|comptoir|rayon)/i, "clothing store interior"],
+    // (« accoudés au comptoir du bar » donnait une boutique de vêtements)
+    [/(?<![\wÀ-ÿ])(?:au bar|du bar|le bar|un bar|bar à \w+|pub|tabourets?|barman|barmaid)(?![\wÀ-ÿ])/i, "bar"],
+    [/(?<![\wÀ-ÿ])(?:restaurant|brasserie|serveuse?|serveur|addition)(?![\wÀ-ÿ])/i, "restaurant"],
+    [/(cabine d'essayage|salon d'essayage)/i, "fitting room, clothing store"],
+    [/(?<![\wÀ-ÿ])(?:boutique|magasin|vitrine|rayons?)(?![\wÀ-ÿ])/i, "clothing store interior"],
     [/(cuisine|plan de travail)/i, "kitchen"],
     [/(douche|baignoire|salle de bains?)/i, "bathroom, shower"],
     [/(bureau|open space|salle de réunion|photocopieuse)/i, "office"],
@@ -1981,7 +2078,12 @@
     if (!last) return "";
     let best = null;
     for (const [re, tags] of SCENE_REST) { const x = last.match(re); if (x && (!best || x.index > best.at)) best = { at: x.index, tags }; }
-    if (!best) return "";
+    if (!best) {
+      // « Jusqu'au bout… mon souffle revient… on a fini ici » : la scène est finie, elle est encore appuyée au plan de travail
+      const now = arr[arr.length - 1].role === "user" || !window.leaPhotoNow ? null : window.leaPhotoNow(arr);
+      const wasOn = arr.slice(-4, -1).some((m) => SCENE_ACTS.some(([re]) => re.test(String(m.content || ""))));
+      return now && now.done && wasOn && !SCENE_ACTS.some(([re]) => re.test(last)) ? (now.posture || "standing") + ", facing viewer, catching her breath, relaxed, calm expression" : "";
+    }
     const lastAct = Math.max(-1, ...SCENE_ACTS.map(([re]) => { const x = last.match(re); return x ? x.index : -1; }));
     if (lastAct > best.at) return ""; // l'acte continue après la pose : c'est l'acte qu'on dessine
     // Juste après un acte (dans les 4 derniers messages) ou des signes d'après l'amour : nue, détendue, draps défaits
@@ -2002,7 +2104,9 @@
       for (const [re, tags] of SCENE_ACTS) { const x = t.match(re); if (x) hits.push({ at: x.index, tags }); }
       // dans un même message, l'acte mentionné en dernier d'abord, puis la position qui l'accompagne (« à quatre pattes »)
       if (hits.length) {
-        let out = [...new Set(hits.sort((a, b) => b.at - a.at).slice(0, 2).flatMap((h) => h.tags.split(", ")))].join(", ");
+        // Deux actes différents demandés en même temps se contredisaient (deux corps mélangés) : le dernier écrit, et sa position
+        const isPos = (h) => /\b(?:position|doggystyle|missionary)\b/.test(h.tags), row = hits.sort((a, b) => b.at - a.at), two = [row[0], row.slice(1).find((h) => isPos(h) !== isPos(row[0]))].filter(Boolean);
+        let out = [...new Set(two.flatMap((h) => h.tags.split(", ")))].join(", ");
         // Pénétration sans précision (« ta queue … me pénétrant une nouvelle fois ») : c'est l'acte déjà en cours qui
         // continue. Avant, elle devenait « vaginale » même au milieu d'une sodomie décrite un message plus tôt.
         if (/vaginal penetration/.test(out) && !/anal/.test(out) && !/(chatte|vagin|clito|lèvres intimes)/i.test(t) && ANAL) {
@@ -2019,11 +2123,28 @@
     return "";
   }
 
+  /** Cadrages qui cassent l'image (« no face, hands only, close up, clothing focus, back to back » : une seule femme, de dos, sans
+   *  tête), nombre de personnes et mots d'ambiance vides : le cadrage est décidé par l'appli, jamais par le modèle de texte. */
+  const SCENE_FRAMING = /^(?:.*\b(?:no face|faceless|headless|out of frame|only|focus|close[- ]?up|tight (?:space|shot|framing)|cropped|back to back|lower body|upper body|portrait|macro|zoom(?:ed)?|dutch angle|split screen|(?:from|low|high) (?:below|above|angle)|view|shot|angle|(?:two|both|2|three) wom[ae]n|2women|1woman|1man|adult (?:man|woman)|hetero|pov|first[- ]person)\b.*|explicit|erotic|consensual|intimate|intimacy|sensual|nsfw|hentai|sexual|detailed|masterpiece|high quality|best quality)$/i;
+  function sceneExtras(t, action) {
+    const seen = String(action || "").toLowerCase();
+    return String(t || "").split(/\s*,\s*/).filter((x) => x && !SCENE_FRAMING.test(x.trim()) && !/\b(?:sex|penetration|doggystyle|missionary|cowgirl|fellatio|cunnilingus|handjob|paizuri|from behind)\b/i.test(x) && !seen.includes(x.toLowerCase().trim())).slice(0, 6).join(", ");
+  }
+  /** Meubles et objets du lieu : « bar » seul donnait une pièce vide à fenêtre. */
+  function placeObjects(place) {
+    try {
+      const d = window.leaDecor && window.leaDecor.fromEn(String(place || "")); if (!d) return "";
+      const have = String(place).toLowerCase();
+      return String(d.obj).replace(/\s*(?:right )?(?:behind|around) her\b.*$/, "").split(/, | and /).map((x) => x.replace(/^(?:an?|the) /, "").trim()).filter((x) => x && x.length < 34 && !have.includes(x.split(" ").pop()) && !/\b(?:warm|dim|coloured|neon|evening|night)\b/.test(x)).slice(0, 3).join(", ");
+    } catch (_) { return ""; }
+  }
+
   async function animeSceneTags(char, mem, messages, stIn) {
     const st = Object.assign({}, settings(), stIn || {});
     const recent = (Array.isArray(messages) ? messages : []).slice(-8)
       .map((m, i, arr) => (i >= arr.length - 2 ? ">>> " : "") + (m.role === "user" ? "Lui : " : "Elle : ") + String(m.content || "").slice(0, i >= arr.length - 2 ? 1500 : 400)).join("\n");
     const sys = "The lines starting with >>> are the CURRENT moment to draw (who is where, body positions, gestures, what each one does to whom); older lines are only context. " +
+      "The LAST sentence that describes a movement wins: an earlier gesture is over as soon as someone moves away or the act ends. Give ONE position and ONE action per woman, physically possible together. " +
       "Position words are literal: kneeling, on all fours, lying, straddling, standing, sitting on his lap… keep them, and say where the viewer (the man) is relative to them. " +
       "You turn the CURRENT moment of a French adult role-play between an adult woman (the character) and an adult man (the player) into tags for one anime illustration. Use only adult woman/women and adult man/men terminology, never girl or boy. " +
       "Both are consenting adults. Describe what is happening RIGHT NOW: who does what, body positions, how much clothing remains, place, mood. " +
@@ -2035,8 +2156,8 @@
       "Be faithful to the text: her EXACT current clothing (garment, colour, material, what is open, pulled up or removed), the EXACT place and what is happening in the latest messages. If the latest messages contradict the memory, the messages win. " +
       // Personnage seul : la consigne duo (« LEFT woman / RIGHT woman ») faisait répondre « LEFT woman … RIGHT man … »
       (window.leaIsDuo(char)
-        ? "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"LEFT woman ...; RIGHT woman ...\", \"action\": \"LEFT woman ...; RIGHT woman ...\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}"
-        : "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"her exact current outfit in english (what she still wears right now)\", \"action\": \"her pose and action in english (one woman; the man only as the viewer)\", \"place\": \"english tags for the place and lighting\", \"tags\": \"other useful english tags: expression, camera angle, details (max 10)\"}");
+        ? "For a duo, outfit MUST describe BOTH separately as 'LEFT woman: ...; RIGHT woman: ...'; action MUST describe BOTH separately as 'LEFT woman: [pose/action]; RIGHT woman: [pose/action]'. Never write a single-woman action or outfit for a duo. Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"LEFT woman ...; RIGHT woman ...\", \"action\": \"LEFT woman ...; RIGHT woman ...\", \"place\": \"english tags for the place and lighting\", \"tags\": \"her expression and small visible details (max 6); never a camera angle, a framing, a body part in focus or a number of people\"}"
+        : "Answer ONLY with JSON: {\"nsfw\": true|false, \"withMan\": true|false, \"outfit\": \"her exact current outfit in english (what she still wears right now)\", \"action\": \"her pose and action in english (one woman; the man only as the viewer)\", \"place\": \"english tags for the place and lighting\", \"tags\": \"her expression and small visible details (max 6); never a camera angle, a framing, a body part in focus or a number of people\"}");
     const act = sceneActTags(char, messages);
     const rest = act ? "" : sceneRestTags(char, messages);
     // Position lue (genoux, mur, table) : seulement avec un acte en cours ou sans pose de repos ; levrette/missionnaire décrivent déjà la position
@@ -2053,7 +2174,7 @@
         "\nOUTFIT during this act: the memory outfit is often outdated; keep only the garments the latest messages say she still wears, otherwise she is nude." : "") +
       (pose ? "\n\nCURRENT POSITION (read from the latest messages, keep it exactly; never write lying, resting or another position): " + pose : "") +
       (where ? "\n\nCURRENT PLACE (read from the latest messages, it wins over the memory): " + where : "") +
-      (rest ? "\n\nCURRENT POSE (read from the latest message, keep it exactly; the act is over, do not draw an earlier act, do not draw her standing): " + rest : "") + "\n\nLatest messages:\n" + recent;
+      (rest ? "\n\nCURRENT POSE (read from the latest message, keep it exactly; the act is over, do not draw an earlier act" + (/^(?:standing|leaning)/.test(rest) ? "" : ", do not draw her standing") + "): " + rest : "") + "\n\nLatest messages:\n" + recent;
     const msgs = [{ role: "user", content: user }];
     const tries = [];
     const gq = splitKeys(st.groqKeys), gm = splitKeys(st.geminiKeys || st.GEMINI_API_KEYS);
@@ -2090,7 +2211,7 @@
         const clean = (v, n) => stripLooks(dropFiller(String(v || "").replace(/[\n#()]+/g, " ")).replace(/\s+/g, " ").trim()
           .replace(soloChar ? /\b(?:left|right) (?:woman|man)\s*:\s*/gi : /^\b$/, "").replace(soloChar ? /\bman\s*:\s*/gi : /^\b$/, "the man ")).slice(0, n);
         // Personnage seul : la tenue de l'homme (« RIGHT man: t-shirt gris, jean ») n'a rien à faire dans l'image (vue subjective)
-        const outfit = clean(soloChar ? String(j.outfit || "").split(/\b(?:right |left )?man\s*:/i)[0] : j.outfit, 180), extra = clean(j.tags, 220);
+        const outfit = clean(soloChar ? String(j.outfit || "").split(/\b(?:right |left )?man\s*:/i)[0] : j.outfit, 180), extra = sceneExtras(clean(j.tags, 220), j.action);
         let place = clean(j.place, 120);
         if (where && !place.toLowerCase().includes(where.split(",")[0])) place = (where + (place ? ", " + place : "")).slice(0, 140);
         // « soft natural light » comme lieu (cuisine de la scène perdue) : lieu de la mémoire
@@ -2117,12 +2238,16 @@
           if (held) action = (action + ", holding " + held + " in her own hand, offering " + held + " to viewer, her arm extended toward viewer").slice(0, 300);
         }
         const extraF = held ? extra.replace(/(?:^|,\s*)cream(?=,|$)/i, ", dessert cream inside the " + held).replace(/^,\s*/, "") : extra;
-        action = action.slice(0, 300);
+        action = action.split(/\s*,\s*/).filter((x) => x && !/\b(?:no face|faceless|hands only|close[- ]?up|\w+ focus|back to back|tight space|out of frame)\b/i.test(x)).join(", ").slice(0, 300);
+        place = place.split(/\s*,\s*/).filter((x) => x && !/\b(?:hands?|holding|gripping|tight space|intimate|close to)\b/i.test(x)).join(", ");
+        // Le jour n'entre pas partout : la lumière du lieu, blanche et douce (une lumière colorée teintait toute l'image)
+        if (/\b(?:bar|pub|lounge|club|cellar|elevator|lift|car park|parking|archive|corridor|hallway|restroom|cinema|theat(?:er|re))\b/i.test(place)) place = place.replace(/\bsoft natural light\b/i, "soft indoor lamp light");
         const rawTags = [action, outfitF, place, extraF].filter(Boolean).join(", ");
+        const hands = !!act || !window.leaPhotoNow || !!window.leaPhotoNow(messages).touch || /\b(?:straddling|on (?:his|the viewer's) lap)\b/i.test(action);
         if (containsUnderageAnimeTerms(rawTags)) continue;
         const tags = normalizeAnimeAdultTags(rawTags);
         if (tags.trim()) return { src: t.src + (act ? " · acte lu : " + act : "") + (pose ? " · position lue : " + pose.split(",")[0] : "") + (rest ? " · pose lue : " + rest : ""), nsfw: animePromptNeedsNsfwFlag(j.nsfw, tags), withMan: j.withMan !== false, tags,
-          outfit: normalizeAnimeAdultTags(outfitF), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extraF), held };
+          outfit: normalizeAnimeAdultTags(outfitF), action: normalizeAnimeAdultTags(action), place: normalizeAnimeAdultTags(place), extra: normalizeAnimeAdultTags(extraF), held, hands };
       } catch (_) { /* moteur suivant */ }
     }
     // Repli : tenue et lieu connus, couple enlacé
@@ -2137,7 +2262,7 @@
       return { src: "repli (IA indisponible) · acte lu : " + act, nsfw: true, withMan: true, tags: [aa, ao, fp].filter(Boolean).join(", "), outfit: ao, place: fp, action: aa, extra: "" }; }
     // Pose de repos lue dans le dernier message (plus de « debout face à toi » dans une tenue périmée)
     if (rest) {
-      const nude = /\bnude\b/.test(rest) || nudeMem, ro = nude ? "nude" : fo, rp = [fp, "bed"].filter(Boolean).join(", ");
+      const nude = /\bnude\b/.test(rest) || nudeMem, ro = nude ? "nude" : fo, rp = [fp, /\bbed\b/.test(rest) ? "bed" : ""].filter(Boolean).join(", ");
       return { src: "repli (IA indisponible) · pose lue : " + rest, nsfw: nude, withMan: true, tags: [rest, ro, rp].filter(Boolean).join(", "), outfit: ro, place: rp, action: rest, extra: "" };
     }
     return { src: "repli (IA indisponible) · mémoire seule", nsfw: nudeMem, withMan: true, tags: [fo, fp, "standing close together, looking at viewer"].filter(Boolean).join(", "), outfit: fo, place: fp, action: "standing close together, looking at viewer", extra: "" };
@@ -2192,13 +2317,15 @@
     try { man = String(localStorage.getItem("lea.userLooks") || "").trim(); } catch (_) {}
     const isDuo = window.leaIsDuo(c), fam = isDuo && duoFamily(c);
     // « skirt » seul devenait une jupe plissée d'uniforme : jupe d'adulte, sauf coupe précisée
-    if (sc.outfit) sc = Object.assign({}, sc, { outfit: adultSkirt(sc.outfit) });
+    // (dans l'action aussi : « skirt bunched up » ramenait la jupe plissée)
+    sc = Object.assign({}, sc, { outfit: adultSkirt(sc.outfit), action: fam ? sc.action : adultSkirt(sc.action), tags: fam ? sc.tags : adultSkirt(sc.tags) });
     // Duo : les tags de scène (souvent écrits pour « une femme ») ne doivent pas noyer la seconde femme.
     sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b1boy\b/gi, "1man").replace(/\bboys?\b/gi, "man") });
     // Lumière colorée de la scène (néon, vert, rose, violet…) : elle teintait toute l'image ; on garde une lumière douce
     // La nuit sans source de lumière donnait une image bleue : on précise une lampe d'intérieur
     const NIGHT = (t) => /\bnight\b/i.test(t) && !/\blamp|candle|light\b/i.test(t) ? t.replace(/\bnight\b/i, "evening, soft white indoor light") : t;
     sc = Object.assign({}, sc, { place: NIGHT(String(sc.place || "").replace(NEON, "soft light")), extra: String(sc.extra || "").replace(NEON, "soft light"), tags: String(sc.tags || "").replace(NEON, "soft light") });
+    if (!fam) { const ob = placeObjects(sc.place); if (ob) sc = Object.assign({}, sc, { place: String(sc.place).replace(/^([^,]*)/, "$1, " + ob) }); }
     if (isDuo) sc = Object.assign({}, sc, { tags: String(sc.tags || "").replace(/\b(1girl|solo|single girl|2girls|multiple girls|couple)\b,?\s*/gi, "").slice(0, 240) + ", both women visible" });
     // Moments de la journée et ambiances sombres (soirée, nuit, pénombre, tamisé…) : le modèle en faisait des images
     // sombres et teintées (luminosité 47/255 mesurée). Toujours une lumière claire et neutre.
@@ -2239,7 +2366,8 @@
       sc = Object.assign({}, sc, { action: String(sc.action || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss, kissing the viewer, face close to the camera, lips parted"), extra: String(sc.extra || "").replace(/\b(?:french )?kiss(?:ing|es)?\b[^,;]*/gi, "pov kiss") });
     }
     // Tes mains (vue subjective) : presque toujours sur ses hanches, sa poitrine ou son ventre — le modèle les posait sur son cou
-    if (!isDuo && sc.withMan && !sc.held && !/\b(?:fellatio|handjob|paizuri|cunnilingus|fingering|hand between|hand under|skirt lift)\b/i.test(String(sc.action || ""))) {
+    // (seulement s'il la touche dans le texte : sinon une main d'homme sortait de nulle part sur sa taille)
+    if (!isDuo && sc.withMan && !sc.held && sc.hands !== false && !/\b(?:fellatio|handjob|paizuri|cunnilingus|fingering|hand between|hand under|skirt lift)\b/i.test(String(sc.action || ""))) {
       const a0 = String(sc.action || "");
       const exposed = /\b(?:nude|naked|topless)\b/i.test(String(sc.outfit || "") + " " + a0);
       const pick = /\b(?:doggystyle|from behind|all fours|anal)\b/i.test(a0) ? "pov hands on her hips, gripping her waist"
@@ -2259,8 +2387,9 @@
     const cut = (t, n) => t.length > n ? t.slice(0, n).replace(/[,;\s][^,;]*$/, "") : t;
     // « LEFT woman: red dress » → « woman on the left wearing red dress » (formulation que le modèle relie mieux)
     const sides = (t, verb) => String(t || "").replace(/\b(left|right) woman\s*:\s*/gi, (m0, side) => "woman on the " + side.toLowerCase() + (verb ? " " + verb + " " : " "));
+    const per = isDuo && !fam ? ["left", "right"].map((sd) => { const w = fix(duoSideText(sc.outfit, sd)), a = fix(duoSideText(sc.action, sd)); return w && a ? "(" + cut("wearing " + w, 70) + ":1.15), (" + cut(a, 100) + ":1.1)" : ""; }) : [], bySide = !!(per[0] && per[1]);
     // Scène d'abord : l'action (avec son poids), puis la tenue, puis le lieu
-    const duoScenePart = isDuo ? [duoAct && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
+    const duoScenePart = isDuo ? [duoAct && !bySide && "(" + cut(sides(duoAct), 170) + ":1.2)", sc.place && fix(sc.place) && "(" + cut(fix(sc.place), 70) + ":1.1)", sc.outfit && !bySide && fix(sc.outfit) && "(" + cut(sides(fix(sc.outfit), "wearing"), 150) + ":1.15)"].filter(Boolean).join(", ") + ", " : "";
     const manPart = sc.withMan ? ((window.leaPlayerIsWoman && window.leaPlayerIsWoman()) ? "adult woman viewer" : "adult man" + (man ? ", " + man.slice(0, 160) : ", handsome man, short hair, fit body")) + ", " : "";
     // SDXL lit surtout le début (75 mots) : l'habillage « qualité » le remplissait, et cheveux, teint, lunettes et
     // silhouette arrivaient après la scène. L'essentiel de SON physique passe devant, le rendu va à la fin.
@@ -2278,9 +2407,9 @@
       // « ensemble, côte à côte, face au spectateur », puis la scène en poids faible (une pose propre à chacune
       // ou une pose rapprochée sur le spectateur faisait sortir la seconde du cadre).
       // Le point de vue (toi) tout de suite après l'en-tête : en fin de prompt il était coupé par la limite de longueur
-      ? head + (sc.withMan ? "(pov:1.2), pov hands, first-person view, " : "") + duoAnimeTags(c) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + (fam ? "" : facing ? "(both heads in the picture:1.2), " : "(both faces visible, both heads in the picture:1.25), ") + "both women in the scene, female focus" + tail
-      : head + (sc.second ? "(2women:1.35), (two adult women close together, both heads in the picture" + (facing ? "" : ", both faces visible") + ":1.3), " : "1woman, " + (sc.withMan ? "" : "solo, ")) + (sc.withMan ? "(pov:1.2), first-person view, " + (sc.held ? "" : "pov hands, ") + "hetero, " : "") + core + ", " + (sc.second ? sc.second + ", " : "") + scenePart + (more ? more + ", " : "") + (sc.withMan ? "" : manPart) + rest + tail;
-    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, serafuku, sailor collar, " + (/pleated/i.test(String(sc.outfit || "")) ? "" : "pleated skirt, ") + "oversaturated, neon colors, muddy colors, (sepia, yellow tint, green tint, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, extra hands, extra arms, deformed, text, watermark, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, comic, multiple panels, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
+      ? head + (sc.withMan ? (sc.hands === false && !fam ? "(pov:1.1), " : "(pov:1.2), pov hands, first-person view, ") : "") + duoAnimeTags(c, bySide ? per : null) + ", " + (duoAct ? "" : "(both women side by side facing the viewer:1.1), ") + duoScenePart + (rest ? rest + ", " : "") + (fam ? "" : facing ? "(both heads in the picture:1.2), " : "(both faces visible, both heads in the picture:1.25), ") + "both women in the scene, female focus" + tail
+      : head + (sc.second ? "multiple women, 2women, solo focus, (one adult woman as the main subject, her whole head and body in the picture:1.25), " + sc.second + ", " + (facing ? "" : "looking at viewer, ") : "1woman, " + (sc.withMan ? "" : "solo, ")) + (sc.withMan ? (sc.hands === false ? "(pov:1.1), facing viewer, " : "(pov:1.2), first-person view, " + (sc.held ? "" : "pov hands, ") + "hetero, ") : "") + core + ", " + scenePart + (more ? more + ", " : "") + (sc.withMan ? "" : manPart) + rest + tail;
+    let neg = "child, loli, shota, teen, young girl, childlike, petite child body, school uniform, flat chest, serafuku, sailor collar, " + (/pleated/i.test(String(sc.outfit || "")) ? "" : fam ? "pleated skirt, " : "(pleated skirt, school uniform:1.2), ") + "oversaturated, neon colors, muddy colors, (sepia, yellow tint, green tint, blue tint, color cast:1.3), washed out, jpeg artifacts, blurry, lowres, worst quality, bad anatomy, bad hands, extra fingers, extra hands, extra arms, deformed, text, watermark, censored, mosaic, bar censor, photo, realistic, 3d, speech bubble, comic, multiple panels, monochrome, greyscale, chibi" + (isDuo ? "" : ", ugly man, fat man, ugly bastard") +
       (sc.withMan ? "" : ", male figure") + (isDuo ? duoBustNeg(c) + ", solo, merged bodies, (3women:1.2), three women, extra woman, extra person, crowd, (2men:1.2), multiple men, two men, male focus, man's face, male body in frame, androgynous" + (/jumelle/i.test(String(c.duo_type || "")) ? "" : ", clones, same face, identical twins, same body, same hair") : "");
     // Le prompt est limité à 2048 caractères (avec « [[wide]] ») : au besoin on raccourcit les détails de la scène,
     // jamais le négatif (protections et exclusions des duos sont à la fin et seraient coupées)
@@ -2295,14 +2424,15 @@
         neg = neg.replace(/,?\s*fat man\b/, "") + ", (slim, skinny, thin, slender, narrow waist, thin thighs, flat stomach, petite:1.3), (pregnant, pregnant belly:1.3)";
       }
     }
+    if (sc.withMan && !isDuo && sc.hands === false) neg += ", (another's hand, male hand, disembodied hand:1.2)";
     if (sc.withMan && !isDuo) neg += ", (hand on neck, hands on throat, hand on her neck, choking, hand on face:1.3)";
     if (sc.held && !isDuo) neg += ", (man holding the " + sc.held + ", pov hand holding the " + sc.held + ", male hand holding " + sc.held + ":1.3)";
     // Scène non explicite : aucun liquide blanc sur elle (la crème de la cuillère coulait sur son ventre)
-    if (!sc.nsfw && !isDuo) neg += ", (white liquid on body, dripping white liquid, liquid on clothes, cum:1.25)";
+    if (!sc.nsfw && !isDuo) neg += ", (white liquid on body, dripping white liquid, liquid on clothes:1.25)";
     if (sc.withMan && /\bsitting on the viewer's lap\b/i.test(String(sc.action || ""))) neg += ", (lying, lying on back, on bed sheets, pillow:1.2)";
     // tailles au-dessus de la fiche exclues (personnage seul) ; à deux, seules les couleurs et peaux qu'aucune n'a
     const others = sc.second ? [c, sc.secondWho] : isDuo ? c.duo : null;
-    if (others && !fam) neg += ", (faceless, solo, single woman:1.2)" + fantasyHairNeg(others) + ((x) => (x ? ", (" + x + ":1.2)" : ""))(lookNeg(others));
+    if (others && !fam) neg += (sc.second ? ", (faceless, extra hands, extra arms, four hands:1.2)" : ", (faceless, solo, single woman:1.2)") + fantasyHairNeg(others) + ((x) => (x ? ", (" + x + ":1.2)" : ""))(lookNeg(others));
     if (!isDuo && !sc.second) neg += soloBustNeg(c) + soloHairNeg(c) + ", (2girls, 2women, multiple girls, yuri, another woman, second woman:1.35)";
     let posOut = pos;
     if (posOut.length + neg.length + 14 > 2360 && rest) posOut = posOut.replace(rest + ", ", "");
@@ -2339,20 +2469,26 @@
   function duoFocusPrompt(char, sc, messages) {
     if (!window.leaIsDuo(char)) return "";
     const act = sceneActTags(char, messages);
-    if (!act) return "";
-    const i = duoFocusIndex(char, messages, act);
+    const sideOf = duoSideText;
+    const BACK = /\bbehind (?:the viewer|him|the man)\b|\b(?:his|the viewer's|the man's) (?:shoulders?|back|neck|ear|side)\b/i, bk = [sideOf(sc && sc.action, "left"), sideOf(sc && sc.action, "right")].map((x) => BACK.test(x));
+    // Toutes les scènes avec le joueur : à deux femmes entières, le modèle échangeait leurs traits (essais du 30/12 : les lunettes, le carré
+    // et le chemisier de l'une sur l'autre, 2 fois sur 2) ; avec une femme principale, ses cheveux, sa peau et sa robe sont justes.
+    if (!act && (duoFamily(char) || !(sc && sc.withMan))) return "";
+    const i = !act && bk[0] !== bk[1] ? (bk[0] ? 1 : 0) : duoFocusIndex(char, messages, act);
     const member = (m) => Object.assign({}, m, { id: char.id, physique: m.physique || {}, looks_en: String((m.physique && m.physique.prompt_en) || m.looks_en || "") });
     const main = member(char.duo[i]), other = member(char.duo[1 - i]);
     const side = i === 0 ? "left" : "right";
-    const pickSide = (t) => { t = String(t || ""); const m = t.match(new RegExp("\\b" + side + " woman\\s*:\\s*([^;|]*)", "i")); return m ? m[1].trim() : t.replace(/\b(?:left|right) woman\s*:\s*/gi, ""); };
-    const scMain = Object.assign({}, sc, { withMan: true, outfit: pickSide(sc.outfit), action: [...new Set((act + ", " + pickSide(sc.action).replace(/\b(?:side by side|together|both)\b/gi, "")).split(/\s*,\s*/).filter(Boolean))].join(", ") });
+    const pickSide = (t) => { const m = sideOf(t, side); return m ? m.trim() : String(t || "").replace(/\b(?:left|right) woman\s*:\s*/gi, ""); };
+    const scMain = Object.assign({}, sc, { withMan: true, outfit: pickSide(sc.outfit), action: [...new Set(((act ? act + ", " : "") + pickSide(sc.action).replace(/\b(?:side by side|together|both)\b/gi, "")).split(/\s*,\s*/).filter(Boolean))].join(", ") });
     if (!duoFamily(char)) {
-      // L'image ne montrait qu'une femme, tête hors du cadre : l'autre était « smaller in the background », tout à la fin.
-      // Elle est maintenant à côté, décrite juste après la première, avec ses cheveux, sa peau, ses lunettes et sa silhouette.
-      const os = i === 0 ? "right" : "left", oa = String(sc.action || "").match(new RegExp("\\b" + os + " woman\\s*:\\s*([^;|]*)", "i"));
-      const look = animeTraitTags(other).split(/,\s*/).filter((x) => /\bhair$|\bcut$|skin|glasses|breasts$|^(?:slim|slender|curvy|voluptuous|plump|chubby|toned|athletic|hourglass figure)$/.test(x) && x !== "straight hair").slice(0, 9).join(", ");
-      const doing = oa ? normalizeAnimeAdultTags(stripSceneLooks(oa[1].replace(/[()#]/g, " "))).slice(0, 90) : "leaning close, watching";
-      const q = buildAnimeScenePrompt(main, Object.assign(scMain, { second: "(another adult woman right next to her on the " + os + ", " + look + ":1.2), " + doing, secondWho: other }));
+      // Demande du joueur : la femme de l'action entière dans l'image, lui en vue subjective (ses mains), et l'autre femme vue comme
+      // lui, tout près, au bord de l'image. Deux femmes entières plus les mains du joueur : le modèle fondait les deux en une seule, de
+      // dos, avec quatre mains. « solo focus » est le mot qu'il connaît pour « un sujet, les autres à peine visibles ».
+      const os = i === 0 ? "right" : "left", oa = sideOf(sc.action, os);
+      // Sa couleur de cheveux seulement : sa tenue et sa coupe passaient sur la femme principale
+      const look = animeTraitTags(other).split(/,\s*/).find((x) => /\bhair$/.test(x) && !/long|short|medium|straight|wavy|curly/.test(x)) || "";
+      const near = oa && /\b(?:hips?|waist|grip\w*|hold\w*|hug\w*|embrac\w*|kiss\w*|neck|against|press\w*|behind)\b/i.test(oa) && !bk[1 - i];
+      const q = buildAnimeScenePrompt(main, Object.assign(scMain, { second: "(a second adult woman" + (look ? " with " + look : "") + " beside her at the " + os + " edge of the picture, seen from the side, cropped by the edge" + (near ? ", one arm around her" : ", leaning close") + ":1.25)", secondWho: other }));
       return q.length > 2360 ? q.slice(0, 2360).replace(/,[^,]*$/, "") : q;
     }
     let p = buildAnimeScenePrompt(main, scMain);
@@ -2451,7 +2587,7 @@
     const parts = (t) => t.split(/,\s*(?![^()]*\))/).map((k) => k.trim()).filter(Boolean);
     pos = pos.replace(/\((?:very )?(?:pale|porcelain|light) skin:[\d.]+\)/gi, "fair skin").replace(/(?<![\w-])(?:very )?(?:pale|porcelain|light) skin(?![\w-])/gi, "fair skin").replace(/\((brown skin, dark skin|dark skin, dark-skinned female|tan skin):[\d.]+\)/g, "($1:1.25)").replace(/vibrant natural colors, /g, "")
       // « (blonde hair:1.3) » jaunissait toute l'image ; les rondeurs, additionnées, sortaient caricaturales
-      .replace(/\(([^():]*\bhair\b[^():]*):[\d.]+\)/g, "($1:1.1)").replace(/\((plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly):[\d.]+\)/g, "($1:1.15)");
+      .replace(/\((?!a second)([^():]*\bhair\b[^():]*):[\d.]+\)/g, "($1:1.1)").replace(/\((plump|chubby|fat|bbw|plus-size woman|thick arms|big ass|thick thighs|wide hips|soft belly):[\d.]+\)/g, "($1:1.15)");
     pos = cap(pos, 1.3);
     const COLOR = /(?:^|[( ])(?:oversaturated|neon colors?|burnt colors|color bleeding|muddy colors|sepia|(?:yellow|green|blue|orange) tint|color cast|monochromatic palette|washed out|flat colors|low contrast|dull colors|grayish skin|jpeg artifacts|blurry|3d|photo|realistic)(?![a-z])/i;
     const HAIR = /\b(?:orange|red|ginger|blonde|brown|black|dark brown|highlighted|pink|purple|blue|green|multicolored|gradient) hair\b/i, SKIN = /\b(?:pale|fair|dark|tan) skin\b/i, seen = new Set();
@@ -2466,7 +2602,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     const st = settings();
     const spec = {
       charId: String(char && char.id || "lea"), label: String(char && char.name || ""), kind: kind || "reward",
-      prompt: ((window.leaIsDuo(char) ? "[[wide]] " : "") + softAnimeColors(promptOverride || buildAnimePrompt(char, stage))).slice(0, 2400),
+      prompt: ((window.leaIsDuo(char) && !/\bsolo focus\b/.test(String(promptOverride || "")) ? "[[wide]] " : "") + softAnimeColors(promptOverride || buildAnimePrompt(char, stage))).slice(0, 2400),
       meta: JSON.stringify(Object.assign({ style: "manga", stage: stage, ts: Date.now() }, extra && extra.src ? {
         // Ce que le générateur a compris de la scène (visible dans la visionneuse : ℹ️ Scène)
         scene: { src: String(extra.src).slice(0, 200), action: String(extra.action || "").slice(0, 260), outfit: String(extra.outfit || "").slice(0, 200),
@@ -2945,9 +3081,9 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       looks: "She has " + [skin, eyes].concat(looks).filter(Boolean).join("; ") + (age >= 40 ? "; an attractive mature face with fine expression lines around the eyes" : age < 25 ? "; an adult woman's face" : "") };
   }
   const cfPlain = (t) => String(t || "").replace(/\[\[[^\]]*\]\]/g, "").replace(/\(([^()]*?):\d+(?:\.\d+)?\)/g, "$1").replace(/\s*\(/g, ", ").replace(/\)/g, "").replace(/,?\s*\b(?:standing )?(?:full[- ]body|full length)(?: (?:in frame|three-quarter view|sensual pose|sensual|provocative|side angle|reflection))?\b|,?\s*\bfeet visible\b/gi, (m) => /standing/i.test(m) ? ", standing" : "").replace(/\bPRIORITY [A-Z]+:/g, "").replace(/\s+/g, " ").replace(/^[\s,.;]+|[\s,.;]+$/g, "");
-  const cfAn = (t) => (/^(?:the|a|an|her|his|their|some)\b/i.test(t) || /s$/.test(t.split(/,| (?:with|at|in|by|after|and) /)[0]) ? "" : /^[aeiou8]|^18|^hour/i.test(t) ? "an " : "a ") + t;
+  const cfAn = (t) => (/^(?:the|a|an|her|his|their|some)\b/i.test(t) || /(?<!s)s$/.test(t.split(/,| (?:with|at|in|by|after|and) /)[0]) ? "" : /^[aeiou8]|^18|^hour/i.test(t) ? "an " : "a ") + t;
   /** « modern living room sofa » → « on a modern living room sofa » ; « penthouse windows » → « by penthouse windows ». */
-  const cfWhere = (t) => { const p = t.replace(/^(?:in|at|on|inside)\s+(?=\S)/i, ""), h = p.split(/ (?:with|at|in|by|after) /)[0]; return (/(?:sofa|couch|bed|beach|terrace|rooftop|balcony|staircase(?: chandelier)?|street)$/i.test(h) ? "on " : /windows?$/i.test(h) ? "by " : "in ") + cfAn(p); };
+  const cfWhere = (t) => { const p = t.replace(/^(?:in|at|on|inside)\s+(?=\S)/i, ""), h = p.split(/,| (?:with|at|in|by|after) /)[0]; return (/(?:sofa|couch|bed|beach|terrace|rooftop|balcony|staircase(?: chandelier)?|street)$/i.test(h) ? "on " : /windows?$/i.test(h) ? "by " : "in ") + cfAn(p); };
   const cfCap = (t) => t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
   const CF_OUT = /^(?:terrasse|balcon|jardin|piscine|plage|lac|bateau|tente|foret|montagne|parc|rue|ferme|tennis)$/;
   /** Sans choix de l'utilisateur, Cloudflare reçoit d'emblée une photo de mode habillée : la lingerie et les poses « bretelle »
@@ -2958,17 +3094,19 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
   const CF_POSES = ["standing with one hand on her hip, looking at the camera with a confident smile", "walking toward the camera, hair moving, playful smile", "sitting on a chair, legs crossed, leaning slightly toward the camera, warm smile",
     "leaning one shoulder against the wall, arms relaxed, teasing smile", "standing three-quarter view, looking over her shoulder at the camera, smiling", "standing by the window, one hand in her hair, looking at the camera"];
   function cfPhotoText(c, o) {
-    const p = cfPerson(c), pose = cfPlain(o.pose), place = /sit|seat|lying|lie\b|reclin|sofa|couch|straddl|kneel|curled/i.test(o.pose || "") ? cfPlain(o.place) : cfPlain(o.place).replace(/\s+sofa$/i, ""), wear = cfPlain(o.outfit), extra = cfPlain(o.extra), light = cfPlain(o.light);
+    const p = cfPerson(c), pose = poseTwoArms(cfPlain(o.pose)), place = /sit|seat|lying|lie\b|reclin|sofa|couch|straddl|kneel|curled/i.test(o.pose || "") ? cfPlain(o.place) : cfPlain(o.place).replace(/\s+sofa$/i, ""), wear = cfPlain(o.outfit), extra = cfPlain(o.extra), light = cfPlain(o.light);
     const near = /center of the frame|close-?up|head and upper body/i.test(pose);
     // Le décor a sa propre phrase, avec des meubles nommés ; « The photo is taken » sert aussi à reconnaître une image
     // rendue sur fond uni, refaite une fois (LeaBridge.plainBackdrop). Un vrai studio photo demandé n'est pas concerné.
     const d = o.decor, set = /backdrop|photo studio|photo set/i.test((d && d.name) || place), dot = (t) => String(t || "").replace(/\s*\.\s*/g, ", ");
-    const where = d ? (d.given ? cfWhere(dot(place).replace(/^[A-Z](?=[a-z]+ (?!sea))/, (m) => /^(?:Mediterranean|Paris|Italian|French)/.test(place) ? m : m.toLowerCase())) : d.prep + " " + dot(d.name)) + ", " + dot(d.obj) : place ? cfWhere(dot(place)) + ", with its real furniture and objects visible behind her" : "";
+    // « living room, sofa » + « a sofa with cushions… » : le meuble déjà décrit n'est pas répété
+    const placeOnce = (t) => !d || !d.given ? t : t.split(/\s*,\s*/).filter((x, i) => !i || !x.toLowerCase().split(/\s+/).some((w) => w.length > 3 && String(d.obj).toLowerCase().includes(w))).join(", ");
+    const where = d ? (d.given ? cfWhere(dot(placeOnce(place)).replace(/^[A-Z](?=[a-z]+ (?!sea))/, (m) => /^(?:Mediterranean|Paris|Italian|French)/.test(place) ? m : m.toLowerCase())) : d.prep + " " + dot(d.name)) + ", " + dot(d.obj) : place ? cfWhere(dot(place)) + ", with its real furniture and objects visible behind her" : "";
     const DAY = CF_OUT.test((d && d.key) || "") ? ["Low golden evening light", "Soft morning sunlight", "Bright natural daylight"] : ["Warm lamp light in the evening", "Soft morning light through the window", "Low golden late-afternoon light"];
     const lit = light ? cfCap(light) : d && /^(?:jacuzzi|club|bar|foire|concert|cinema|cave|parking)$/.test(d.key) ? "Warm low evening light" : /lamp|night|evening|dusk|sunset|morning|light/i.test(where) ? "Soft light from the side" : pickPromptVariant(DAY, "lea.cfLight." + String(c.id || ""), 1);
     const text = [
       (near ? "Photograph" : "Full-length photograph, head to shoes,") + " of " + p.who + ". " + p.body + ". " + (o.sober ? (/^[D-K]$/.test(p.cup) ? "She has a " + (p.cup === "D" ? "full" : "very large") + " natural bust, " + p.cup + "-cup" : p.bust) : p.bust) + ".",
-      wear ? "She is dressed in " + wear + ", opaque" + (/^[E-K]$/.test(p.cup) && !o.sober ? ", the fabric stretched tight over her " + (p.cup === "E" ? "very large" : p.cup === "F" ? "huge" : "enormous") + " bust." : " and fitted to her real shape.") : "She is fully dressed.",
+      wear ? "She is dressed in " + cfAn(wear) + ", opaque" + (/^[E-K]$/.test(p.cup) && !o.sober ? ", the fabric stretched tight over her " + (p.cup === "E" ? "very large" : p.cup === "F" ? "huge" : "enormous") + " bust." : " and fitted to her real shape.") : "She is fully dressed.",
       p.looks + ".",
       pose ? cfCap(pose) + "." : "",
       where ? (set ? "The set is " : "The photo is taken ") + where + "." : "",
@@ -3106,7 +3244,10 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // « assise au bord du lit » dans une cuisine : sur ce qui s'y trouve vraiment
     if (decor && !decor.given && !/\bbed\b/.test(decor.seat)) pose = pose.replace(/\b(?:on |the edge of )?(?:the )?bed(?: edge)?\b/g, (m) => (/^on /.test(m) ? "on " : /edge/.test(m) && !/^the edge/.test(m) ? "" : "") + decor.seat);
     const sceneLong = !!(ch && ch.poseEn);
-    if (forCloudflare && String(engine).toLowerCase() !== "nvidia") return cfPhotoText(c, { outfit, pose, place: scene, decor, light: ch.lightEn, extra: ((t, n) => t.length > n ? t.slice(0, n).replace(/,?\s*[^,]*$/, "") : t)(cfPlain(extra), sceneLong ? 300 : 160) });
+    // NVIDIA (FLUX.2 klein, le même modèle) : pour une scène, le même texte en phrases, corps décrit sobrement. L'ancien répétait le corps
+    // deux fois et disait « NOT illustration NOT anime » : FLUX ne lit pas les interdits, il dessine le mot.
+    const nvScene = String(engine).toLowerCase() === "nvidia" && !!ch.scene;
+    if (forCloudflare && (nvScene || String(engine).toLowerCase() !== "nvidia")) return cfPhotoText(c, { sober: nvScene, outfit, pose, place: scene, decor, light: ch.lightEn, extra: ((t, n) => t.length > n ? t.slice(0, n).replace(/,?\s*[^,]*$/, "") : t)(cfPlain(extra), sceneLong ? 300 : 160) });
     const extraBit = String(extra || "").trim().slice(0, sceneLong ? 300 : forCloudflare ? 120 : 80);
 
     if (!sheetPrompt && forCloudflare) {
@@ -3197,7 +3338,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
-      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, sceneLong, hasRef, poseKey: ch.pose || "",
+      return buildHordePromptFromPhysique(c, { plainBust: String(engine).toLowerCase() === "horde" && !ch.nude, outfit, pose, scene, extraBit, sceneLong, hasRef, poseKey: ch.pose || "",
         chosenOutfit: !!(ch.outfit || ch.outfitText || ch.outfitEn), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText || ch.placeEn) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
@@ -3244,6 +3385,14 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       I: "(extremely large heavy natural I-cup breasts, very broad breast base, pronounced forward projection:1.5)",
       J: "(exceptionally massive but natural J-cup breasts, very broad breast base, pronounced forward projection:1.5)",
     };
+    // Photo habillée, essais du 30/12 (même graine, même serveur) : « very large heavy natural E-cup breasts:1.4 » + « E-cup bust, 85 band:1.5 »
+    // donnait un bonnet B. Ces modèles ne lisent ni la lettre ni le tour ; « busty » et l'effet sur le vêtement donnent la bonne taille.
+    if (o.plainBust) Object.assign(BUST_EN, {
+      D: "(busty, large natural breasts:1.25)", E: "(very busty, very large natural breasts:1.5)", F: "(very busty, huge natural breasts:1.5)",
+      G: "(very busty, huge heavy natural breasts:1.5)", H: "(extremely busty, huge heavy natural breasts:1.45)", I: "(extremely busty, huge heavy natural breasts:1.45)", J: "(extremely busty, huge heavy natural breasts:1.45)" });
+    // Un pull ample cachait la poitrine : le même vêtement, ajusté (sauf coupe déjà précisée)
+    if (o.plainBust && /^[D-J]$/.test(cup) && !/\b(?:fitted|tight|loose|oversized|baggy|bodycon|slim|coat|robe|kimono|towel|armor|costume)\b/i.test(String(o.outfit || "")))
+      o.outfit = String(o.outfit || "").replace(/^((?:an? )?)((?:[\w-]+ ){0,4}?(?:sweater|pullover|top|t-shirt|tee|shirt|blouse|cardigan|dress|jumper|tank top|turtleneck)\b)/i, "$1fitted $2");
     // « defined waist » donnait des abdos de sportive aux silhouettes sablier / pulpeuses
     const sporty = /athletique|musclee|sportive|tonique/.test(String(ph.morph || ""));
     const identity = cfFixBust(ph.prompt_en, ph.bonnet).replace(/\s+/g, " ").trim()
@@ -3267,6 +3416,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Les cheveux passent juste après le corps (sinon ignorés : longueur et couleur changeaient d'une image à l'autre)
     const hairItem = restItems.find((x) => /hair/i.test(x)) || "";
     if (hairItem) restItems = restItems.filter((x) => x !== hairItem);
+    // « slim slender body:1.3 » emportait la poitrine d'un grand bonnet avec lui
+    if (o.plainBust && /^[E-J]$/.test(cup) && /^(?:tres_mince|mince|elancee|athletique)$/.test(String(ph.morph || "")) && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.1)");
     // Silhouettes rondes : morphologie plus appuyée (le modèle amincissait)
     const heavy = /ronde|tres_ronde|genereuse|pulpeuse|poire/.test(String(ph.morph || ""));
     if (heavy && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.45)") + (/ronde/.test(String(ph.morph)) ? ", plus-size" : "");
@@ -3276,7 +3427,9 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Compact high-priority bust geometry: SD1.5 tends to normalize large cup sizes.
     // Put the physical shape before clothing/pose and keep it short for Horde's prompt budget.
     const bandMatch = String(ph.poitrine || "").match(/(\d{2,3})\s*[A-K]/i);
-    if (/^[E-J]$/.test(cup)) {
+    if (o.plainBust && /^[D-J]$/.test(cup)) {
+      pos += "(" + (cup === "D" ? "her large breasts fill out her clothes:1.15" : cup === "E" ? "her large heavy breasts fill out her clothes, tight fabric over a big bust:1.35" : "her huge heavy breasts fill out her clothes, fabric stretched tight over a very big bust:1.35") + "), ";
+    } else if (/^[E-J]$/.test(cup)) {
       const bustShape = {
         E: "large heavy E-cup bust, visibly fuller than average",
         F: "very large heavy F-cup bust, broad base and clear forward projection",
@@ -3328,7 +3481,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
-      age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
+      // (à 37 ans, « wrinkles, aged face » exclus rendait un visage de 25 ans)
+      age < 30 || (!o.plainBust && age < 40) ? "older woman, middle-aged, wrinkles, aged face" : age < 40 ? "elderly, old woman" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
       selfie ? "(headless, head cut off, face cut off, eyes out of frame, faceless, chest close-up:1.4)" : medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
@@ -4492,7 +4646,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     const POSE = { assise: "sitting on a chair, legs crossed", mur: "standing, leaning against a wall", miroir: "taking a mirror selfie with a phone", selfie: "taking a selfie with a phone", debout: "standing, relaxed" };
     const pose = String(opt.poseEn || "").trim() || POSE[opt.pose] || any(["standing, relaxed", "sitting on a chair", "walking toward the camera"]);
     const extra = String(opt.extra || "").trim();
-    return "Full-length lifestyle photo of an adult woman, " + age + " years old, " + pose + ", in " + place + ". She wears " + wear + ". " + (looks ? looks.charAt(0).toUpperCase() + looks.slice(1) + ". " : "") +
+    return "Full-length lifestyle photo of an adult woman, " + age + " years old, " + poseTwoArms(pose) + ", in " + place + ". She wears " + wear + ". " + (looks ? looks.charAt(0).toUpperCase() + looks.slice(1) + ". " : "") +
       (extra ? extra + ". " : "") + "Friendly natural expression, natural light, realistic photograph, sharp details.";
   }
   async function generateNvidiaImage(prompt, st, character, plain) {
@@ -10200,39 +10354,42 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
           if (!body.pose && !(body.poseEn && (isScene || !isHorde))) body.pose = PROVOC[Math.floor(Math.random() * PROVOC.length)];
           if (isHorde && !isScene && body._auto.outfit && Math.random() < 0.7) body.outfit = any(["soiree", "soiree", "bureau", "decontracte"]);
           const sceneMood = isScene ? [body.moodEn, body.lightEn].map((x) => String(x || "").trim()).filter(Boolean).join(", ") : "";
-          const SUGG = ["flirty confident look, attractive pose", "(seductive pose:1.2), playful teasing look, flirty body language",
-            "(sensual provocative pose:1.25), bedroom eyes, alluring body language, arched back", "(very suggestive provocative pose:1.3), smoldering gaze, sultry sensual body language, arched back, biting lip, sexy"];
-          const lvl = Number(body.intensity) || 0;
-          const tone = isScene ? SUGG[Math.max(1, Math.min(3, lvl >= 2 ? 3 : lvl + 1))] : "";
-          // Vue subjective réaliste : ses MAINS à lui au premier plan (avant : « elle regarde l'objectif », un portrait seul ;
-          // ou un homme entier quand la pose disait « kissing him »)
-          const povTxt = isScene && body.pov ? "(pov shot:1.25), first-person point of view of the man, only his hands and forearms visible in the foreground touching her, no man's face or body in frame, she looks into the camera" : "";
-          if (isScene && body.pov && body.poseEn) body.poseEn = String(body.poseEn).replace(/\bkissing him\b/gi, "leaning in to kiss the viewer").replace(/\b(?:at|to|toward|towards) him\b/gi, "at the viewer")
-            .replace(/\bhis\b/gi, "the viewer's").replace(/\bhim\b/gi, "the viewer").replace(/\b(?:the )?man's\b/gi, "the viewer's");
+          // Une expression, jamais une 2e pose : « arched back, very suggestive provocative pose » contredisait le geste de la scène
+          const TONES = ["natural confident look", "playful teasing look", "warm intimate look, lips slightly parted", "smouldering gaze, lips slightly parted"];
+          const lvl = Math.max(0, Math.min(3, Number(body.intensity) || 0));
+          // Vue subjective réaliste : elle regarde l'objectif, et personne d'autre n'est dessiné. « only his hands and forearms visible,
+          // touching her » ajoutait une main posée sur sa taille ou son bras, sans personne derrière.
+          const duoScene = isScene && !!duoCharOf(char);
+          if (isScene && body.poseEn) body.poseEn = duoScene ? String(body.poseEn).replace(/\b(?:at|to|toward|towards) him\b/gi, "at the camera").replace(/\b(?:his|the man's)\b/gi, "the camera's") : poseTwoArms(poseAlone(body.poseEn));
+          const tone = isScene && !(String(body.moodEn || "").trim().length > 3 && lvl < 2) ? TONES[lvl].split(", ").filter((x) => !String(body.poseEn || "").includes(x)).join(", ") : "";
+          const povTxt = !isScene || !body.pov ? "" : duoScene ? "they look into the camera" : /\b(?:camera|over her shoulder|eyes closed|asleep)\b/i.test(String(body.poseEn || "")) ? "alone in the picture" : "she looks into the camera, alone in the picture";
           // Tenue : « work clothes / work uniform » donnait combinaison ou blouse médicale ; la tenue suivie l'emporte
           if (isScene) { try { const w = etatOutfitEn(char); if (w && (!body.outfitEn || /\bwork (?:clothes|uniform|attire|outfit)\b|^\s*(?:casual|clothes|outfit)\s*$/i.test(String(body.outfitEn)))) body.outfitEn = w; else if (/\bwork (?:clothes|uniform|attire|outfit)\b/i.test(String(body.outfitEn || ""))) body.outfitEn = String(body.outfitEn).replace(/\bwork (?:clothes|uniform|attire|outfit)\b/gi, "elegant office outfit, fitted blouse and tailored trousers"); } catch (_) {} }
           const add = [povTxt, tone, sceneMood].filter(Boolean).join(", ");
+          // Cloudflare et NVIDIA : la lumière a déjà sa phrase
+          body._cfExtra = isScene ? [String(body.extra || ""), povTxt, tone, String(body.moodEn || "").trim().replace(/^[A-Z](?=[a-z])/, (m) => m.toLowerCase())].filter(Boolean).join(", ") : null;
           body.extra = body.extra ? (String(body.extra) + (add ? ", " + add : "")) : (add || (isHorde ? "provocative sexy pose, seductive confident expression" : "confident playful expression"));
         }
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);
-      const imgOpts = { sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", lightEn: body.lightEn, outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
+      const imgOpts = { scene: body.kind === "scene", nude: isHorde && body.kind === "scene" && body.nude === true && !!window.leaRealNudityOk(char), sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", lightEn: body.lightEn, outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, promptEngine === "nvidia" ? "cloudflare" : promptEngine, imgOpts)
-          : buildPhysicalImagePrompt(char, body.extra || "", promptEngine, imgOpts);
+          : buildPhysicalImagePrompt(char, (!isHorde && !isMnn && body._cfExtra) || body.extra || "", promptEngine, imgOpts);
         // Silhouette, poitrine et cheveux de la fiche EN TÊTE (photos réalistes : « très ronde, 105H » rendait une femme
         // moyenne, petite poitrine) — les mêmes mots que pour les récompenses, qui sortent justes
-        if (!duoChar && body.kind !== "portrait" && !body.retouchKey && promptEngine !== "cloudflare") { // Cloudflare : déjà en tête (cfPhotoText)
+        if (!duoChar && body.kind !== "portrait" && !body.retouchKey && promptEngine !== "cloudflare" && !(promptEngine === "nvidia" && body.kind === "scene")) { // Cloudflare : déjà en tête (cfPhotoText)
           try {
             const m = rewardMorphologyProfile(char);
             const sd = /horde|mnn/i.test(String(promptEngine));
-            const lockTxt = [m.label, sd ? m.bustSd : m.bustWords, m.skin, m.hair].filter(Boolean).join(", ");
+            const cupR = String((char && char.physique && char.physique.bonnet) || "").toUpperCase(), plain = promptEngine === "horde" && !imgOpts.nude && /^[D-J]$/.test(cupR);
+            const lockTxt = [m.label, plain ? (cupR === "D" ? "busty, large breasts" : cupR === "E" ? "very busty, very large breasts" : "very busty, huge breasts") : sd ? m.bustSd : m.bustWords, m.skin, m.hair].filter(Boolean).join(", ");
             // après les marqueurs de tête ([[cf_strength:…]], [[nsfw…]]) que la file Android lit au début du prompt
             const lockStr = sd ? "(" + lockTxt + ":1.15), " : "Her body: " + lockTxt + ". ";
             if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
             // Poitrine caricaturale (récompense niveau 20 : bonnet H dessiné plus gros que la tête) : exclue en SD
-            if (sd && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### (hyper breasts, gigantic breasts, oversized breasts, cartoonish proportions:1.25), ");
+            if (sd && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### " + (plain && /^[D-G]$/.test(cupR) ? "" : "(hyper breasts, gigantic breasts, oversized breasts, cartoonish proportions:1.25), ") + (body.kind === "scene" ? "(extra hands, extra arms, third hand, hand of another person, man:1.25), " : ""));
           } catch (_) {}
         }
       }
@@ -10424,7 +10581,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
                 const au = body._auto || {}, o = Object.assign({}, imgOpts), pk = (l) => l[Math.floor(Math.random() * l.length)];
                 if (body.kind !== "scene" && au.pose) { o.pose = ""; o.poseEn = pk(CF_POSES); }
                 if (body.kind !== "scene" && au.outfit) o.outfit = "";
-                return buildPhysicalImagePrompt(char, body.kind !== "scene" && au.pose ? au.extra : body.extra || "", "cloudflare", o);
+                return buildPhysicalImagePrompt(char, body.kind !== "scene" && au.pose ? au.extra : body._cfExtra || body.extra || "", "cloudflare", o);
               })()),
             });
             if (body.enqueueOnly) return { ok: true, jobId, engine: "horde", background: true };
