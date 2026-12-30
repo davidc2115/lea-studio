@@ -95,8 +95,10 @@
   const BOTH = "peignoir|kimono|chemise|chemisier|pull|t-shirt|tee-shirt|débardeur|sweat|pantalon|jean|short|veste|manteau|gilet|pyjama|maillot|ceinture|cravate|braguette|boxer|caleçon|slip", MEN = /^(?:boxer|caleçon|braguette|slip|cravate)$/;
   function clothes(t, o) {
     if (o.woman || o.group) return t; const said = low(o.said).replace(/’/g, "'"), of = (d) => new Set((said.match(new RegExp(L + "(?:" + d + ") (?:" + BOTH + ")" + R, "g")) || []).map((k) => k.replace(/^\S+ /, ""))), hers = of("ta|ton|tes"), his = of("ma|mon|mes"), sheet = low(o.sheet);
-    return t.replace(sent, (z) => (QUOTE.test(z) || /(?:prêt|emprunt|offer|enfil|vol[ée]|garder?|rend)/i.test(z) ? z : z.replace(new RegExp(L + "(ma|mon|mes|ta|ton|tes) (" + BOTH + ")" + R, "gi"), (m, d, n) => {
-      const k = low(n), mine = /^m/i.test(d); if (!mine && hers.has(k) && !his.has(k)) return like(d, MINE[low(d)]) + " " + n; if (mine && !hers.has(k) && (his.has(k) || MEN.test(k)) && !new RegExp("mon " + k).test(sheet)) return like(d, YOURS[low(d)]) + " " + n; return m; })));
+    return t.replace(sent, (z) => (QUOTE.test(z) || /(?:prêt|emprunt|offer|enfil|vol[ée]|garder?|rend)/i.test(z) ? z : z.replace(new RegExp(L + "(ma|mon|mes|ta|ton|tes) (" + BOTH + ")" + R, "gi"), (m, d, n, at, all) => {
+      // « Je glisse mes doigts sous ton pull », à son tour : SA main sous SON pull à lui, même s'il vient de parler du sien à elle
+      const pre = all.slice(0, at).split(/[.!?…*]|,(?= (?:et |puis )?(?:ta|tes|tu) )/).pop();
+      const k = low(n), mine = /^m/i.test(d); if (!mine && /(?:sous|dans|contre|sur) $/i.test(pre) && /(?:^|[^a-zà-ÿ])(?:je (?:glisse|passe|pose|remonte|plonge|faufile|cherche)|ma main|ma paume|mes (?:mains|doigts|paumes))(?![a-zà-ÿ])/i.test(pre) && !/(?:^|[^a-zà-ÿ])(?:ta|tes) (?:mains?|doigts|paumes?)/i.test(pre)) return m; if (!mine && hers.has(k) && !his.has(k)) return like(d, MINE[low(d)]) + " " + n; if (mine && !hers.has(k) && (his.has(k) || MEN.test(k)) && !new RegExp("mon " + k).test(sheet)) return like(d, YOURS[low(d)]) + " " + n; return m; })));
   }
 
   // ---------- Prénoms dans la narration ----------
