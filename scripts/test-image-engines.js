@@ -352,6 +352,16 @@ test("manga de scène : cadrages du modèle de texte retirés, scène finie non 
   } finally { ctx.fetch = f0; ctx.LeaAndroid = A0; }
 });
 
+test("AI Horde, photo habillée : la taille de poitrine en mots que le modèle connaît, sans rien qui la contredise", () => {
+  for (const [cup, morph, want, no] of [["E", "mince", /\(very busty, very large natural breasts:1\.5\)/, /-cup|\bband\b/], ["F", "sablier", /\(very busty, huge natural breasts:1\.5\)/, /-cup|\bband\b/], ["B", "equilibree", /small natural B-cup breasts/, /busty|fill out her clothes/]]) {
+    const c = all.find((x) => !x.duo && x.age >= 30 && x.age < 40 && x.physique && x.physique.bonnet === cup && x.physique.morph === morph);
+    const [pos, neg] = L.buildHordePromptFromPhysique(c, { plainBust: true, outfit: "grey sweater, jeans", pose: "standing", scene: "kitchen", sceneLong: true }).split(" ### ");
+    assert.match(pos, want, c.name); assert.ok(!no.test(pos), c.name + " " + pos); assert.ok(!/wrinkles|aged face/.test(neg), "30 ans : pas rajeunie");
+    if (cup === "E") assert.match(pos, /slim[^()]*:1\.1\)/);
+    assert.equal(/wearing fitted grey sweater, jeans/.test(pos), cup !== "B");
+  }
+});
+
 test("visage : posé seulement s'il se superpose à celui de l'image (échelle, inclinaison)", () => {
   assert.match(java, /if \(!FaceFit\.paste\(tp, W, H, t, rp, rw, rh, r\)\) return false;/);
   assert.ok(!/ovalMask|private static void colorMatch/.test(java));

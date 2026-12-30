@@ -3338,7 +3338,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
 
     const hasRef = !!(c.cover || (Array.isArray(c.gallery) && c.gallery[0]));
     if (c.physique && c.physique.prompt_en) {
-      return buildHordePromptFromPhysique(c, { outfit, pose, scene, extraBit, sceneLong, hasRef, poseKey: ch.pose || "",
+      return buildHordePromptFromPhysique(c, { plainBust: String(engine).toLowerCase() === "horde" && !ch.nude, outfit, pose, scene, extraBit, sceneLong, hasRef, poseKey: ch.pose || "",
         chosenOutfit: !!(ch.outfit || ch.outfitText || ch.outfitEn), chosenPose: !!ch.pose, chosenPlace: !!(ch.place || ch.placeText || ch.placeEn) });
     }
     // Prompt COURT: max ressemblance visage + corps entier (pas de clone buste de la ref)
@@ -3385,6 +3385,14 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       I: "(extremely large heavy natural I-cup breasts, very broad breast base, pronounced forward projection:1.5)",
       J: "(exceptionally massive but natural J-cup breasts, very broad breast base, pronounced forward projection:1.5)",
     };
+    // Photo habillée, essais du 30/12 (même graine, même serveur) : « very large heavy natural E-cup breasts:1.4 » + « E-cup bust, 85 band:1.5 »
+    // donnait un bonnet B. Ces modèles ne lisent ni la lettre ni le tour ; « busty » et l'effet sur le vêtement donnent la bonne taille.
+    if (o.plainBust) Object.assign(BUST_EN, {
+      D: "(busty, large natural breasts:1.25)", E: "(very busty, very large natural breasts:1.5)", F: "(very busty, huge natural breasts:1.5)",
+      G: "(very busty, huge heavy natural breasts:1.5)", H: "(extremely busty, huge heavy natural breasts:1.45)", I: "(extremely busty, huge heavy natural breasts:1.45)", J: "(extremely busty, huge heavy natural breasts:1.45)" });
+    // Un pull ample cachait la poitrine : le même vêtement, ajusté (sauf coupe déjà précisée)
+    if (o.plainBust && /^[D-J]$/.test(cup) && !/\b(?:fitted|tight|loose|oversized|baggy|bodycon|slim|coat|robe|kimono|towel|armor|costume)\b/i.test(String(o.outfit || "")))
+      o.outfit = String(o.outfit || "").replace(/^((?:an? )?)((?:[\w-]+ ){0,4}?(?:sweater|pullover|top|t-shirt|tee|shirt|blouse|cardigan|dress|jumper|tank top|turtleneck)\b)/i, "$1fitted $2");
     // « defined waist » donnait des abdos de sportive aux silhouettes sablier / pulpeuses
     const sporty = /athletique|musclee|sportive|tonique/.test(String(ph.morph || ""));
     const identity = cfFixBust(ph.prompt_en, ph.bonnet).replace(/\s+/g, " ").trim()
@@ -3408,6 +3416,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Les cheveux passent juste après le corps (sinon ignorés : longueur et couleur changeaient d'une image à l'autre)
     const hairItem = restItems.find((x) => /hair/i.test(x)) || "";
     if (hairItem) restItems = restItems.filter((x) => x !== hairItem);
+    // « slim slender body:1.3 » emportait la poitrine d'un grand bonnet avec lui
+    if (o.plainBust && /^[E-J]$/.test(cup) && /^(?:tres_mince|mince|elancee|athletique)$/.test(String(ph.morph || "")) && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.1)");
     // Silhouettes rondes : morphologie plus appuyée (le modèle amincissait)
     const heavy = /ronde|tres_ronde|genereuse|pulpeuse|poire/.test(String(ph.morph || ""));
     if (heavy && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.45)") + (/ronde/.test(String(ph.morph)) ? ", plus-size" : "");
@@ -3417,7 +3427,9 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     // Compact high-priority bust geometry: SD1.5 tends to normalize large cup sizes.
     // Put the physical shape before clothing/pose and keep it short for Horde's prompt budget.
     const bandMatch = String(ph.poitrine || "").match(/(\d{2,3})\s*[A-K]/i);
-    if (/^[E-J]$/.test(cup)) {
+    if (o.plainBust && /^[D-J]$/.test(cup)) {
+      pos += "(" + (cup === "D" ? "her large breasts fill out her clothes:1.15" : cup === "E" ? "her large heavy breasts fill out her clothes, tight fabric over a big bust:1.35" : "her huge heavy breasts fill out her clothes, fabric stretched tight over a very big bust:1.35") + "), ";
+    } else if (/^[E-J]$/.test(cup)) {
       const bustShape = {
         E: "large heavy E-cup bust, visibly fuller than average",
         F: "very large heavy F-cup bust, broad base and clear forward projection",
@@ -3469,7 +3481,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       bustNeg,
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
-      age < 40 ? "older woman, middle-aged, wrinkles, aged face" : "",
+      // (à 37 ans, « wrinkles, aged face » exclus rendait un visage de 25 ans)
+      age < 30 || (!o.plainBust && age < 40) ? "older woman, middle-aged, wrinkles, aged face" : age < 40 ? "elderly, old woman" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
       selfie ? "(headless, head cut off, face cut off, eyes out of frame, faceless, chest close-up:1.4)" : medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
@@ -10360,7 +10373,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       }
       let prompt = body.prompt;
       const duoChar = window.leaIsDuo(char);
-      const imgOpts = { scene: body.kind === "scene", sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", lightEn: body.lightEn, outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
+      const imgOpts = { scene: body.kind === "scene", nude: isHorde && body.kind === "scene" && body.nude === true && !!window.leaRealNudityOk(char), sceneExtra: body.kind === "scene" ? String(body.extra || "") : "", lightEn: body.lightEn, outfit: body.outfit, place: body.place, pose: body.pose, poseEn: body.poseEn, outfitText: body.outfitText, placeText: body.placeText, outfitEn: body.outfitEn, placeEn: body.placeEn };
       if (!prompt) {
         prompt = duoChar ? buildDuoImagePrompt(char, promptEngine === "nvidia" ? "cloudflare" : promptEngine, imgOpts)
           : buildPhysicalImagePrompt(char, (!isHorde && !isMnn && body._cfExtra) || body.extra || "", promptEngine, imgOpts);
@@ -10370,12 +10383,13 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
           try {
             const m = rewardMorphologyProfile(char);
             const sd = /horde|mnn/i.test(String(promptEngine));
-            const lockTxt = [m.label, sd ? m.bustSd : m.bustWords, m.skin, m.hair].filter(Boolean).join(", ");
+            const cupR = String((char && char.physique && char.physique.bonnet) || "").toUpperCase(), plain = promptEngine === "horde" && !imgOpts.nude && /^[D-J]$/.test(cupR);
+            const lockTxt = [m.label, plain ? (cupR === "D" ? "busty, large breasts" : cupR === "E" ? "very busty, very large breasts" : "very busty, huge breasts") : sd ? m.bustSd : m.bustWords, m.skin, m.hair].filter(Boolean).join(", ");
             // après les marqueurs de tête ([[cf_strength:…]], [[nsfw…]]) que la file Android lit au début du prompt
             const lockStr = sd ? "(" + lockTxt + ":1.15), " : "Her body: " + lockTxt + ". ";
             if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
             // Poitrine caricaturale (récompense niveau 20 : bonnet H dessiné plus gros que la tête) : exclue en SD
-            if (sd && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### (hyper breasts, gigantic breasts, oversized breasts, cartoonish proportions:1.25), " + (body.kind === "scene" ? "(extra hands, extra arms, third hand, hand of another person, man:1.25), " : ""));
+            if (sd && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### " + (plain && /^[D-G]$/.test(cupR) ? "" : "(hyper breasts, gigantic breasts, oversized breasts, cartoonish proportions:1.25), ") + (body.kind === "scene" ? "(extra hands, extra arms, third hand, hand of another person, man:1.25), " : ""));
           } catch (_) {}
         }
       }
