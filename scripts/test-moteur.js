@@ -674,3 +674,35 @@ test("réglages NVIDIA : Ultra d'abord ou réflexion courte, et retour sans réf
   assert.match((await run({ nvModel: "ultra" }, () => ok)).w.bodies[0].model, /ultra-550b/);
   const t = await run({ nvThink: "low" }, (b, n) => (n === 1 ? "" : ok)); assert.equal(t.w.bodies[0].reasoning_effort, "low"); assert.equal(t.w.bodies[1].model, t.w.bodies[0].model); assert.equal(t.w.bodies[1].reasoning_effort, undefined); assert.match(t.r.reply, /passe le seuil/);
 });
+
+test("elle l'attire puis l'arrête au même endroit : le jeu s'arrête, le refus reste libre, et ses réponses gardent leur longueur (Kira Marchand, 30/12)", () => {
+  const LOOP = ["*Je serre tes épaules, t'attirant un peu plus, sans laisser tes mains aller plus loin.*\n« Tu vas devoir le mériter, je ne cède pas pour si peu, même un soir comme celui-là. »", "*Je serre tes épaules et ma bouche frôle la tienne, puis je recule d'un pas.*\n« Pas encore. Tu n'as rien prouvé du tout, et tu le sais très bien. »", "*Mes doigts serrent tes épaules, et je garde ta main où elle est.*\n« Tu vas craquer avant moi, je le vois à ta façon de respirer. »", "*Je serre encore tes épaules, sans te laisser avancer.*\n« Pas encore, ta main ne monte pas plus haut. »"];
+  const talk = (last) => { const us = []; LOOP.forEach((l) => us.push("*je t'embrasse dans le cou*", l)); return us.concat([last]); };
+  const note = (c, last) => { const q = build(c, talk(last)); return q.messages[q.messages.length - 1].content; };
+  const kira = all.find((c) => c.name === "Kira Marchand"), n = note(kira, "*je t'embrasse doucement*");
+  assert.match(n, /tu l'attires puis tu l'arrêtes au même endroit/); assert.match(n, /Ou tu n'en as pas envie, ou pas maintenant/); assert.match(n, /Les deux sont possibles/); assert.match(n, /sur les épaules de David \(déjà raconté quatre fois/);
+  // Un vrai non vient d'être dit : rien ne la pousse
+  const no = build(kira, talk("*je t'embrasse*").slice(0, -2).concat(["*Je me détache.*\n« Non, David. Je n'ai pas envie, on s'arrête là. »", "D'accord, pardon"])); assert.doesNotMatch(no.messages[no.messages.length - 1].content, /tu l'attires puis/);
+  // Ses trois dernières réponses ne sont pas réduites à vingt mots : elle les imitait
+  const w = (t) => (t.match(/[\wÀ-ÿ]+/g) || []).length, h = build(kira, talk("Et alors ?")).messages.filter((m) => m.role === "assistant").slice(-3); h.forEach((m, i) => assert.ok(w(m.content) >= Math.min(20, w(LOOP[i + 1]) - 2), m.content));
+  // Tous les personnages seuls : la note passe, ou bien une autre décision est déjà en cours ; jamais pour un lien du sang ou avant 21 ans
+  const bad = []; let hit = 0, solo = 0;
+  for (const c of all) { if (Array.isArray(c.duo)) continue; solo++; const t = note(c, "*je t'embrasse doucement*"), young = c.blood_relation === true || Number(c.age) < 21, on = /tu l'attires puis tu l'arrêtes/.test(t); if (on) hit++; if (on && young) bad.push(c.id + " trop loin"); if (t.length > 2600) bad.push(c.id + " note " + t.length); }
+  assert.deepEqual(bad.slice(0, 5), []); assert.ok(hit > solo * 0.9, hit + " / " + solo);
+});
+
+test("ce que le joueur écrit vite est compris : fautes, « je veux que tu… », et sa main à elle guidée sous le pull", () => {
+  const kira = all.find((c) => c.name === "Kira Marchand"), last = (u) => { const q = build(kira, [u]); return q.messages[q.messages.length - 1].content; };
+  assert.equal(M.typed("je t'embrasse , mes mais glissant sur tahnche", "").replace(/\s+/g, " ").includes("mes mains"), true);
+  assert.match(M.asked("Non je veux que tu cesses de me retenir et que tu m'embrasses"), /que tu cesses de me retenir/); assert.equal(M.asked("Je veux que tu saches que je tiens à toi"), ""); assert.equal(M.asked("Je ne veux pas que tu partes"), "");
+  assert.match(last("puis je guide , ta main sous mon pull"), /les tiennes : sous le pull de David/);
+});
+
+test("nettoyage : redites mot pour mot, français cassé, et jamais une limite retirée", () => {
+  const F = " *Je reste là, le cœur battant, et je te laisse le temps de comprendre ce que tu viens de déclencher en moi ce soir, sans un mot de plus.*", past = ["« Pas encore, ta main ne monte pas plus haut. »\n(Tu vas craquer avant moi, je le sais déjà.)", "« Tu ne bouges pas. Tu ne dis rien. Tu laisses faire. »", "*Je souris.*", "*Je ris.*", "*Je m'assieds.*", "*Je bois.*", "*Je te regarde.*"];
+  const C = (t, o) => M.clean(t + F, Object.assign({ past, said: "Je t'embrasse", first: "Kira", user: "David", sheet: "" }, o));
+  assert.match(C("« Pas encore, ta main ne monte pas plus haut. »"), /ta main ne monte pas plus haut/); assert.match(C("« Non. Arrête. »"), /Non\. Arrête/);
+  assert.doesNotMatch(C("« Oui, regarde. Je suis là. »\n(Tu vas craquer avant moi, je le sais déjà.)"), /craquer avant moi/); assert.doesNotMatch(C("« Oui, regarde. »\n« Tu ne bouges pas. Tu ne dis rien. Tu laisses faire. »"), /Tu laisses faire/);
+  assert.match(C("« Tu m'embrasser sans m'arrêter ? »"), /T'embrasser sans m'arrêter \?/); assert.match(C("« Dis que tu veux moi. »"), /Dis que tu me veux\./); assert.match(C("« Tu veux vraiment moi ? »"), /Tu me veux vraiment \?/); assert.match(C("« Je veux que tu touches moi. »"), /que tu me touches/);
+  assert.match(C("*Mon souffle s'accélère sous ton pull quand tes doigts glissent.*"), /sous mon pull/); assert.match(C("*Ma main glisse sous ton pull à toi, sur ta peau.*", { said: "Je glisse ma main sous ton pull" }), /sous ton pull à toi/); assert.doesNotMatch(C("*Mon souffle s'arrête, avant que tu ne recules.*"), /recules/);
+});
