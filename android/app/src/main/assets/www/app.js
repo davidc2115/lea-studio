@@ -2793,8 +2793,9 @@ async function runSceneImageJob(c) {
         scene: desc ? { src: "IA (photo réaliste)" + (desc.nude ? " · nudité" : ""), action: desc.poseEn || "", outfit: desc.nude ? (desc.nudeOutfit || "nude") : (desc.outfitEn || ""), place: desc.placeEn || "",
           extra: [desc.moodEn, desc.lightEn].filter(Boolean).join(", "), nsfw: !!desc.nude, withMan: desc.pov !== false }
           : { src: "repli (IA indisponible) — mots-clés", action: fbPose, outfit: mem.wardrobe || "", place: mem.scene || "", extra: "", nsfw: false, withMan: true },
-        msgs: chatMsgs.slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").slice(0, 300)),
-        model: (res.meta && res.meta.model) || "",
+        msgs: chatMsgs.slice(-2).map((m) => (m.role === "user" ? "Toi : " : "Elle : ") + String(m.content || "").slice(0, 300)).join("\n"),
+        // Le modèle Cloudflare qui a répondu (la fiche arrive en texte : il n'était jamais affiché)
+        model: ((typeof imgMeta === "function" && imgMeta(stored)) || {}).model || (() => { try { return (typeof res.meta === "string" ? JSON.parse(res.meta) : res.meta || {}).model || ""; } catch (_) { return ""; } })(),
       });
     } catch (_) {}
     persistImageToCharacter(charId, stored, c);
