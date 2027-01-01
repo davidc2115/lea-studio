@@ -44,7 +44,16 @@ public class Spont extends BroadcastReceiver {
             JSONArray keep = new JSONArray();
             for (int i = 0; i < pending.length(); i++) {
                 JSONObject o = pending.optJSONObject(i);
-                if (o != null && !charId.equals(o.optString("charId"))) keep.put(o);
+                if (o == null) continue;
+                if (!charId.equals(o.optString("charId"))) { keep.put(o); continue; }
+                // Nouveau texte, même photo : elle a pu être finie entre-temps
+                String job = entry.optString("imageJobId");
+                if (!job.isEmpty() && job.equals(o.optString("imageJobId")) && entry.optString("imageKey").isEmpty()) {
+                    try {
+                        entry.put("imageKey", o.optString("imageKey"));
+                        if (o.optBoolean("imageFailed", false)) entry.put("imageFailed", true);
+                    } catch (Exception ignored) {}
+                }
             }
             keep.put(entry);
             write(c, "pending", keep);
@@ -85,19 +94,55 @@ public class Spont extends BroadcastReceiver {
         }
     }
 
-    /** Fin de génération de la photo d'un message prévu. */
-    static void onImageDone(Context c, String jobId, String key) {
+    /** Fin de génération de la photo d'un message prévu, ou déjà livré sans elle. Faux : plus aucun message ne l'attend. */
+    static boolean onImageDone(Context c, String jobId, String key, boolean refused) {
+        boolean found = false;
         synchronized (LOCK) {
-            JSONArray pending = read(c, "pending");
-            for (int i = 0; i < pending.length(); i++) {
-                JSONObject o = pending.optJSONObject(i);
-                if (o == null || !jobId.equals(o.optString("imageJobId"))) continue;
-                try {
-                    if (key != null && key.startsWith("gallery:")) o.put("imageKey", key);
-                    else o.put("imageFailed", true);
-                } catch (Exception ignored) {}
+            for (String list : new String[] { "pending", "delivered" }) {
+                JSONArray a = read(c, list);
+                boolean here = false;
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o == null || !jobId.equals(o.optString("imageJobId"))) continue;
+                    here = true;
+                    try {
+                        if (key != null && key.startsWith("gallery:")) o.put("imageKey", key);
+                        else { o.put("imageFailed", true); if (refused) o.put("imageRefused", true); }
+                    } catch (Exception ignored) {}
+                }
+                if (here) { write(c, list, a); found = true; }
             }
-            write(c, "pending", pending);
+        }
+        return found;
+    }
+
+    /** Un message prévu ou livré attend-il encore cette photo ? */
+    static boolean waitsFor(Context c, String jobId) {
+        synchronized (LOCK) {
+            for (String list : new String[] { "pending", "delivered" }) {
+                JSONArray a = read(c, list);
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o != null && jobId.equals(o.optString("imageJobId"))) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Photo retentée : le message attend désormais ce nouveau travail. */
+    static void moveJob(Context c, String from, String to) {
+        synchronized (LOCK) {
+            for (String list : new String[] { "pending", "delivered" }) {
+                JSONArray a = read(c, list);
+                boolean here = false;
+                for (int i = 0; i < a.length(); i++) {
+                    JSONObject o = a.optJSONObject(i);
+                    if (o == null || !from.equals(o.optString("imageJobId"))) continue;
+                    try { o.put("imageJobId", to); here = true; } catch (Exception ignored) {}
+                }
+                if (here) write(c, list, a);
+            }
         }
     }
 

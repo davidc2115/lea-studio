@@ -1075,6 +1075,7 @@ public class LeaBridge {
     // Quatre images attendent en même temps avec une clé AI Horde (deux en anonyme) : la priorité monte avec l'attente, une
     // image qui patiente dans le téléphone au lieu d'être envoyée perd ce temps-là
     private static final ExecutorService GEN_QUEUE = Executors.newFixedThreadPool(4);
+    private static final ExecutorService SPONT_QUEUE = Executors.newSingleThreadExecutor();
     private static final java.util.concurrent.Semaphore GEN_ANON = new java.util.concurrent.Semaphore(2, true);
     private static final java.util.Set<String> GEN_QUEUED = ConcurrentHashMap.newKeySet();
     private static final java.util.Set<String> GEN_CANCELLED = ConcurrentHashMap.newKeySet();
@@ -1101,7 +1102,9 @@ public class LeaBridge {
      */
     @JavascriptInterface
     public String hordePipelineStart(String specJson) {
-        final String id = "hpipe" + HTTP_SEQ.getAndIncrement();
+        // Numéro unique même après un redémarrage : « hpipe3 » repartait de 1 à chaque lancement, et un message spontané ou un
+        // résultat en attente pouvait recevoir la photo d'un AUTRE personnage.
+        final String id = "hpipe" + Long.toString(System.currentTimeMillis(), 36) + "_" + HTTP_SEQ.getAndIncrement();
         final JSONObject spec;
         try { spec = new JSONObject(specJson == null ? "{}" : specJson); }
         catch (Exception e) { return ""; }
@@ -1131,14 +1134,17 @@ public class LeaBridge {
         final boolean faceXl = spec.optBoolean("faceXl", hd); // visage en gros plan : SDXL aussi pour une image de la galerie
         final boolean anime = spec.optBoolean("anime", false); // illustration manga (récompense de niveau) : modèles anime SDXL, sans visage de référence
         final boolean animeNsfw = spec.optBoolean("nsfw", true); // classification réelle de la scène manga (compatibilité : true par défaut)
+        final boolean spont = "spont".equals(kind); // photo d'un message spontané : sa propre file, elle ne retarde jamais une image demandée
+        final int spontTry = spec.optInt("spontTry", 0);
         HTTP_JOBS.put(id, "pending:queued");
         GEN_QUEUED.add(id);
         GenService.begin(ctx, label);
-        GEN_QUEUE.execute(new Runnable() {
+        (spont ? SPONT_QUEUE : GEN_QUEUE).execute(new Runnable() {
             @Override public void run() {
                 String key = null;
                 boolean anonHeld = false;
                 try {
+                    if (spontTry > 0) Thread.sleep(4 * 60 * 1000L);
                     if (!registered) { GEN_ANON.acquireUninterruptibly(); anonHeld = true; }
                     GEN_QUEUED.remove(id);
                     if (GEN_CANCELLED.remove(id)) throw new java.io.IOException("Retirée de la file.");
@@ -1389,8 +1395,9 @@ public class LeaBridge {
                     res.put("provider", provider);
                     res.put("meta", metaOut);
                     HTTP_JOBS.put(id, "done:" + res.toString());
-                    if ("spont".equals(kind)) {
-                        Spont.onImageDone(ctx, id, key); // photo gardée pour le message spontané
+                    if (spont) {
+                        // Photo gardée pour le message prévu (ou déjà livré sans elle) ; sinon l'appli la rattache à l'ouverture
+                        if (!Spont.onImageDone(ctx, id, key, false)) inboxAdd(id, charId, kind, key, faceFixed, metaOut);
                     } else {
                         inboxAdd(id, charId, kind, key, faceFixed, metaOut);
                         // Duo manga : nombre de femmes retouchées d'après leur fiche, visible dans la notification
@@ -1402,8 +1409,17 @@ public class LeaBridge {
                     String message = String.valueOf(e.getMessage());
                     if (message.length() > 600) message = message.substring(0, 600);
                     HTTP_JOBS.put(id, "error:{\"error\":" + JSONObject.quote(message) + "}");
-                    if ("spont".equals(kind)) Spont.onImageDone(ctx, id, null);
-                    else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
+                    if (spont) {
+                        // Serveurs saturés ou réseau absent : le message ne part que dans plusieurs heures, la photo est retentée une fois.
+                        // Jamais après un refus ou une image censurée : la même demande n'est pas renvoyée.
+                        final boolean refused = hordeStop(e) || message.contains("filtre") || message.toLowerCase().contains("censur");
+                        String next = "";
+                        if (!refused && spontTry < 1 && Spont.waitsFor(ctx, id)) {
+                            try { next = hordePipelineStart(new JSONObject(spec.toString()).put("spontTry", spontTry + 1).toString()); } catch (Exception ignored) {}
+                        }
+                        if (next.isEmpty()) Spont.onImageDone(ctx, id, null, hordeStop(e));
+                        else Spont.moveJob(ctx, id, next);
+                    } else if (!message.startsWith("Retirée")) GenService.notifyFinished(ctx, id, charId, label, kind, null, message);
                 } finally {
                     HORDE_UNTIL.remove(); HORDE_PLAN_B.remove();
                     if (anonHeld) GEN_ANON.release();

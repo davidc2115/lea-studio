@@ -368,3 +368,21 @@ test("visage : posé seulement s'il se superpose à celui de l'image (échelle, 
   const fit = fs.readFileSync(R + "java/com/leastudio/app/FaceFit.java", "utf8");
   assert.match(fit, /m\[0\] < MIN \|\| Math\.abs\(m\[2\]\) > Math\.toRadians\(27\)/);
 });
+
+test("scène : cheveux, teint et silhouette inventés par le modèle de texte retirés, vêtements et gestes gardés", () => {
+  const n = ctx.leaSceneNoLooks;
+  for (const [a, b] of [["brunette woman with brown skin leaning against the counter, black hair falling on her shoulders", "woman leaning against the counter, hair falling on her shoulders"],
+    ["the blonde leans on the desk", "the woman leans on the desk"], ["brunette sitting on the sofa, long pink hair down", "woman sitting on the sofa, hair down"], ["tender, tanned skin", "tender"],
+    ["a young slim dark-skinned woman by the window", "a woman by the window"], ["warm light on her ebony skin", "warm light on her skin"], ["her long wavy, dark brown hair over one shoulder, green eyes sparkling", "her hair over one shoulder, eyes sparkling"]]) assert.equal(n(a), b);
+  for (const t of ["black skin-tight dress, black skinny jeans", "red and black lace bra, white shirt", "brown leather sofa, red curtains, golden light", "with eyes closed, lips parted", "dark wood bedroom, tan leather armchair", "black stockings, deep red nails", "sitting on the bed, one hand in her hair"]) assert.equal(n(t), t);
+});
+
+test("rousse, auburn ou blonde à peau mate ou foncée : couleur des cheveux redite ; peau claire : rien d'ajouté", () => {
+  const rare = ctx.leaRareHair, ppl = []; for (const c of all) for (const p of Array.isArray(c.duo) ? c.duo : [c]) if (p.physique) ppl.push(p);
+  const red = (p) => /roux|auburn|vénitien/i.test(p.physique.cheveux || ""), dark = (p) => /ébène|chocolat|caramel|brun doré/i.test(p.physique.peau || ""), fair = (p) => /claire|porcelaine|laiteuse/i.test(p.physique.peau || "") && !/mate|olive/i.test(p.physique.peau);
+  assert.ok(ppl.filter((p) => red(p) && dark(p)).length > 60);
+  for (const p of ppl) { if (red(p) && dark(p)) assert.ok(rare(p), p.name); if (fair(p) || /^(?:noir|brun|châtain)/i.test(p.physique.cheveux || "")) assert.equal(rare(p), null, p.name + " " + p.physique.cheveux + " " + p.physique.peau); }
+  const c = all.find((x) => x.id === "collegue_20"), t = ctx.leaCfPhotoText(c, { outfit: "a red dress", pose: "standing", place: "a kitchen" });
+  assert.match(t, /^[^.]*copper red/); assert.match(t, /her vivid copper orange-red hair colour is bright and obvious/); assert.match(t, /brown skin/);
+  assert.match(src, /for \(const k of \["outfitEn", "poseEn", "placeEn", "moodEn", "lightEn", "extra", "nudeOutfit"\]\)/);
+});

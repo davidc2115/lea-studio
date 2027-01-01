@@ -288,7 +288,8 @@ function adoptBackgroundResults() {
           let m = r.meta; if (typeof m === "string") { try { m = JSON.parse(m); } catch (_) { m = {}; } }
           if (window.leaSaveImgMeta) window.leaSaveImgMeta(r.galleryKey, Object.assign({}, m || {}, { faceFixed: !!r.faceFixed }));
         } catch (_) {}
-        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" || r.kind === "reward" });
+        persistImageToCharacter(String(r.charId), r.galleryKey, c, { noAutoCover: r.kind === "portrait" || r.kind === "reward" || r.kind === "spont" });
+        if (r.kind === "spont" && typeof spontPhotoAdopt === "function") spontPhotoAdopt(String(r.charId), r.jobId, r.galleryKey);
         if (r.kind === "scene" || r.kind === "reward") appendSceneImageToChat(String(r.charId), r.galleryKey);
         adopted++;
       }
@@ -316,6 +317,7 @@ window.leaOnAppResume = function () {
   try { adopted = adoptBackgroundResults(); } catch (_) {}
   try { window.leaOnImageRefined(); } catch (_) {}
   try { if (typeof adoptSpontaneous === "function") adopted += adoptSpontaneous(); } catch (_) {}
+  setTimeout(() => { try { if (typeof spontPhotoResume === "function") spontPhotoResume(); } catch (_) {} }, 1500);
   let req = null;
   try {
     const raw = window.LeaAndroid && window.LeaAndroid.consumeOpenRequest ? String(window.LeaAndroid.consumeOpenRequest() || "") : "";
@@ -2590,7 +2592,9 @@ function paintMessages() {
       const spont = m.spont ? (m.voice
         ? `<div class="msg-spont">🎙️ Note vocale <button type="button" class="msg-speak" data-x="speak" data-ts="${Number(m.ts) || 0}">▶ Écouter</button></div>`
         : '<div class="msg-spont">💌 Message spontané</div>') : "";
-      const pending = m.photoPending && !m.image ? '<div class="msg-spont">📷 Sa photo arrive… (AI Horde)</div>' : "";
+      const pending = m.image || !m.spont || !(m.photoPending || m.photoFailed) ? "" : m.photoFailed
+        ? `<div class="msg-spont">📷 Sa photo n’a pas pu se faire${m.photoRefused ? "" : ` <button type="button" class="msg-speak" data-x="spont-photo" data-ev="${escapeHtml(String(m.spontId || ""))}">↻ Réessayer</button>`}</div>`
+        : '<div class="msg-spont">📷 Sa photo arrive…</div>';
       return `<div class="msg-wrap" data-ts="${Number(m.ts) || 0}">${spont + img + text + pending + speak}</div>`;
     })
     .join("");
