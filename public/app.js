@@ -3499,7 +3499,7 @@ function renderSettings() {
       <div class="section">
         <h2>🔞 Photos de scène réalistes</h2>
         <label class="hint gen-check"><input type="checkbox" id="real-nudity"${localStorage.getItem("lea.realNudity") === "1" ? " checked" : ""} /> Nudité autorisée quand la scène l’est</label>
-        <p class="hint">Personnages seuls (pas les duos), du catalogue ou créés dans l’appli, 21 ans et plus (pas les personnages importés). Nudité seulement, jamais d’acte sexuel. AI Horde uniquement. Désactivé : rien ne change.</p>
+        <p class="hint">Personnages seuls (pas les duos), du catalogue ou créés dans l’appli, 25 ans et plus (pas les personnages importés) ; en dessous, la photo reste habillée. Nudité seulement, jamais d’acte sexuel. AI Horde uniquement. Désactivé : rien ne change.</p>
       </div>
       <div class="section" id="batch-section">${batchSectionHtml()}</div>
       <div class="section">
