@@ -971,9 +971,8 @@ const SPONT_FREQ = {
   normal: { h: 6, label: "Normal (~toutes les 6 h)" },
   souvent: { h: 2, label: "Souvent (~toutes les 2 h)" },
 };
-const SPONT_OUTFITS = ["lingerie", "lingerie", "nuit", "soiree", "plage"];
-const SPONT_PLACES = ["chambre", "hotel", "salon", "chambre"];
-const SPONT_EXTRA = "teasing photo she took for you, provocative sexy pose, biting her lip, looking straight at the camera";
+const SPONT_AUTO_PHOTOS = 2; // personnages qui écrivent d'eux-mêmes : photos préparées au plus à chaque départ
+const SPONT_PHOTO_TRIES = 3;
 
 function spontPrefs(id) { return Object.assign({ on: false, freq: "normal", photo: true }, xLoad("lea.spont." + id, {})); }
 function spontEnabledIds() {
@@ -1025,7 +1024,12 @@ async function prepareSpontFor(id, opts) {
   const c = findCharacterById(id);
   if (!c) throw new Error("Personnage introuvable.");
   if (!(Number(c.age) >= 18)) throw new Error("Réservé aux personnages majeurs.");
-  const prefs = Object.assign(spontPrefs(id), localStorage.getItem("lea.spont." + id) ? {} : { freq: "rare", photo: false });
+  const prefs = Object.assign(spontPrefs(id), localStorage.getItem("lea.spont." + id) ? {} : { freq: "rare", photo: !o.noPhoto });
+  const photo = !!prefs.photo && hordePipelineOk();
+  // Le message qui attendait est remplacé (la conversation a continué) : sa photo, prête ou en cours, sert au nouveau
+  const old = spontPending().find((x) => String(x.charId) === String(id));
+  const keep = photo && old && old.look && !old.imageFailed && (String(old.imageKey || "") || (old.imageJobId && spontJobAlive(old.imageJobId))) ? old : null;
+  const look = keep ? keep.look : photo && window.leaSpontLook ? window.leaSpontLook(c) : null;
   const msgs = chatOf(id);
   const basisTs = msgs.reduce((m, x) => Math.max(m, Number(x.ts) || 0), 0);
   const hours = SPONT_FREQ[prefs.freq] ? SPONT_FREQ[prefs.freq].h : 6;
@@ -1034,65 +1038,131 @@ async function prepareSpontFor(id, opts) {
   const st = Object.assign({}, loadSettings() || {});
   const res = await api("/api/spontaneous/compose", {
     method: "POST",
-    body: JSON.stringify({ character: promptCharacterPayload(c), settings: st, messages: msgs, hours: Math.round(hours * jitter), photo: !!prefs.photo }),
+    body: JSON.stringify({ character: promptCharacterPayload(c), settings: st, messages: msgs, hours: Math.round(hours * jitter), photo, photoFr: look ? look.fr : "" }),
   });
   if (!res || !res.text) throw new Error("Pas de texte généré.");
-  let imageJobId = "";
-  if (prefs.photo && hordePipelineOk()) {
-    try { imageJobId = (await spontPhotoEnqueue(c, st) || {}).jobId || ""; } catch (_) { imageJobId = ""; }
+  let imageJobId = keep ? String(keep.imageJobId || "") : "";
+  if (keep) {
+    if (!spontPending().some((x) => x.id === keep.id)) return { fireAt: 0, withPhoto: false }; // livré pendant ce temps
+  } else {
+    if (photo) { try { imageJobId = (await spontPhotoEnqueue(c, st, look) || {}).jobId || ""; } catch (_) { imageJobId = ""; } }
+    cancelSpontFor(id);
   }
-  cancelSpontFor(id);
   a.spontSchedule(JSON.stringify({
     id: "sp" + Date.now().toString(36) + "_" + id, charId: String(id), name: String(c.name || ""),
-    text: res.text, imageJobId, wantsPhoto: !!prefs.photo, imageKey: "", fireAt, basisTs, createdAt: Date.now(),
+    text: res.text, imageJobId, wantsPhoto: photo, look, imageKey: keep ? String(keep.imageKey || "") : "", fireAt, basisTs, createdAt: Date.now(),
   }));
   return { fireAt, withPhoto: !!imageJobId };
 }
 
-/** Photo d'un message spontané (même réglages au départ et pour la nouvelle tentative). */
-function spontPhotoEnqueue(c, stIn) {
+/** Ce travail d'image tourne-t-il encore (file d'attente comprise) ? */
+function spontJobAlive(jobId) {
+  const a = LA();
+  try { return !!(a && a.httpPostJsonPoll && jobId && String(a.httpPostJsonPoll(String(jobId)) || "").indexOf("pending") === 0); } catch (_) { return false; }
+}
+
+/** Photo d'un message spontané (mêmes réglages au départ et pour une nouvelle tentative). */
+function spontPhotoEnqueue(c, stIn, lookIn) {
   const st = Object.assign({}, stIn || loadSettings() || {});
   const key = typeof resolveHordeApiKey === "function" ? resolveHordeApiKey() : "";
   if (key) st.hordeApiKey = key;
+  const look = lookIn || window.leaSpontLook(c);
   return hordeEnqueue({
     character: Object.assign(promptCharacterPayload(c, "horde"), { adultConfirmed: true }),
-    settings: st, extra: SPONT_EXTRA, outfit: pick(SPONT_OUTFITS), place: pick(SPONT_PLACES),
-    pose: pick(["bretelle", "miroir", "penchee", "cambree", "lit", "decollete", "fesses", "mur"]), faceFix: true, kind: "spont",
+    settings: st, extra: look.extra, outfitEn: look.outfitEn, placeEn: look.placeEn, pose: look.pose, poseEn: look.poseEn, faceFix: true, kind: "spont",
   });
 }
 
-/**
- * Message livré sans sa photo (génération échouée, trop lente, ou appli fermée par Android) :
- * on la refait une fois à l'ouverture et on la rattache au message.
- */
-async function spontPhotoRetry(charId, eventId) {
-  const c = findCharacterById(charId);
-  if (!c || !hordePipelineOk()) return;
-  const patch = (fn) => {
-    const chat = state.character && String(state.character.id) === String(charId) && state.chat ? state.chat : xLoad("lea.chat." + charId, { messages: [] });
-    const m = (chat.messages || []).find((x) => String(x.spontId || "") === eventId);
-    if (!m) return;
+/** Conversation d'un personnage, modifiée puis enregistrée (ouverte à l'écran ou non). */
+function spontPatch(charId, match, fn) {
+  const open = state.character && String(state.character.id) === String(charId) && state.chat;
+  const chat = open ? state.chat : xLoad("lea.chat." + charId, { messages: [] });
+  const m = (chat.messages || []).find(match);
+  if (!m) return null;
+  if (fn) {
     fn(m);
     localStorage.setItem("lea.chat." + charId, JSON.stringify(chat));
-    if (state.view === "chat" && state.character && String(state.character.id) === String(charId)) { try { paintMessages(); } catch (_) {} }
-  };
-  try {
-    const q = await spontPhotoEnqueue(c);
-    const r = await hordeAwait(q);
+    if (open && state.view === "chat") { try { paintMessages(); } catch (_) {} }
+  }
+  return m;
+}
+/** Photo arrivée pendant que l'appli était fermée : rattachée au message qui l'attendait. */
+function spontPhotoAdopt(charId, jobId, key) {
+  return !!spontPatch(charId, (x) => x.spont && x.photoJob && String(x.photoJob) === String(jobId) && !x.image, (m) => { m.image = key; delete m.photoPending; delete m.photoJob; delete m.photoFailed; });
+}
+
+/**
+ * Message livré sans sa photo (génération échouée, trop lente, ou appli fermée par Android) : on suit celle qui tourne encore,
+ * sinon on la refait et on la rattache au message. Trois essais au plus, un par ouverture ; ensuite le bouton « Réessayer ».
+ */
+const spontBusy = new Set();
+async function spontPhotoRetry(charId, eventId) {
+  const c = findCharacterById(charId), busy = charId + "|" + eventId, match = (x) => String(x.spontId || "") === eventId;
+  if (!c || !hordePipelineOk() || spontBusy.has(busy)) return;
+  let m = spontPatch(charId, match);
+  if (!m || m.image) return;
+  spontBusy.add(busy);
+  const attach = (r) => {
     const img = r && (r.image || r.galleryKey);
     if (!img) throw new Error("pas d'image");
     const stored = persistGeneratedImage(charId, img);
     persistImageToCharacter(charId, stored, c, { noAutoCover: true });
-    patch((m) => { m.image = stored; delete m.photoPending; });
-  } catch (_) {
-    patch((m) => { delete m.photoPending; });
+    spontPatch(charId, match, (x) => { x.image = stored; delete x.photoPending; delete x.photoJob; delete x.photoFailed; });
+  };
+  try {
+    if (m.photoJob) {
+      try { attach(await hordeAwait({ jobId: m.photoJob })); return; } catch (_) {}
+      m = spontPatch(charId, match);
+      if (!m || m.image) return;
+    }
+    const q = await spontPhotoEnqueue(c, null, m.photoLook);
+    spontPatch(charId, match, (x) => { x.photoPending = true; delete x.photoFailed; x.photoTries = (Number(x.photoTries) || 0) + 1; x.photoJob = String((q && q.jobId) || ""); });
+    attach(await hordeAwait(q));
+  } catch (err) {
+    // Refus ou censure : jamais relancé tout seul. Règle d'âge, refus d'AI Horde, retrait : pas de bouton non plus.
+    const why = String((err && err.message) || err), filtered = /filtre|censur|AI Horde a refusé/i.test(why), stop = /csam|mineur|non conforme|^(?:AI Horde : )?Retirée/i.test(why) || (/filtre de sécurité/i.test(why) && !/censorship : nsfw/i.test(why));
+    spontPatch(charId, match, (x) => {
+      if (x.image) return;
+      delete x.photoJob; x.photoFailed = true;
+      if (filtered) delete x.photoLook;
+      if (stop) x.photoRefused = true;
+      if (filtered || stop || (Number(x.photoTries) || 0) >= SPONT_PHOTO_TRIES) delete x.photoPending;
+    });
+  } finally { spontBusy.delete(busy); }
+}
+/** À l'ouverture : photos encore attendues, dans toutes les conversations (3 jours au plus). */
+function spontPhotoResume() {
+  if (!hordePipelineOk()) return;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k || k.indexOf("lea.chat.") !== 0 || String(localStorage.getItem(k) || "").indexOf('"photoPending":true') < 0) continue;
+    const id = k.slice(9);
+    for (const m of chatOf(id)) {
+      if (!m || !m.photoPending || m.image || !m.spontId) continue;
+      if (Date.now() - (Number(m.ts) || 0) > 3 * 86400e3) { spontPatch(id, (x) => x === m || x.spontId === m.spontId, (x) => { delete x.photoPending; x.photoFailed = true; }); continue; }
+      spontPhotoRetry(id, String(m.spontId)).catch(() => {});
+    }
+  }
+}
+/** Message encore à venir dont la photo a échoué : elle est refaite avant l'heure prévue. */
+async function spontPhotosAhead() {
+  if (!hordePipelineOk()) return;
+  for (const p of spontPending()) {
+    if (!p.wantsPhoto || !p.imageFailed || p.imageRefused || p.imageKey || (Number(p.photoTries) || 0) >= SPONT_PHOTO_TRIES - 1 || Number(p.fireAt) - Date.now() < 30 * 60 * 1000) continue;
+    const c = findCharacterById(p.charId);
+    if (!c) continue;
+    try {
+      const q = await spontPhotoEnqueue(c, null, p.look);
+      if (q && q.jobId && spontPending().some((x) => x.id === p.id)) LA().spontSchedule(JSON.stringify(Object.assign({}, p, { imageJobId: q.jobId, imageFailed: false, photoTries: (Number(p.photoTries) || 0) + 1 })));
+    } catch (_) {}
   }
 }
 
 /** Quand tu quittes l'appli : prépare les messages des personnages activés (sans gaspiller la file d'images). */
 async function prepareSpontaneous() {
+  if (!LA() || !LA().spontSchedule) return;
   const ids = spontEnabledIds();
-  if (!ids.length || !LA() || !LA().spontSchedule) return;
+  if (!ids.length) return;
   // Messages déjà livrés mais pas encore ajoutés : on les ajoute d'abord, pour en tenir compte ci-dessous
   try { adoptSpontaneous(); } catch (_) {}
   const pending = spontPending();
@@ -1112,10 +1182,19 @@ async function prepareSpontaneous() {
     // Conversation inchangée : on garde. Changée : on refait, au plus toutes les 15 min.
     return Number(p.basisTs) !== basis && Date.now() - Number(p.createdAt || 0) > 15 * 60 * 1000;
   });
-  if (!todo.length) return;
+  const redo = pending.some((p) => p.wantsPhoto && p.imageFailed && !p.imageRefused && !p.imageKey);
+  if (!todo.length && !redo) return;
+  // Conversations les plus récentes d'abord ; une photo aussi pour celles qui écrivent d'elles-mêmes, les deux premières seulement
+  const lastTs = (id) => chatOf(id).reduce((mx, x) => Math.max(mx, Number(x.ts) || 0), 0);
+  todo.sort((x, y) => lastTs(y) - lastTs(x));
+  let autoPhotos = 0;
   bgBegin("💌 Préparation d’un message…");
   try {
-    for (const id of todo) { try { await prepareSpontFor(id); } catch (_) {} }
+    for (const id of todo) {
+      const auto = !localStorage.getItem("lea.spont." + id);
+      try { await prepareSpontFor(id, auto ? { noPhoto: ++autoPhotos > SPONT_AUTO_PHOTOS } : {}); } catch (_) {}
+    }
+    await spontPhotosAhead();
   } finally { bgEnd(); }
 }
 
@@ -1144,8 +1223,9 @@ function adoptSpontaneous() {
       // Une fois sur trois, le message arrive comme une note vocale (lue avec la voix du personnage)
       if (!img && (Number(d.firedAt) || 0) % 3 === 0) msg.voice = true;
       if (img.indexOf("gallery:") === 0) msg.image = img;
-      const needPhoto = !msg.image && (d.wantsPhoto || String(d.imageJobId || ""));
-      if (needPhoto) { msg.photoPending = true; delete msg.voice; }
+      // Image refusée ou annulée : pas de nouvel essai tout seul ; sinon la photo est suivie ou refaite (spontPhotoResume)
+      const needPhoto = !msg.image && !d.imageRefused && (d.wantsPhoto || String(d.imageJobId || ""));
+      if (needPhoto) { msg.photoPending = true; delete msg.voice; if (d.look) msg.photoLook = d.look; if (d.imageJobId && !d.imageFailed) msg.photoJob = String(d.imageJobId); }
       // Jamais deux fois le même message, ni un second message spontané tant que tu n'as pas répondu au premier
       const refuse = (list) => {
         const lastUserTs = list.filter((m) => m.role === "user").reduce((mx, m) => Math.max(mx, Number(m.ts) || 0), 0);
@@ -1174,10 +1254,6 @@ function adoptSpontaneous() {
       n++;
     } catch (_) {}
     try { a.spontAck(d.id); } catch (_) {}
-    try {
-      const eid = String(d.id || ("spont-" + d.charId + "-" + (Number(d.firedAt) || 0)));
-      if (!String(d.imageKey || "").startsWith("gallery:") && (d.wantsPhoto || String(d.imageJobId || ""))) setTimeout(() => spontPhotoRetry(String(d.charId), eid), 1500);
-    } catch (_) {}
   }
   return n;
 }
@@ -1185,18 +1261,20 @@ function adoptSpontaneous() {
 function openSpontSheet(c) {
   const id = String(c.id);
   const p = spontPrefs(id);
+  // Niveau « Proche » : elle écrit déjà d'elle-même, la case le montre
+  if (!localStorage.getItem("lea.spont." + id) && spontEnabledIds().indexOf(id) >= 0) { p.on = true; p.freq = "rare"; }
   const pending = spontPending().find((x) => String(x.charId) === id);
   const first = String(c.name || "").split(/\s+/)[0];
   const android = !!(LA() && LA().spontSchedule);
   openSheet("xs-spont", `
     <h2>💌 Messages spontanés de ${escapeHtml(first)}</h2>
-    <p class="hint">Quand tu quittes l’appli, ${escapeHtml(first)} prépare un SMS dans la suite de votre histoire, avec une photo sexy mais jamais explicite, et te l’envoie plus tard en notification. Rien entre minuit et 8 h.</p>
+    <p class="hint">Quand tu quittes l’appli, ${escapeHtml(first)} prépare un SMS dans la suite de votre histoire, avec une photo d’elle (habillée, pour que les générateurs l’acceptent), et te l’envoie plus tard en notification. Rien entre minuit et 8 h.</p>
     ${android ? "" : '<p class="hint"><strong>Disponible seulement dans l’appli Android.</strong></p>'}
     <label class="xs-switch"><input type="checkbox" id="xs-spont-on"${p.on ? " checked" : ""} /> Activer</label>
     <div class="xs-chips" id="xs-spont-freq">${Object.keys(SPONT_FREQ).map((k) =>
       `<button type="button" class="dsc-chip${p.freq === k ? " is-on" : ""}" data-freq="${k}">${escapeHtml(SPONT_FREQ[k].label)}</button>`).join("")}</div>
-    <label class="xs-switch"><input type="checkbox" id="xs-spont-photo"${p.photo ? " checked" : ""} /> Avec une photo (AI Horde)</label>
-    <p class="hint">${pending ? "📬 Prochain message prévu vers " + new Date(Number(pending.fireAt)).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) + (pending.imageJobId ? (pending.imageKey ? " · photo prête" : " · photo en préparation") : "") + "." : "Aucun message prévu pour l’instant : il sera préparé quand tu quitteras l’appli (conversation déjà commencée)."}</p>
+    <label class="xs-switch"><input type="checkbox" id="xs-spont-photo"${p.photo ? " checked" : ""} /> Avec une photo</label>
+    <p class="hint">${pending ? "📬 Prochain message prévu vers " + new Date(Number(pending.fireAt)).toLocaleString("fr-FR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) + (pending.imageJobId ? (pending.imageKey ? " · photo prête" : pending.imageFailed ? " · photo à refaire" : " · photo en préparation") : "") + "." : "Aucun message prévu pour l’instant : il sera préparé quand tu quitteras l’appli (conversation déjà commencée)."}</p>
     <div class="btn-row">
       <button type="button" class="btn btn-secondary" data-x="spont-test"${android ? "" : " disabled"}>⚡ Essai (dans ~1 min)</button>
       <button type="button" class="btn btn-secondary" data-x="sheet-close" data-target="xs-spont">Fermer</button>
@@ -1462,6 +1540,12 @@ document.addEventListener("click", (e) => {
     return;
   }
   if (x === "spont-sheet" && c) { openSpontSheet(c); return; }
+  if (x === "spont-photo" && c) {
+    const ev = String(b.dataset.ev || "");
+    spontPatch(c.id, (m) => String(m.spontId || "") === ev, (m) => { m.photoPending = true; m.photoTries = 0; delete m.photoFailed; });
+    spontPhotoRetry(String(c.id), ev).catch(() => {});
+    return;
+  }
   if (x === "spont-test" && c) {
     const el = document.getElementById("xs-spont-status");
     const prefs = spontPrefs(String(c.id));
@@ -1505,6 +1589,7 @@ document.addEventListener("visibilitychange", () => {
     try { maybeAutoBackup(); } catch (_) {}
   } else if (document.visibilityState === "visible") {
     try { if (window.__leaBooted && adoptSpontaneous() && state.view === "chat") paintMessages(); } catch (_) {}
+    setTimeout(() => { try { if (window.__leaBooted) spontPhotoResume(); } catch (_) {} }, 1500);
   }
 });
 
