@@ -65,7 +65,7 @@ test("Cloudflare : le corps et la poitrine de la fiche d'abord, une seule fois, 
   assert.ok(solo.length > 2300);
   for (const c of solo) {
     const p = cf(c, { outfitEn: "red wool dress", poseEn: "sitting on the sofa, legs crossed", placeEn: "quiet library" }), who = ctx.leaCfPerson(c), ph = c.physique, id = c.name + " : " + p;
-    assert.ok(p.startsWith("Full-length photograph, head to shoes, of a" + (/^(?:8|18)/.test(who.age) ? "n" : "") + " " + who.age + "-year-old "), id); assert.match(p, /^[^.]+adult woman(?: with [^.]+)?\. /, id); assert.ok(who.age >= 18, id);
+    assert.ok(p.startsWith("Full-length photograph, head to shoes, of a" + (/^(?:8|18)/.test(ctx.leaPhotoAge(who)) ? "n" : "") + " " + ctx.leaPhotoAge(who) + "-year-old "), id); assert.match(p, /^[^.]+adult woman(?: with [^.]+)?\. /, id); assert.ok(who.age >= 18, id);
     assert.equal(who.morph, ph.morph, id); assert.equal(who.cup, ph.bonnet, id);
     assert.ok(p.indexOf(who.body) > 0 && p.indexOf(who.body) < 260, id); assert.equal(p.indexOf(who.bust), p.indexOf(who.body) + who.body.length + 2, id); assert.ok(p.indexOf(who.bust) + who.bust.length < 740, id);
     assert.equal((p.match(/(?:breasts are|chest is|bust is (?:full|very|huge|enormous|gigantic))\b/g) || []).length, 1, id);
@@ -414,4 +414,12 @@ test("photo de scène : elle seule, jamais le corps ni les vêtements du joueur 
   assert.equal(f({ poseEn: "man standing shirtless in front of the bed, she leans on the door" }).poseEn, "she leans on the door");
   for (const p of ["sitting on his lap, looking at him", "standing in front of him, her hands on his bare chest", "leaning against the door, smiling"]) assert.equal(f({ poseEn: p }).poseEn, p);
   assert.match(src, /male body, male chest, shirtless man, masculine body, beard:1\.25/); assert.match(src, /outfit and pose describe the WOMAN only/);
+});
+
+test("moins de 25 ans : photo habillée dite « 25 ans » et tenue de ville, mais les limites d'âge gardent le vrai âge", () => {
+  const A = ctx.leaPhotoAge; for (const [a, b] of [[18, 25], [21, 25], [24, 25], [25, 25], [31, 31], [58, 58]]) assert.equal(A({ age: a }), b);
+  assert.equal(A({ age: 22 }, true), 22);
+  const c = all.find((x) => x.id === "rp400_241"), t = ctx.leaCfPhotoText(c, { outfit: "a green dress", pose: "standing", place: "a kitchen" }); assert.match(t, /25-year-old/); assert.equal(c.age, 22);
+  ctx.localStorage.setItem("lea.realNudity", "1"); assert.equal(ctx.leaRealNudityOk(c), false); assert.equal(ctx.leaRealNudityOk(ctx.leaPhotoLooks(c)), false); ctx.localStorage.removeItem("lea.realNudity");
+  assert.match(src, /\(parseInt\(c\.age, 10\) \|\| 25\) < 25 \? CF_OUTFITS : outfits/);
 });
