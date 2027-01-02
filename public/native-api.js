@@ -1370,7 +1370,7 @@
     // « dos nu », « épaules nues », « pieds nus »… ne sont pas de la nudité (une robe de bal dos nu
     // donnait un peignoir). Seule une vraie nudité est remplacée par une tenue suggestive couverte.
     const tBody = t.replace(/\b(dos|[ée]paules?|bras|jambes?|pieds?|cou|nuque|cuisses?|mains?|t[eê]te)\s+nu(e|s|es)?\b/g, "$1 bare");
-    if (/\bnue?s?\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(tBody)) return "black lace lingerie under a sheer open robe, bare legs";
+    if (/\bnue?s?\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(tBody)) return "a long silk robe tied at the waist";
     t = tBody.replace(/\bdos bare\b/g, "backless").replace(/\b[ée]paules? bare\b/g, "bare shoulders").replace(/\bjambes? bare\b/g, "bare legs").replace(/\bpieds? bare\b/g, "barefoot");
     const pairs = [
       [/robe de bal/g, "ball gown"], [/robe longue/g, "long gown"], [/robe fourreau/g, "sheath dress"], [/robe de cocktail/g, "cocktail dress"],
@@ -1497,7 +1497,31 @@
   window.leaPose = { now: poseNow, alone: poseAlone, arms: poseTwoArms };
   /** Description de scène remise d'aplomb avant l'image : posture nommée en premier (« leaning back against sofa cushion »
    *  était dessinée debout), vêtement tombé retiré de la tenue, sous-vêtements quand la robe est enlevée, lieu sans personne. */
+  /**
+   * Seulement elle : la photo ne montre qu'une femme. « shirtless, black jeans », « his bare chest », « David stands bare-chested » décrivaient
+   * le joueur, et le générateur dessinait un torse d'homme sur lequel le visage du personnage était ensuite collé (Lyna Hebert, 02/01).
+   * { text, him } : le texte sans lui ; him : on y parlait de son corps ou de ses vêtements à lui.
+   */
+  function onlyHer(text, what, man) {
+    const M = "(?:he|him|(?:the |a |another )?(?:man|guy|boyfriend|partner|player|viewer)" + (man ? "|" + String(man).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "") + ")", BODY = /\b(?:shirtless|bare[- ]chest(?:ed)?|(?:bare|naked|muscular|hairy|male|broad) (?:chest|torso|pecs)|male (?:body|torso)|boxers?(?: briefs)?|beard|stubble)\b/i;
+    const HIS = new RegExp("^(?:and |while |with |as )?(?:" + M + "(?:'s)?|his)\\b", "i"), WORN = /\b(?:only|nothing but|just|in|wearing|wears) his ((?:\w+ )?(?:shirt|t-shirt|sweater|hoodie|jacket|coat))\b/i; let him = false;
+    const S = String(text || "").replace(/\b(?:and|while|as) (?=(?:he|his|the man)\b)/gi, ", ").split(/\s*[,;.]\s*/).filter(Boolean), out = [];
+    for (let z of S) {
+      // « wearing nothing but his shirt » : là, c'est bien elle qui la porte
+      if (what === "outfit" && WORN.test(z)) { out.push(z.replace(WORN, "an oversized men's $1").replace(/^wearing /i, "")); continue; }
+      if (HIS.test(z) || BODY.test(z) && !/\b(?:her|she)\b/i.test(z.replace(/\b(?:on|against|over|across) (?:his|the).*$/i, "")) || what === "outfit" && new RegExp("\\b(?:his|" + M + ")\\b", "i").test(z)) { him = true; continue; }
+      out.push(z);
+    }
+    return { text: out.join(", "), him };
+  }
   function fixSceneDesc(d, messages, charId) {
+    d = Object.assign({}, d);
+    { let man = ""; try { man = String((settings() || {}).userName || "").trim(); } catch (_) {} if (man.length < 3) man = "";
+      const o = onlyHer(d.outfitEn, "outfit", man), FEM = /\b(?:dress|skirt|blouse|bra|bralette|panties|lingerie|camisole|nightie|nightgown|gown|robe|corset|bodysuit|stockings|heels|towel|top|cardigan|sweater|sundress|swimsuit|bikini|leggings|tights|shirt|t-shirt|kimono)\b/i;
+      // « shirtless, black jeans » : le jean est à lui aussi ; seule une tenue de femme reste, sinon celle que la conversation a retenue
+      d.outfitEn = o.him ? o.text.split(/\s*,\s*/).filter((z) => FEM.test(z)).join(", ") : o.text;
+      if (/\b(?:jeans|trousers|pants|shorts|skirt)\b/i.test(d.outfitEn) && !/\b(?:top|blouse|shirt|t-shirt|sweater|cardigan|dress|bra|bralette|bodysuit|corset|camisole|jacket|hoodie|pullover|lingerie|swimsuit|towel|robe|turtleneck|tank)\b/i.test(d.outfitEn)) d.outfitEn += ", fitted top";
+      d.poseEn = onlyHer(d.poseEn, "pose", man).text; }
     const segs = (t) => String(t || "").replace(/[.;]+/g, ",").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
     const list = (Array.isArray(messages) ? messages : []).map((m) => stripNotes(String((m && m.content) || "")).toLowerCase());
     const recent = list.slice(-6).join("\n"), now = list.slice(-2).join("\n");
@@ -1555,7 +1579,7 @@
       "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
       "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
       "Set pov to true if the man is physically with her in the moment. " +
-      "Never write unknown, unclear or unspecified: if the messages do not name her clothes, use the memory outfit (only HER garments, never the man's). place is a real location (kitchen, bedroom, living room…), never only a light. The memory place note may contain an old body position: take positions only from the >>> lines. " +
+      "Never write unknown, unclear or unspecified: if the messages do not name her clothes, use the memory outfit (only HER garments, never the man's). outfit and pose describe the WOMAN only: he is not in the photo, so never write what HE wears or how HIS body looks (shirtless, bare chest, his jeans). place is a real location (kitchen, bedroom, living room…), never only a light. The memory place note may contain an old body position: take positions only from the >>> lines. " +
       "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 30 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     let stLine = ""; try { stLine = etatSceneLine(st.charId); } catch (_) {}
     const user = stLine + "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
@@ -3284,6 +3308,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     if (ch.outfitEn) outfit = sanitizeForHordePrompt(String(ch.outfitEn)).slice(0, 160); // séance photo : même tenue exacte
     else if (memOutfit) outfit = memOutfit;
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
+    // Scène dont la tenue n'est pas connue : une tenue de ville, la sienne si sa fiche en a (un maillot de bain sortait dans une chambre)
+    else if (ch.scene && !forCloudflare) { const own = ownOutfits.filter((o) => !/bikini|swimsuit|lingerie|towel|babydoll|bodysuit|apron|sports bra|unbutton|underneath|robe|wet |soaked|tiny|micro|sheer|mesh|latex|corset|crop/i.test(o)); outfit = pickPromptVariant(own.length ? own : CF_OUTFITS, variantKey + ".scene.o", 1); }
     // Personnage à style (geek, gothique, extravagante, ultra sexy) : ses propres tenues, jamais la liste générale
     else if (c.style && ownOutfits.length) {
       // Photo réaliste toujours habillée : les tenues de scène trop dénudées (bikini, lingerie, serviette, blouse
@@ -3576,6 +3602,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
       // (à 37 ans, « wrinkles, aged face » exclus rendait un visage de 25 ans)
+      "(male body, male chest, shirtless man, masculine body, beard:1.25)",
       age < 30 || (!o.plainBust && age < 40) ? "elderly, old woman, deep wrinkles" : age < 40 ? "elderly, old woman" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
@@ -4786,7 +4813,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     throw new Error("NVIDIA images : " + (lastDetail ? "détail " + lastDetail + " — " : "") + ([...new Set(errs)].join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
-  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
+  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, onlyHer, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
   /** Photo rendue sur un fond de studio uni alors qu'un décor était décrit : refaite une fois, décor en première phrase. */
   function cfDecorAgain(prompt) { const m = String(prompt || "").match(/The photo is taken [^.]+\./); return m ? m[0] + " " + String(prompt).replace(m[0] + " ", "") : ""; }
   function cfPlain1(key) { try { return !!(window.LeaAndroid && typeof window.LeaAndroid.plainBackdrop === "function" && window.LeaAndroid.plainBackdrop(String(key))); } catch (_) { return false; } }

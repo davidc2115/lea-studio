@@ -402,3 +402,16 @@ test("photo réaliste nue : option activée et 25 ans au moins (22 ans avait ren
   for (const c of all) { const ok = ctx.leaRealNudityOk(c); if (ok) n++; if (ok) assert.ok(Number(c.age) >= 25 && !c.duo, c.id); }
   assert.ok(n > 500); ctx.localStorage.removeItem("lea.realNudity"); assert.equal(all.some((c) => ctx.leaRealNudityOk(c)), false);
 });
+
+test("photo de scène : elle seule, jamais le corps ni les vêtements du joueur (torse d'homme avec le visage de Lyna, 02/01)", () => {
+  const f = (d) => ctx.__leaImg.fixSceneDesc(Object.assign({ outfitEn: "", poseEn: "", placeEn: "bedroom", intensity: 1, pov: true }, d), [{ role: "user", content: "je retire ma chemise" }], "zz");
+  assert.equal(f({ outfitEn: "shirtless, black jeans" }).outfitEn, ""); assert.equal(f({ outfitEn: "his black jeans, bare chest" }).outfitEn, "");
+  assert.equal(f({ outfitEn: "burgundy knit dress; he is shirtless in black jeans" }).outfitEn, "burgundy knit dress");
+  assert.equal(f({ outfitEn: "red dress and he wears a white shirt" }).outfitEn, "red dress");
+  assert.equal(f({ outfitEn: "wearing nothing but his shirt" }).outfitEn, "an oversized men's shirt");
+  assert.equal(f({ outfitEn: "black jeans, bare shoulders" }).outfitEn, "black jeans, bare shoulders, fitted top");
+  for (const o of ["black lace bra, denim skirt", "white blouse, pencil skirt, heels", "green silk dress"]) assert.equal(f({ outfitEn: o }).outfitEn, o);
+  assert.equal(f({ poseEn: "man standing shirtless in front of the bed, she leans on the door" }).poseEn, "she leans on the door");
+  for (const p of ["sitting on his lap, looking at him", "standing in front of him, her hands on his bare chest", "leaning against the door, smiling"]) assert.equal(f({ poseEn: p }).poseEn, p);
+  assert.match(src, /male body, male chest, shirtless man, masculine body, beard:1\.25/); assert.match(src, /outfit and pose describe the WOMAN only/);
+});
