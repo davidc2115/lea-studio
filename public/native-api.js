@@ -728,7 +728,7 @@
       // « visibly full midsection, broad waist » donnait un gros ventre et une poitrine noyée ; très ronde = BBW dont la
       // poitrine et les hanches restent les parties les plus larges (rendu jugé juste par l'utilisateur)
       tres_ronde: { label: "very round plus-size figure, curvy BBW: enormous heavy bust, soft full arms, softly rounded tummy (bust and hips stay wider than the belly), very wide hips, big round buttocks and very thick thighs", shoulder: 110, waist: 90, hips: 148, thighs: 118 },
-      compacte: { label: "compact petite frame, short balanced proportions, softly rounded hips and thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
+      compacte: { label: "short stocky solid build, thick waist, broad hips, full strong thighs", shoulder: 90, waist: 70, hips: 112, thighs: 92 },
     };
     const shape = Object.assign({}, profiles[morph] || profiles.equilibree);
     const rawHeight = Number.parseInt(ph.taille_cm || char.taille_cm, 10) || 0;
@@ -1370,7 +1370,7 @@
     // « dos nu », « épaules nues », « pieds nus »… ne sont pas de la nudité (une robe de bal dos nu
     // donnait un peignoir). Seule une vraie nudité est remplacée par une tenue suggestive couverte.
     const tBody = t.replace(/\b(dos|[ée]paules?|bras|jambes?|pieds?|cou|nuque|cuisses?|mains?|t[eê]te)\s+nu(e|s|es)?\b/g, "$1 bare");
-    if (/\bnue?s?\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(tBody)) return "black lace lingerie under a sheer open robe, bare legs";
+    if (/\bnue?s?\b|naked|nude|seins nus|poitrine nue|topless|sans rien/.test(tBody)) return "a long silk robe tied at the waist";
     t = tBody.replace(/\bdos bare\b/g, "backless").replace(/\b[ée]paules? bare\b/g, "bare shoulders").replace(/\bjambes? bare\b/g, "bare legs").replace(/\bpieds? bare\b/g, "barefoot");
     const pairs = [
       [/robe de bal/g, "ball gown"], [/robe longue/g, "long gown"], [/robe fourreau/g, "sheath dress"], [/robe de cocktail/g, "cocktail dress"],
@@ -1497,7 +1497,31 @@
   window.leaPose = { now: poseNow, alone: poseAlone, arms: poseTwoArms };
   /** Description de scène remise d'aplomb avant l'image : posture nommée en premier (« leaning back against sofa cushion »
    *  était dessinée debout), vêtement tombé retiré de la tenue, sous-vêtements quand la robe est enlevée, lieu sans personne. */
+  /**
+   * Seulement elle : la photo ne montre qu'une femme. « shirtless, black jeans », « his bare chest », « David stands bare-chested » décrivaient
+   * le joueur, et le générateur dessinait un torse d'homme sur lequel le visage du personnage était ensuite collé (Lyna Hebert, 02/01).
+   * { text, him } : le texte sans lui ; him : on y parlait de son corps ou de ses vêtements à lui.
+   */
+  function onlyHer(text, what, man) {
+    const M = "(?:he|him|(?:the |a |another )?(?:man|guy|boyfriend|partner|player|viewer)" + (man ? "|" + String(man).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "") + ")", BODY = /\b(?:shirtless|bare[- ]chest(?:ed)?|(?:bare|naked|muscular|hairy|male|broad) (?:chest|torso|pecs)|male (?:body|torso)|boxers?(?: briefs)?|beard|stubble)\b/i;
+    const HIS = new RegExp("^(?:and |while |with |as )?(?:" + M + "(?:'s)?|his)\\b", "i"), WORN = /\b(?:only|nothing but|just|in|wearing|wears) his ((?:\w+ )?(?:shirt|t-shirt|sweater|hoodie|jacket|coat))\b/i; let him = false;
+    const S = String(text || "").replace(/\b(?:and|while|as) (?=(?:he|his|the man)\b)/gi, ", ").split(/\s*[,;.]\s*/).filter(Boolean), out = [];
+    for (let z of S) {
+      // « wearing nothing but his shirt » : là, c'est bien elle qui la porte
+      if (what === "outfit" && WORN.test(z)) { out.push(z.replace(WORN, "an oversized men's $1").replace(/^wearing /i, "")); continue; }
+      if (HIS.test(z) || BODY.test(z) && !/\b(?:her|she)\b/i.test(z.replace(/\b(?:on|against|over|across) (?:his|the).*$/i, "")) || what === "outfit" && new RegExp("\\b(?:his|" + M + ")\\b", "i").test(z)) { him = true; continue; }
+      out.push(z);
+    }
+    return { text: out.join(", "), him };
+  }
   function fixSceneDesc(d, messages, charId) {
+    d = Object.assign({}, d);
+    { let man = ""; try { man = String((settings() || {}).userName || "").trim(); } catch (_) {} if (man.length < 3) man = "";
+      const o = onlyHer(d.outfitEn, "outfit", man), FEM = /\b(?:dress|skirt|blouse|bra|bralette|panties|lingerie|camisole|nightie|nightgown|gown|robe|corset|bodysuit|stockings|heels|towel|top|cardigan|sweater|sundress|swimsuit|bikini|leggings|tights|shirt|t-shirt|kimono)\b/i;
+      // « shirtless, black jeans » : le jean est à lui aussi ; seule une tenue de femme reste, sinon celle que la conversation a retenue
+      d.outfitEn = o.him ? o.text.split(/\s*,\s*/).filter((z) => FEM.test(z)).join(", ") : o.text;
+      if (/\b(?:jeans|trousers|pants|shorts|skirt)\b/i.test(d.outfitEn) && !/\b(?:top|blouse|shirt|t-shirt|sweater|cardigan|dress|bra|bralette|bodysuit|corset|camisole|jacket|hoodie|pullover|lingerie|swimsuit|towel|robe|turtleneck|tank)\b/i.test(d.outfitEn)) d.outfitEn += ", fitted top";
+      d.poseEn = onlyHer(d.poseEn, "pose", man).text; }
     const segs = (t) => String(t || "").replace(/[.;]+/g, ",").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean);
     const list = (Array.isArray(messages) ? messages : []).map((m) => stripNotes(String((m && m.content) || "")).toLowerCase());
     const recent = list.slice(-6).join("\n"), now = list.slice(-2).join("\n");
@@ -1555,7 +1579,7 @@
       "The photo is taken from the man's point of view (he holds the camera, she looks at him): write the pose as seen by him (e.g. kneeling on the bed facing the viewer, leaning toward the viewer). " +
       "Rate how charged the moment is: intensity 0 = neutral, 1 = flirting, 2 = intimate / sensual, 3 = sexual (the photo still stays clothed and non-explicit). " +
       "Set pov to true if the man is physically with her in the moment. " +
-      "Never write unknown, unclear or unspecified: if the messages do not name her clothes, use the memory outfit (only HER garments, never the man's). place is a real location (kitchen, bedroom, living room…), never only a light. The memory place note may contain an old body position: take positions only from the >>> lines. " +
+      "Never write unknown, unclear or unspecified: if the messages do not name her clothes, use the memory outfit (only HER garments, never the man's). outfit and pose describe the WOMAN only: he is not in the photo, so never write what HE wears or how HIS body looks (shirtless, bare chest, his jeans). place is a real location (kitchen, bedroom, living room…), never only a light. The memory place note may contain an old body position: take positions only from the >>> lines. " +
       "Answer ONLY with JSON: {\"outfit\": \"max 25 words\", \"place\": \"max 15 words\", \"pose\": \"max 30 words\", \"expression\": \"max 8 words\", \"light\": \"max 8 words\", \"intensity\": 0, \"pov\": true}";
     let stLine = ""; try { stLine = etatSceneLine(st.charId); } catch (_) {}
     const user = stLine + "Memory — outfit: " + String(mem && mem.wardrobe || "?") + " | place: " + String(mem && mem.scene || "?") + "\n\nLatest messages:\n" + recent;
@@ -1654,7 +1678,7 @@
     const MORPH_TAGS = { tres_mince: "slim, slender", mince: "slim", elancee: "tall, slender", athletique: "toned, athletic", musclee: "muscular female, toned",
       equilibree: "", sablier: "curvy, hourglass figure, wide hips, narrow waist", pulpeuse: "curvy, voluptuous, wide hips, thick thighs",
       poire: "wide hips, thick thighs, pear-shaped", genereuse: "curvy, voluptuous, plump, wide hips, thick thighs, soft belly", ronde: "plump, chubby, thick thighs, soft belly",
-      tres_ronde: "plump, fat, chubby, bbw, plus-size woman, thick thighs, wide hips, soft belly, thick arms, big ass", compacte: "petite, curvy" };
+      tres_ronde: "plump, fat, chubby, bbw, plus-size woman, thick thighs, wide hips, soft belly, thick arms, big ass", compacte: "curvy, stocky build, wide hips" };
     if (MORPH_TAGS[morph]) t.push(MORPH_TAGS[morph]);
     const cup = String(ph.bonnet || "").toUpperCase();
     // « gigantic breasts » (G à J) donnait des poitrines caricaturales plus grosses que le torse sur les modèles manga
@@ -1672,10 +1696,22 @@
   /** Fiche avec une seule coiffure, pour les générateurs d'images (la fiche affichée ne change pas). */
   function charOneHair(c) {
     // « golden copper skin » juste à côté de « deep black hair » : le cuivre passait dans les cheveux ; même teint dit autrement
-    const skin = (t) => String(t || "").replace(/\b(golden )?copper(?:y)? (skin|complexion)\b/gi, "golden bronze $2");
+    // « petite » dessine une silhouette d'adolescente : seule la taille est dite
+    const skin = (t) => String(t || "").replace(/\b(golden )?copper(?:y)? (skin|complexion)\b/gi, "golden bronze $2").replace(/\bpetite, (?=short height)/gi, "").replace(/\bpetite\b/gi, "short");
     const one = (p) => p && p.physique && p.physique.prompt_en ? Object.assign({}, p, { physique: Object.assign({}, p.physique, { prompt_en: skin(oneHair(p.physique.prompt_en)) }) }, p.looks_en ? { looks_en: skin(p.looks_en) } : {}) : p;
     return !c ? c : Array.isArray(c.duo) ? Object.assign({}, one(c), { duo: c.duo.map(one) }) : one(c);
   }
+  /**
+   * Fiche relue pour les PHOTOS (AI Horde, Cloudflare, NVIDIA, local). Essais du 01/01 sur AlbedoBase XL, même graine :
+   * « auburn hair, in a high ponytail » sortait noir en chignon serré (queue de cheval vue de face) ; « deep auburn red » et une
+   * queue de cheval visible rendent la couleur et la longueur. « floral shoulder tattoo » fleurissait la robe.
+   */
+  function photoLooks(c) {
+    const t = (x) => String(x || "").replace(/(?<!chestnut |deep )\bauburn (?=\S)(?!red\b)/gi, "deep auburn red ").replace(/\bin a high ponytail\b/gi, "in a loose ponytail falling over one shoulder").replace(/\bsmall floral shoulder tattoo\b/gi, "small discreet shoulder tattoo");
+    const one = (p) => p && p.physique && p.physique.prompt_en ? Object.assign({}, p, { physique: Object.assign({}, p.physique, { prompt_en: t(p.physique.prompt_en) }) }, p.looks_en ? { looks_en: t(p.looks_en) } : {}) : p;
+    return !c ? c : Array.isArray(c.duo) ? Object.assign({}, one(c), { duo: c.duo.map(one) }) : one(c);
+  }
+  window.leaPhotoLooks = photoLooks;
   window.leaAnimeTraits = animeTraitTags;
 
   /**
@@ -2955,7 +2991,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       // Morphologie : le segment « corps » de la fiche (avec son poids), sinon le mot-clé de la fiche
       const bodySeg = (String((p.physique && p.physique.prompt_en) || p.looks_en || "").match(/\([^()]*(?:body|figure|build|frame|physique|plus-size)[^()]*:[0-9.]+\)/i) || [""])[0];
       const MS = { tres_mince: "very slim", mince: "slim", elancee: "tall slender", athletique: "athletic toned", musclee: "muscular", equilibree: "average build",
-        sablier: "curvy hourglass figure", pulpeuse: "voluptuous curvy", poire: "pear-shaped with wide hips", genereuse: "full-figured curvy", ronde: "plump chubby", tres_ronde: "plus-size", compacte: "petite curvy" };
+        sablier: "curvy hourglass figure", pulpeuse: "voluptuous curvy", poire: "pear-shaped with wide hips", genereuse: "full-figured curvy", ronde: "plump chubby", tres_ronde: "plus-size", compacte: "short stocky curvy" };
       const cup = String((p.physique && p.physique.bonnet) || "").toUpperCase();
       const bust = /^[F-J]$/.test(cup) ? "huge breasts" : /^[DE]$/.test(cup) ? "large breasts" : cup === "C" ? "medium breasts" : "small breasts";
       const ms = MS[(p.physique && p.physique.morph) || ""] || "";
@@ -2981,8 +3017,9 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
 
   /**
    * Nudité autorisée sur une photo réaliste de scène ? Option activée par l'utilisateur, personnage du catalogue ou
-   * créé dans l'appli (jamais un personnage importé : sa photo vient d'ailleurs), toutes les femmes de 21 ans ou
-   * plus, jamais un duo familial. Jamais d'acte sexuel : nudité seulement.
+   * créé dans l'appli (jamais un personnage importé : sa photo vient d'ailleurs), 25 ans ou plus, jamais un duo.
+   * Jamais d'acte sexuel : nudité seulement. (21 ans avant : les essais du 01/01 ont rendu une femme de 22 ans avec un
+   * visage d'adolescente ; en dessous de 25 ans la photo réaliste reste habillée, quoi que dise la scène.)
    */
   window.leaRealNudityOk = (c) => {
     try {
@@ -2991,7 +3028,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       const imported = JSON.parse(localStorage.getItem("lea.imported.characters") || "[]");
       if (Array.isArray(imported) && imported.some((x) => x && String(x.id) === String(c.id))) return false;
       if (window.leaIsDuo(c)) return false; // personnages seuls : les duos réalistes nus avaient cassé les générations
-      return (parseInt(c.age, 10) || 0) >= 21;
+      return (parseInt(c.age, 10) || 0) >= 25;
     } catch (_) { return false; }
   };
 
@@ -3271,6 +3308,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     if (ch.outfitEn) outfit = sanitizeForHordePrompt(String(ch.outfitEn)).slice(0, 160); // séance photo : même tenue exacte
     else if (memOutfit) outfit = memOutfit;
     else if (ch.outfit && OUTFIT_CHOICES[ch.outfit]) outfit = pickPromptVariant(OUTFIT_CHOICES[ch.outfit], variantKey + ".o." + ch.outfit, 2);
+    // Scène dont la tenue n'est pas connue : une tenue de ville, la sienne si sa fiche en a (un maillot de bain sortait dans une chambre)
+    else if (ch.scene && !forCloudflare) { const own = ownOutfits.filter((o) => !/bikini|swimsuit|lingerie|towel|babydoll|bodysuit|apron|sports bra|unbutton|underneath|robe|wet |soaked|tiny|micro|sheer|mesh|latex|corset|crop/i.test(o)); outfit = pickPromptVariant(own.length ? own : CF_OUTFITS, variantKey + ".scene.o", 1); }
     // Personnage à style (geek, gothique, extravagante, ultra sexy) : ses propres tenues, jamais la liste générale
     else if (c.style && ownOutfits.length) {
       // Photo réaliste toujours habillée : les tenues de scène trop dénudées (bikini, lingerie, serviette, blouse
@@ -3479,20 +3518,32 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       }
       if (cur.trim()) items.push(cur.trim()); }
     const BODY_RE = /body|figure|hips|thigh|waist|belly|buttock|glute|abs\b|arms|legs|shoulder|bust|breast|curv|slim|slender|chubby|plump|toned|athletic|muscular|biceps|fitness|sturdy|stocky|compact|willowy|bbw|voluptuous|pear|frame|proportion|tall|height|stature|cheeks/i;
-    const bodyItems = items.filter((x) => BODY_RE.test(x) && !/hair|eyes/i.test(x))
+    const bodyItems = items.filter((x) => BODY_RE.test(x) && !/hair|eyes|tattoo/i.test(x))
       .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.3)") : x);
-    let restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes/i.test(x)));
+    let restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes|tattoo/i.test(x)));
+    // L'origine avec l'âge, en tête : citée après la tenue et le lieu, une Européenne à la peau hâlée sortait asiatique
+    const origin = (restItems.find((x) => /^[A-Z][\w /-]*\bwoman$/.test(x)) || "").replace(/\s*woman$/, "").trim();
+    if (origin) restItems = restItems.filter((x) => !/^[A-Z][\w /-]*\bwoman$/.test(x));
     // Les cheveux passent juste après le corps (sinon ignorés : longueur et couleur changeaient d'une image à l'autre)
     const hairItem = restItems.find((x) => /hair/i.test(x)) || "";
     if (hairItem) restItems = restItems.filter((x) => x !== hairItem);
     // « slim slender body:1.3 » emportait la poitrine d'un grand bonnet avec lui
     if (o.plainBust && /^[E-J]$/.test(cup) && /^(?:tres_mince|mince|elancee|athletique)$/.test(String(ph.morph || "")) && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.1)");
     // Silhouettes rondes : morphologie plus appuyée (le modèle amincissait)
-    const heavy = /ronde|tres_ronde|genereuse|pulpeuse|poire/.test(String(ph.morph || ""));
+    const heavy = /ronde|tres_ronde|genereuse|pulpeuse|poire|compacte/.test(String(ph.morph || ""));
     if (heavy && bodyItems[0]) bodyItems[0] = bodyItems[0].replace(/:1\.3\)$/, ":1.45)") + (/ronde/.test(String(ph.morph)) ? ", plus-size" : "");
+    // « stocky » n'est pas compris par ces modèles (femme mince) : la même carrure, dite par ses volumes
+    if (ph.morph === "compacte" && bodyItems[0]) bodyItems[0] = "(curvy sturdy adult woman, solid build, wide waist and hips, thick thighs:1.38)";
+    // Moins de 30 ans : les traits du visage de la fiche juste après l'âge, sinon le modèle dessine un visage d'adolescente
+    let faceItems = "";
+    if (age < 30) {
+      const FACE = /\bface\b|cheekbones|jaw|\bnose\b|\blips\b|eyeliner|lipstick|freckles/i, f = restItems.filter((x) => FACE.test(x) && !/eyes/i.test(x));
+      if (f.length) { restItems = restItems.filter((x) => f.indexOf(x) < 0); faceItems = ", " + f.join(", ").replace(/[()]|:[\d.]+/g, ""); }
+    }
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
-    pos += "(" + ageWords + ", " + age + " years old" + (age < 25 ? ", fresh natural face" : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " : "");
+    // « fresh natural face » à 21-24 ans, avec « older woman » exclu, rendait un visage d'adolescente : une femme adulte, dite telle quelle
+    pos += "(" + (origin ? origin + " " : "") + ageWords + ", " + age + " years old" + (age < 30 ? ", grown woman with a fully adult face, defined cheekbones and jawline, elegant makeup" + faceItems : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " + (/\bauburn red\b/i.test(hairItem) ? "(dark copper-red hair:1.15), " : "") : "");
     // Compact high-priority bust geometry: SD1.5 tends to normalize large cup sizes.
     // Put the physical shape before clothing/pose and keep it short for Horde's prompt budget.
     const bandMatch = String(ph.poitrine || "").match(/(\d{2,3})\s*[A-K]/i);
@@ -3541,7 +3592,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       musclee: "chubby, fat, skinny", sablier: "obese, fat belly, plus-size, chubby, thick waist, skinny, bony, thin body, flat chest",
       pulpeuse: "obese, fat belly, plus-size, double chin, chubby arms", poire: "obese, big belly",
       genereuse: "obese, morbidly obese, skinny", ronde: "skinny, slim, toned, athletic, flat stomach",
-      tres_ronde: "skinny, slim, toned, athletic, flat stomach", compacte: "tall, long legs, skinny",
+      tres_ronde: "skinny, slim, toned, athletic, flat stomach", compacte: "tall, long legs, skinny, slim, slender, thin waist, thin legs",
     };
     const neg = [
       String(ph.negative_en || ""),
@@ -3551,12 +3602,13 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       // Pas de mots « enfant/ado » ici : le filtre AI Horde rejette tout le prompt (CorruptPrompt).
       "doll face",
       // (à 37 ans, « wrinkles, aged face » exclus rendait un visage de 25 ans)
-      age < 30 || (!o.plainBust && age < 40) ? "older woman, middle-aged, wrinkles, aged face" : age < 40 ? "elderly, old woman" : "",
+      "(male body, male chest, shirtless man, masculine body, beard:1.25)",
+      age < 30 || (!o.plainBust && age < 40) ? "elderly, old woman, deep wrinkles" : age < 40 ? "elderly, old woman" : "",
       "(nude, naked, nipples, areola, bare breasts, exposed breasts, see-through bra, topless, genitals:1.45), explicit sex",
       o.sceneLong && /\b(?:sitting|seated|lying|reclin\w*|kneeling)\b/i.test(String(o.pose || "")) ? "(standing, standing pose, walking:1.3)" : "",
       selfie ? "(headless, head cut off, face cut off, eyes out of frame, faceless, chest close-up:1.4)" : medium ? "close-up, portrait crop, headshot, face out of frame" : "close-up, portrait crop, headshot, cropped legs, head out of frame, cropped head",
       "oversaturated, hdr, high contrast, overexposed, plastic skin, shiny skin, cgi, illustration, painting, bad anatomy, deformed legs, disproportionate body, extra limbs, blurry",
-      "wrong body type, different hairstyle, different hair color", lookNeg([c]),
+      "wrong body type, different hairstyle, different hair color", lookNeg([c]), /ponytail falling/i.test(hairItem) ? "hair bun, topknot" : "",
       // Le visage collé en disque sur la toile était complété en foulard/capuche : on l'exclut (sauf tenue qui en a)
       /hijab|headscarf|scarf|hood|veil|hat\b|cap\b|beanie|turban|bonnet|towel on (?:her|the) head/i.test(String(o.outfit || "")) ? "" : "(hijab, headscarf, hood, veil, head covering, niqab:1.3)",
     ].filter(Boolean).join(", ");
@@ -4761,7 +4813,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     throw new Error("NVIDIA images : " + (lastDetail ? "détail " + lastDetail + " — " : "") + ([...new Set(errs)].join(" · ") || lastErr || "aucun modèle disponible") + (closed ? " — les images ne sont pas ouvertes à ce compte NVIDIA (410 « Gone » / 403 : NVIDIA réserve ces modèles à certains comptes)" : ""));
   }
   window.leaNvidiaImage = generateNvidiaImage;
-  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
+  window.__leaImg = { nvDetails, nvRepair, leaSceneFirst, leaNoImageRef, fixSceneDesc, onlyHer, layoutFromSceneText, nvidiaPlainPrompt, generateCloudflareImage };
   /** Photo rendue sur un fond de studio uni alors qu'un décor était décrit : refaite une fois, décor en première phrase. */
   function cfDecorAgain(prompt) { const m = String(prompt || "").match(/The photo is taken [^.]+\./); return m ? m[0] + " " + String(prompt).replace(m[0] + " ", "") : ""; }
   function cfPlain1(key) { try { return !!(window.LeaAndroid && typeof window.LeaAndroid.plainBackdrop === "function" && window.LeaAndroid.plainBackdrop(String(key))); } catch (_) { return false; } }
@@ -9981,7 +10033,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     const tg = tempGroup(c), kl = kinLine(c), KIN = kinTable(c, role); x.role = role; x.sheet = [c.greeting].concat([pers, sc, c.system_extra, c.reactions].map((k) => (String(k || "").match(/«[^»]*»/g) || []).join(" "))).join(" "); x.group = tg; x.age = Number(c.age) >= 18 ? c.age : ""; x.adult = Number(c.age) < 28; x.tier = T.tier(c, tg, past);
     // Un baiser échangé dans cette scène : une réservée n'en est plus au tout premier pas
     if (x.tier === 0 && msgs.slice(-30).filter((m) => /(?<![\wÀ-ÿ])(?:t'embrasse|embrasse-moi|baiser|tes lèvres sur les miennes)(?![\wÀ-ÿ])/i.test(m.content)).length >= 2) x.tier = 1;
-    x.frank = K.grown(c); x.tender = c.blood_relation !== true;
+    x.frank = K.grown(c); x.tender = c.blood_relation !== true; try { x.temper = V.family ? V.family(c, tg) : ""; } catch (_) { x.temper = ""; }
     x.prof = ((pers.match(/Profession\s*:\s*([^\n.]+)/i) || [])[1] || "").trim(); x.spouse = spouseText(c.spouse_name) || (pers.match(/Mariée? à (?!ton |ta )([^\n.]+)/i) || [])[0] || "";
     // « Tu es la mère de son ami », « c'est David, l'ami de ton fils » : dans une ligne où « tu » est déjà pris, « son » et « ton » se lisent dans les
     // deux sens (remarque de Dd, 29/12 : « l'ami de ton fils ????? »). Chaque lien est dit avec les prénoms.
@@ -10114,7 +10166,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
           m.content += "\n[" + (MT.stalled(out.reply, x) ? "Tu l'annonces encore : cette fois on te voit le faire, dès la première ligne. " : "") + (MT.unreach(out.reply, x) ? "Tu n'es plus à genoux : ta bouche n'est pas sur son sexe. Écris la scène depuis la position notée plus haut. " : "") + (lost ? "Le geste en cours, on le voit continuer ou s'arrêter pour de bon. " : "") + (MT.waver(out.reply, x) ? "Tu dis à voix haute ce que tu veux, sans te dédire : si c'est non, tu le dis et ça s'arrête ; si c'est oui, tes gestes et tes paroles vont dans le même sens. S'il t'a proposé quelque chose, tu acceptes ou tu refuses. " : "") + (mixed(out.reply) ? "Tu racontes à la première personne et tu lui dis « tu » : ni ton prénom ni le sien dans la narration. " : "") + "Cette réponse ne reprend aucune phrase de la précédente : la scène avance d'un pas.]"; try { const o2 = got(await ask([], true)); if (o2.reply && !isRefusalReply(o2.reply) && bad(o2.reply) < e1) out = o2; } catch (_) {} m.content = keep; } }
         const raw = trimToLastSentence(String(out.reply || "")), lastU = [...x.messages].reverse().filter((m) => m.role === "user").slice(0, 2).map((m) => m.content).join(" ");
         const fmt = (t) => { let f = normalizeRpFormat(t); try { f = window.leaConv.typoFix(f); if (!duo && !x.woman) f = window.leaConv.thinkTu(window.leaConv.genderFix(f, false), { man: true, user: x.user, mate: window.leaConv.mateOf(char) }); } catch (_) {} return f; };
-        const reply = MT.clean(raw, { first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), act: x.act || "", pose: x.pose || "", ghosts: x.ghosts || [], qui: qo, after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
+        const reply = MT.clean(raw, { worn: x.worn || [], vows: x.vows || {}, first: x.first, name: x.name, user: x.user, names, past, others: x.absents, held: !!(x.hold && x.hold.hot), act: x.act || "", pose: x.pose || "", ghosts: x.ghosts || [], qui: qo, after: x.after ? x.after.n : 0, tu: !duo && MT.tutoie(x.messages), said: x.cue ? null : lastU, last: x.cue ? null : String(([...x.messages].reverse().find((m) => m.role === "user") || {}).content || ""), fmt });
         const n = replyWordCount(reply); if (!reply || FOREIGN_SCRIPT.test(reply)) { errors.push(eng + ": réponse illisible"); continue; }
         const res = Object.assign({}, out, { reply, carnet: inline ? "" : "separe" });
         if (n < 12 && !x.cue && !weak) { weak = res; errors.push(eng + ": réponse trop courte"); continue; }
@@ -10405,13 +10457,13 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     if ((path === "/api/image/cloudflare" || path === "/api/image/horde" || path === "/api/image/mnn" || path === "/api/image/nvidia") && method === "POST") {
       // Fusion réglages sauvegardés + body (clé Horde toujours disponible)
       const st = Object.assign({}, settings(), body.settings || {});
-      const char = charOneHair(body.character || LEA);
+      const char = photoLooks(charOneHair(body.character || LEA));
       const isHorde = path === "/api/image/horde";
       const isMnn = path === "/api/image/mnn";
       const promptEngine = isMnn ? "mnn" : (isHorde ? "horde" : path === "/api/image/nvidia" ? "nvidia" : "cloudflare");
       // Toutes les photos (sauf création du visage et retouches) : pose et tenue provocantes par défaut,
       // toujours habillées. Une pose / tenue choisie par l'utilisateur reste prioritaire.
-      if (body.kind === "scene" && !duoCharOf(char)) for (const k of ["outfitEn", "poseEn", "placeEn", "moodEn", "lightEn", "extra", "nudeOutfit"]) if (body[k]) { body[k] = sceneNoLooks(body[k]); if (k === "outfitEn") body[k] = body[k].split(/\s*,\s*/).filter((x) => !/\b(?:hair|skin|complexion)\b(?!-)/i.test(x)).join(", "); }
+      if (body.kind === "scene" && !duoCharOf(char)) for (const k of ["outfitEn", "poseEn", "placeEn", "moodEn", "lightEn", "extra", "nudeOutfit"]) if (body[k]) { body[k] = sceneNoLooks(body[k]); if (k === "outfitEn") body[k] = body[k].replace(/\bbordeaux\b/gi, "burgundy").split(/\s*,\s*/).filter((x) => !/\b(?:hair|skin|complexion)\b(?!-)/i.test(x)).join(", "); }
       if (body.kind !== "portrait" && !body.retouchKey) {
         const isScene = body.kind === "scene";
         if (isMnn) {
@@ -10474,6 +10526,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
             const rare = rareHair(char);
             const lockStr = sd ? "(" + lockTxt + ":1.15), " + (rare ? "(" + rare.bright + " dyed hair:1.35), " : "") : "Her body: " + lockTxt + "." + (rare ? " Her " + rare.bright + " hair colour is bright and obvious, in clear contrast with her skin." : "") + " ";
             if (sd && rare && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### (" + (/auburn/.test(rare.en) ? "black hair, blonde hair" : "brown hair, black hair, brunette") + ":1.3), ");
+            // Auburn sur peau claire : le brun foncé et le noir exclus (peaux mates et foncées : voir rareHair)
+            if (sd && !rare && /\bauburn red\b/i.test(m.hair)) prompt = String(prompt).replace(" ### ", " ### (black hair, dark brown hair:1.25), ");
             if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
             // Poitrine caricaturale (récompense niveau 20 : bonnet H dessiné plus gros que la tête) : exclue en SD
             if (sd && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### " + (plain && /^[D-G]$/.test(cupR) ? "" : "(hyper breasts, gigantic breasts, oversized breasts, cartoonish proportions:1.25), ") + (body.kind === "scene" ? "(extra hands, extra arms, third hand, hand of another person, man:1.25), " : ""));

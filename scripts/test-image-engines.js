@@ -386,3 +386,32 @@ test("rousse, auburn ou blonde à peau mate ou foncée : couleur des cheveux red
   assert.match(t, /^[^.]*copper red/); assert.match(t, /her vivid copper orange-red hair colour is bright and obvious/); assert.match(t, /brown skin/);
   assert.match(src, /for \(const k of \["outfitEn", "poseEn", "placeEn", "moodEn", "lightEn", "extra", "nudeOutfit"\]\)/);
 });
+
+test("photos : auburn et queue de cheval visibles, carrure compacte, visage adulte avant 30 ans, tatouage qui ne fleurit pas la robe", () => {
+  const P = ctx.leaPhotoLooks, one = (t) => P({ physique: { prompt_en: t } }).physique.prompt_en;
+  assert.equal(one("(auburn shoulder-length hair, in a high ponytail:1.3)"), "(deep auburn red shoulder-length hair, in a loose ponytail falling over one shoulder:1.3)");
+  assert.equal(one("chestnut auburn long wavy hair"), "chestnut auburn long wavy hair"); assert.equal(one("small floral shoulder tattoo"), "small discreet shoulder tattoo");
+  assert.equal(P(P({ physique: { prompt_en: "auburn long hair" } })).physique.prompt_en, "deep auburn red long hair");
+  assert.match(src, /const char = photoLooks\(charOneHair\(body\.character \|\| LEA\)\);/); assert.doesNotMatch(src, /", fresh natural face"/); assert.doesNotMatch(src, /compact petite frame|compacte: "petite/);
+  // La fiche manga, elle, ne change pas
+  const c = all.find((x) => x.id === "rp400_241"); assert.match(ctx.leaAnimeTraits(c), /auburn hair, dark reddish brown hair/);
+});
+
+test("photo réaliste nue : option activée et 25 ans au moins (22 ans avait rendu un visage d'adolescente)", () => {
+  ctx.localStorage.setItem("lea.realNudity", "1"); let n = 0;
+  for (const c of all) { const ok = ctx.leaRealNudityOk(c); if (ok) n++; if (ok) assert.ok(Number(c.age) >= 25 && !c.duo, c.id); }
+  assert.ok(n > 500); ctx.localStorage.removeItem("lea.realNudity"); assert.equal(all.some((c) => ctx.leaRealNudityOk(c)), false);
+});
+
+test("photo de scène : elle seule, jamais le corps ni les vêtements du joueur (torse d'homme avec le visage de Lyna, 02/01)", () => {
+  const f = (d) => ctx.__leaImg.fixSceneDesc(Object.assign({ outfitEn: "", poseEn: "", placeEn: "bedroom", intensity: 1, pov: true }, d), [{ role: "user", content: "je retire ma chemise" }], "zz");
+  assert.equal(f({ outfitEn: "shirtless, black jeans" }).outfitEn, ""); assert.equal(f({ outfitEn: "his black jeans, bare chest" }).outfitEn, "");
+  assert.equal(f({ outfitEn: "burgundy knit dress; he is shirtless in black jeans" }).outfitEn, "burgundy knit dress");
+  assert.equal(f({ outfitEn: "red dress and he wears a white shirt" }).outfitEn, "red dress");
+  assert.equal(f({ outfitEn: "wearing nothing but his shirt" }).outfitEn, "an oversized men's shirt");
+  assert.equal(f({ outfitEn: "black jeans, bare shoulders" }).outfitEn, "black jeans, bare shoulders, fitted top");
+  for (const o of ["black lace bra, denim skirt", "white blouse, pencil skirt, heels", "green silk dress"]) assert.equal(f({ outfitEn: o }).outfitEn, o);
+  assert.equal(f({ poseEn: "man standing shirtless in front of the bed, she leans on the door" }).poseEn, "she leans on the door");
+  for (const p of ["sitting on his lap, looking at him", "standing in front of him, her hands on his bare chest", "leaning against the door, smiling"]) assert.equal(f({ poseEn: p }).poseEn, p);
+  assert.match(src, /male body, male chest, shirtless man, masculine body, beard:1\.25/); assert.match(src, /outfit and pose describe the WOMAN only/);
+});

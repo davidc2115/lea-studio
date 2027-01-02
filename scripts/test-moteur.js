@@ -741,3 +741,56 @@ test("NVIDIA : un refus « trop de demandes » est redemandé avant de changer d
   // Une réponse frileuse au « Tester mes clés » n'écarte plus le modèle choisi pendant sept jours
   assert.equal(await run(one, U, () => 200, (ls) => ls.setItem("lea.nvFast", JSON.stringify({ at: Date.now(), list: ["nvidia/nemotron-3.5-super-vl-120b-a12b"], refuse: ["nvidia/nemotron-3-ultra-550b-a55b"] }))), "U200");
 });
+
+test("relation proposée : secrète, discrète, sans lendemain, juste physique, ensemble — elle accepte ou refuse, et ça tient (Dd, 02/01)", () => {
+  const A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t }), c = by("rp400_241"), m = by("married_mere_de_ma_compagne_11");
+  const go = (l, ch) => { const k = ch || c, x = ctx.__x.moteurCtx(k, [A(k.greeting)].concat(l).map((z, i) => Object.assign({ ts: i + 1 }, z)), ST, k.id, "nvidia"), q = M.build(x); return { tie: x.tie, out: x.out, sys: q.system, note: q.messages.at(-1).content }; };
+  // Proposé : une réponse, les deux possibles, aucune question en retour
+  for (const [t, k] of [["On pourrait se voir juste pour du cul", "cul"], ["un plan cul, sans attaches", "cul"], ["et si on était sexfriends ?", "cul"], ["rien de sérieux entre nous", "cul"], ["une nuit sans lendemain ?", "nuit"], ["une aventure d'un soir", "nuit"], ["juste cette nuit, demain on oublie", "nuit"], ["je veux qu'on soit ensemble", "couple"], ["une relation sérieuse avec toi", "couple"], ["je ne veux pas juste du cul", "plus"], ["pas de relation sérieuse", "cul"]]) {
+    const r = go([U(t)]); assert.equal(r.tie && r.tie.kind, k, t); assert.match(r.note, /David te propose .*tu acceptes, tu refuses, ou tu acceptes à une condition.*Les deux réponses sont bonnes, aucune question en retour/, t); }
+  for (const t of ["embrasse-moi juste une fois", "je ne l'ai fait qu'une seule fois", "c'est que du plaisir avec toi", "on se voit ce soir ?", "tu sens bon", "je te veux, toi"]) assert.equal(go([U(t)]).tie, null, t);
+  // Accepté ou refusé : rappelé dans la consigne, plus redemandé
+  const P = [U("juste un plan cul, sans attaches")];
+  let r = go(P.concat(A("*Je ris.* « D'accord. Ça me va. »"), U("viens là"))); assert.match(r.sys, /Convenu entre vous : du désir et du plaisir, sans sentiments ni engagement.*tu peux toujours dire non/); assert.doesNotMatch(r.note, /te propose/);
+  r = go(P.concat(A("*Je me redresse.* « Non. Je vaux mieux que ça. »"), U("d'accord"))); assert.match(r.sys, /Tu as refusé une histoire juste physique/); assert.doesNotMatch(r.sys, /Convenu entre vous/);
+  r = go(P.concat(A("« C'est vraiment ce que tu veux ? »"), U("oui"))); assert.match(r.note, /te propose une histoire juste physique/);
+  r = go(P.concat(A("« Oui. »"), U("viens"), A("« Encore. »"), U("en fait je veux une vraie relation avec toi"))); assert.equal(r.tie.kind, "couple"); assert.equal(r.tie.ask, true);
+  r = go([U("on restera discrets"), A("« D'accord, personne ne le saura. »"), U("viens")], m); assert.match(r.sys, /reste secret, Marc n'en sait rien/);
+  // Chaque tempérament a son penchant, jamais une réponse imposée
+  const seen = new Set(); for (const k of all.filter((z) => !z.duo && !z.blood_relation && Number(z.age) >= 21).slice(0, 400)) { const n = go([U("juste du sexe, toi et moi")], k).note; assert.match(n, /Toi, [^\]]*Les deux réponses sont bonnes/, k.id); seen.add((n.match(/Toi, [^:]*/) || [""])[0]); } assert.ok(seen.size >= 5, [...seen].join("|"));
+  // Moins de 21 ans ou lien du sang : rien
+  for (const k of all.filter((z) => !z.duo && (Number(z.age) < 21 || z.blood_relation === true))) assert.equal(go([U("juste du sexe, toi et moi")], k).tie, null, k.id);
+});
+
+test("partir : accepté, ça se fait ; un retour en arrière se tranche une fois ; il s'en va, elle le laisse partir (Dd, 02/01)", () => {
+  const A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t }), c = by("rp400_241");
+  const go = (l) => { const x = ctx.__x.moteurCtx(c, [A(c.greeting)].concat(l).map((z, i) => Object.assign({ ts: i + 1 }, z)), ST, c.id, "nvidia"), q = M.build(x); return { out: x.out, note: q.messages.at(-1).content }; }, Y = [U("on va chez moi ?"), A("*Je souris.* « Oui. Emmène-moi. »")];
+  assert.match(go(Y.concat(U("viens"))).note, /Vous partez : David l'a proposé \(« on va chez moi \? »\), tu as dit « Oui ».*si tu ne veux vraiment plus y aller, tu le dis une fois/);
+  assert.match(go(Y.concat(U("on y va"), A("*Je recule.* « Non… restons encore un peu. »"), U("tu voulais partir"))).note, /tu es revenue dessus\. Tu tranches maintenant, une bonne fois\..*Les deux sont possibles/);
+  assert.equal(go(Y.concat(U("on y va"), A("*On marche dans la rue, ma main dans la tienne.* « J'ai froid. »"), U("je te serre contre moi"))).out, null);
+  assert.equal(go([U("on va chez moi ?"), A("« Non, pas chez toi. »"), U("ok")]).out, null);
+  assert.equal(go(Y.concat(U("non, restons là finalement, on reste"))).out, null);
+  assert.match(go([U("je dois y aller"), A("*Je te retiens.* « Reste encore un peu. »"), U("non je dois rentrer")]).note, /Cette fois tu le laisses partir/);
+});
+
+test("promesse faite, refrain terminé : « reste », « que tu reviennes », « ne plus être forte » (Lyna Hebert, 02/01)", () => {
+  const A = (t) => ({ role: "assistant", content: t }), U = (t) => ({ role: "user", content: t }), c = by("rp400_241");
+  const go = (l) => { const x = ctx.__x.moteurCtx(c, [A(c.greeting)].concat(l).map((z, i) => Object.assign({ ts: i + 1 }, z)), ST, c.id, "nvidia"), q = M.build(x); return { x, sys: q.system, note: q.messages.at(-1).content, all: q.messages.map((m) => m.content).join("\n") }; };
+  const S = [U("je m'assois près de toi"), A("*Je pose la tête sur ton épaule, les yeux fermés, la pluie tape au carreau.* « Reste. Je n'ai plus à tout porter, ce soir. »\n(Pour la première fois, quelqu'un est là.)"), U("je reste aussi longtemps que tu veux"),
+    A("*Je serre ta main dans la mienne, puis je ramène le plaid sur nos genoux.* « Reste encore. Je veux que tu reviennes, que tu m'appelles. »\n(La peur qu'un matin tu ne sois plus là.)"), U("alors je le ferai")];
+  let r = go(S); assert.deepEqual(Object.keys(r.x.vows), ["stay", "back"]); assert.match(r.sys, /Ce que David t'a promis, et que tu crois : qu'il reste avec toi, et qu'il reviendra/);
+  assert.match(r.note, /David te l'a déjà promis : qu'il reste avec toi.*C'est acquis, tu le crois.*Déjà dit, et plus dans cette réponse, ni à voix haute ni en pensée : « reste »/); assert.ok(r.x.worn.includes("fear"));
+  // Il s'en va : la promesse de rester ne tient plus
+  assert.equal(go(S.concat(A("*Je souris.* « D'accord. »"), U("je dois rentrer maintenant"))).x.vows.stay, undefined);
+  // Retiré de ce qu'elle écrit, jamais une limite ni un malaise ; le geste qui portait la réplique part avec elle
+  const K = ["stay", "back", "fear", "carry", "first"];
+  assert.equal(M.unrefrain("*Je souffle sur mon café, la fenêtre est embuée et la radio grésille doucement derrière nous.* « Reste. Le beurre salé, c'est non négociable. »\n(Je n'ai plus à tout porter.)", K, 10), "*Je souffle sur mon café, la fenêtre est embuée et la radio grésille doucement derrière nous.* « Le beurre salé, c'est non négociable. »");
+  assert.doesNotMatch(M.unrefrain("*Je pose la tasse au bord de l'évier et je noue mes cheveux.* « Ne me mens pas. » *Je le souffle contre ta joue. Je range le pot de confiture tout en haut du placard.*", K, 10), /mens|souffle/);
+  for (const t of ["« Attends. Ne me laisse pas comme ça, pas maintenant. »", "« Arrête. J'ai peur de toi. »", "« Tu me fais peur. »"]) assert.equal(M.unrefrain(t, K, 0), t);
+  for (const t of ["*Je reste là, adossée au mur.*", "« Il reste du café ? »", "« Tu portes bien cette chemise. »", "« On se voit demain ? »"]) assert.equal(M.unrefrain(t, K, 0), t);
+  // L'enfance n'a pas sa place
+  assert.equal(M.unkid("*Je relève le menton vers toi, les yeux dans les tiens.* « J'ai vingt-deux ans, pas douze. Je ne suis plus la gamine qui te faisait des dessins. Je sais ce que je veux. »"), "*Je relève le menton vers toi, les yeux dans les tiens.* « Je sais ce que je veux. »");
+  assert.match(r.sys, /Tu es une femme adulte.*ton enfance.*n'existe pas dans cette histoire/); assert.doesNotMatch(M.unkid("« On a seize ans de différence, et alors ? J'aime tes dessins de maisons. »"), /^$/);
+  // Une seule fois, sans promesse : rien n'est retiré
+  assert.equal(go([U("je m'assois"), A("*Je te regarde.* « Reste un peu. »"), U("il pleut fort")]).x.worn.length, 0);
+});
