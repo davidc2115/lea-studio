@@ -59,7 +59,7 @@ test("Horde keeps large profile cup geometry explicit within the compact positiv
   const end = source.indexOf("  /** Prompt du gros plan visage", start);
   assert.ok(start >= 0 && end > start, "Horde physical prompt builder must remain present");
   const window = {};
-  const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\n";
+  const stub = "function sanitizeForHordePrompt(value) { return String(value || \"\"); }\nconst photoAge = (c) => c.age;\n";
   const lk = source.indexOf("  function lookNeg(people)"), look = source.slice(lk, source.indexOf("\n  }\n", lk) + 5); // couleurs contraires à la fiche
   vm.runInNewContext(stub + look + fixBust + source.slice(start, end) + "\nwindow.build = buildHordePromptFromPhysique;", { window });
   const cases = [

@@ -1697,7 +1697,7 @@
   function charOneHair(c) {
     // « golden copper skin » juste à côté de « deep black hair » : le cuivre passait dans les cheveux ; même teint dit autrement
     // « petite » dessine une silhouette d'adolescente : seule la taille est dite
-    const skin = (t) => String(t || "").replace(/\b(golden )?copper(?:y)? (skin|complexion)\b/gi, "golden bronze $2").replace(/\bpetite, (?=short height)/gi, "").replace(/\bpetite\b/gi, "short");
+    const skin = (t) => String(t || "").replace(/\bcute (?=\w)/gi, "").replace(/\b(?:high )?pigtails\b/gi, "a low ponytail").replace(/\b(golden )?copper(?:y)? (skin|complexion)\b/gi, "golden bronze $2").replace(/\bpetite, (?=short height)/gi, "").replace(/\bpetite\b/gi, "short");
     const one = (p) => p && p.physique && p.physique.prompt_en ? Object.assign({}, p, { physique: Object.assign({}, p.physique, { prompt_en: skin(oneHair(p.physique.prompt_en)) }) }, p.looks_en ? { looks_en: skin(p.looks_en) } : {}) : p;
     return !c ? c : Array.isArray(c.duo) ? Object.assign({}, one(c), { duo: c.duo.map(one) }) : one(c);
   }
@@ -1707,10 +1707,17 @@
    * queue de cheval visible rendent la couleur et la longueur. « floral shoulder tattoo » fleurissait la robe.
    */
   function photoLooks(c) {
-    const t = (x) => String(x || "").replace(/(?<!chestnut |deep )\bauburn (?=\S)(?!red\b)/gi, "deep auburn red ").replace(/\bin a high ponytail\b/gi, "in a loose ponytail falling over one shoulder").replace(/\bsmall floral shoulder tattoo\b/gi, "small discreet shoulder tattoo");
+    const t = (x) => String(x || "").replace(/\bblue-black (?=[^,(]*hair)/gi, "jet black ").replace(/(?<!chestnut |deep )\bauburn (?=\S)(?!red\b)/gi, "deep auburn red ").replace(/\bin a high ponytail\b/gi, "in a loose ponytail falling over one shoulder").replace(/\bsmall floral shoulder tattoo\b/gi, "small discreet shoulder tattoo");
     const one = (p) => p && p.physique && p.physique.prompt_en ? Object.assign({}, p, { physique: Object.assign({}, p.physique, { prompt_en: t(p.physique.prompt_en) }) }, p.looks_en ? { looks_en: t(p.looks_en) } : {}) : p;
     return !c ? c : Array.isArray(c.duo) ? Object.assign({}, one(c), { duo: c.duo.map(one) }) : one(c);
   }
+  /**
+   * Âge écrit dans une photo HABILLÉE : avant 25 ans, « 22 years old » donnait encore un visage d'adolescente ; 25 la vieillit un peu
+   * (Dd, 02/01), sans le garantir : un essai sur quatre reste très jeune. La fiche et toutes les limites d'âge gardent donc le vrai âge,
+   * et la photo réaliste nue reste fermée en dessous de 25 ans (leaRealNudityOk).
+   */
+  const photoAge = (c, nude) => { const a = parseInt(c && c.age, 10) || 25; return !nude && a < 25 ? 25 : a; };
+  window.leaPhotoAge = photoAge;
   window.leaPhotoLooks = photoLooks;
   window.leaAnimeTraits = animeTraitTags;
 
@@ -3159,7 +3166,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     else if (/^[D-K]$/.test(cup) && /^(?:genereuse|ronde|tres_ronde)$/.test(morph)) bust += "; her bust and her hips are the widest parts of her figure, her tummy stays clearly smaller";
     const seen = [origin, hair, skin, eyes].concat(first);
     const looks = items.filter((x) => seen.indexOf(x) < 0 && !BODY_IT.test(x) && !/\bwoman\b|features|\bstyle\b|\bhair, |healthy|smile|gaze|look\b|wearing|dress|hoodie|sweater|shoulders?$/i.test(x)).slice(0, 5);
-    const ageTxt = age >= 45 ? age + "-year-old mature" : age + "-year-old";
+    const ageTxt = age >= 45 ? age + "-year-old mature" : photoAge(c) + "-year-old";
     // Couleur et longueur des cheveux dès la 1re phrase : plus loin, l'origine l'emportait (« North African » → brune)
     const hairTxt = hair.replace(/\bstrawberry blonde\b/i, "strawberry blonde, light reddish-blonde,").replace(/,(?=\s*,)/g, "");
     const rare = rareHair(c), contrast = rare ? "; her " + rare.bright + " hair colour is bright and obvious from roots to tips, in clear contrast with her skin" : "";
@@ -3270,7 +3277,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       "red lace bra and matching panties under an open silk kimono",
       "tight ribbed knit mini dress, off-shoulder, ankle boots",
       "one-piece swimsuit with high-cut legs and deep neckline",
-      "silk camisole and matching tiny shorts pyjama set",
+      "silk camisole and matching long pyjama trousers",
       "fishnet tights, black mini skirt, cropped leather jacket",
       "wet-look latex-style mini dress, platform heels",
       "sporty sports bra and tight yoga leggings, sneakers",
@@ -3321,7 +3328,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       outfit = pickPromptVariant(safe.length ? safe : (c.style === "ultra-sexy" ? SAFE_SEXY : ownOutfits), variantKey + ".own", 1);
     }
     else if (ch.outfit === "perso" && ownOutfits.length) outfit = pickPromptVariant(ownOutfits, variantKey + ".own", 1);
-    else outfit = pickPromptVariant(outfits, variantKey + ".outfit", 4);
+    // Avant 25 ans, sans choix de ta part : une tenue de ville, jamais la nuisette ou la lingerie de la liste générale
+    else outfit = pickPromptVariant((parseInt(c.age, 10) || 25) < 25 ? CF_OUTFITS : outfits, variantKey + ".outfit", 4);
     let pose = ch.poseEn ? sanitizeForHordePrompt(String(ch.poseEn)).slice(0, 140) // image de la scène : ce qu'elle fait vraiment
       : ch.pose && POSE_CHOICES[ch.pose]
       ? pickPromptVariant(POSE_CHOICES[ch.pose], variantKey + ".po." + ch.pose, 2)
@@ -3522,8 +3530,10 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
       .map((x, i) => i === 0 ? x.replace(/:1\.3\d?\)$/, ":1.3)") : x);
     let restItems = items.filter((x) => bodyItems.indexOf(x) < 0 && !(BODY_RE.test(x) && !/hair|eyes|tattoo/i.test(x)));
     // L'origine avec l'âge, en tête : citée après la tenue et le lieu, une Européenne à la peau hâlée sortait asiatique
-    const origin = (restItems.find((x) => /^[A-Z][\w /-]*\bwoman$/.test(x)) || "").replace(/\s*woman$/, "").trim();
-    if (origin) restItems = restItems.filter((x) => !/^[A-Z][\w /-]*\bwoman$/.test(x));
+    const ORIG = /^(?:[A-Z][\w /-]*|mixed-race)\s+woman$/, origin = (restItems.find((x) => ORIG.test(x)) || "").replace(/\s*woman$/, "").trim();
+    if (origin) restItems = restItems.filter((x) => !ORIG.test(x));
+    // Peau caramel, mate, hâlée ou foncée : citée en fin de texte, elle sortait claire avec des cheveux roux ou blonds
+    restItems = restItems.map((x) => (/\bskin\b/i.test(x) && /caramel|olive|\btan\b|bronze|brown|chocolate|ebony|deep|dark/i.test(x) && !/[():]/.test(x) ? "(" + x + ":1.2)" : x));
     // Les cheveux passent juste après le corps (sinon ignorés : longueur et couleur changeaient d'une image à l'autre)
     const hairItem = restItems.find((x) => /hair/i.test(x)) || "";
     if (hairItem) restItems = restItems.filter((x) => x !== hairItem);
@@ -3543,7 +3553,7 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
     let pos = "";
     if (o.hasRef) pos += "same face as reference photo, identical eyes nose lips, ";
     // « fresh natural face » à 21-24 ans, avec « older woman » exclu, rendait un visage d'adolescente : une femme adulte, dite telle quelle
-    pos += "(" + (origin ? origin + " " : "") + ageWords + ", " + age + " years old" + (age < 30 ? ", grown woman with a fully adult face, defined cheekbones and jawline, elegant makeup" + faceItems : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " + (/\bauburn red\b/i.test(hairItem) ? "(dark copper-red hair:1.15), " : "") : "");
+    pos += "(" + (origin ? origin + " " : "") + ageWords + ", " + photoAge(c, o.nude) + " years old" + (age < 30 ? ", grown woman with a fully adult face, defined cheekbones and jawline, elegant makeup" + faceItems : age >= 45 ? ", attractive well-preserved glamorous mature beauty" : "") + ":1.2), " + bodyItems.join(", ") + ", " + (hairItem ? hairItem.replace(/:1\.3\)$/, ":1.35)") + ", " + (/\bauburn red\b/i.test(hairItem) ? "(dark copper-red hair:1.15), " : "") : "");
     // Compact high-priority bust geometry: SD1.5 tends to normalize large cup sizes.
     // Put the physical shape before clothing/pose and keep it short for Horde's prompt budget.
     const bandMatch = String(ph.poitrine || "").match(/(\d{2,3})\s*[A-K]/i);
@@ -10524,8 +10534,8 @@ const off = (k) => COLOR.test(k) || HAIR.test(k) || SKIN.test(k);
             const lockTxt = [m.label, plain ? (cupR === "D" ? "busty, large breasts" : cupR === "E" ? "very busty, very large breasts" : "very busty, huge breasts") : sd ? m.bustSd : m.bustWords, m.skin, m.hair].filter(Boolean).join(", ");
             // après les marqueurs de tête ([[cf_strength:…]], [[nsfw…]]) que la file Android lit au début du prompt
             const rare = rareHair(char);
-            const lockStr = sd ? "(" + lockTxt + ":1.15), " + (rare ? "(" + rare.bright + " dyed hair:1.35), " : "") : "Her body: " + lockTxt + "." + (rare ? " Her " + rare.bright + " hair colour is bright and obvious, in clear contrast with her skin." : "") + " ";
-            if (sd && rare && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### (" + (/auburn/.test(rare.en) ? "black hair, blonde hair" : "brown hair, black hair, brunette") + ":1.3), ");
+            const lockStr = sd ? "(" + lockTxt + ":1.15), " + (rare && !/\b(?:ginger|copper red|bright red)\b/i.test(m.hair) ? "(" + rare.bright + " dyed hair:1.2), " : "") : "Her body: " + lockTxt + "." + (rare ? " Her " + rare.bright + " hair colour is bright and obvious, in clear contrast with her skin." : "") + " ";
+            if (sd && rare && String(prompt).indexOf(" ### ") >= 0) prompt = String(prompt).replace(" ### ", " ### (" + (/auburn/.test(rare.en) ? "black hair, blonde hair" : "brown hair, black hair, brunette") + ":1.3), " + (/red|ginger/.test(rare.en) && !/\b(?:red|burgundy|crimson|scarlet)\b/i.test((String(prompt).match(/\(wearing ([^)]*)/) || [])[1] || "") ? "(red clothes, red dress, red top:1.25), " : ""));
             // Auburn sur peau claire : le brun foncé et le noir exclus (peaux mates et foncées : voir rareHair)
             if (sd && !rare && /\bauburn red\b/i.test(m.hair)) prompt = String(prompt).replace(" ### ", " ### (black hair, dark brown hair:1.25), ");
             if (lockTxt) prompt = String(prompt).replace(/^((?:\s*\[\[[^\]]*\]\]\s*)*)/, (mk) => mk + lockStr);
